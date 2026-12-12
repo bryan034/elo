@@ -50,7 +50,7 @@ def test_new_task_fields_reach_the_preview_the_accepted_task_and_its_session_row
     model,clock=run(weeks,clock=clock)
     with client_for(model,clock=clock) as client:
         state=accepted(client);first=state['planner']['active']['editable_tasks'][0]
-        assert first['category'] is None and first['steps'] is None and first['check_questions']==[] and first['prerequisites']==[]
+        assert first['category'] is None and first['steps'][0]['minutes']==60 and first['check_questions']==[] and first['prerequisites']==[]
         state=next_window(client,clock)
         assert state['operation']['status']=='succeeded',state['operation']
         preview={t['generated_key']:t for t in published_week(state)['tasks']}
@@ -72,7 +72,7 @@ def test_new_task_fields_reach_the_preview_the_accepted_task_and_its_session_row
         assert [step['text'] for step in row['steps']]==[step['text'] for step in STEPS]
         assert row['prerequisites']==[{'task_id':first['id'],'title':first['title'],'done':False,'session_id':first['schedule'] and rows[first['title']]['id']}]
         old=rows[first['title']]
-        assert (old['category'],old['outcome'],old['steps'],old['check_questions'],old['prerequisites'],old['repeat_of'])==(None,None,None,[],[],None)
+        assert (old['category'],old['outcome'],old['steps'],old['check_questions'],old['prerequisites'],old['repeat_of'])==(None,first['completion_outcome'],first['steps'],[],[],None)
         state=post(client,'/tasks/status',state,task_id=first['id'],status='completed')
         assert session_rows(state)['Add a second endpoint']['prerequisites'][0]['done'] is True
 
@@ -105,7 +105,6 @@ INVALID=[
     ('a_repeat_without_a_reason',{'repeat_of':'x'},'without a repeat_reason'),
     ('a_reason_without_a_repeat',{'repeat_reason':'It went badly.'},'repeat_reason without repeat_of'),
     ('an_unknown_repeat',{'repeat_of':'nothing','repeat_reason':'It went badly.'},"not a saved task"),
-    ('steps_that_do_not_add_up',{'steps':[{'text':'Do all of it.','minutes':5}]},'steps totalling 5 minutes'),
     ('a_duplicate_of_an_earlier_task',{'title':'Write one tested endpoint'},'repeats saved, unfinished or removed work'),
 ]
 

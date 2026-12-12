@@ -28,7 +28,7 @@ from app.planning.tasks import ensure_tasks, project_assignments
 from app.schemas.base import Mutation
 from app.schemas.planner import Workspace
 from app.schemas.roadmap import OperationAccepted, PlannerConfig
-from app.schemas.weeks import CarryDecision, GenerateWeek, ReviewCarryover
+from app.schemas.weeks import CarryDecision, GenerateWeek, ReviewCarryover, TaskBrief
 
 MAX_WEEK_BYTES=256*1024
 MAX_ACTIVE_BYTES=3*1024*1024
@@ -92,9 +92,21 @@ def window_access(window, outline, account, now, *, exempt=False):
     end = access_end(account)
     needs_token = end is None or window['start'] >= end
     if needs_token:
-        today = singapore_day(now)
-        end = max(end or today, today) + timedelta(days=7)
+        end = token_access_end(window['start'], now)
     return {**window, 'end': min(window['end'], end), 'needs_token': needs_token}
+
+
+def token_access_end(start, now):
+    """The exclusive end of the seven days one week token buys for a window opening on start, counted from today when start has passed."""
+    return max(start, singapore_day(now)) + timedelta(days=7)
+
+
+WEEK_TOKEN_CONSENT = 'Planning this week uses one week token. Confirm to spend it.'
+
+
+def check_token_consent(window, consented):
+    if window['needs_token'] and not consented:
+        raise Problem(WEEK_TOKEN_CONSENT, 409, 'week_token_confirmation_required')
 
 
 def check_week_allowance(account, window):
@@ -190,7 +202,7 @@ def unfinished(plan,capacity):
     return result
 
 def planning(state,now,config=None,ignore_candidate=False,*,account):
-    """Which window can be planned now, and why. Next week opens on its planning day: the reset day on Premium, the window's last day on Free."""
+    """Which window can be planned now, and why. Next week can be planned at any time; `plan_day` is when it is planned by default: the reset day on Premium, the window's last day on Free."""
     outline=state.get('outline_active');active=state.get('active')
     if not outline or not active:return None
     config=config or saved_config(state);capacity=Capacity(config,now)
@@ -223,8 +235,7 @@ def planning(state,now,config=None,ignore_candidate=False,*,account):
         result.update(action='plan_this',**dates(current),available=True,reason='week_unplanned')
     elif following and not following['block']:
         starter=free and following['key'] in starter_weeks(outline)[1:]
-        opened=starter or done or today>=plan_date
-        result.update(action='plan_next',**dates(following),available=opened,reason='starter_week' if starter else 'week_done' if done else 'plan_day' if opened else 'waiting')
+        result.update(action='plan_next',**dates(following),available=True,reason='starter_week' if starter else 'week_done' if done else 'plan_day' if today>=plan_date else 'early')
     result['focus']=next((week['objective'] for week in outline.get('weeks',[]) if week['week_start']==result['week_start']),None)
     return result
 
@@ -505,7 +516,9 @@ def new_task_room(draft,pending,config,target,routines,scope,feedback):
 
 def unnumbered_practice(item):
     """A task that mentions LeetCode but names no problem number."""
-    text=' '.join([item.title,item.label,item.instructions,item.description,*(step.text for step in item.steps),*item.materials])
+    parts=[item.title,item.label,item.instructions]
+    if not isinstance(item,TaskBrief):parts.extend([item.description,*(step.text for step in item.steps),*item.materials])
+    text=' '.join(parts)
     return bool(re.search(r'leet\s*code',text,re.I)) and not re.search(r'leet\s*code\s*(?:#|no\.?\s*|problem\s*)?\d{1,4}\b',text,re.I)
 
 def snapshot(task):
@@ -517,7 +530,8 @@ def week_basis(outline,existing,start,end,pending):
     inside=[snapshot(t) for t in tasks if any(start<=day_of(s['date'])<end for s in t.get('schedule',[])) or t.get('anytime_date') and start<=day_of(t['anytime_date'])<end]
     return digest({'outline':[outline['id'],outline['revision']],'week':sorted(inside,key=lambda t:t['id']),'pending':sorted([snapshot(t) for t in pending],key=lambda t:t['id'])})
 
-def last_week_summary(existing,week):
+def last_week_summary(existing,week,capacity=None):
+    """The seven days before `week`: tasks and minutes planned and completed, mean self-ratings and, given `capacity`, the unfinished tasks there that still have sessions to come."""
     tasks=[t for t in (ensure_tasks(copy.deepcopy(existing)) if existing else []) if not t.get('removed')]
     previous=week-timedelta(days=7)
     members=[t for t in tasks if any(previous<=day_of(s['date'])<week for s in t.get('schedule',[])) or t.get('anytime_date') and previous<=day_of(t['anytime_date'])<week]
@@ -525,8 +539,13 @@ def last_week_summary(existing,week):
     ratings=[t['self_rating'] for t in done if t.get('self_rating')]
     mean=lambda name:round(sum(r[name] for r in ratings if r.get(name))/max(1,sum(1 for r in ratings if r.get(name))),1) if any(r.get(name) for r in ratings) else None
     minutes=lambda t:t['estimated_minutes'] if t.get('anytime_date') else sum(s['duration_minutes'] for s in t.get('schedule',[]) if previous<=day_of(s['date'])<week)
-    return {'tasks_planned':len(members),'tasks_completed':len(done),'minutes_planned':sum(minutes(t) for t in members),
+    result={'tasks_planned':len(members),'tasks_completed':len(done),'minutes_planned':sum(minutes(t) for t in members),
         'minutes_completed':sum(minutes(t) for t in done),'average_difficulty':mean('difficulty'),'average_confidence':mean('confidence')}
+    if capacity:
+        ahead=lambda t:[s for s in t.get('schedule',[]) if previous<=day_of(s['date'])<week and not slot_passed(s,capacity)]
+        upcoming=[t for t in members if t['status']!='completed' and (ahead(t) or not t.get('schedule') and t.get('anytime_date') and day_of(t['anytime_date'])>=capacity.today)]
+        result.update(tasks_upcoming=len(upcoming),minutes_upcoming=sum(sum(s['duration_minutes'] for s in ahead(t)) or t['estimated_minutes'] for t in upcoming))
+    return result
 
 def first_open_week(state,outline,config,now,*,premium=False,replan=False):
     """The window a new outline should open with: the first window from today that can hold study, named as `windows` names it.
@@ -744,7 +763,8 @@ def queue_first_week(state,config,now,*,premium,replan=False):
 def register_week_routes(app,context,mutate,worker):
     prefix='/api/v1/roadmaps/planner/weeks'
     @app.post(prefix+'/generate',status_code=202,response_model=OperationAccepted,
-        responses={429:{'model':ErrorView,'description':WEEK_ALLOWANCE_DESCRIPTION}})
+        responses={409:{'model':ErrorView,'description':'The week or workspace changed, or a required token spend was not confirmed (week_token_confirmation_required).'},
+                   429:{'model':ErrorView,'description':WEEK_ALLOWANCE_DESCRIPTION}})
     async def generate(body:GenerateWeek,request:Request,account=Depends(authenticated)):
         row=await thread(app.state.store.load,account['id']);state=planner_state(row);now=app.state.clock()
         key=str(body.mutation_id)
@@ -760,8 +780,9 @@ def register_week_routes(app,context,mutate,worker):
                 raise Problem('There is no failed first week to retry for this outline.',409,'week_not_found')
             config=saved_config(state,periods=(source.get('planning_defaults') or {}).get('availability_periods'));block=week_block(state,body.week_start)
             window=find_window(state,config,now,body.week_start.isoformat(),premium=account_type(account)=='premium',accepted=bool(block))
-            window=window_access(window,outline,account,now,exempt=body.retry_first_week and body.revision)
+            window=window_access(window,outline,account,now,exempt=body.revision)
             check_week_allowance(account,window)
+            check_token_consent(window,body.confirm_token)
             if body.replan_request and not body.revision:raise Problem('A task can only be re-planned by revising its accepted week.',422,'validation')
             if body.revision:
                 if not block:raise Problem('There is no accepted week to revise.',409,'week_not_found')
@@ -770,8 +791,6 @@ def register_week_routes(app,context,mutate,worker):
                 open_week=planning(state,now,config,ignore_candidate=True,account=account)
                 if not open_week or open_week['week_start']!=body.week_start.isoformat():
                     raise Problem('This week cannot be planned yet. Plan the current week first.',409,'week_not_open')
-                if not open_week['available']:
-                    raise Problem(f"Next week opens for planning on {open_week['plan_day']}, or as soon as every task this week is done.",409,'week_not_open')
             candidate_base,_=revision_basis(state['active'],block,now,config,end=window['end']) if body.revision else (state['active'],[])
             candidate=state.get('week_candidate') or {}
             if candidate.get('week_start')==body.week_start.isoformat() and bool(candidate.get('replaces_block_id'))==body.revision and candidate.get('outline_id')==outline['id'] \

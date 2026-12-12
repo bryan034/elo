@@ -74,7 +74,7 @@ class Upstream:
         return {**account, 'profile': profile, 'token':token}
 
 MAX_CONTEXT_BYTES=300000
-GENERATION_SCHEMAS=frozenset({'OutlineDraft','WeekDraft'})
+GENERATION_SCHEMAS=frozenset({'OutlineDraft','WeekDraft','TaskDesignBatch'})
 UNCAPPED_SCHEMAS=frozenset({'OutlineDraft'})
 MODEL_ROUNDS=2
 LEASE_SECONDS=120

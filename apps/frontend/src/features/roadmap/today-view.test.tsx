@@ -50,7 +50,7 @@ it('opens milestones from the address with Progress marked as the current tab', 
 
 const sessionOf = (fields: Partial<Session>): Session => ({ id: 's1', task_id: 't1', title: 'Write the handler.', instructions: 'Write it.', completion_criterion: 'The test passes.', date: '2030-01-09', start_time: '09:00', duration_minutes: 55, status: 'scheduled', missed: false, origin: 'generated', kind: 'study', milestone_key: 'm1', skills: [{ name: 'Python', canonical_skill_id: 'python', gap_id: 'python' }], ...fields });
 const day = [
- sessionOf({ description: 'Build a small endpoint. 1. Read the routing guide. 2. Write the handler and its test.', materials: ['FastAPI tutorial https://fastapi.tiangolo.com/tutorial/', 'LeetCode 1. Two Sum', 'Suggested material: your own editor'], skill_gains: [{ name: 'Python', canonical_skill_id: 'python', gap_id: 'python', points: 0.2 }] }),
+ sessionOf({ description: 'Build a small endpoint. 1. Read the routing guide. 2. Write the handler and its test.', materials: ['FastAPI tutorial https://fastapi.tiangolo.com/tutorial/', 'LeetCode 1. Two Sum', 'Suggested material: your own editor'], skill_gains: [{ name: 'Python', canonical_skill_id: 'python', gap_id: 'python', points: 0.2, level: 3, target: 6, projected_level: 3.2 }] }),
  sessionOf({ id: 's2', task_id: 't2', title: 'Read the request docs.', start_time: '09:55', duration_minutes: 30, status: 'completed', completed_at: '2030-01-09T02:30:00Z' }),
  sessionOf({ id: 's3', task_id: 't3', title: 'Note three questions.', start_time: null, duration_minutes: 20 }),
  sessionOf({ id: 's4', task_id: 't4', title: 'Refactor the router.', start_time: '14:00', duration_minutes: 60 }),
@@ -154,7 +154,7 @@ it('opens a task as a dialog with its steps, linked materials, skills and what f
  expect(new URL(search.getAttribute('href')!).searchParams.get('q')).toBe('site:leetcode.com/problems LeetCode 1. Two Sum');
  expect(within(dialog).getByText('Suggested material: your own editor')).toBeVisible();
  const gains = within(dialog).getByRole('group', { name: 'Finishing this adds' });
- expect(gains).toHaveTextContent('Python 3 +0.2 / 6 role target');
+ expect(gains).toHaveTextContent('Python 3 +0.2 → 3.2 / 6 role target');
  expect(within(gains).getByRole('img', { name: 'Python, level 3 of 6 role target, adds 0.2 on completion' })).toBeVisible();
  expect(within(dialog).getByRole('textbox', { name: 'Notes for Write the handler.' })).toBeVisible();
  expect(within(dialog).queryByRole('radiogroup')).not.toBeInTheDocument();

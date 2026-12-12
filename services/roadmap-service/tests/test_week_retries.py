@@ -12,7 +12,8 @@ from test_week_task_fields import detailed
 from app.main import create_app
 from app.planning.weeks import arrange, settle_objective_minutes
 from app.schemas.roadmap import PlannerConfig
-from app.schemas.weeks import ObjectiveChange, WeekDraft
+from app.schemas.weeks import ObjectiveChange
+from test_planner_flow import DetailedWeek
 
 TITLES=('Sketch the routes','Model the records','Write the handlers','Validate the input','Handle the errors','Test the endpoints','Document the setup')
 FIRST=week_draft([assignment()])
@@ -102,7 +103,7 @@ def test_a_revised_brief_takes_its_minutes_from_its_items_not_from_the_model():
 def test_a_revised_week_without_closing_plans_keeps_its_saved_minutes():
     change={'week_start':'2030-01-21','objective':'Advance the API','expected_outcome':'A passing test.','estimated_minutes':999,'milestone_key':'m1','reason':'Adjust.'}
     outline={'weeks':[{'week_start':'2030-01-21','estimated_minutes':120}]}
-    draft=WeekDraft.model_validate(week_draft(objective_changes=[change]))
+    draft=DetailedWeek.model_validate(week_draft(objective_changes=[change]))
     settle_objective_minutes(draft,outline)
     assert draft.objective_changes[0].estimated_minutes==120
     settle_objective_minutes(draft,{**outline,'closing_plans':[{'ref':'job:python'}]})
@@ -121,6 +122,6 @@ def test_arrange_says_whether_a_task_had_no_slot_or_waited_on_an_unplaced_one():
 
 def test_a_task_takes_as_many_as_twenty_steps():
     steps=[{'text':f'Do part {n}.','minutes':3} for n in range(21)]
-    WeekDraft.model_validate({**week_draft(),'tasks':[detailed('t','Read and solve',60,steps=steps[:20])]})
+    DetailedWeek.model_validate({**week_draft(),'tasks':[detailed('t','Read and solve',60,steps=steps[:20])]})
     with pytest.raises(ValidationError):
-        WeekDraft.model_validate({**week_draft(),'tasks':[detailed('t','Read and solve',60,steps=steps)]})
+        DetailedWeek.model_validate({**week_draft(),'tasks':[detailed('t','Read and solve',60,steps=steps)]})

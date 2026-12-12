@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { deviceTimeZone } from '@/features/profile/planning-preferences';
+import { CalendarConnections } from '@/features/calendar/calendar-connections';
 import type { Comparison } from '@/features/assessment/comparison';
 import { openPremium } from '@/lib/api/premium';
 import { roadmapApi } from '@/lib/api/roadmap';
@@ -110,8 +111,8 @@ function FocusDays({ days, max, onChange }: { days: number; max: number; onChang
 const studyLimit = (weeklyMinutes: number | null) => {
  if (!weeklyMinutes) return 'your daily hours';
  const total = Math.round(weeklyMinutes / 7); const whole = Math.floor(total / 60); const rest = total % 60;
- if (!rest) return `${whole} ${whole === 1 ? 'hour' : 'hours'}`;
- return whole ? `${whole}h ${rest}m` : `${rest}m`;
+ if (!rest) return `${whole} ${whole === 1 ? 'hour' : 'hours'} a day`;
+ return `${whole ? `${whole}h ${rest}m` : `${rest}m`} a day`;
 };
 
 const blockSign = (event: KeyboardEvent<HTMLInputElement>) => { if (event.key === '-' || event.key === '+' || event.key === 'e' || event.key === 'E') event.preventDefault(); };
@@ -474,19 +475,20 @@ export function SettingsPanel({ processing = false, workspace, settings, evaluat
   </> },
   { name: 'Next week planning', required: false, filled: true, content: <>
    {premium ? <>
-    <p className="road-clause">and plan the next week on <Weekdays selected={config.plan_day ?? lastDay} onChange={plan_day => update({ plan_day })} /></p>
-    <p className="small road-hint">Pip automatically plans next week on this day, or when all of the week’s tasks are done.</p>
+    <p className="road-clause">and end my study week on <Weekdays selected={config.plan_day ?? lastDay} onChange={plan_day => update({ plan_day })} /></p>
+    <p className="small road-hint">Pip plans automatically on this day if you haven’t already. You can plan next week at any time.</p>
    </> : <>
-    <button type="button" className="road-locked" onClick={() => openPremium('roadmap')} aria-label="Choose the day Pip plans your next week with Premium">
-     <span className="road-clause">and plan the next week on <span className="weekdays" aria-hidden="true">{days.map((day, index) => <span key={day} className={`weekday${index === lastDay ? ' on' : ''}`}>{day[0]}</span>)}</span></span>
+    <button type="button" className="road-locked" onClick={() => openPremium('plan')} aria-label="Choose when your study week ends with Premium">
+     <span className="road-clause">and end my study week on <span className="weekdays" aria-hidden="true">{days.map((day, index) => <span key={day} className={`weekday${index === lastDay ? ' on' : ''}`}>{day[0]}</span>)}</span></span>
     </button>
-    <p className="small road-hint">Choosing this day is a Premium feature. On Free, each week runs for seven days from its first day, and you plan the next one on its last day or once you finish everything.</p>
+    <p className="small road-hint">Free weeks last seven days. You can plan next week at any time. Premium lets you choose when each week ends.</p>
    </>}
    {featureFlags.settings && featureFlags.roadmapSettings && <Link href="/settings/roadmap" className="text-link">More roadmap settings</Link>}
   </> },
   { name: 'Recurring study blocks', required: true, filled: !empty.has('blocks'), todo: 'Add at least one study block.', codes: ['no_blocks'], flag: needsRoom ? `Add study times on ${shortList} so the extra hours fit.` : undefined, content: <>
+   <CalendarConnections />
    <p className="road-clause">at these times each week:</p>
-   <p className="small road-hint">Pip plans only in these times, up to {studyLimit(config.weekly_minutes)} a day, and doesn’t need to fill them all. If your plan needs more, the Overview suggests more study time.</p>
+   <p className="small road-hint">Pip only schedules sessions inside these times, up to {studyLimit(config.weekly_minutes)}, and still skips anything busy in your synced calendars. It doesn’t need to fill them all. If your plan needs more, the Overview suggests more study time.</p>
    <StudyWeek blocks={config.blocks} blackouts={config.blackouts} shortfalls={needsRoom ? shortfalls : []} startDate={start} targetDate={target} datesPending={settings.datesPending} frozen={frozen} sessionMinutes={config.preferred_session_minutes} setBlocks={blocks => update({ blocks })} setBlackouts={blackouts => update({ blackouts })} />
    {blackoutPeriods.map(period => <p className="small road-note" key={period.start_date}>You saved no availability from {period.start_date} to {period.end_date}. <button type="button" className="settings-link" onClick={() => update({ blackouts: [...config.blackouts, dailyBlackout(period.start_date, period.end_date)] })}>Add as blackout</button></p>)}
    {reduced.map(period => <p className="small road-note" key={period.start_date}>You saved {period.weekly_hours} hours a week from {period.start_date} to {period.end_date}. {config.apply_reduced_periods === false ? 'Automatic target reduction is off in Settings → Roadmap.' : 'Your weekly target is reduced automatically for these dates.'}</p>)}

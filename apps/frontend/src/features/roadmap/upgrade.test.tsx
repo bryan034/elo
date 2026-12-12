@@ -30,9 +30,10 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); });
 it('unlocks a later week when session re-validation shows the account upgraded', async () => {
  render(<ProfileProvider><RoadmapPlanner/></ProfileProvider>);
+ fireEvent.click(await screen.findByRole('button', { name: 'Plan next week' }));
  expect(await screen.findByRole('button', { name: 'Buy a week token' })).toBeEnabled();
  expect(screen.getByRole('button', { name: 'See Premium' })).toBeEnabled();
- expect(screen.queryByRole('button', { name: 'Plan next week' })).toBeNull();
+ expect(screen.queryByRole('form')).toBeNull();
  plan = 'premium';
  act(() => { document.dispatchEvent(new Event('visibilitychange')); });
  await waitFor(() => expect(screen.queryByRole('button', { name: 'Buy a week token' })).toBeNull());
@@ -41,10 +42,11 @@ it('unlocks a later week when session re-validation shows the account upgraded',
 });
 it('re-checks the session when a premium limit is reached and closes the dialog after an upgrade', async () => {
  render(<ProfileProvider><RoadmapPlanner/><PremiumDialog/></ProfileProvider>);
+ fireEvent.click(await screen.findByRole('button', { name: 'Plan next week' }));
  const upgrade = await screen.findByRole('button', { name: 'See Premium' });
  const before = sessions; plan = 'premium';
  fireEvent.click(upgrade);
- expect(screen.getByRole('dialog', { name: 'Plan your career without the waiting.' })).toHaveTextContent('Get more weeks of full task details');
+ expect(screen.getByRole('dialog', { name: 'Plan your career without the waiting.' })).toHaveTextContent('elo Premium');
  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
  expect(sessions).toBe(before + 1);
  expect(screen.queryByRole('button', { name: 'Buy a week token' })).toBeNull();
@@ -52,9 +54,10 @@ it('re-checks the session when a premium limit is reached and closes the dialog 
 });
 it('keeps the dialog open when the re-check still shows a free account', async () => {
  render(<ProfileProvider><RoadmapPlanner/><PremiumDialog/></ProfileProvider>);
+ fireEvent.click(await screen.findByRole('button', { name: 'Plan next week' }));
  const upgrade = await screen.findByRole('button', { name: 'See Premium' });
  const before = sessions;
  fireEvent.click(upgrade);
  await waitFor(() => expect(sessions).toBe(before + 1));
- expect(screen.getByRole('dialog', { name: 'Plan your career without the waiting.' })).toHaveTextContent('Get more weeks of full task details');
+ expect(screen.getByRole('dialog', { name: 'Plan your career without the waiting.' })).toHaveTextContent('elo Premium');
 });

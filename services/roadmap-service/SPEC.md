@@ -47,14 +47,44 @@ session. Every action but add must name a listed session. A failed action change
 does not stop the others, and the reply ends with a fixed sentence for each outcome. A turn with
 task actions replans no week and revises no outline; without a roadmap it changes no task and says
 one is needed.
+
+Before running the chat model, Pip asks OpenAI Decisions whether the latest message requests a whole
+new next week. At confidence 0.9 or higher, the operation saves a fixed assistant reply directing
+the user to **Plan next week** on the Roadmap page. It leaves settings and the plan unchanged.
+Questions about navigation, existing weeks, single tasks and individual days remain available in chat.
+When the chat model resolves a week request to the unplanned next window, the service gives the
+same redirect. Adviser replies never open the preference check-in or spend a token.
+
+On Free, a second question in the same request checks task curation against inclusive ranges
+of visible dates from today in the planner time zone. The input includes the latest message
+and the previous Roadmap assistant reply to interpret short answers. An outside-access answer
+at confidence 0.6 or higher prevents task design. The adviser asks for the title, steps and date,
+then uses a manual add with the user's own details. For an outside-access verdict, the title,
+steps and any completion criterion must come from user messages in the adviser's 12-message
+context. The service also checks the resolved dates
+before design and again before saving. `POST /planner/tasks/curate` uses only the curation
+question on Free and returns `402 premium_required` with accessible dates and the same request
+for details when access is missing. Past dates return `422 past_date`. Premium skips the access
+question. For allowed work, the model uses weekly briefs, nearby tasks, recent visible completed
+work and the backlog to choose a specific next exercise without repeating earlier work.
+
+`ROADMAP_DECISIONS_MODEL` defaults to `gpt-6-luna`, `ROADMAP_DECISIONS_BASE_URL` to
+`https://api.openai.com/v1` and `ROADMAP_DECISIONS_TIMEOUT_SECONDS` to 5 (1–15 seconds).
+The endpoint requires HTTPS without credentials, query or fragment. A blank
+`ROADMAP_DECISIONS_API_KEY` reuses `ROADMAP_LLM_API_KEY` only when both base URLs are OpenAI v1.
+Missing credentials, provider failures and unusable answers leave the normal adviser and
+deterministic checks in place. For each answer, the lower of confidence and the selected
+choice's probability applies when both are present.
+
 A message asking to replan a whole week (for example "replan my week 1" or
 "make this week lighter") sets `week_replan` in the model output: the `week_start` of
 the outline week it means (numbered from 1, or "this week", "next week" or a named date, resolved
 from today in the user's time zone), any dates named and a short instruction; a day the user
 cannot study is also saved as a once blackout. `app/planning/chat_weeks.py` treats it as
 untrusted: it resolves the planning window, and the account may replan an accepted week the
-week rules let it revise, or the week open for planning; a Free account also needs its week
-allowance, as on `POST /planner/weeks/generate`. Inside access, the week agent revises (or plans)
+week rules let it revise, or plan an open current week. A Free account also needs its week
+allowance, as on `POST /planner/weeks/generate`; chat never spends a week token, so a window that
+needs one is left to the roadmap page, where the user confirms the spend. Inside access, the week agent revises (or plans)
 that week with the instruction and publishes it straight away, like the roadmap page does.
 Outside access, or with a named date outside the window, nothing changes, settings included, and
 the reply is a fixed message naming the days and dates the account can replan, such as "On the
@@ -131,7 +161,7 @@ edits activate the same way. Activation records a history snapshot and pace base
 `planner.first_week` for the first open week. When the outline replaces an active one, the first
 window from today that can hold study is queued even when it is an accepted week: the week agent
 then revises it against the new outline, keeping finished and touched work as any revision does,
-and this revision is exempt from the Free week token requirement. It writes to an in-memory working copy, so checkpoints
+and, like every revision, this one is exempt from the Free week token requirement. It writes to an in-memory working copy, so checkpoints
 never save an unactivated outline and a failure leaves the active roadmap unchanged. The
 `/accept` and `/discard` routes remain only to resolve an outline preview saved before automatic
 activation; a stored preview never decides `planner.outdated`.
@@ -179,8 +209,11 @@ two attempts it is `failed` with the last error. Send
 `retry_first_week: true` to `POST /planner/weeks/generate` to publish a failed first week
 against the saved outline. Planning that week by hand publishes it and also marks it `planned`.
 
-`POST /planner/weeks/generate` takes `week_start`, optional `feedback`, and `revision` for an
-already accepted week. Feedback holds `workload`, `difficulty`, `note`, `confidence`,
+`POST /planner/weeks/generate` takes `week_start`, optional `feedback`, `revision` for an
+already accepted week, and `confirm_token` (default false). A Free window that needs a week
+token is refused with `409 week_token_confirmation_required` before any model call or spend
+unless `confirm_token` is true; the worker checks consent again before spending. Revisions of an
+accepted week and windows already inside `premium_acc_access` never need a token. Feedback holds `workload`, `difficulty`, `note`, `confidence`,
 `time_available`, `adjust_days` and `skip_task_ids`, and is saved only with that week, never in
 settings. `too_much` workload accepts 70% of the new-task time. `busier` plans 75% of it and halves
 the daily hours on the `adjust_days` weekdays. `freer` plans up to 125% of it, raises the weekly
@@ -195,11 +228,43 @@ day of the week) at least seven days out, between 7 and 13 days. Each window sta
 previous one ended; after a missed window the next one starts today. Outline briefs stay keyed
 by calendar week: a window plans the briefs whose middle date falls inside it, merged into one
 brief with item minutes scaled to the time left for new work, and is named by the first of
-them. Next planning opens on the reset day (Premium) or the window's last day (Free), or once
-every task in the current window is complete; Free accounts ignore `plan_day`. No-progress
-windows can still be planned and reviewed. Accepted weeks keep their exact dates.
+them. The next window can be planned on any day, whatever the weekday or how much of the current
+window is done; planning early never moves the current window's dates or its saved work.
+`week_planning.plan_day` is the reset day (Premium) or the window's last day (Free), and
+`reason` is `early` before it, `plan_day` from it, or `week_done` once every task is complete;
+`waiting` is no longer returned. Free accounts ignore `plan_day`. No-progress windows can still
+be planned and reviewed. Accepted weeks keep their exact dates.
 
-The model writes actionable titles under 12 whitespace-separated words (at most 11, up to 160 characters), brief instructions, a required `description` with detailed numbered steps and practical completion guidance, observable criteria and effort. The week agent writes each step for a reader with no prior understanding of the task, whatever its difficulty, using as many steps as the task needs, up to 20. Description is stored on canonical editable tasks and returned in week previews, task reads and session views. New or edited task titles use the same word limit; historical titles remain readable. Older tasks without descriptions return null; no model-generated guidance is retroactively invented. Descriptions may be edited through the existing task edit API and retained in its change history.
+The week agent reads progress as it stands on the planning day. `progress.upcoming` lists
+unfinished tasks whose remaining sessions all fall between now and the window's first date, with
+`minutes_left` and `next_date`; they are treated as projected to be done, never as missed work,
+carry-over or repeats. `progress.unfinished` is the backlog (passed or deferred and not done).
+`last_week` adds `tasks_upcoming` and `minutes_upcoming`. `milestone_progress` gives each outline
+milestone's `estimated_minutes` against `completed_minutes`, `projected_minutes`,
+`backlog_minutes` and its checkpoints `reached`. Feedback is read as: `difficulty` for how hard
+recent work felt, `time_available` for the requested workload (`busier` less, `same` the usual
+hours, `freer` more) and `note` for the user's focus, shaped within the brief (prompt
+`roadmap-week-v13`). `previous_window` reviews the last accepted window before this one: its
+dates, the briefs' objectives and expected outcomes, task counts (completed, backlog, upcoming,
+rescheduled out), up to ten titles rated too hard, rated with confidence 4 or less or flagged for
+review, and its checkpoints as `reached`, `unconfirmed` (date passed) or `upcoming`. The goal is
+sent as role facts only, and milestones as key, gaps, prerequisites and outcome.
+
+Week planning has two model stages. The week agent (`WeekDraft`) returns task briefs only: key,
+title, label, category, one or two sentences of `instructions`, duration, kind, prerequisites,
+skill gains and links (milestone, brief item, checkpoint, repeat). Closing-plan task `detail`
+text is left out of its request. The service validates and schedules the briefs, then the task
+planner (`app/planning/task_agent.py`, `TaskDesignBatch`) designs each placed task in batches of
+eight, reading only the objective, the brief items it carries out with their closing-plan task
+detail as `guidance`, its checkpoints, the matching skill levels, feedback, the interview focus
+and the outcomes of its prerequisites. It returns `description`, `outcome`, `steps`,
+`check_questions`, `materials` and `completion_outcome`; dates, durations, prerequisites and
+skill links stay as scheduled. Keys missing, duplicated, with step minutes that do not add up or
+unnumbered LeetCode practice get one repair round for those keys only; when that fails the week
+fails with `model_output` and saved work is unchanged. The operation stage is `designing` while
+it runs. Both stages use the generation reasoning effort.
+
+The week agent writes actionable titles under 12 whitespace-separated words (at most 11, up to 160 characters) and brief instructions; the task planner writes a required `description` with ordered steps and practical completion guidance, observable criteria and effort. The task planner writes each step for a reader with no prior understanding of the task, whatever its difficulty, using as many steps as the task needs, up to 20. Description is stored on canonical editable tasks and returned in week previews, task reads and session views. New or edited task titles use the same word limit; historical titles remain readable. Older tasks without descriptions return null; no model-generated guidance is retroactively invented. Descriptions may be edited through the existing task edit API and retained in its change history.
 
 Each generated task also has a required `label` naming what it is for (a project, problem set, course or topic; every step of one project shares the label) and up to eight `materials`: named resources such as LeetCode problems by number and title, book chapters or documentation sections, never URLs. A project named in the learning notes, topics, goal or objective is broken into ordered step tasks. Week validation rejects a task that mentions LeetCode without a problem number. Label and materials are stored on editable tasks and returned in previews, task reads and session views; older and user-created tasks have a null label and no materials.
 
@@ -313,7 +378,7 @@ Roadmap checks the allowance before calling the model. After validating the ques
 
 Premium accounts can read the full roadmap. Free accounts can read the first two outline weeks, accepted windows, and dates strictly before the account's `premium_acc_access`. Free accounts can also read briefs whose midpoint falls before that date. An accepted window covers its own brief and any brief whose midpoint falls within the window. This includes legacy month blocks and accepted windows from a previous subscription. A generated task stays visible if it belongs to an accepted window, including when the user moves it to another date. Personal tasks are visible and editable on any date.
 
-For a non-starter window that starts before the access end, Roadmap plans through the earlier of the window end and the access end, both exclusive. Any remaining dates in a new window become available for the next plan. A window that starts on or after the access end, or has no access end, needs a week token. Roadmap drafts the dates that one token would cover and checks Profile's returned access date before publishing. If no token is available, the request returns `429 roadmap_monthly_allowance`. Profile grants eligible Free accounts one token each Singapore calendar month and extends access by seven days from the later of the current end or today's Singapore date. A capped revision preserves the existing accepted window and tasks outside the revised dates.
+For a non-starter window that starts before the access end, Roadmap plans through the earlier of the window end and the access end, both exclusive. Any remaining dates in a new window become available for the next plan. A window that starts on or after the access end, or has no access end, needs a week token and the request's `confirm_token`. One token covers seven days from the later of the window's first date and today's Singapore date, so a window planned early keeps its full seven days. Roadmap saves the validated plan snapshot, sends the window's first date as `starts_on` with the spend key `roadmap-week:<candidate id>`, and checks Profile's returned access date before publishing. The key is derived from the operation, so a retried operation never spends twice, and once a spend has extended access the window is covered and any later attempt for it spends nothing. If no token is available, the request returns `429 roadmap_monthly_allowance`. Profile grants eligible Free accounts one token each Singapore calendar month. Accepted-week revisions are exempt. A capped revision preserves the existing accepted window and tasks outside the revised dates.
 
 `GET /workspace` and `GET /learning` report `week_allowance` for Free accounts with an outline. It contains the available `week_tokens`, the nullable Singapore date `premium_acc_access`, the UTC timestamp `next_token_at` for the start of the next Singapore month, and `needs_token` for the window open for planning. Premium accounts and accounts without an outline receive null.
 
@@ -404,3 +469,11 @@ practice points in Assessment. Submitting a suggestion to Profile requires expli
 The active roadmap stores the goal target and requirement versions from Assessment. A new target makes the old roadmap read-only. Finished work and saved revisions remain available. Configuring and accepting a replacement remains available under the existing plan allowance.
 
 A refinement keeps the active roadmap usable. The workspace lists changed skills, and the task list flags outdated requirement links. Update the changed requirements in Assessment before refreshing sessions. Each refresh rewrites up to 12 eligible generated tasks or adds practice for newly added skills. New tasks use available study slots or appear as unscheduled tasks. It retires untouched future tasks for removed skills when no other task depends on them. Started, completed, edited and recurring tasks keep their definitions and history. The accepted outline and milestone estimates still describe their original scope. Generate a revised outline to revise longer-term objectives or routines.
+
+## Optional connected calendars
+
+Roadmap stores one connection per owner and provider. Google uses offline OAuth with PKCE. iCloud reads up to ten public calendar feeds, one per share link, read only and without account credentials; recurring events are expanded locally. Ten-minute, single-use consent and selection tickets are owner-bound. Google refresh tokens and iCloud links are encrypted independently of saved plan snapshots. Roadmap never stores account passwords; Apple connections saved with a password by earlier versions are removed at service start. Calendar selection permits up to ten busy sources per provider and one writable destination among them. The saved Google consent can change the selection without a new authorisation, offering writable calendars only when edit access was granted. Removing the destination calendar stops publishing and leaves its events in place; removing a provider's last calendar disconnects it. Clients receive opaque calendar identifiers, never provider identifiers or share links. The provider permission can be broader than the access elo exercises.
+
+A background pass runs every minute, with manual refresh available. It reads busy times through the next 367 days, excluding its own session mirrors. Failed reads retain the last good intervals and expose a retry message. Study blocks, extra time, breaks, blackouts and daily limits still apply. A changed calendar can move a future session or leave it unscheduled. Calendar shows unplaced tasks and sync retries them when space opens. A pending plan operation defers rescheduling until the next pass.
+
+Only timed unfinished sessions are published. A session keeps its event identity through moves. Valid external start-time changes move the session, with simultaneous elo edits and scheduling constraints taking precedence. Titles and durations come from elo. Deleting an external copy stops updates to that copy without deleting the task. Disconnecting leaves published events in place. Calendar downloads claim eligible session IDs atomically per owner. The browser cannot confirm saving a file, so cancelling a download after the claim still counts.

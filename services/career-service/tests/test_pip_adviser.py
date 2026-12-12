@@ -9,7 +9,8 @@ from app.main import create_app
 from app.schemas.pip import DESTINATIONS, MAX_REPLY_CHARS, PipTarget
 from app.workflows import pip_adviser
 from tests.pip_upstreams import Services, workspace
-from tests.test_pip_route import AUTH, ROUTE, FakeAI, profile
+from app.workflows import pip_route
+from tests.test_pip_route import AUTH, ROUTE, FakeAI, decisions_client, planning, profile
 
 ADVISER = DESTINATIONS[PipTarget.roadmap_adviser_chat].model_dump(mode='json')
 MESSAGES = '/api/v1/roadmaps/messages'
@@ -66,9 +67,9 @@ def planner(**values):
     return PipRoute(target='roadmap_adviser_chat', reply='The planner can do that.', **values)
 
 
-def ask(services, ai=None, path='/roadmap?view=week', message='Replan this week'):
+def ask(services, ai=None, path='/roadmap?view=week', message='Replan this week', decisions=None):
     upstream = httpx.AsyncClient(base_url='http://profile.test', transport=httpx.MockTransport(profile))
-    app = create_app(ai=ai or FakeAI(planner()), profile_client=upstream, **services.clients())
+    app = create_app(ai=ai or FakeAI(planner()), profile_client=upstream, decisions_client=decisions, **services.clients())
     with TestClient(app) as http:
         response = http.post(ROUTE, json={'message': message, 'path': path}, headers=AUTH)
         assert response.status_code == 200
@@ -88,6 +89,19 @@ def test_the_adviser_answers_a_planning_message_sent_from_the_roadmap(states):
         ('user', 'Replan this week', None), ('pip', ANSWER, ADVISER)]
     posted, = [request for request in services.requests if request.url.path == MESSAGES]
     assert posted.headers['authorization'] == AUTH['Authorization']
+
+
+@pytest.mark.parametrize('path', ['/roadmap', '/roadmap?view=week'])
+def test_a_next_week_request_on_the_roadmap_points_to_the_button_on_the_page_without_the_adviser(monkeypatch, path):
+    decisions, _ = decisions_client(monkeypatch, planning('plan_next_week'))
+    services, ai = Adviser(), FakeAI(planner())
+    body, saved = ask(services, ai, path, 'Plan next week for me', decisions)
+    assert body['reply'] == pip_route.PLAN_NEXT_WEEK_ON_ROADMAP_REPLY and body['destination'] is None
+    assert 'on this page' in body['reply'] and 'plan_next_week' not in body
+    assert services.sent == [] and not ai.calls
+    assert [request for request in services.requests if request.method == 'POST'] == []
+    assert [(item['role'], item['content'], item['destination']) for item in saved] == [
+        ('user', 'Plan next week for me', None), ('pip', pip_route.PLAN_NEXT_WEEK_ON_ROADMAP_REPLY, None)]
 
 
 @pytest.mark.parametrize('reject,reply', [

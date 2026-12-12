@@ -657,6 +657,17 @@ Set `SOCIALS_DB_PASSWORD` in `infrastructure/docker/.env` before starting or reb
 
 Set `SOCIALS_OPERATOR_ACCOUNT_IDS` to the comma-separated IDs of verified, onboarded Profile accounts that operate the pilot, then recreate `socials-service`. The operator API publishes real expert profiles and availability, enrolls pilot members, and lists reports. An empty operator list leaves operator actions unavailable. See the [Socials service guide](../services/socials-service/README.md) for the operator workflow.
 
+## Optional calendar sync
+
+Calendar connections are off by default. The .ics export works independently.
+Set the following in the private Docker configuration and rebuild Roadmap and the frontend. Use HTTPS outside local development.
+
+- Set `ROADMAP_CALENDAR_KEY` to a dedicated Fernet key generated with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` in the Roadmap environment. Keep it private and stable across restarts. Replacing it requires reconnecting calendars.
+- For Google, enable Calendar API for the web OAuth client identified by `GOOGLE_CLIENT_ID`. Supply `ROADMAP_GOOGLE_CLIENT_SECRET` to Roadmap and register the exact `ROADMAP_GOOGLE_REDIRECT_URI` ending in `/calendar-oauth.html`. The local default is `http://127.0.0.1:8080/calendar-oauth.html`. Configure [Google consent](https://developers.google.com/workspace/calendar/api/auth) for calendar list read access and event read or edit access. Keep callback query strings out of upstream logs.
+- For Apple, users share each iCloud calendar they want elo to read as Public and paste one `webcal://pNN-caldav.icloud.com/published/2/…` link per calendar (up to 10). Anyone with a link can view that calendar. Apple calendars are read only, and elo never asks for or stores an Apple password. Roadmap removes Apple connections saved with a password before this change at service start, so those users reconnect with a link. Stop sharing the calendar at Apple to invalidate the link.
+
+Choose calendars in Profile → Settings or before study blocks, and change or remove them later without reconnecting. To separate study sessions, create a calendar in Google first and select it as the editable destination. Disconnecting stops refreshes and leaves existing events there.
+
 ## Assessment and Roadmap adviser
 
 All user-configurable deployment inputs belong in the single ignored `infrastructure/docker/.env` file. The public [`infrastructure/docker/.env.example`](../infrastructure/docker/.env.example) documents them, including the new Assessment and Roadmap settings below. If you already have a private `.env`, add only the missing entries yourself; do not overwrite it by copying the template again. No additional environment file is needed in either service folder.
@@ -667,6 +678,9 @@ All user-configurable deployment inputs belong in the single ignored `infrastruc
 | `ROADMAP_DB_PASSWORD` | New scoped `elo_roadmap` MongoDB user/database |
 | `ASSESSMENT_LLM_API_KEY` | Server-only cloud credential for evidence comparison |
 | `ROADMAP_LLM_API_KEY` | Server-only cloud credential for adviser recommendations |
+| `ROADMAP_DECISIONS_MODEL`, `ROADMAP_DECISIONS_BASE_URL` | Optional next-week and Free task curation checks. Defaults are `gpt-6-luna` and `https://api.openai.com/v1` |
+| `ROADMAP_DECISIONS_API_KEY` | Server-only credential. Blank reuses `ROADMAP_LLM_API_KEY` only when both base URLs are OpenAI v1. Without a usable key, Roadmap skips classification and still checks planning windows and task dates |
+| `ROADMAP_DECISIONS_TIMEOUT_SECONDS` | Whole seconds from 1 to 15, default 5 |
 | `ASSESSMENT_LLM_MODEL`, `ROADMAP_LLM_MODEL` | Independent model identifiers; absent settings fall back to OpenRouter defaults |
 | `ASSESSMENT_LLM_BASE_URL`, `ROADMAP_LLM_BASE_URL` | Independent OpenAI-compatible HTTPS endpoints |
 | `ASSESSMENT_LLM_ALLOW_HTTP`, `ROADMAP_LLM_ALLOW_HTTP` | HTTP permission for synthetic fixture providers only; also requires `APP_ENV=development` |

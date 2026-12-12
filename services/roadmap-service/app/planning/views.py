@@ -31,7 +31,7 @@ def week_overview(state,config,now,outline,tasks,access):
             'planned_minutes':sum(s['duration_minutes'] for t in members for s in t.get('schedule',[]) if week<=day_of(s['date'])<=last)})
     return result
 
-def preview_sessions(state,now,visible_ids):
+def preview_sessions(state,now,visible_ids,levels):
     """The week preview as to-do rows, built on a copy: new tasks and carried work at their proposed times."""
     candidate=state['week_candidate'];outline=state['outline_candidate'] or state['outline_active']
     if not candidate or not outline:return []
@@ -48,7 +48,7 @@ def preview_sessions(state,now,visible_ids):
     shown.update(task['id'] for task in new_tasks)
     plan['editable_tasks']=[*(task for task in tasks.values() if task['id'] in visible_ids), *new_tasks]
     project_assignments(plan)
-    return [row for row in session_views(plan,now) if row['task_id'] in shown and candidate['start_date']<=row['date']<candidate['end_exclusive']]
+    return [row for row in session_views(plan,now,levels) if row['task_id'] in shown and candidate['start_date']<=row['date']<candidate['end_exclusive']]
 
 def outline_view(saved):
     outline=copy.deepcopy(saved)
@@ -92,15 +92,17 @@ def planner_view(row,source,now,active_visibility,account,default_zone=None):
     overview=overview_view(active,safe_outline,config,runway,active_weeks,visibility=active_visibility,full_source=state['active'] or state['outline_active'])
     if free and not active and state['outline_candidate']:
         overview=overview_view(None,safe_candidate,config,runway,weeks,visibility=shown_visibility,full_source=shown_outline)
+    levels=source.get('skill_levels')
     return {'config':config.model_dump(mode='json'),'config_saved':state['config'] is not None,
         'runway':runway,'inputs':plan_inputs(source),
         'active':active,'goal_alignment':goal_alignment(state['active'],source),'outdated':roadmap_outdated(state,source),'refreshable_sessions':count_session_changes(active,source,now),'active_review':plan_review(active,now),
         'outline_candidate':safe_candidate,'outline_active':safe_outline,
         'week_candidate':active_visibility.week_record(preview,visible_ids),'week_blocks':[active_visibility.week_record(block,visible_ids) for block in state['week_blocks']],'month_blocks':state['month_blocks'],
         'weeks':[shown_visibility.week(week) for week in weeks],'week_planning':week_planning,'first_week':first_week,
-        'week_allowance':week_allowance(account,state,now,config),'week_tokens':week_tokens(account),'preview_sessions':preview_sessions(state,now,visible_ids) if can_preview else [],
+        'week_allowance':week_allowance(account,state,now,config),'week_tokens':week_tokens(account),'preview_sessions':preview_sessions(state,now,visible_ids,levels) if can_preview else [],
         'task_warnings':schedule_warnings(active,now) if active else [],
-        'active_sessions':session_views(active,now) if active else [],'confirmations':state['confirmations'],
+        'calendar_unplaced':[item['task'] for item in state.get('calendar_unplaced',[]) if item['task'] in visible_ids],
+        'active_sessions':session_views(active,now,levels) if active else [],'confirmations':state['confirmations'],
         'signals':revision_signals(state,source),'outline_generated':outline_generated(state),'overview':overview,
         'retry_outline':retry_body(row,'outline_generate'),'retry_week':retry_body(row,'week_generate'),
         'week_summary':week_summary(safe_state,config,active,source,now)}

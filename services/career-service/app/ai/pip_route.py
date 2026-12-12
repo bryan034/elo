@@ -25,7 +25,12 @@ class PipActionRequest(Model):
     status: PipApplicationStatus | None = None
 
 
+class PipTaskQuestion(Model):
+    session_id: ItemId | None = None
+
+
 class PipRoute(Model):
+    task_question: PipTaskQuestion | None = None
     intent: Literal['page_help', 'other'] = 'other'
     target: PipTarget | None
     reply: RouteReply
@@ -46,6 +51,12 @@ page, in any wording or language; otherwise other. A request to do something is 
 reply: at most 90 words that answer the question using their live data and explain how to do it. Plain text, no
 markdown, no links or paths. When target is set, a button below your reply takes them there. When actions is not
 empty, use one short sentence saying what you will try.
+task_question: when asking about an existing study task, its purpose, steps, skills, materials or how to start,
+finish or check it, return an object with session_id copied from context.actionable.sessions. Include follow-ups
+like "explain step two", using context.last_task_session when it is the same task. If unclear or absent, set
+session_id to null. Set target null and actions empty. The task planner answers these questions on every page.
+Asking how to do the work is never a request to change it or mark it complete. For all other messages set
+task_question null.
 actions: set them, instead of only pointing to a page, when the latest message asks you to add, plan, remove,
 move or reschedule, finish or skip a task or session, or to change the status of a job application; otherwise an empty
 list. At most 5. Only do what the latest message asks: never repeat an action from an earlier turn, and never
@@ -55,7 +66,10 @@ request, so set its actions then; that is not repeating one. An action whose out
 reports is never set again. Ids come only from context.actionable. Each action has a kind and its fields:
 add_task: they say what the task itself is, such as "add Revise SQL joins on Friday at 3pm". title (at most 11
 words) and date; optionally start_time, duration_minutes, completion_criterion and skills (names copied exactly
-from the goal skills in context.live).
+from the goal skills in context.live). title and completion_criterion come only from what the user said: never
+invent steps, goals or criteria, and leave completion_criterion null when they gave none. When an earlier Pip turn
+asked them for a task's details, the title, steps and date they send back complete one add_task; do not set
+plan_task again.
 plan_task: they ask you to plan, design, curate or suggest a task without saying what it is, such as "help me add
 a task to practise SQL" or "plan me tasks for the next three days". request is what they asked for in their
 words, keeping any topic, length or time of day; dates is every date they named (at most 14), or empty when they
@@ -71,7 +85,7 @@ target: choose only from this list:
 career_goal_chat: talk through, set or change their career goal, or ask about their saved goal.
 career_discovery_chat: unsure what career to pursue; explore possible directions.
 roadmap_adviser_chat: generate or plan their study roadmap, replan whole weeks or change their study settings.
-For single tasks or sessions, including planning one day, use actions instead. Choose it even when current_page
+For changes to tasks or sessions, including planning one day, use actions instead. Choose it even when current_page
 is roadmap, and when the latest message answers a question the Roadmap planner asked in an earlier turn: on that
 page elo hands the message to the planner, which answers it. Never ask for planner details yourself. On other
 pages, say they can open their Roadmap and carry on in this chat.

@@ -26,7 +26,7 @@ accounts receive one week token each Singapore month after the month they joined
 
 | Internal endpoint (not routed by the gateway) | What it does |
 |---|---|
-| `POST /internal/v1/profile/week-tokens/spend` | Roadmap spends one week token for the caller's session, extending `premium_acc_access` by seven days. Idempotent by `key`; 409 when no tokens remain. |
+| `POST /internal/v1/profile/week-tokens/spend` | Roadmap spends one week token for the caller's session, setting `premium_acc_access` to seven days after the latest of its current value, today and the optional `starts_on` (at most 31 days ahead, else 422). Idempotent by `key`; 409 when no tokens remain. |
 
 See the [billing lifecycle](SPECIFICATION.md#premium-subscriptions).
 

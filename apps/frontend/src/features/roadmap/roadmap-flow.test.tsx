@@ -225,7 +225,7 @@ it('highlights the last day of the week for planning until a day is chosen', asy
  expect(within(daysGroup).getAllByRole('button').map(day => day.textContent)).toEqual(['M', 'T', 'W', 'T', 'F', 'S', 'S']);
  expect(within(daysGroup).getByRole('button', { name: 'Tuesday' })).toHaveAttribute('aria-pressed', 'true');
  expect(within(daysGroup).getAllByRole('button', { pressed: true })).toHaveLength(1);
- expect(screen.getByText(/Pip automatically plans next week on this day, or when all of the week’s tasks are done\./)).toBeVisible();
+ expect(screen.getByText(/Pip plans automatically on this day if you haven’t already. You can plan next week at any time\./)).toBeVisible();
  await new Promise(resolve => setTimeout(resolve, 350));
  expect(calls('/planner/runway')).toHaveLength(0);
  fireEvent.click(within(daysGroup).getByRole('button', { name: 'Friday' }));
@@ -234,17 +234,17 @@ it('highlights the last day of the week for planning until a day is chosen', asy
  expect(within(daysGroup).getByRole('button', { name: 'Tuesday' })).toHaveAttribute('aria-pressed', 'false');
 });
 
-it('shows next week planning as a Premium feature to Free accounts and opens Premium when it is clicked', async () => {
+it('shows custom week boundaries as a Premium feature to Free accounts and opens Premium when it is clicked', async () => {
  serve(workspace({ planner: planner({ config: config({ plan_day: null, week_start_day: 2 }) }) })); render(<RoadmapPlanner />);
  const stop = await screen.findByRole('group', { name: 'Next week planning' });
  expect(within(stop).queryByRole('group', { name: 'Planning day' })).toBeNull();
- expect(within(stop).getByText(/Choosing this day is a Premium feature\. On Free, each week runs for seven days from its first day, and you plan the next one on its last day or once you finish everything\./)).toBeVisible();
+ expect(within(stop).getByText(/Free weeks last seven days. You can plan next week at any time. Premium lets you choose when each week ends\./)).toBeVisible();
  const opened = vi.fn();
  window.addEventListener(PREMIUM_REQUIRED_EVENT, opened);
- try { fireEvent.click(within(stop).getByRole('button', { name: 'Choose the day Pip plans your next week with Premium' })); }
+ try { fireEvent.click(within(stop).getByRole('button', { name: 'Choose when your study week ends with Premium' })); }
  finally { window.removeEventListener(PREMIUM_REQUIRED_EVENT, opened); }
  expect(opened).toHaveBeenCalledTimes(1);
- expect((opened.mock.calls[0][0] as CustomEvent).detail).toEqual({ feature: 'roadmap' });
+ expect((opened.mock.calls[0][0] as CustomEvent).detail).toEqual({ feature: 'plan' });
  await new Promise(resolve => setTimeout(resolve, 350));
  expect(calls('/planner/runway')).toHaveLength(0);
 });
@@ -253,7 +253,7 @@ it('never sends the retired extra-time fields, even from an older saved config',
  const retired = Object.fromEntries([['allow_', '', true], ['', '_start', '09:00'], ['', '_end', '23:00']].map(([before, after, value]) => [`${before}overflow${after}`, value]));
  serve(workspace({ planner: planner({ config: { ...config(), ...retired } }) })); render(<RoadmapPlanner />);
  expect(screen.queryByRole('checkbox', { name: /extra time/ })).toBeNull();
- expect(await screen.findByText(/Pip plans only in these times, up to 43m a day, and doesn’t need to fill them all\. If your plan needs more, the Overview suggests more study time\./)).toBeVisible();
+ expect(await screen.findByText(/Pip only schedules sessions inside these times, up to 43m a day, and still skips anything busy in your synced calendars\. It doesn’t need to fill them all\. If your plan needs more, the Overview suggests more study time\./)).toBeVisible();
  fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'Preferred session in minutes' })).getByRole('radio', { name: '45' }));
  await waitFor(() => expect(calls('/planner/config')).toHaveLength(1), { timeout: 3000 });
  for (const [, , body] of [...calls('/planner/runway'), ...calls('/planner/config')]) expect(Object.keys(body.config).filter(key => key.includes('overflow'))).toEqual([]);
@@ -604,9 +604,13 @@ it('opens Pip as a messaging thread with Pip’s turns on the left and yours on 
  fireEvent.click(within(chat).getByRole('button', { name: 'Close chat with Pip' }));
 });
 
-it('opens the helper when a saved message failed, so it can be retried', async () => {
+it('keeps the helper closed when a saved message failed, and offers the retry once opened', async () => {
  const state = workspace({ operation: { id: 'm', status: 'failed', stage: 'failed', error: { code: 'model', detail: 'The helper could not answer.' } }, retry_request: { expected_version: 0, mutation_id: 'm', message: 'Hello', allow_partial_assessment: false } });
  serve(state); render(<RoadmapPlanner />);
+ await screen.findByRole('heading', { name: 'Roadmap' });
+ expect(screen.queryByRole('textbox', { name: 'Ask for a change' })).toBeNull();
+ expect(screen.queryByRole('button', { name: 'Retry saved message' })).toBeNull();
+ await openHelper();
  expect(await screen.findByRole('button', { name: 'Retry saved message' })).toBeVisible();
 });
 

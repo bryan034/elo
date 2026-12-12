@@ -7,10 +7,19 @@ import type { PlannerConfig, Workspace } from '@/features/roadmap/types';
 import { days } from '@/features/roadmap/settings-panel';
 import { errorText } from '@/lib/errors';
 import { featureFlags } from '@/lib/feature-flags';
+import { CalendarConnections } from '@/features/calendar/calendar-connections';
+import { ThemeSetting } from './theme-setting';
 import '@/styles/roadmap.css';
+import '@/styles/settings.css';
 
 export function SettingsPage() {
- return <section className="roadmap-adviser settings-page"><h1>Settings</h1>{featureFlags.settings && featureFlags.roadmapSettings && <Link className="review-card settings-destination" href="/settings/roadmap"><h2>Roadmap</h2><p>Set your planning week, session limits and unfinished-work preferences.</p></Link>}</section>;
+ return <section className="page on settings-home"><h1>Settings</h1>
+  <ThemeSetting />
+  <section className="settings-group">
+   <div className="settings-group-copy"><h2>Calendar sync</h2><p>Keep your study blocks and choose where to add new sessions.</p></div>
+   <CalendarConnections heading={false} />
+  </section>
+  {featureFlags.settings && featureFlags.roadmapSettings && <Link className="review-card settings-destination" href="/settings/roadmap"><h2>Roadmap</h2><p>Set your planning week, session limits and unfinished-work preferences.</p></Link>}</section>;
 }
 export function RoadmapSettingsPage() {
  const { token } = useProfile(); const [workspace,setWorkspace] = useState<Workspace | null>(null); const [draft,setDraft] = useState<PlannerConfig | null>(null); const [error,setError] = useState(''); const [busy,setBusy] = useState(false); const [saved,setSaved] = useState(false);
@@ -20,7 +29,7 @@ export function RoadmapSettingsPage() {
  async function save() {if (!workspace || !draft || !token) return; setBusy(true);setError('');try {const value = await roadmapApi<Workspace>('/planner/config', token, {config:draft, expected_version:workspace.version, mutation_id:crypto.randomUUID()});setWorkspace(value);setDraft(value.planner.config);setSaved(true);} catch(e) {setError(errorText(e,'Settings could not be saved. Reload to review the latest values.'));} finally {setBusy(false);}}
  return <section className="roadmap-adviser settings-page"><Link href="/settings" className="text-link">Settings</Link><h1>Roadmap settings</h1><p>Defaults apply until you change them. Schedule changes apply to future planning; accepted tasks stay saved.</p>{error && <div role="alert"><p>{error}</p><button className="btn ghost" onClick={() => void load()}>Reload settings</button></div>}{!draft ? <p role="status">Loading settings…</p> : <form onSubmit={e => {e.preventDefault();void save();}}><fieldset disabled={busy} className="review-card settings-grid"><legend>Weekly planning</legend>
  <label>Week starts on <select value={draft.week_start_day ?? 0} onChange={e => update({week_start_day:Number(e.target.value)})}>{days.map((d,i)=><option key={d} value={i}>{d}</option>)}</select></label>
- <label>Plan next week on <select value={draft.plan_day ?? ''} onChange={e => update({plan_day:e.target.value === '' ? null : Number(e.target.value)})}><option value="">Last day of my week</option>{days.map((d,i)=><option key={d} value={i}>{d}</option>)}</select></label><p className="small">Premium: each planning window ends on this day and Pip plans the next one then, using your progress and feedback. You can plan sooner once every task is done. Free weeks run seven days and don't use this day.</p>
+ <label>End my study week on <select value={draft.plan_day ?? ''} onChange={e => update({plan_day:e.target.value === '' ? null : Number(e.target.value)})}><option value="">Last day of my week</option>{days.map((d,i)=><option key={d} value={i}>{d}</option>)}</select></label><p className="small">Premium weeks end on this day. Pip plans the next week then if you haven’t already. Free weeks last seven days. You can plan next week at any time.</p>
  <label>Longest session (minutes) <input type="number" required min={15} max={480} value={draft.preferred_session_minutes} onChange={e => update({preferred_session_minutes:Number(e.target.value)})}/></label>
  <label>Break minutes per hour <input type="number" required min={0} max={30} value={draft.break_minutes_per_hour ?? 10} onChange={e => update({break_minutes_per_hour:Number(e.target.value)})}/></label>
  <label>Shortest session (minutes) <input type="number" required min={15} max={120} value={draft.min_session_minutes ?? 25} onChange={e => update({min_session_minutes:Number(e.target.value)})}/></label>

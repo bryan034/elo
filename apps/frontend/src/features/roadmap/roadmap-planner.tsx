@@ -46,6 +46,14 @@ function workspacePath() {
 }
 const TASK_STATUS_PATH = '/planner/tasks/status';
 
+const chatPreferenceKey = 'elo:roadmap-chat';
+function readChatPreference() {
+ try { const value = window.localStorage.getItem(chatPreferenceKey); return value === 'open' || value === 'closed' ? value : null; } catch { return null; }
+}
+function saveChatPreference(value: 'open' | 'closed') {
+ try { window.localStorage.setItem(chatPreferenceKey, value); } catch {}
+}
+
 function Planner({ token, premium }: { token: string; premium: boolean }) {
  const [buyingWeek, setBuyingWeek] = useState(false);
  const [workspace, setWorkspace] = useState<Workspace | null>(null);
@@ -54,8 +62,8 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const [text, setText] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
  const [partial, setPartial] = useState(true);
  const chatRequested = useSearchParams()?.get('chat') === '1';
- const [helperOpen, setHelperOpen] = useState(chatRequested);
- const helperDismissed = useRef(isPipChatOpen()); const helperTakesFocus = useRef(true);
+ const [helperOpen, setHelperOpen] = useState(chatRequested || readChatPreference() === 'open');
+ const helperDismissed = useRef(isPipChatOpen() || (!chatRequested && readChatPreference() === 'closed')); const helperTakesFocus = useRef(true);
  const [configuring, setConfiguring] = useState(false);
  const [studyChange, setStudyChange] = useState<StudyChange | null>(null);
  const [pending, setPending] = useState<MessageRequest | null>(null);
@@ -63,7 +71,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const pendingRef = useRef<MessageRequest | null>(null);
  const unknownMutation = useRef<{ path: string; body: unknown; method?: 'PATCH' } | null>(null); const [unknown, setUnknown] = useState(false);
  const idle = useRef(false); const ownChange = useRef(false);
- const unrecorded = useRef<{ subject: string; title: string; sent: string } | null>(null);
+ const unrecorded = useRef<{ mutationId: string; subject: string; title: string; sent: string } | null>(null);
 
  const settings = useSettingsDraft(workspace, token);
  const [autosave, setAutosave] = useState<AutosaveState>('idle');
@@ -78,7 +86,10 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   if (!latest.current?.messages.some(message => message.role === 'user' && message.content === turn.sent)) messages.push({ role: 'user', content: turn.sent });
   void recordPipChat(token, { kind: 'roadmap', subject: turn.subject, title: turn.title, messages });
  }
- useEffect(() => { if (workspace?.operation?.status !== 'pending' && workspace?.operation?.status !== 'running') recordChat(); }, [workspace]);
+ useEffect(() => {
+  if (workspace?.operation?.status === 'pending' || workspace?.operation?.status === 'running') return;
+  recordChat();
+ }, [workspace]);
  useEffect(() => () => recordChat(), []);
  function receive(value: Workspace) {
   if (!mounted.current) return;
@@ -184,18 +195,18 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   }, Math.min(1500 * 2 ** poll.failures, 15000));
   return () => clearTimeout(timer);
  }, [workspace, running, buildingWeek, generatingOutline, poll]);
- const failedMessageId = workspace?.operation?.status === 'failed' && workspace.retry_request ? workspace.operation.id : null;
- useEffect(() => { if (failedMessageId && !isPipChatOpen()) setHelperOpen(true); }, [failedMessageId]);
  useEffect(() => {
   if (!chatRequested) return;
   helperTakesFocus.current = true;
   helperDismissed.current = false;
+  saveChatPreference('open');
   notifyPageSideChatOpened();
   setHelperOpen(true);
  }, [chatRequested]);
  useEffect(() => onPipChatShown(closeHelper), []);
  function closeHelper() {
   helperDismissed.current = true;
+  saveChatPreference('closed');
   setHelperOpen(false);
   const url = new URL(window.location.href);
   if (url.searchParams.get('chat') === '1') {
@@ -233,6 +244,12 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
    }
    return true;
   } catch (failure) {
+   if (mounted.current && path === '/planner/weeks/generate' && failure instanceof RoadmapError &&
+       ['week_token_confirmation_required', 'roadmap_monthly_allowance'].includes(failure.code)) {
+    unknownMutation.current = null;
+    await load();
+    return false;
+   }
    if (mounted.current) { setError(explanation(failure)); const uncertain = !(failure instanceof RoadmapError) || failure.status >= 500; setUnknown(uncertain); if (!uncertain) unknownMutation.current = null; }
    return false;
   } finally { if (mounted.current) setBusy(false); }
@@ -259,7 +276,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   const value = request || { expected_version: latest.current!.version, mutation_id: crypto.randomUUID(), message, allow_partial_assessment: partial, empty_fields };
   setBusy(true); setError(''); setPending(value); pendingRef.current = value; if (!request && typed === text) setText(''); sequence.current++;
   try { await roadmapApi('/messages', token, value); const changing = !!(latest.current?.planner.active || latest.current?.planner.outline_active);
-   unrecorded.current = { subject: changing ? 'changes' : 'planning', title: changing ? 'Roadmap changes' : 'Roadmap planning', sent: value.message };
+   unrecorded.current = { mutationId: value.mutation_id, subject: changing ? 'changes' : 'planning', title: changing ? 'Roadmap changes' : 'Roadmap planning', sent: value.message };
    if (mounted.current) { setPending(null); pendingRef.current = null; await load(); } else recordChat(); }
   catch (failure) { if (mounted.current) { setError(explanation(failure)); if (!request && failure instanceof RoadmapError && failure.status < 500) { setText(current => current || value.message); setPending(null); pendingRef.current = null; } } }
   finally { if (mounted.current) setBusy(false); }
@@ -284,6 +301,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const showRoadmap = !!plan && !!review && !configuring;
  const blocked = !context.ready && context.availability !== 'unavailable' && !showRoadmap && !showOutline;
  const activeView = showRoadmap;
+ const returnToRoadmap = plan || planner.outline_active ? () => { setConfiguring(false); setStudyChange(null); } : null;
  const signals = planner.signals.filter(signal => !outdated || signal.kind !== 'evidence');
  const updates = signals.length + (context.availability === 'unavailable' ? 1 : 0);
  const goalName = !misaligned && context.goal ? [context.goal.role, context.goal.company].filter(Boolean).join(' · ') : plan?.assessment.role || 'Your goal';
@@ -322,7 +340,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const weekFailure = activeView && failedWeek && !failedOutline ? { message: friendlyOperationError(planningError, 'The week could not be planned. Your saved work is unchanged.') } : null;
  const weekGenerationId = running && workspace.operation?.kind === 'week_generate' ? workspace.operation.id : undefined;
  const buyWeek = () => setBuyingWeek(true);
- const weeklyPlanning = (viewWeek?: (weekStart: string) => void, openBuy = buyWeek) => <WeeklyPlanning buyWeek={openBuy} planner={planner} premium={premium} generationId={weekGenerationId} failure={weekFailure} frozen={frozen || misaligned} change={(path,data,method) => change(path,data,false,method)} viewWeek={viewWeek}/>;
+ const weeklyPlanning = (viewWeek?: (weekStart: string) => void, openBuy = buyWeek, viewedWeek: string | null = null) => <WeeklyPlanning viewedWeek={viewedWeek} buyWeek={openBuy} planner={planner} premium={premium} generationId={weekGenerationId} failure={weekFailure} requestError={error} frozen={frozen || misaligned} change={(path,data,method) => change(path,data,false,method)} viewWeek={viewWeek}/>;
  const recovery = <>
   {error && <div className="roadmap-notice" role="alert"><p>{error}</p><button className="btn ghost" disabled={busy} onClick={() => void load()}>Reload saved work</button>{pending && <button className="btn" disabled={busy || running} onClick={() => void send(pending)}>Recover sent message</button>}{unknown && <button className="btn" disabled={busy || running} onClick={() => void change('', {}, true)}>Recover saved change</button>}</div>}
   {pending && !busy && !error && <div className="roadmap-notice"><p>The sent message is awaiting confirmation.</p><button className="btn" disabled={running} onClick={() => void send(pending)}>Recover sent message</button></div>}
@@ -364,6 +382,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   {blocked && <Prerequisites issues={context.issues} />}
   {!showRoadmap && !blocked && <header className="roadmap-heading"><div><h1>Roadmap</h1>{plan && <p>Plan settings: change your schedule, then update your roadmap.</p>}</div>
    <div className="roadmap-heading-side">
+    {!showOutline && returnToRoadmap && <button type="button" className="btn ghost" onClick={returnToRoadmap}>Return to roadmap</button>}
     {running && !helperOpen && <p className="small">Your request is still being worked on. Changes are paused until it finishes.</p>}
    </div>
   </header>}
@@ -371,7 +390,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   <div id="plan-panel">
    {!configuring && !activeView && weeklyPlanning()}
    {activeView ? <RoadmapViews buyWeek={buyWeek} plan={plan!} review={review!} planner={planner} goal={goalName} version={workspace.version} frozen={frozen || misaligned} updates={updates} openSettings={openSettings} actions={actions} weeklyPlanning={weeklyPlanning} notices={notices} premium={premium} skillLevels={context.skill_levels} planWeek={weekStart => void change('/planner/weeks/generate', { week_start: weekStart })} />
-   : blocked || showOutline ? null : <>{!!plan && signals.length > 0 && <ul className="plan-updates" aria-label="Changes since this roadmap was prepared">{signals.map(signal => <li key={signal.kind + signal.message}>{signal.message}</li>)}</ul>}<SettingsPanel processing={starting} workspace={workspace} settings={settings} evaluation={evaluation} premium={premium} frozen={frozen} generate={() => void generate()} save={() => void saveSettings()} autosave={autosave} returnToReview={plan || planner.outline_active ? () => { setConfiguring(false); setStudyChange(null); } : null} studyChange={studyChange} dismissStudyChange={() => setStudyChange(current => current && { ...current, dismissed: true })} /></>}
+   : blocked || showOutline ? null : <>{!!plan && signals.length > 0 && <ul className="plan-updates" aria-label="Changes since this roadmap was prepared">{signals.map(signal => <li key={signal.kind + signal.message}>{signal.message}</li>)}</ul>}<SettingsPanel processing={starting} workspace={workspace} settings={settings} evaluation={evaluation} premium={premium} frozen={frozen} generate={() => void generate()} save={() => void saveSettings()} autosave={autosave} returnToReview={returnToRoadmap} studyChange={studyChange} dismissStudyChange={() => setStudyChange(current => current && { ...current, dismissed: true })} /></>}
 
   </div>
   {!showRoadmap && !!legacy && <details className="plan-explanation earlier-plan"><summary>Earlier plan without session times</summary><p className="small">This plan was made before timed roadmaps. It stays here for reference and isn’t part of your current roadmap.</p><ul>{legacy.tasks.filter(task => !task.removed).map(task => <li key={task.id}>{task.title} · {task.status.replaceAll('_', ' ')}</li>)}</ul></details>}

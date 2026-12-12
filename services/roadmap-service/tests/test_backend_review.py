@@ -22,7 +22,7 @@ from app.planning.weeks import (check_week, first_open_week, remaining_scope, un
     week_basis, planning, last_week_summary)
 from app.schemas.roadmap import Outline
 from app.schemas.roadmap import PlannerConfig
-from app.schemas.weeks import WeekDraft
+from test_planner_flow import DetailedWeek
 
 CONFIG=PlannerConfig.model_validate(settings(break_minutes_per_hour=10))
 EXTRA=PlannerConfig.model_validate(settings(break_minutes_per_hour=10,extra_time=True))
@@ -40,7 +40,7 @@ def outline_data():
     return value
 
 def week_errors(output, pending=(), config=CONFIG, existing=None):
-    return check_week(WeekDraft.model_validate(output),outline_data(),config,existing,[],list(pending),
+    return check_week(DetailedWeek.model_validate(output),outline_data(),config,existing,[],list(pending),
         {'week_start':'2030-01-14','target_minutes':300},{'m1':300})
 
 def test_invalid_split_is_a_validation_error_not_an_exception():

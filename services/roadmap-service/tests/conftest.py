@@ -17,3 +17,29 @@ def legacy_previews(monkeypatch):
 
     monkeypatch.setattr('app.main.activate_outline', outline_preview)
     monkeypatch.setattr('app.main.publish_week', week_preview)
+
+
+@pytest.fixture(autouse=True)
+def isolated_decisions(monkeypatch):
+    for name in ('MODEL','BASE_URL','API_KEY','TIMEOUT_SECONDS'):
+        monkeypatch.delenv('ROADMAP_DECISIONS_'+name,raising=False)
+    monkeypatch.delenv('ROADMAP_LLM_API_KEY',raising=False)
+
+
+@pytest.fixture
+def decisions(monkeypatch):
+    calls = []
+
+    def script(*responses):
+        async def post(_client,payload):
+            calls.append(payload)
+            answer = next(queue)
+            if isinstance(answer,Exception):
+                raise answer
+            return {'answers':[{'type':'choice','name':name,'choice':choice,'confidence':score}
+                               for name,(choice,score) in answer.items()]}
+        queue = iter(responses)
+        monkeypatch.setenv('ROADMAP_DECISIONS_API_KEY','synthetic')
+        monkeypatch.setattr('app.clients.decisions.DecisionsClient._post',post)
+        return calls
+    return script

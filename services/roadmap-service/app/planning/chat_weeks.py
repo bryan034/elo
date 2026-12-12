@@ -8,6 +8,9 @@ from app.planning.state import planner_state
 from app.planning.week_agent import publish_week
 from app.planning.weeks import check_week_allowance, day_of, planning, window_access, windows
 
+NEXT_WEEK_REPLY = ('I can’t plan next week from this chat. Use the Plan next week button on your Roadmap page '
+                   'to check your preferences first. I can still add or move tasks and plan individual tasks or days here.')
+
 def roadmap_weeks(outline):
     """The outline's weeks as the chat model reads them, numbered from 1."""
     starts=sorted(week['week_start'] for week in (outline or {}).get('weeks',[]))
@@ -16,7 +19,8 @@ def roadmap_weeks(outline):
 def chat_windows(state,config,now,account):
     """Every planning window from today, each marked with whether this account may replan it now.
 
-    An accepted week may be revised, and the week open for planning may be planned, as the week rules allow; a Free account also needs its week allowance.
+    Accepted weeks can be revised. An unplanned next week requires the Roadmap page. A Free account also needs its week allowance,
+    and a week that would spend a week token is left to the roadmap page, where the user confirms the spend.
     """
     premium=account_type(account)=='premium';capacity=Capacity(config,now)
     opened=planning(state,now,config,ignore_candidate=True,account=account)
@@ -24,12 +28,13 @@ def chat_windows(state,config,now,account):
     for window in windows(state,config,now,premium=premium):
         block=window['block']
         start=max(window['start'],capacity.start)
-        access=window_access({**window,'start':start},state['outline_active'] or {},account,now)
-        allowed=block in state.get('week_blocks',[]) if block else bool(opened and opened['available'] and opened['week_start']==window['key'])
+        access=window_access({**window,'start':start},state['outline_active'] or {},account,now,exempt=bool(block))
+        allowed=block in state.get('week_blocks',[]) if block else bool(opened and opened['available'] and opened['week_start']==window['key'] and not access['needs_token'])
         if allowed:
             try:check_week_allowance(account,access)
             except Problem:allowed=False
-        result.append({'key':window['key'],'start':start,'end':access['end'] if allowed else window['end'],'revise':bool(block),'allowed':allowed})
+        plan_next=bool(opened and opened['action']=='plan_next' and opened['week_start']==window['key'])
+        result.append({'plan_next':plan_next,'key':window['key'],'start':start,'end':access['end'] if allowed else window['end'],'revise':bool(block),'allowed':allowed})
     return result
 
 def day_label(day):
@@ -44,11 +49,14 @@ def listed(items):
 
 def access_reply(allowed,numbers,premium):
     """The fixed reply for a week the account cannot replan now, naming the dates it can."""
-    spans=[span(window,numbers) for window in allowed]
+    spans=[span(window,numbers) for window in allowed if not window['plan_next']]
+    upcoming=next((window for window in allowed if window['plan_next']),None)
+    redirect=f' Use Plan next week on your Roadmap page for {span(upcoming,numbers)}.' if upcoming else ''
     if premium:
-        return f'Right now you can replan {listed(spans)}. Other weeks can’t be replanned yet, so nothing changed.' if spans else 'There’s no week you can replan right now, so nothing changed.'
+        reply=f'Right now you can replan {listed(spans)}. Other weeks can’t be replanned yet, so nothing changed.' if spans else 'There’s no week you can replan right now, so nothing changed.'
+        return reply+redirect
     access=f'On the Free plan you can replan {listed(spans)}.' if spans else 'On the Free plan there’s no week you can replan right now.'
-    return access+' A week token adds seven days of Free access. Premium includes access to every week.'
+    return access+redirect+' A week token adds seven days of Free access. Premium includes access to every week.'
 
 def resolve(found,request):
     key=request.week_start.isoformat()
@@ -63,7 +71,10 @@ async def replan_from_chat(app,row,account,read_context,request,config):
     found=chat_windows(state,config,now,account)
     numbers={week['week_start']:week['week'] for week in roadmap_weeks(state['outline_active'])}
     window=resolve(found,request)
-    if not window or not window['allowed'] or any(not window['start']<=day<window['end'] for day in request.dates):
+    dates_fit=window and all(window['start']<=day<window['end'] for day in request.dates)
+    if dates_fit and window['plan_next']:
+        return NEXT_WEEK_REPLY,False
+    if not dates_fit or not window['allowed']:
         return access_reply([w for w in found if w['allowed']],numbers,account_type(account)=='premium'),False
     working=copy.deepcopy(row);planner_state(working)['config']=config.model_dump(mode='json')
     body={'week_start':window['key'],'revision':window['revise'],'feedback':None,'instruction':request.instruction}

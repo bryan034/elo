@@ -6,7 +6,7 @@ from app.planning.sessions import session_views
 from app.planning.week_agent import brief_errors, capstone_errors, window_capstones
 from app.planning.weeks import task_record
 from app.schemas.roadmap import Outline
-from app.schemas.weeks import WeekDraft
+from test_planner_flow import DetailedWeek
 from test_briefs import ROWS, item, two_steps, week
 from test_planner_flow import Scripted, Sources, client_for, configure, generate, task, week_draft
 from test_week_agent import staged
@@ -57,6 +57,8 @@ def test_the_week_agent_sees_only_open_capstones_dated_in_its_window():
     assert window_capstones(value,[],date(2030,1,7),date(2030,1,14),{'m1':1})==[]
     assert window_capstones(value,[],date(2030,1,14),date(2030,1,21),{})==[]
     assert window_capstones(value,[{'milestone_key':'m1','checkpoint_key':'api-capstone'}],date(2030,1,14),date(2030,1,21),{'m1':1})==[]
+    active={'milestones':[{'key':'m1','checkpoints':[{'key':'api-capstone','reached_at':'2030-01-19T10:00:00+00:00'}]}]}
+    assert window_capstones(value,[],date(2030,1,14),date(2030,1,21),{'m1':1},active)==[]
     value['milestones'][0]['checkpoints'][0]['reached_at']='2030-01-19T10:00:00+00:00'
     assert window_capstones(value,[],date(2030,1,14),date(2030,1,21),{'m1':1})==[]
 
@@ -64,7 +66,7 @@ def part(number,minutes=60,**changes):
     return {**task(f'c{number}',f'Build the API capstone (Part {number} of 2)',minutes),'brief_item_id':None,'checkpoint_key':'api-capstone',**changes}
 
 def capstone_draft(*tasks):
-    return WeekDraft.model_validate(week_draft(tasks))
+    return DetailedWeek.model_validate(week_draft(tasks))
 
 def test_the_week_agent_writes_each_capstone_as_parts_close_to_its_minutes():
     found=window_capstones(saved_outline(capstone()),[],date(2030,1,14),date(2030,1,21),{'m1':1})

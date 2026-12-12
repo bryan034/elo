@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from elo_shared.runtime import MemoryStore, Model
 from planner_fixtures import NOW, assessment, assignment, closing_plan, draft, roadmap_assessment, settings
-from test_planner_flow import objectives, week_draft
+from test_planner_flow import objectives, task_designs, week_draft, weekly_briefs
 from app.main import create_app
 from app.planning.outlines import ROADMAP_ASSESSMENT
 
@@ -22,13 +22,17 @@ class Sources:
         if path.endswith('/context'):return {'ready':True,'issues':[],'input_hash':'hash1','research_coverage':'no_findings','goal':{'role':'Developer','target_type':'specific_job'},'cv':{'id':'cv1','name':'synthetic.docx'},'evidence':assessment()['evidence'],'evaluation':{'freshness':'current'}}
         return {'version':0,'ready':True,'result':assessment(),'stale':False,'evaluation':{'freshness':'current'},'operation':None}
 def run_flow(monkeypatch,base,*,model='synthetic-model',parameter=None):
+    monkeypatch.setenv('ROADMAP_DECISIONS_BASE_URL','https://decisions.example.test/v1')
     monkeypatch.setenv('ROADMAP_LLM_API_KEY','synthetic-key');monkeypatch.setenv('ROADMAP_LLM_BASE_URL',base);monkeypatch.setenv('ROADMAP_LLM_MODEL',model)
     if parameter:monkeypatch.setenv('ROADMAP_LLM_TOKEN_PARAMETER',parameter)
     requests=[]
     def handler(request):
         body=json.loads(request.content);requests.append((request,body))
         sent=json.loads(body['messages'][1]['content'])
-        if 'new_task_minutes' in sent:content=week_draft([{**assignment(),'brief_item_id':sent['brief']['items'][0]['id']}])
+        if 'new_task_minutes' in sent:content=weekly_briefs(week_draft([{**assignment(),'brief_item_id':sent['brief']['items'][0]['id']}]))
+        elif 'tasks' in sent:
+            item=week_draft([assignment()])['tasks'][0]
+            content=task_designs({item['key']:item},sent)
         elif 'weekly_capacity' in sent:
             content=draft();content.pop('assignments');content.pop('gaps');content['weeks']=objectives(content,sent)
         else:content={'reply':'Saved.','settings':{'weekly_minutes':840},'revision_instruction':None}
@@ -52,7 +56,7 @@ def run_flow(monkeypatch,base,*,model='synthetic-model',parameter=None):
 
 def test_openrouter_requests_use_the_openai_sdk_and_json_output(monkeypatch):
     requests=run_flow(monkeypatch,'https://openrouter.ai/api/v1')
-    assert len(requests)==3
+    assert len(requests)==4
     for request,body in requests:
         assert str(request.url)=='https://openrouter.ai/api/v1/chat/completions'
         assert request.headers['authorization']=='Bearer synthetic-key'
@@ -65,7 +69,7 @@ def test_openai_requests_use_json_output_without_a_token_parameter(monkeypatch):
     monkeypatch.setenv('ROADMAP_LLM_REASONING_EFFORT','none')
     monkeypatch.setenv('ROADMAP_GENERATION_REASONING_EFFORT','low')
     requests=run_flow(monkeypatch,'https://api.openai.com/v1',model='gpt-6-luna',parameter='max_completion_tokens')
-    for (request,body),effort in zip(requests,('none','low','low'),strict=True):
+    for (request,body),effort in zip(requests,('none','low','low','low'),strict=True):
         assert body['model']=='gpt-6-luna' and body['reasoning_effort']==effort
         assert str(request.url)=='https://api.openai.com/v1/chat/completions' and request.headers['user-agent'].startswith('AsyncOpenAI/Python')
         assert body['response_format']=={'type':'json_object'} and 'max_tokens' not in body and 'JSON schema' in body['messages'][0]['content']

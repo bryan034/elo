@@ -12,6 +12,53 @@ async function signIn(page: Page, accountType: 'free' | 'premium' = 'free') {
 }
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
+test('asks Pip about the open task using the shared sidechat', async ({ page }) => {
+ await page.setViewportSize({ width: 1280, height: 800 });
+ await page.clock.setFixedTime(new Date('2030-01-09T01:00:00Z'));
+ await signIn(page);
+ const plan = roadmap({ assignments: [] });
+ const task: Session = {
+  id: 'session-1', task_id: 'task-1', title: 'Write a routing test', instructions: 'Write a test for the route.',
+  description: 'Start with the sample API project.', steps: [{ text: 'Assert the response status is 200.', minutes: 30 }],
+  completion_criterion: 'The test passes.', date: '2030-01-09', start_time: '19:00', duration_minutes: 30,
+  status: 'scheduled', missed: false, origin: 'generated', milestone_key: null, skills: [],
+  skill_gains: [{ name: 'Python', canonical_skill_id: 'python', points: 0.2, level: 3, projected_level: 3.2 }],
+ };
+ const state = workspace({ planner: { ...initial().planner, active: plan, active_review: review(plan), active_sessions: [task] } });
+ await page.route('**/api/v1/roadmaps/**', route => route.fulfill({ json: state }));
+ await page.route('**/api/v1/roadmaps/planner/tasks/ask', route => {
+  expect(route.request().postDataJSON()).toEqual({ task_id: task.task_id, messages: [{ role: 'user', content: 'How do I start?' }] });
+  return route.fulfill({ json: { task_id: task.task_id, reply: 'Start with one route and its expected status.' } });
+ });
+ await page.goto('/roadmap?view=day&date=2030-01-09');
+ await page.getByRole('button', { name: task.title, exact: true }).click();
+ const dialog = page.getByRole('dialog', { name: task.title });
+ await expect(dialog.getByText('Start with the sample API project.')).toBeVisible();
+ await expect(dialog.getByText('Assert the response status is 200.')).toBeVisible();
+ await expect(dialog.getByRole('button', { name: 'Copy task to clipboard' })).toHaveText('Copy task to clipboard');
+ const gains = dialog.getByRole('group', { name: 'Finishing this adds' });
+ await expect(gains).toContainText('Python 3 +0.2 → 3.2');
+ const gain = gains.getByText('+0.2', { exact: true });
+ await expect(gain).toHaveCSS('color', 'rgb(11, 90, 67)');
+ await expect(gain.locator('..')).toHaveCSS('color', 'rgb(17, 24, 39)');
+ const ask = dialog.getByRole('button', { name: 'Ask Pip', exact: true });
+ await expect(ask).toHaveCSS('background-color', 'rgb(17, 97, 73)');
+ await ask.click();
+ const panel = dialog.getByRole('region', { name: 'Ask Pip about this task' });
+ const input = panel.getByRole('textbox', { name: 'Your question about this task' });
+ await expect(input).toBeFocused();
+ await expect(input).toHaveCSS('resize', 'none');
+ await expect(input).toHaveCSS('border-top-width', '0px');
+ await input.fill('How do I start?');
+ await input.press('Enter');
+ await expect(panel.getByText('Start with one route and its expected status.')).toBeVisible();
+ await page.setViewportSize({ width: 390, height: 844 });
+ await expect(panel.getByRole('button', { name: 'Send message' })).toBeInViewport();
+ await input.press('Escape');
+ await expect(panel).toHaveCount(0);
+ await expect(ask).toBeFocused();
+});
+
 for (const surface of ['Roadmap', 'Calendar']) {
  test(`${surface} adds tasks from the week grid and opens the form from the month grid`, async ({ page }) => {
   await page.clock.setFixedTime(new Date('2030-01-09T01:20:00Z'));
@@ -345,6 +392,7 @@ test('creates an active roadmap without review, keeps progress and settings, and
  await page.route('**/api/v1/assessments/**',route=>route.fulfill({json:{version:0,stale:false,ready:true,model_available:true,result:null,operation:null,issues:[],evaluation:{freshness:'current',processing:'idle',completeness:'complete',evaluated_at:null,reasons:[]}}}));
  await page.route('**/api/v1/roadmaps/**',async route=>{
   const path=new URL(route.request().url()).pathname.replace('/api/v1/roadmaps','');requests.push(path);
+  if(path==='/calendars')return route.fulfill({json:{available:['apple','google'],connections:[],busy:[],workspace_version:state.version}});
   if(route.request().method()==='GET')return route.fulfill({json:state});
   const body=route.request().postDataJSON();
   if(path==='/planner/runway')return route.fulfill({json:runway()});
@@ -359,6 +407,8 @@ test('creates an active roadmap without review, keeps progress and settings, and
   return route.fulfill({json:state});
  });
  await page.goto('/roadmap');await expect(page.getByRole('radiogroup',{name:'Break minutes each hour'}).getByRole('radio',{name:'10'})).toBeChecked();await expect(page.getByRole('link',{name:'More roadmap settings'})).toHaveCount(0);await expect(page.getByText('Backup blocks',{exact:true})).toHaveCount(0);
+ const returnButton = page.getByRole('button', { name: 'Return to roadmap' });
+ await expect(returnButton).toHaveCount(0);
  await page.getByRole('button',{name:'Create roadmap'}).click();await expect(page.getByRole('navigation',{name:'Roadmap views'})).toBeVisible();
  const confirmation=page.getByRole('dialog',{name:'Roadmap planned!'});
  await expect(confirmation).toHaveAccessibleDescription('Overviews can be found in their respective tabs');
@@ -368,6 +418,18 @@ test('creates an active roadmap without review, keeps progress and settings, and
  await expect(page.getByRole('heading',{name:/Review your (roadmap|week)/})).toHaveCount(0);
  await expect(page.getByText('Handle error cases',{exact:true})).toHaveCount(0);
  expect(state.planner.active).not.toBeNull();
+ await page.getByRole('button', { name: /^Plan settings/ }).click();
+ await expect(returnButton).toHaveCount(2);
+ await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+ const runwayPanel = page.getByRole('region', { name: 'Your runway' });
+ const ink = await page.locator('h1').first().evaluate(node => getComputedStyle(node).color);
+ for (const label of ['h2', '.start .runway-month', '.target .runway-month', '.runway-stats div:last-child dd']) {
+  await expect(runwayPanel.locator(label)).toHaveCSS('color', ink);
+ }
+ await page.locator('.roadmap-heading').getByRole('button', { name: 'Return to roadmap' }).click();
+ await expect(page.getByRole('navigation', { name: 'Roadmap views' })).toBeVisible();
+ await page.reload();
+ await expect(page.getByRole('navigation', { name: 'Roadmap views' })).toBeVisible();
  await page.setViewportSize({width:390,height:844});expect(await noOverflow(page)).toBe(true);
  const badge = page.getByRole('button',{name:'Backlog, 0 items'}).getByText('0',{exact:true});
  await expect(badge).toHaveCSS('background-color','rgb(0, 0, 0)');
@@ -377,7 +439,13 @@ test('creates an active roadmap without review, keeps progress and settings, and
  for(const view of ['Today','Week','Month','Progress','Backlog, 0 items']){await page.getByRole('navigation',{name:'Roadmap views'}).getByRole('button',{name:view,exact:true}).click();expect(await noOverflow(page)).toBe(true);await expect(page.getByText('Handle error cases',{exact:true})).toHaveCount(0);}
  await page.getByRole('navigation',{name:'Roadmap views'}).getByRole('button',{name:'Today',exact:true}).click();await expect(page.getByRole('region',{name:'Done today'})).toContainText('0 / 1 task');await page.getByRole('button',{name:'Write one tested Python endpoint.',exact:true}).click();await expect(page.getByRole('dialog',{name:'Write one tested Python endpoint.'})).toBeVisible();expect(await noOverflow(page)).toBe(true);await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.getByRole('group',{name:'Days this week'}).getByRole('button')).toHaveCount(7);await page.getByRole('navigation',{name:'Roadmap views'}).getByRole('button',{name:'Week',exact:true}).click();await expect(page.getByRole('region',{name:'Week of Mon, 7 Jan 2030'}).getByRole('group')).toHaveCount(7);await page.getByRole('button',{name:/^Write one tested Python endpoint\., 19:00/}).click();await expect(page.getByRole('dialog',{name:'Write one tested Python endpoint.'})).toBeVisible();expect(await noOverflow(page)).toBe(true);await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);await page.getByRole('navigation',{name:'Roadmap views'}).getByRole('button',{name:'Month',exact:true}).click();await page.getByRole('button',{name:'Open milestones'}).click();expect(await noOverflow(page)).toBe(true);await expect(page.getByRole('navigation',{name:'Roadmap views'}).getByRole('button',{name:'Progress',exact:true})).toHaveAttribute('aria-current','page');await page.getByRole('navigation',{name:'Roadmap views'}).getByRole('button',{name:'Today',exact:true}).click();await page.getByRole('button',{name:'Mark done: Write one tested Python endpoint.'}).click();await page.reload();await expect(page.getByRole('button',{name:'Mark not done: Write one tested Python endpoint.'})).toBeVisible();
  await page.goto('/settings/roadmap');await expect(page.getByRole('heading',{name:'Roadmap settings'})).toHaveCount(0);await expect(page.getByLabel('Break minutes per hour',{exact:true})).toHaveCount(0);
- await page.goto('/roadmap');await expect(page.getByRole('link',{name:'Settings',exact:true})).toHaveCount(0);await page.goto('/settings');await expect(page.getByRole('heading',{name:'Settings',exact:true})).toHaveCount(0);await expect(page.getByLabel('Colour mode')).toHaveCount(0);
+ await page.goto('/roadmap');
+ await expect(page.getByRole('link',{name:'Settings',exact:true})).toHaveCount(0);
+ await page.goto('/settings');
+ await expect(page.getByRole('heading',{name:'Settings',exact:true})).toBeVisible();
+ await expect(page.getByRole('radio',{name:/Light/})).toBeChecked();
+ await expect(page.getByRole('button',{name:'Connect Google Calendar'})).toBeVisible();
+ expect(await noOverflow(page)).toBe(true);
  expect(requests.some(p=>p.includes('/months')||p==='/planner/generate'||p==='/planner/roll-forward')).toBe(false);
 });
 
@@ -471,6 +539,9 @@ test('shows Pip’s portrait beside his message in the mobile Roadmap side chat 
 
  await page.setViewportSize({ width: 1280, height: 900 });
  await page.goto('/roadmap');
+ await expect(page.getByRole('heading', { name: 'Roadmap', exact: true })).toBeVisible();
+ await expect(chat).toHaveCount(0);
+ await page.goto('/roadmap?chat=1');
  await expect(chat).toBeVisible();
  await page.getByRole('button', { name: 'Open Pip' }).click();
  const pipPanel = page.getByRole('region', { name: 'Ask Pip for help' });
@@ -598,4 +669,44 @@ test('keeps a roadmap for the previous goal visible and read-only', async ({ pag
  await expect(page.getByRole('region', {name: 'Roadmap out of date'})).toContainText('This roadmap was built for a different career goal. Regenerate your roadmap to match your new goal.');
  await expect(page.getByRole('button', {name: 'Regenerate roadmap'})).toBeVisible();
  await expect(page.getByRole('button', {name: 'Mark done: Write one tested Python endpoint.'})).toBeDisabled();
+});
+
+test('Profile settings persist dark mode and connect a calendar through the consent popup', async ({ page }) => {
+ await signIn(page);
+ const status = { available: ['google', 'apple'], connections: [], busy: [], workspace_version: 0 };
+ await page.route('**/api/v1/roadmaps/calendars**', route => {
+  const path = new URL(route.request().url()).pathname;
+  if (path.endsWith('/google')) {
+   expect(route.request().postDataJSON()).toEqual({ edit: true });
+   return route.fulfill({ json: { url: 'https://accounts.google.com/test-consent', state: 'test-state' } });
+  }
+  if (path.endsWith('/discover')) {
+   expect(route.request().postDataJSON()).toEqual({ provider: 'google', code: 'synthetic', state: 'test-state' });
+   return route.fulfill({ json: { ticket: 'ticket', calendars: [{ id: 'one', name: 'Study', writable: true, selected: false, destination: false }] } });
+  }
+  if (path.endsWith('/connect')) {
+   expect(route.request().postDataJSON()).toEqual({ ticket: 'ticket', selected: ['one'], destination: 'one' });
+   return route.fulfill({ json: { ...status, connections: [{ provider: 'google', calendars: [{ id: 'study', name: 'Study' }], destination: 'Study', synced_at: null, error: null }] } });
+  }
+  return route.fulfill({ json: status });
+ });
+ await page.context().route('https://accounts.google.com/test-consent', route => route.fulfill({
+  status: 302, headers: { location: 'http://127.0.0.1:3000/calendar-oauth.html?code=synthetic&state=test-state' }
+ }));
+ await page.goto('/profile');
+ await page.locator('.profile-hero').getByRole('link', { name: 'Settings' }).click();
+ await page.getByRole('radio', { name: /Dark/ }).check();
+ await page.reload();
+ await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+ await expect(page.getByRole('radio', { name: /Dark/ })).toBeChecked();
+ await page.getByRole('button', { name: 'Connect Google Calendar' }).click();
+ await page.getByRole('radio', { name: /Read and add study sessions/ }).check();
+ await page.getByRole('button', { name: 'Continue to Google' }).click();
+ await page.getByLabel('Add elo sessions to').selectOption('one');
+ await page.getByRole('button', { name: 'Connect', exact: true }).click();
+ await expect(page.getByText('Adding study sessions to Study')).toBeVisible();
+ await page.setViewportSize({ width: 390, height: 844 });
+ await page.getByRole('button', { name: 'Connect Apple iCloud Calendar' }).click();
+ await expect(page.getByLabel('iCloud calendar link')).toBeVisible();
+ expect(await noOverflow(page)).toBe(true);
 });

@@ -191,5 +191,5 @@ it('restores the chosen session once typed hours make room again', async () => {
 it.each([[1260, 'up to 3 hours a day'], [630, 'up to 1h 30m a day'], [315, 'up to 45m a day']])('states the daily limit for %i weekly minutes in the study blocks hint', async (weekly_minutes, limit) => {
  served(workspace({ planner: planner({ config: config({ weekly_minutes }) }) }));
  render(<RoadmapPlanner />);
- expect(within(await stop('Recurring study blocks')).getByText(new RegExp(`Pip plans only in these times, ${limit}, and doesn’t need to fill them all\\. If your plan needs more, the Overview suggests more study time\\.`))).toBeVisible();
+ expect(within(await stop('Recurring study blocks')).getByText(new RegExp(`Pip only schedules sessions inside these times, ${limit}, and still skips anything busy in your synced calendars\\. It doesn’t need to fill them all\\. If your plan needs more, the Overview suggests more study time\\.`))).toBeVisible();
 });

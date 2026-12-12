@@ -383,6 +383,26 @@ users --> assessment_skill_chats : owner API
 roadmap_workspaces --> assessment_skill_practice : private Assessment API
 users --> assessment_comparison_snapshots : owner API
 assessment_workspaces --> skill_gap_analyses : current immutable result
+class calendar_connections {
+    +String _id
+    +int version
+    +CalendarLink google
+    +CalendarLink apple
+    +Date until
+}
+class calendar_exports {
+    +String _id
+    +String[] sessions
+    +int version
+}
+class calendar_tickets {
+    +String owner
+    +String payload
+    +Date expires_at
+}
+users --> calendar_connections : owner API
+users --> calendar_exports : owner API
+users --> calendar_tickets : temporary consent
 users --> roadmap_workspaces : owner API
 roadmap_workspaces --> roadmaps : automatic or reviewed activation and history
 roadmap_assessments --> skill_gap_analyses : source Evaluation

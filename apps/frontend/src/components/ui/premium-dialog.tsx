@@ -1,16 +1,15 @@
 "use client";
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
-import Link from 'next/link';
-import { billingRedirect, billingStatus, formatPrice, type WeekPrice } from '@/lib/api/billing';
+import { billingRedirect } from '@/lib/api/billing';
 import { PREMIUM_REQUIRED_EVENT, type PremiumFeature } from '@/lib/api/premium';
 import { errorText } from '@/lib/errors';
+import { BuyWeekDialog } from '@/features/profile/buy-week-dialog';
 import { useProfile } from '@/features/profile/profile-provider';
 
-const TRIGGER: Record<PremiumFeature, string> = {
+const TRIGGER: Record<Exclude<PremiumFeature, 'roadmap'>, string> = {
  career: 'Switching your goal is Premium',
  cv: 'Re-uploading a CV is Premium',
- roadmap: 'Get more weeks of full task details',
  roadmap_outline: 'Generating another roadmap is Premium',
  quiz: 'You’ve used this month’s free quizzes',
  plan: 'elo Premium',
@@ -43,7 +42,6 @@ export function PremiumDialog() {
  const [open, setOpen] = useState<{ feature: PremiumFeature; premium: boolean } | null>(null);
  const [opening, setOpening] = useState(false);
  const [error, setError] = useState('');
- const [weekPrice, setWeekPrice] = useState<WeekPrice | null>(null);
  const dialog = useRef<HTMLDivElement>(null);
  const close = useRef<HTMLButtonElement>(null);
  const returnTo = useRef<HTMLElement | null>(null);
@@ -79,13 +77,7 @@ export function PremiumDialog() {
   returnTo.current = null;
  };
  useEffect(() => { if (open && premium && !open.premium) dismiss(); }, [open, premium]);
- const buyWeek = !!open && !open.premium && (open.feature === 'roadmap' || open.feature === 'plan');
- useEffect(() => {
-  if (!buyWeek || !token) { setWeekPrice(null); return; }
-  const controller = new AbortController();
-  billingStatus(token, controller.signal).then(view => { if (!controller.signal.aborted) setWeekPrice(view.enabled ? view.week_price : null); }).catch(() => undefined);
-  return () => controller.abort();
- }, [buyWeek, token]);
+ const weekTokens = !!open && !open.premium && open.feature === 'roadmap';
 
  async function upgrade() {
   if (!token || navigation.current) return;
@@ -105,6 +97,7 @@ export function PremiumDialog() {
  }
 
  if (!open) return null;
+ if (weekTokens && token) return <BuyWeekDialog initiallyOpen token={token} onDismiss={dismiss} />;
  return <div className="premium-dialog-veil" onClick={event => { if (event.target === event.currentTarget) dismiss(); }}>
   <div ref={dialog} className="premium-dialog" role="dialog" aria-modal="true" aria-labelledby="premium-dialog-title" aria-describedby="premium-dialog-description"
    onKeyDown={event => {
@@ -121,7 +114,7 @@ export function PremiumDialog() {
    <button ref={close} type="button" className="premium-dialog-close" aria-label="Close" onClick={dismiss}><Cross /></button>
    <p className="premium-dialog-trigger">
     {open.feature !== 'plan' && <span aria-hidden="true"><svg width="10" height="10" viewBox="0 0 10 10"><rect x="2" y="4.5" width="6" height="4.5" rx="1" fill="currentColor" /><path d="M3.3 4.5V3.3a1.7 1.7 0 013.4 0v1.2" stroke="currentColor" fill="none" /></svg></span>}
-    {TRIGGER[open.feature]}
+    {open.feature !== 'roadmap' && TRIGGER[open.feature]}
    </p>
    <h2 id="premium-dialog-title">Plan your career <em>without the waiting.</em></h2>
    <p id="premium-dialog-description" className="premium-dialog-sub">Change direction whenever you need to.</p>
@@ -149,14 +142,6 @@ export function PremiumDialog() {
      {opening ? 'Opening Stripe…' : 'Upgrade to Premium'}<span aria-hidden="true">→</span>
     </button>
    </div>
-   {buyWeek && weekPrice && <>
-    <p className="premium-dialog-or" aria-hidden="true"><span>or</span></p>
-    <div className="premium-week">
-     <div><h3>One extra week</h3><p>Buy a week token. Use it to extend full task details by 7 days.</p></div>
-     <div className="premium-week-buy"><strong>{formatPrice(weekPrice.unit_amount, weekPrice.currency)}</strong>
-      <Link className="premium-dialog-upgrade" href="/profile/buy-week" onClick={dismiss}>Buy a week<span aria-hidden="true">→</span></Link></div>
-    </div>
-   </>}
   </div>
  </div>;
 }

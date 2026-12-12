@@ -30,7 +30,7 @@ def test_create_publishes_first_week_and_history_without_accept_request_and_repl
         assert replay.status_code==202
         reloaded=read(client)
         assert reloaded['version']==state['version'] and reloaded['planner']['active']==active
-        assert model.schemas==['OutlineDraft','WeekDraft']
+        assert model.schemas==['OutlineDraft','WeekDraft','TaskDesignBatch']
 
 def test_a_failed_first_week_model_call_is_retried_within_the_same_run():
     model=Scripted([draft()],weeks=[Problem('Synthetic unavailable provider.',503,'model_provider'),week_draft([task('new','Write endpoint tests')])])
@@ -81,7 +81,7 @@ def test_checkpoints_never_save_an_automatic_creation_preview():
     with TestClient(create_app(store,Sources(),Watching([draft()]),clock=lambda:NOW)) as client:
         state,_=create(client,configure(client))
         assert state['operation']['status']=='succeeded',state['operation']
-    assert [name for name,_,_ in seen]==['OutlineDraft','WeekDraft']
+    assert [name for name,_,_ in seen]==['OutlineDraft','WeekDraft','TaskDesignBatch']
     assert all(outline is None and week is None for _,outline,week in seen)
 
 

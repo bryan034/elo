@@ -82,9 +82,12 @@ there is no access beyond the starter weeks.
 
 Roadmap spends one token through the internal
 `POST /internal/v1/profile/week-tokens/spend` with the owner's bearer and a
-`key` (1–120 of letters, digits, `:`, `_`, `-`). One atomic update decrements a
-positive balance, records the key and sets `premium_acc_access` to seven days
-after the later of its current value and today in Singapore. It compares the
+`key` (1–120 of letters, digits, `:`, `_`, `-`) and an optional `starts_on`, the
+first date of the window the token pays for (at most 31 days after today in
+Singapore, else 422). One atomic update decrements a positive balance, records
+the key and sets `premium_acc_access` to seven days after the latest of its
+current value, today in Singapore and `starts_on`, so a window planned before it
+starts keeps all seven days. It compares the
 previous date, so concurrent spends keep every extension. A key already in
 `week_tokens.receipts` (latest 200) returns the current balance and date without
 spending (today, if the account has no date). With no balance the route returns

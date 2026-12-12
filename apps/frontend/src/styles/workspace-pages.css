@@ -202,7 +202,13 @@ a.ws-checkpoint:hover h3{text-decoration:underline}
 .ws-goal{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px;align-items:center;padding:30px 32px}
 .ws-goal h1{margin:6px 0 12px;font-size:clamp(32px,4vw,46px);line-height:1.04}
 .ws-meta{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.ws-goal .ws-actions{margin-top:20px}
+.ws-goal .ws-actions{margin-top:20px;align-items:center;max-width:380px}
+.ws-goal .ws-btn.ghost{font-size:13px;padding:9px 18px;font-weight:500;background:#1b2130;border-color:#373e50;color:#d3d8e3;transition:background .15s,color .15s}
+.ws-goal .ws-btn.ghost:hover:not(:disabled){background:#232a3b;color:#fff}
+.ws-goal .ws-btn.ghost.primary{background:rgb(111 211 160 / .12);border-color:rgb(111 211 160 / .4);color:#a7ebc9;font-weight:600}
+.ws-goal .ws-btn.ghost.primary:hover{background:rgb(111 211 160 / .2);color:#a7ebc9}
+.ws-goal .ws-btn.ghost.quiet{background:transparent;border-color:transparent;color:#8d96a8;padding:9px 6px;margin-left:auto}
+.ws-goal .ws-btn.ghost.quiet:hover:not(:disabled){background:transparent;color:#ff8f8f}
 .ws-ring-box{display:flex;align-items:center;gap:20px}
 .ws-ring-legend{display:flex;flex-direction:column;gap:8px;font-size:14px;color:#cbd5e1}
 .ws-ring-legend b{color:#fff;font-weight:700;margin-right:6px}
@@ -316,8 +322,8 @@ a.ws-checkpoint:hover h3{text-decoration:underline}
 .ws-skills-hero-meta a{color:inherit;font-weight:600;text-underline-offset:3px}
 .ws-skills-hero .ws-btn.ghost{font-size:14px;font-weight:600}
 .ws-skills-hero .ws-btn.ghost:hover{background:rgb(255 255 255 / .16)}
-.ws-skills-hero .ws-ring-box{flex-wrap:nowrap;gap:12px}
-.ws-skills-coverage{flex:none;font-size:22px;font-weight:700}
+.ws-skills-hero .ws-ring-box{flex-wrap:nowrap;gap:20px}
+.ws-skills-coverage{flex:none;font-size:30px;font-weight:700}
 .ws-skills-hero .ws-skills-coverage-label{max-width:13ch;color:var(--ws-unknown);font-size:14px}
 .ws-group-t{margin:20px 0 10px!important;font-size:13px;font-weight:600;color:var(--ws-muted)}
 .ws-group-t.sub{margin-top:12px!important;font-weight:500}

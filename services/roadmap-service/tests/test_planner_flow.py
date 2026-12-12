@@ -14,14 +14,14 @@ from app.planning.preferences import learner_preferences
 from app.planning.week_agent import WEEK_TOKEN_SPEND
 from app.planning.state import learning_view
 from app.schemas.roadmap import ChatTurn, LearningPlan, OutlineDraft, PlannedRoadmap, PlannerConfig
-from app.schemas.weeks import WeekDraft
+from app.schemas.weeks import TaskBrief, TaskDesignBatch, WeekDraft, WeekTask
 
 H={'Authorization':'Bearer synthetic'}
 PREFIX='/api/v1/roadmaps/planner'
 class Sources:
     def __init__(self,account_type='premium'):
         self.owner=OWNER;self.hash='hash1';self.ready=True;self.skill_evidence={};self.result=self.evaluated();self.writes=[];self.reads=[];self.periods=[];self.account_type=account_type
-        self.cv_id='cv1';self.goal_id='goal1';self.goal_revision=1;self.planning_hash='plan1';self.skill_levels=[];self.plans=[closing_plan()];self.plan_replies=[];self.plan_requests=[];self.week_tokens=None;self.spends=[];self.spend_conflict=False;self.lose_spend_response=False
+        self.cv_id='cv1';self.goal_id='goal1';self.goal_revision=1;self.planning_hash='plan1';self.skill_levels=[];self.plans=[closing_plan()];self.plan_replies=[];self.plan_requests=[];self.week_tokens=None;self.spends=[];self.spend_starts=[];self.spend_conflict=False;self.lose_spend_response=False
         self.premium_acc_access=None;self.clock=lambda:NOW
     def evaluated(self,*hash):
         result=assessment(*hash);result['evidence']={**result['evidence'],**self.skill_evidence}
@@ -51,7 +51,9 @@ class Sources:
                 if self.spend_conflict or not self.week_tokens:raise Problem('There are no more weeks to add to this roadmap.',409)
                 self.spends.append(key);self.week_tokens-=1
                 prior=date.fromisoformat(self.premium_acc_access) if self.premium_acc_access else today
-                self.premium_acc_access=(max(prior,today)+timedelta(days=7)).isoformat()
+                self.spend_starts.append(body.get('starts_on'))
+                start=date.fromisoformat(body['starts_on']) if body.get('starts_on') else today
+                self.premium_acc_access=(max(prior,today,start)+timedelta(days=7)).isoformat()
                 if self.lose_spend_response:
                     self.lose_spend_response=False
                     raise Problem('Profile is unavailable.',503)
@@ -95,11 +97,26 @@ def week_draft(tasks=(),**changes):
         'duration_minutes':t['duration_minutes'],'kind':t.get('kind','study'),'gap_id':t.get('gap_id'),'materials':t.get('materials',[]),
         'skill_gains':t.get('skill_gains',[] if t.get('kind')=='diagnostic' else [{'skill':'Python','points':0.1}]),
         **({'brief_item_id':t['brief_item_id']} if 'brief_item_id' in t else {}),**({'checkpoint_key':t['checkpoint_key']} if 'checkpoint_key' in t else {}),**({'prerequisites':t['prerequisites']} if 'prerequisites' in t else {})} for t in tasks],'carryover':[],'objective_changes':[],**changes}
+class DetailedWeek(WeekDraft):
+    tasks:list[WeekTask]
+
+def weekly_briefs(item):
+    return {**item,'tasks':[{k:v for k,v in t.items() if k in TaskBrief.model_fields} for t in item['tasks']]}
+
+def task_designs(tasks,context):
+    designs=[]
+    for brief in context['tasks']:
+        t=tasks[brief['key']]
+        designs.append({'key':t['key'],'description':t['description'],'completion_outcome':t['completion_outcome'],
+            'steps':t.get('steps') or [{'text':t['instructions'],'minutes':t['duration_minutes']}],
+            'outcome':t.get('outcome') or t['completion_outcome'],'materials':t.get('materials',[]),'check_questions':t.get('check_questions',[])})
+    return {'tasks':designs}
+
 class Scripted:
     """Returns each supplied outline once; a callable outline is called with the model context. A fixture draft's assignments become the tasks of its first week unless `weeks` scripts them."""
     configured=True
     def __init__(self,plans=(),chats=(),weeks=()):
-        self.plans=list(plans);self.chats=list(chats);self.weeks=list(weeks);self.contexts=[];self.schemas=[];self.instructions=[];self.first_week=[]
+        self.plans=list(plans);self.chats=list(chats);self.weeks=list(weeks);self.contexts=[];self.schemas=[];self.instructions=[];self.first_week=[];self.assignments={}
     async def generate(self,schema,instructions,context):
         self.contexts.append(copy.deepcopy(context));self.schemas.append(schema.__name__);self.instructions.append(instructions)
         if schema is ChatTurn:return ChatTurn.model_validate(self.chats.pop(0))
@@ -109,6 +126,8 @@ class Scripted:
             item=copy.deepcopy(item(context) if callable(item) else item);self.first_week=item.pop('assignments',[]);item.pop('gaps',None)
             item.setdefault('weeks',objectives(item,context))
             return OutlineDraft.model_validate(item)
+        if schema is TaskDesignBatch:
+            return schema.model_validate(task_designs(self.assignments,context))
         assert schema is WeekDraft
         item=self.weeks.pop(0) if self.weeks else week_draft(self.first_week)
         if isinstance(item,Exception):raise item
@@ -116,7 +135,8 @@ class Scripted:
         items=(context['brief'] or {}).get('items') or []
         for number,task in enumerate(t for t in item.get('tasks',[]) if 'brief_item_id' not in t):
             if items:task['brief_item_id']=items[number%len(items)]['id']
-        return WeekDraft.model_validate(item)
+        self.assignments.update({t['key']:t for t in item['tasks']})
+        return WeekDraft.model_validate(weekly_briefs(item))
     def sent(self,schema):
         return [context for name,context in zip(self.schemas,self.contexts) if name==schema]
 class Clock:
@@ -204,7 +224,7 @@ def test_a_first_generation_activates_the_outline_and_the_week_agent_publishes_i
         state=generate(client,configure(client))
         assert state['operation']['status']=='succeeded',state['operation']
         planner=state['planner'];active=planner['active']
-        assert model.schemas==['OutlineDraft','WeekDraft'] and planner['outline_candidate'] is None and planner['week_candidate'] is None
+        assert model.schemas==['OutlineDraft','WeekDraft','TaskDesignBatch'] and planner['outline_candidate'] is None and planner['week_candidate'] is None
         assert planner['outline_active']['status']=='accepted' and planner['first_week']['outline_id']==planner['outline_active']['id']
         assert active['closing_plans']==[closing_plan()] and active['roadmap_assessment_id']=='roadmap-assessment-1' and active['gaps']==[gap()]
         assert [(w['week_start'],w['status'],w['tasks_total'],w['planned_minutes']) for w in planner['weeks']]==[('2030-01-07','planned',1,60),('2030-01-14','projected',0,0),('2030-01-21','projected',0,0)]
@@ -218,14 +238,14 @@ def test_a_first_generation_activates_the_outline_and_the_week_agent_publishes_i
         assert (task['brief_item_id'],task['plan_ref'],task['step_id'],task['source_assignment']['gap_id'],task['requirement_refs'])==('i1','job:python','s1','python',['job:python'])
         assert [a['title'] for a in active['assignments']]==['Write one tested endpoint'] and active['pace_baseline_id']==active['id']
         assert active.keys()<={field.alias or name for name,field in PlannedRoadmap.model_fields.items()}|{'editable_tasks'}
-        assert (planner['week_planning']['action'],planner['week_planning']['available'],planner['week_planning']['reason'])==('plan_next',False,'waiting')
+        assert (planner['week_planning']['action'],planner['week_planning']['available'],planner['week_planning']['reason'])==('plan_next',True,'early')
 
 def test_learning_topics_styles_and_notes_reach_the_outline_and_week_system_prompts():
     model=Scripted([long_draft()])
     with client_for(model) as client:
         state=generate(client,configure(client,learning_topics=['Python'],learning_focus=['hands_on_projects'],learning_notes='Weekdays light, deep dives on weekends.'))
         assert state['operation']['status']=='succeeded',state['operation']
-        assert model.schemas==['OutlineDraft','WeekDraft']
+        assert model.schemas==['OutlineDraft','WeekDraft','TaskDesignBatch']
         for prompt in model.instructions:
             assert 'Learner preferences.' in prompt and 'Skills to prioritise: Python' in prompt and 'Preferred learning styles: hands on projects' in prompt
             assert '"""\nWeekdays light, deep dives on weekends.\n"""' in prompt
@@ -321,13 +341,14 @@ def test_a_week_still_failing_its_checks_after_the_last_attempt_shows_the_work_t
         reasons=state['planner']['week_blocks'][0]['target']['reasons']
         assert any(r['code']=='partial_plan' and '1 drafted task was left out' in r['message'] for r in reasons),reasons
 
-def test_next_week_opens_on_the_planning_day_or_once_every_task_is_done():
+def test_next_week_can_be_planned_any_day_and_names_why_it_is_open():
     clock=Clock()
     with client_for(Scripted([long_draft()]),clock=clock) as client:
         state=accepted(client)
-        early=request(client,'/weeks/generate',state,week_start='2030-01-14')
-        assert early.status_code==409 and early.json()['code']=='week_not_open' and '2030-01-15' in early.json()['detail']
-        assert request(client,'/weeks/generate',state,week_start='2030-01-21').status_code==409
+        planning=state['planner']['week_planning']
+        assert (planning['action'],planning['week_start'],planning['available'],planning['reason'],planning['plan_day'])==('plan_next','2030-01-14',True,'early','2030-01-15')
+        far=request(client,'/weeks/generate',state,week_start='2030-01-21')
+        assert far.status_code==409 and far.json()['code']=='week_not_open'
         assert request(client,'/weeks/generate',state,week_start='2030-01-15').status_code==422
         clock.now=RESET_DAY
         planning=read(client)['planner']['week_planning']
@@ -340,9 +361,10 @@ def test_next_week_opens_on_the_planning_day_or_once_every_task_is_done():
     with client_for(Scripted([long_draft()],weeks=[week_draft([task('a1','First',50,brief_item_id='i1'),task('a2','Second',30,brief_item_id='2030-01-14-i1'),task('a3','Third',60,brief_item_id='2030-01-14-i1')])]),clock=clock) as client:
         clock.now=NOW
         state=accepted(client,plan_day=4)
-        assert state['planner']['week_planning']['plan_day']=='2030-01-18' and not state['planner']['week_planning']['available']
+        planning=state['planner']['week_planning']
+        assert (planning['plan_day'],planning['available'],planning['reason'])==('2030-01-18',True,'early')
         clock.now=NOW+timedelta(days=9)
-        assert read(client)['planner']['week_planning']['available']
+        assert read(client)['planner']['week_planning']['reason']=='plan_day'
 
 def test_next_week_carries_unfinished_work_once_and_proposes_later_changes_for_review(legacy_previews):
     clock=Clock()
@@ -360,7 +382,7 @@ def test_next_week_carries_unfinished_work_once_and_proposes_later_changes_for_r
         assert state['operation']['status']=='succeeded',state['operation']
         sent=model.sent('WeekDraft')[-1]
         assert [t['task_id'] for t in sent['progress']['unfinished']]==[first['id']] and sent['feedback']['workload']=='too_light'
-        assert sent['last_week']=={'tasks_planned':1,'tasks_completed':0,'minutes_planned':60,'minutes_completed':0,'average_difficulty':None,'average_confidence':None}
+        assert sent['last_week']=={'tasks_planned':1,'tasks_completed':0,'minutes_planned':60,'minutes_completed':0,'average_difficulty':None,'average_confidence':None,'tasks_upcoming':0,'minutes_upcoming':0}
         assert sent['brief']['week_start']=='2030-01-14' and 'date' not in str(sent['progress'])
         planner=state['planner'];preview=planner['week_candidate']
         assert planner['active']['editable_tasks']==[first] or planner['active']['editable_tasks'][0]['schedule']==first['schedule']
@@ -1087,14 +1109,18 @@ def test_a_spent_week_token_extends_access_and_discard_preserves_it(legacy_previ
         before_third_week(client,clock,target_date='2030-02-03')
         sources.week_tokens=1
         assert allowance(client)['needs_token'] and allowance(client)['week_tokens']==1 and read(client)['planner']['week_tokens']==1
-        bought=plan_week(client,read(client),'2030-01-21')
+        unconfirmed=request(client,'/weeks/generate',read(client),week_start='2030-01-21')
+        assert unconfirmed.status_code==409 and unconfirmed.json()['code']=='week_token_confirmation_required'
+        assert sources.spends==[] and sources.week_tokens==1 and WEEK_TOKEN_SPEND not in sources.writes
+        bought=plan_week(client,read(client),'2030-01-21',confirm_token=True)
         assert bought['operation']['status']=='succeeded',bought['operation']
         assert sources.spends==['roadmap-week:'+bought['planner']['week_candidate']['id']] and sources.week_tokens==0
-        left=allowance(client);assert left['premium_acc_access']=='2030-01-29' and left['week_tokens']==0
-        assert bought['planner']['week_candidate']['end_exclusive']=='2030-01-29'
+        left=allowance(client);assert left['premium_acc_access']=='2030-01-30' and left['week_tokens']==0
+        assert bought['planner']['week_candidate']['end_exclusive']=='2030-01-30'
+        assert sources.spend_starts==['2030-01-23']
         discarded=post(client,f"/weeks/{bought['planner']['week_candidate']['id']}/discard",bought)
         assert discarded['planner']['week_allowance']==left
-        regenerated=plan_week(client,discarded,'2030-01-21')
+        regenerated=plan_week(client,discarded,'2030-01-21',confirm_token=True)
         assert regenerated['operation']['status']=='succeeded',regenerated['operation']
         assert sources.writes.count(WEEK_TOKEN_SPEND)==1
         published=accept_week(client,regenerated)
@@ -1108,7 +1134,7 @@ def test_a_week_token_already_spent_elsewhere_fails_with_the_monthly_allowance(l
     with client:
         state=before_third_week(client,clock)
         sources.week_tokens=1;sources.spend_conflict=True
-        assert request(client,'/weeks/generate',state,week_start='2030-01-21').status_code==202
+        assert request(client,'/weeks/generate',state,week_start='2030-01-21',confirm_token=True).status_code==202
         failed=finish(client)
         assert failed['operation']['status']=='failed' and failed['operation']['error']['code']=='roadmap_monthly_allowance'
         assert failed['planner']['week_candidate'] is None and sources.spends==[] and WEEK_TOKEN_SPEND in sources.writes
@@ -1121,7 +1147,7 @@ def test_a_legacy_spend_receipt_cannot_unlock_a_week(legacy_previews):
         mutation_id=str(uuid4())
         candidate_id=uuid5(NAMESPACE_URL,mutation_id+':week')
         sources.spends.append('roadmap-week:'+str(candidate_id))
-        body={'expected_version':state['version'],'mutation_id':mutation_id,'week_start':'2030-01-21'}
+        body={'expected_version':state['version'],'mutation_id':mutation_id,'week_start':'2030-01-21','confirm_token':True}
         assert client.post(PREFIX+'/weeks/generate',headers=H,json=body).status_code==202
         failed=finish(client)
         assert failed['operation']['status']=='failed' and failed['operation']['error']['code']=='roadmap_monthly_allowance'
@@ -1134,7 +1160,7 @@ def test_retry_after_losing_the_spend_response_can_publish_with_zero_tokens(lega
     with client:
         state=before_third_week(client,clock)
         sources.week_tokens=1;sources.lose_spend_response=True
-        body={'expected_version':state['version'],'mutation_id':str(uuid4()),'week_start':'2030-01-21'}
+        body={'expected_version':state['version'],'mutation_id':str(uuid4()),'week_start':'2030-01-21','confirm_token':True}
         assert client.post(PREFIX+'/weeks/generate',headers=H,json=body).status_code==202
         failed=finish(client)
         assert failed['operation']['status']=='failed' and failed['planner']['week_candidate'] is None
@@ -1143,7 +1169,7 @@ def test_retry_after_losing_the_spend_response_can_publish_with_zero_tokens(lega
         retried=finish(client)
         assert retried['operation']['status']=='succeeded',retried['operation']
         assert sources.spends==['roadmap-week:'+retried['planner']['week_candidate']['id']]
-        assert sources.writes.count(WEEK_TOKEN_SPEND)==1 and allowance(client)['premium_acc_access']=='2030-01-29'
+        assert sources.writes.count(WEEK_TOKEN_SPEND)==1 and allowance(client)['premium_acc_access']=='2030-01-30'
 
 @pytest.mark.parametrize('plan',['free','premium'])
 def test_starter_and_premium_weeks_never_spend_a_bought_week(plan):

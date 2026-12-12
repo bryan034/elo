@@ -39,7 +39,7 @@ function readAddress(today: string, fallback?: { view: ViewName; date: string })
 }
 
 export function RoadmapViews({ plan, review, planner, goal, version, frozen, updates, openSettings, actions, weeklyPlanning, buyWeek, notices, premium = false, skillLevels, planWeek }: {
- plan: PlannedRoadmap; review: PlanReview; planner: Planner; goal: string; version: number; frozen: boolean; updates: number; openSettings: (change?: StudyTimeChange) => void; actions: RoadmapActions; weeklyPlanning?: (viewWeek: (weekStart: string) => void, buyWeek: () => void) => ReactNode; buyWeek: () => void; notices?: ReactNode; premium?: boolean; skillLevels?: SkillLevel[] | null; planWeek?: (weekStart: string) => void;
+ plan: PlannedRoadmap; review: PlanReview; planner: Planner; goal: string; version: number; frozen: boolean; updates: number; openSettings: (change?: StudyTimeChange) => void; actions: RoadmapActions; weeklyPlanning?: (viewWeek: (weekStart: string) => void, buyWeek: () => void, viewedWeek: string | null) => ReactNode; buyWeek: () => void; notices?: ReactNode; premium?: boolean; skillLevels?: SkillLevel[] | null; planWeek?: (weekStart: string) => void;
 }) {
  const today = review.remaining.resolved.today;
  const firstWeek = planner.first_week;
@@ -96,17 +96,19 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
     <p className="rv-meta"><span className="rv-tag sk goal">{goal}</span>{target && left !== null && left >= 0 && <span><strong>{left === 0 ? 'Today' : `${left} ${left === 1 ? 'day' : 'days'}`}</strong>{left === 0 ? ' is your target date' : ` to ${fullDate(target)}`}</span>}{list.length > 0 && <span>Milestone {index + 1} of {list.length}</span>}</p>
    </div>
    <div className="rv-controls">
-    {!premium && <button type="button" className="rv-btn rv-tokens" aria-haspopup="dialog" onClick={openBuy}>
-     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v10m-5-5h10" /></svg>
-     Week tokens{balance !== undefined && <> · {balance}</>}
-    </button>}
     <button type="button" className="rv-btn" onClick={() => editor.leave(() => openSettings())} aria-label={updates ? `Plan settings, ${updates} ${updates === 1 ? 'update' : 'updates'}` : undefined}>
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></svg>Plan settings{updates > 0 && <span className="rv-badge" aria-hidden="true">{updates}</span>}
     </button>
+    <div className="rv-week-controls">
+     {!premium && <button type="button" className="rv-btn rv-tokens" aria-label={balance === undefined ? "Week tokens" : `Week tokens · ${balance}`} aria-haspopup="dialog" onClick={openBuy}>
+      {balance === undefined && <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v10m-5-5h10" /></svg>}
+      Week tokens{balance !== undefined && <span className="rv-token-count">{balance}</span>}
+     </button>}
+     {weeklyPlanning?.(weekStart => leave('week', weekStart), openBuy, viewedWeek)}
+    </div>
    </div>
   </header>
   {notices}
-  {weeklyPlanning?.(weekStart => go('week', weekStart), openBuy)}
   <nav className="rv-tabs" aria-label="Roadmap views">
    {tabs.map(([name, label]) => <button
     key={name}
@@ -127,7 +129,7 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
   {place.view === 'backlog' && <div className="rv-solo"><Backlog context={context} panel /></div>}
   {place.view === 'week-overview' && (summaryLock === null ? <WeekOverview summary={planner.week_summary} /> : <section className="rv-card" aria-label="Week overview"><PipPlanLock label={lockLabel(summaryLock)} /></section>)}
   {place.view === 'overview' && <Overview overview={planner.overview} today={today} openSettings={change => editor.leave(() => openSettings(change))} />}
-  <TaskModal context={context} editor={editor} levels={skillLevels} />
+  <TaskModal context={context} editor={editor} />
   {editor.dialog}
   <FirstWeekFailed firstWeek={firstWeek} />
  </div>;

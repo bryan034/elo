@@ -614,3 +614,4 @@ it('does not shrink the travel area on career chat pages, so every page reaches 
  expect(career).not.toContain('--pip-bottom');
  expect(css).toMatch(/\.workspace-pip:not\(\[data-placed\]\) \.workspace-pip-toggle \{\s*top: calc\(100% - var\(--pip-size\) - var\(--pip-rest\)\);/);
 });
+

@@ -150,7 +150,11 @@ class TaskAction(Contract):
     start_time:Clock|None=Field(default=None,description='For add and move; null takes the first free time on that date.')
     duration_minutes:int|None=Field(default=None,strict=True,ge=5,le=480,description='For add only.')
 
+class TaskQuestion(Contract):
+    task_id:Key|None=Field(default=None,description='The task_id from sessions, or null if the task is unclear.')
+
 class ChatTurn(Contract):
+    task_question:TaskQuestion|None=None
     reply:Text
     settings:SettingsPatch=Field(default_factory=SettingsPatch)
     revision_instruction:str|None=Field(default=None,max_length=2000)
@@ -576,6 +580,11 @@ class SessionRepeat(Contract):
     task_id:str
     title:str
     reason:str
+class SessionSkillGain(TaskSkillGain):
+    level:float|None=Field(default=None,description='The current skill level, when rated.')
+    target:float|None=Field(default=None,description='The level required for the career goal, when available.')
+    projected_level:float|None=Field(default=None,description='The level after applying this gain to the current level, or to the bottom of the scale for an unrated skill. Null for completed tasks or when skill levels are unavailable.')
+
 class SessionView(Contract):
     """One to-do row: a scheduled slot, or an anytime day, of a current task."""
     id:str
@@ -603,7 +612,7 @@ class SessionView(Contract):
     milestone_key:str|None=None
     checkpoint_key:str|None=Field(default=None,description='The capstone checkpoint of its milestone this task is a part of; null for other tasks.')
     skills:list[TaskSkill]=Field(default_factory=list)
-    skill_gains:list[TaskSkillGain]=Field(default_factory=list,description='What finishing the whole task adds to each skill, repeated on each of its sessions.')
+    skill_gains:list[SessionSkillGain]=Field(default_factory=list,description='What finishing the whole task adds to each skill, repeated on each of its sessions.')
     edited:bool=Field(default=False,description='The name or completion criterion differs from the generated wording.')
     original:SessionOriginal|None=None
     notes:NotesDocument|None=None
@@ -727,11 +736,11 @@ class ObjectiveRevision(SavedWeekObjective):
 class WeekFeedback(Contract):
     """Optional, self-reported. It shapes the next week and never changes assessed skills."""
     workload:Literal['too_much','about_right','too_light']|None=None
-    difficulty:Literal['too_hard','about_right','too_easy']|None=None
-    note:str=Field(default='',max_length=500)
+    difficulty:Literal['too_hard','about_right','too_easy']|None=Field(default=None,description='How hard the recent work felt.')
+    note:str=Field(default='',max_length=500,description='What the user wants the next week to focus on, in their words.')
     confidence:Literal['low','ok','high']|None=Field(default=None,exclude_if=lambda value:not value)
     time_available:Literal['busier','same','freer']|None=Field(default=None,exclude_if=lambda value:not value,
-        description='Applies to the generated week only and never changes saved settings.')
+        description='The workload the user asks for: less (busier), the same or more (freer) than their weekly hours. Applies to the generated week only and never changes saved settings.')
     adjust_days:list[Annotated[int,Field(strict=True,ge=0,le=6)]]=Field(default_factory=list,max_length=7,exclude_if=lambda value:not value,
         description='Weekdays (Monday 0) that take less time when busier, or more when freer.')
     skip_task_ids:list[Key]=Field(default_factory=list,max_length=200,exclude_if=lambda value:not value,
@@ -770,12 +779,13 @@ class RetryWeek(Mutation):
     revision:bool=False
     feedback:WeekFeedback|None=None
     replan_request:ReplanRequest|None=Field(default=None,exclude_if=lambda value:not value)
+    confirm_token:bool=Field(default=False,exclude_if=lambda value:not value)
 class UnfinishedTask(Contract):
     task_id:str
     title:str
     minutes:int
 class WeekPlanning(Contract):
-    """Which planning window can be planned now. `available` is false while the next window is still waiting for the planning day.
+    """Which planning window can be planned now. The next window can be planned at any time; `plan_day` is the day it is planned by default, and `reason` is early before then.
 
     `week_start` names the window, as the first weekly brief it plans; `start_date` and `end_date` are its first and last dates.
     """
@@ -787,7 +797,7 @@ class WeekPlanning(Contract):
     action:Literal['plan_this','plan_next','review']|None
     week_start:str|None
     available:bool
-    reason:Literal['week_unplanned','week_done','plan_day','waiting','preview_ready','starter_week']|None
+    reason:Literal['week_unplanned','week_done','plan_day','early','waiting','preview_ready','starter_week']|None
     unfinished_count:int=0
     unfinished:list[UnfinishedTask]=Field(default_factory=list,description='Unfinished tasks that planning this window would carry into it.')
     focus:str|None=Field(default=None,description="The outline objective of the window's week; null when the outline has none.")
@@ -1003,6 +1013,7 @@ class PlannerView(Contract):
     active:PlannedRoadmap|None
     active_review:PlanReview|None
     task_warnings:list[TaskWarning]=Field(default_factory=list)
+    calendar_unplaced:list[str]=Field(default_factory=list,description='Visible tasks awaiting a free study block after a calendar conflict.')
     active_sessions:list[SessionView]=Field(default_factory=list)
     preview_sessions:list[SessionView]=Field(default_factory=list,description='The week preview as to-do rows: new tasks and carried work at their proposed times.')
     outline_candidate:SavedOutline|None=None

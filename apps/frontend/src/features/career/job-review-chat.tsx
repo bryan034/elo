@@ -199,7 +199,7 @@ export function JobReviewChat(){
     retry={{onRetry:retrySetup,disabled:busy||(!setupFailed&&hasFailedTask(tasks))}}
     footer={<CareerSetupFooter tasks={tasks}>
      {connectionIssue&&<p>Connection interrupted. Reconnecting to task updates…</p>}
-     <p>You can leave this page while Pip keeps working. Your goal conversation will open here when it’s done.</p>
+     <p>You can leave this page while Pip keeps working.</p>
     </CareerSetupFooter>}>
     {setupFailed&&error&&<p role="alert">{error}</p>}
    </ProcessingCard>}

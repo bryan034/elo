@@ -14,6 +14,7 @@ vi.mock('@/lib/api/workspace-summary', async original => ({ ...await original<ty
 
 const sessionOf = (fields: Partial<Session>): Session => ({ id: 's1', task_id: 't1', title: 'Write the handler.', instructions: 'Write it.', completion_criterion: 'The test passes.', date: '2030-01-09', start_time: '09:00', duration_minutes: 55, status: 'scheduled', missed: false, origin: 'generated', kind: 'study', milestone_key: 'm1', skills: [{ name: 'Python', canonical_skill_id: 'python', gap_id: 'python' }], ...fields });
 const rich = sessionOf({
+ description: 'Start in the example FastAPI project.',
  category: 'practice', outcome: 'A tested endpoint you can reuse.', repeat_of: { task_id: 't0', title: 'Earlier endpoint', reason: 'Too hard last time' },
  steps: [{ text: 'Read the routing guide.', minutes: 10 }, { text: 'Write the handler.', minutes: null }],
  materials: ['FastAPI tutorial https://fastapi.tiangolo.com/tutorial/'], check_questions: ['What does a route decorator do?', 'Why return 422?'],
@@ -75,6 +76,7 @@ it('lists prerequisites as read-only checkboxes and opens a finished one in the 
 it('shows each step with its minutes and keeps resources in their own section', async () => {
  showDay([rich, after]);
  const dialog = await openTask();
+ expect(within(dialog).getByText('Start in the example FastAPI project.')).toBeVisible();
  const steps = within(within(dialog).getByRole('heading', { name: 'Steps to follow' }).parentElement!).getAllByRole('listitem').map(item => item.textContent);
  expect(steps).toEqual(['1Read the routing guide.10 min', '2Write the handler.']);
  const resources = within(dialog).getByRole('heading', { name: 'Resources' }).parentElement!;
@@ -266,7 +268,7 @@ it('copies the whole task as Markdown for the user’s own assistant', async () 
  showDay([rich, after]);
  const dialog = await openTask();
  expect(within(dialog).getByText('Paste this into your own AI assistant so it can guide you through the task step by step.')).toBeVisible();
- fireEvent.click(within(dialog).getByRole('button', { name: 'Copy task' }));
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Copy task to clipboard' }));
  expect(await within(dialog).findByText('Copied')).toBeVisible();
  const text = writeText.mock.calls[0][0];
  expect(text).toContain('# Write the handler.');
@@ -274,7 +276,7 @@ it('copies the whole task as Markdown for the user’s own assistant', async () 
  expect(text).toContain('Skills: Python');
  expect(text).toContain('## Outcome\nA tested endpoint you can reuse.');
  expect(text).toContain('- [x] Read the request docs.\n- [ ] Install Python');
- expect(text).toContain('1. Read the routing guide. (10 min)\n2. Write the handler.');
+ expect(text).toContain('Start in the example FastAPI project.\n\n1. Read the routing guide. (10 min)\n2. Write the handler.');
  expect(text).toContain('- FastAPI tutorial https://fastapi.tiangolo.com/tutorial/');
  expect(text).toContain('## Done when\nThe test passes.');
  expect(text).toContain('## Check yourself\n1. What does a route decorator do?\n2. Why return 422?');
@@ -284,7 +286,7 @@ it('says so when the clipboard cannot be written', async () => {
  setClipboard(async () => { throw new Error('denied'); });
  showDay([rich, after]);
  const dialog = await openTask();
- fireEvent.click(within(dialog).getByRole('button', { name: 'Copy task' }));
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Copy task to clipboard' }));
  expect(await within(dialog).findByText('Couldn’t copy. Try again.')).toBeVisible();
 });
 

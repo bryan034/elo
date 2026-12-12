@@ -7,7 +7,11 @@ palette in `elo-theme.css` when changing shared colours. Mint is an accent;
 dark green provides readable text on mint-mist surfaces. Error/warning colours
 remain semantic. Fonts are bundled locally under `public/fonts/`.
 
-Sent message bubbles in CV/manual intake, Career Discovery, saved-goal chat and
-Roadmap adviser use the shared mint accent (`--mint`) with ink text. CV question
+The light theme keeps the existing ink and mint sent-message styles. CV question
 shortcuts appear in the scrollable conversation, without a separate question-review
 panel above the composer.
+
+Light is the default. Settings stores the choice in the `elo-theme` cookie.
+The root layout reads it and renders the theme on the first paint. Dark overrides
+live in `elo-theme.css` under `:root[data-theme="dark"]`. Sent messages use mint
+with `--on-mint` text in dark mode.

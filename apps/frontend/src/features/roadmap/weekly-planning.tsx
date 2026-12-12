@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { PipPlanLock } from '@/components/ui/pip-plan-lock';
 import { ProcessingCard } from '@/components/ui/processing-card';
-import { WeekCheckin } from './week-checkin';
+import { WeekCheckin, WeekDialog } from './week-checkin';
 import type { Planner } from './types';
 import { longDate } from './settings-panel';
 import { openPremium } from '@/lib/api/premium';
@@ -26,52 +26,62 @@ export function LockedWeek({ weekStart, showPreview, nextTokenAt, buyWeek }: { b
   {showPreview && <PipPlanLock label="Task details require Premium" feature="roadmap" />}
  </div>;
 }
-const PLAN_STEPS = ["This week's performance", 'Reschedule unfinished work', 'Recalibrated workload & difficulty'];
 type PlanFailure = { message: string };
-export function WeeklyPlanning({ planner, frozen, change, premium = false, generationId, failure = null, viewWeek, buyWeek }: {buyWeek: () => void; planner: Planner; frozen: boolean; change: Change; premium?: boolean; generationId?: string; failure?: PlanFailure | null; viewWeek?: (weekStart: string) => void}) {
- const [plannedWeek, setPlannedWeek] = useState<string | null>(null);
- const [checkInWeek, setCheckInWeek] = useState<string | null>(null);
- const trigger = useRef<HTMLButtonElement>(null); const refocus = useRef(false);
- useEffect(() => { if (!checkInWeek && refocus.current) { refocus.current = false; trigger.current?.focus(); } }, [checkInWeek]);
+export function WeeklyPlanning({ planner, frozen, change, premium = false, generationId, failure = null, requestError, viewWeek, viewedWeek, buyWeek }: {viewedWeek?: string | null; buyWeek: () => void; planner: Planner; frozen: boolean; change: Change; premium?: boolean; generationId?: string; failure?: PlanFailure | null; requestError?: string; viewWeek?: (weekStart: string) => void}) {
+ const [checkIn, setCheckIn] = useState<{ week: string } | null>(null);
+ const trigger = useRef<HTMLButtonElement>(null);
+ const submitting = useRef(false);
  const next = planner.week_planning;
- if (plannedWeek && viewWeek && planner.week_blocks?.some(block => block.week_start === plannedWeek)) return <section className="weekly-continuation review-card plan-next" aria-label="Weekly planning">
-  <div className="plan-next-top"><div><h2><span className="plan-next-done" aria-hidden="true">✓</span>Done</h2><p className="plan-next-sub">Week of {longDate(plannedWeek)} is planned</p></div>
-   <button type="button" className="btn primary" onClick={() => { setPlannedWeek(null); viewWeek(plannedWeek); }}>View week</button></div>
- </section>;
- const revisions = (planner.week_blocks || []).filter(b => b.week_start > planner.runway.resolved.today);
- if (!next?.action && !revisions.length) return null;
+ const future = (planner.week_blocks ?? []).filter(block => block.week_start > planner.runway.resolved.today)
+  .sort((a,b) => a.week_start.localeCompare(b.week_start));
+ const revision = next?.action ? undefined : future.find(block => block.week_start === viewedWeek) ?? future[0];
+ const week = revision ? revision.week_start : next?.week_start;
+ const available = !!revision || !!next?.available;
  const planThis = next?.action === 'plan_this';
- const title = planThis ? 'Plan this week' : 'Plan next week';
+ const title = revision ? 'Update week' : planThis ? 'Plan this week' : 'Plan next week';
  const allowance = planner.week_allowance;
- const needsToken = !premium && next?.action !== 'review' && !!allowance?.needs_token;
- const locked = !!next?.available && !!next.week_start && (allowance
-  ? needsToken && allowance.week_tokens === 0
-  : detailLocked(planner, premium, next.week_start));
- const tokenNote = needsToken ? locked ? nextTokenLabel(allowance?.next_token_at) : 'Planning uses 1 week token.' : null;
- const open = !!next?.available && !locked;
+ const balance = allowance?.week_tokens ?? planner.week_tokens;
+ const needsToken = !revision && !premium && next?.action !== 'review' && (allowance?.needs_token ?? (!!week && detailLocked(planner, premium, week)));
+ const locked = needsToken && !balance;
+ const close = () => { setCheckIn(null); trigger.current?.focus(); };
+ useEffect(() => {
+  if (checkIn && (week !== checkIn.week || !available || generationId)) setCheckIn(null);
+ }, [week, available, generationId, checkIn]);
  if (generationId) return <div className="weekly-continuation">
   <ProcessingCard dark title={`Planning ${planThis ? 'this' : 'next'} week`} estimateMinutes={3}
    tasks={[{ id: generationId, label: 'Prepare your weekly plan', detail: 'Reading your week, rescheduling and recalibrating', status: 'running' }]} />
  </div>;
- const failed = failure && <div className="plan-next-error" role="alert"><p>{failure.message}</p></div>;
- const weekStart = next?.week_start;
- if (open && weekStart && checkInWeek === weekStart) return <section className="weekly-continuation review-card plan-next" aria-label="Weekly planning">
-  <WeekCheckin planThis={planThis} unfinished={next.unfinished ?? []} focus={next.focus} disabled={frozen} tokenNote={tokenNote} close={() => { refocus.current = true; setCheckInWeek(null); }} submit={feedback => void change('/planner/weeks/generate', {week_start: weekStart, feedback}).then(accepted => { if (accepted) { setCheckInWeek(null); setPlannedWeek(weekStart); } })}/>
-  {failed}
- </section>;
- return <section className="weekly-continuation review-card plan-next" aria-label="Weekly planning">
-  {next && <div className="plan-next-top"><div><h2>{title}</h2>
-   <p className="plan-next-sub">{open || locked ? `Week of ${longDate(next.week_start ?? next.plan_day)}` : `Opens ${longDate(next.plan_day)}, or when this week is done`}</p>
-   {(open || locked) && <p className="plan-next-caption">{locked ? 'You need 1 week token for this plan.' : `Let Pip personalise your ${planThis ? 'this' : 'next'} week's plan!`}</p>}
-   {(open || locked) && tokenNote && <p id="plan-week-token-note" className="small">{tokenNote}</p>}</div>
-   {locked ? <div className="plan-token-actions">
-    <button className="btn primary" type="button" aria-haspopup="dialog" aria-describedby={tokenNote ? 'plan-week-token-note' : undefined} onClick={buyWeek}>Buy a week token</button>
-    <button className="btn ghost" type="button" onClick={() => openPremium('roadmap')}>See Premium</button>
-   </div> : <button ref={trigger} type="button" className="btn primary plan-next-action" aria-describedby={open && tokenNote ? 'plan-week-token-note' : undefined} disabled={frozen || !open} onClick={() => setCheckInWeek(next.week_start)}>{title}</button>}</div>}
+ if (!next?.action && !revision && !failure) return null;
+ return <section className="week-action" aria-label="Weekly planning">
+  {revision && viewedWeek !== week && viewWeek ? <button type="button" className="rv-btn pri" onClick={() => viewWeek(revision.week_start)}>View next week</button>
+   : week && <button ref={trigger} className="rv-btn pri" type="button" disabled={frozen || !available}
+   aria-haspopup="dialog" onClick={() => setCheckIn({ week })}>
+   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+    <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-9 3v5m-2.5-2.5h5"/>
+   </svg>{title}
+  </button>}
+  {week && checkIn?.week === week && <WeekDialog title={title} close={close}>
+   <p className="week-dates">Week of {longDate(revision ? week : next?.start_date ?? week)}</p>
+   {revision && <p>Updating replaces the remaining planned work for this week.</p>}
+   {locked ? <>
+    <p>{balance === 0 ? 'You have 0 week tokens.' : 'You need 1 week token for this plan.'} Upgrade to Premium to plan every week, or buy an extra week.</p>
+    <p className="small" id="next-token">{nextTokenLabel(allowance?.next_token_at)}</p>
+    <div className="checkin-nav">
+     <button className="rv-btn" type="button" aria-describedby="next-token" onClick={() => { close(); buyWeek(); }}>Buy a week token</button>
+     <button className="rv-btn pri" type="button" onClick={() => { close(); openPremium('plan'); }}>See Premium</button>
+    </div>
+   </> : <WeekCheckin planThis={planThis} unfinished={next?.unfinished ?? []} focus={next?.focus}
+    disabled={frozen} tokens={needsToken ? balance : undefined} buyMore={() => { close(); buyWeek(); }} close={close} error={requestError || failure?.message}
+    submit={async feedback => {
+     if (submitting.current) return;
+     submitting.current = true;
+     try {
+      if (await change('/planner/weeks/generate', { week_start: week, feedback, ...(revision && { revision: true }), ...(needsToken && { confirm_token: true }) })) close();
+     } finally { submitting.current = false; }
+    }} />}
+  </WeekDialog>}
+  {failure && !checkIn && <p role="alert">{failure.message}</p>}
   {next?.notice && <p role="status">{next.notice}</p>}
-  {next && (open || locked) && <ol className="plan-next-steps">{PLAN_STEPS.map((step, index) => <li key={step}><span className="plan-next-num" aria-hidden="true">{index + 1}</span>{step}</li>)}</ol>}
-  {failed}
-  {revisions.map(block => <div key={block.id} className="plan-actions"><button className="btn ghost" disabled={frozen} onClick={() => detailLocked(planner, premium, block.week_start) ? openPremium('roadmap') : void change('/planner/weeks/generate', {week_start:block.week_start,revision:true})}>Review revised week of {longDate(block.week_start)}</button></div>)}
-  {!!planner.week_blocks?.some(b => b.needs_review) && <p className="small">Your outline changed. Review affected accepted weeks before replacing future tasks.</p>}
+  {revision && revision.needs_review && <p>Your outline changed. Review this week before replacing future tasks.</p>}
  </section>;
 }
