@@ -153,7 +153,7 @@ export function CareerGoal({replacing=false}:{replacing?:boolean}={}) {
    <ProcessingCard dark title="Skills needed" tasks={tasks} estimateMinutes={5}
     retry={{onRetry:()=>void extractGoal(),disabled:extracting}}
     footer={<CareerSetupFooter tasks={tasks}>
-     <p>You can leave this page while Pip keeps working. Your goal conversation will open here when it’s done.</p>
+     <p>You can leave this page while Pip keeps working.</p>
     </CareerSetupFooter>}>
     {extractError&&<p role="alert">{extractError}</p>}
    </ProcessingCard>

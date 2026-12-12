@@ -17,7 +17,10 @@ test('workspace uses saved profile data, preserves navigation and leaves missing
   if(url.pathname.startsWith('/api/v1/assessments/')) return route.fulfill({json:{version:0,stale:false,ready:false,model_available:true,result:null,operation:null,issues:[]}});
   if (url.pathname.includes('/cv/conversations')) return route.fallback();
     if (url.pathname.endsWith('/auth/session')) return route.fulfill({json:{id:'synthetic',name:'Synthetic',provider:'local_test',onboarding_complete:false}});
-    if (url.pathname.endsWith('/auth/logout')) return route.fulfill({json:{ok:true}}); apiCalls.push(url.pathname);
+    if (url.pathname.endsWith('/auth/logout')) return route.fulfill({json:{ok:true}});
+  if (url.pathname === '/api/v1/career/workspace/progress') return route.fulfill({json:{phase:'empty',session_id:null,revision:0,goal_id:null,selection_version:0,result_version:null,research_id:null,activities:[],error:null}});
+  if (url.pathname === '/api/v1/career/discoveries/current') return route.fulfill({json:{session:null}});
+  apiCalls.push(url.pathname);
   if(url.pathname.endsWith('/cv/policy'))return route.fulfill({json:policy});
   if (url.pathname === '/api/v1/cv/skills') return route.fallback();
   if(url.pathname === '/api/v1/cv')return route.fulfill({json:{cvs:[],selection:{cv_id:null,version:0}}});

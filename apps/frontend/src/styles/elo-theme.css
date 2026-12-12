@@ -535,6 +535,11 @@ html{ scroll-padding-top: var(--top-offset); }
 .side .nav-more{ flex: 1 1 0; min-height: 150px; margin-top: 5px; }
 .side .nav-more:has(.pip-chats-panel){ min-height: 290px; }
 .nav-more > a{ flex-shrink: 0; }
+.nav-status{ width: 14px; height: 14px; flex-shrink: 0; margin-left: auto; border-radius: 50%; }
+.nav-status.is-working{ border: 2px solid var(--line); border-top-color: var(--mint); animation: nav-status-spin 1.8s linear infinite; }
+.nav-status.is-done{ width: 8px; height: 8px; margin-right: 3px; background: var(--mint); }
+@keyframes nav-status-spin{ to{ transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce){ .nav-status.is-working{ animation: none; } }
 .pip-chats{ display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; }
 .nav .pip-chats-toggle{ display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; border: 0; border-radius: 8px; background: none; color: var(--slate); font-size: 13px; font-weight: 500; text-align: left; }
 .nav .pip-chats-toggle:hover{ background: var(--cloud); }
@@ -578,6 +583,8 @@ html{ scroll-padding-top: var(--top-offset); }
   .workspace-tabbar a{ display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 56px; min-height: 48px; font-size: 11px; font-weight: 600; color: var(--slate); text-decoration: none; }
   .workspace-tabbar a.on{ color: var(--ink); }
   .workspace-tabbar svg{ width: 22px; height: 22px; }
+  .workspace-tabbar a{ position: relative; }
+  .workspace-tabbar .nav-status{ position: absolute; top: 3px; left: calc(50% + 9px); margin: 0; }
   .app > main{ padding-bottom: 96px; }
   .app:has(.cv-review-screen) > .workspace-tabbar{ display: none; }
 }
