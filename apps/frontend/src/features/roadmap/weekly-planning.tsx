@@ -76,7 +76,7 @@ export function WeeklyPlanning({ planner, frozen, change, premium = false, gener
      <button className="rv-btn pri" type="button" onClick={() => { close(); openPremium('plan'); }}>See Premium</button>
     </div>
    </> : <WeekCheckin planThis={planThis} unfinished={next?.unfinished ?? []} focus={next?.focus} message={checkIn.message}
-    disabled={frozen} tokens={needsToken ? balance : undefined} close={close} error={requestError || failure?.message}
+    disabled={frozen} tokens={needsToken ? balance : undefined} buyMore={() => { close(); buyWeek(); }} close={close} error={requestError || failure?.message}
     submit={async feedback => {
      if (submitting.current) return;
      submitting.current = true;

@@ -101,7 +101,7 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
     </button>
     <div className="rv-week-controls">
      {!premium && <button type="button" className="rv-btn rv-tokens" aria-label={balance === undefined ? "Week tokens" : `Week tokens · ${balance}`} aria-haspopup="dialog" onClick={openBuy}>
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v10m-5-5h10" /></svg>
+      {balance === undefined && <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v10m-5-5h10" /></svg>}
       Week tokens{balance !== undefined && <span className="rv-token-count">{balance}</span>}
      </button>}
      {weeklyPlanning?.(weekStart => leave('week', weekStart), openBuy, viewedWeek)}

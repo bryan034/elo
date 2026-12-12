@@ -35,9 +35,9 @@ export function WeekDialog({ title, close, children, fromChat }: { title: string
  </dialog>;
 }
 
-export function WeekCheckin({ planThis, unfinished, focus, disabled, tokens, submit, close, message, error }: {
+export function WeekCheckin({ planThis, unfinished, focus, disabled, tokens, buyMore, submit, close, message, error }: {
  planThis: boolean; unfinished: NonNullable<WeekPlanning['unfinished']>; focus?: string | null; disabled: boolean;
- tokens?: number; submit: (feedback: WeekFeedback) => void; close: () => void; message?: string; error?: string;
+ tokens?: number; buyMore?: () => void; submit: (feedback: WeekFeedback) => void; close: () => void; message?: string; error?: string;
 }) {
  const [answers, setAnswers] = useState<WeekFeedback>({ ...EMPTY, note: message?.slice(0, 500) ?? '' });
  const id = useId();
@@ -66,7 +66,12 @@ export function WeekCheckin({ planThis, unfinished, focus, disabled, tokens, sub
      </label></li>)}</ul>
 
   </details>}
-  {tokens !== undefined && <p className="checkin-balance" id={id + '-token'}>You have <strong>{tokens} week {tokens === 1 ? 'token' : 'tokens'}</strong>. Use one for {upcoming}? You’ll have {tokens - 1} left.</p>}
+  {tokens !== undefined && <div className="checkin-balance" id={id + '-token'}>
+   <div><strong>Week tokens</strong>
+    <p>You have {tokens} week {tokens === 1 ? 'token' : 'tokens'}</p>
+    <span>Use 1 for {upcoming} · {Math.max(tokens - 1, 0)} left</span></div>
+   {buyMore && <button type="button" className="checkin-get-more" aria-haspopup="dialog" onClick={buyMore}>Get more tokens</button>}
+  </div>}
   {error && <p role="alert">{error}</p>}
   <div className="checkin-nav">
    <button type="button" className="checkin-link" onClick={close}>Cancel</button>

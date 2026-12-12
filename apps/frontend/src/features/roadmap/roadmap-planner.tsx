@@ -47,6 +47,14 @@ function workspacePath() {
 }
 const TASK_STATUS_PATH = '/planner/tasks/status';
 
+const chatPreferenceKey = 'elo:roadmap-chat';
+function readChatPreference() {
+ try { const value = window.localStorage.getItem(chatPreferenceKey); return value === 'open' || value === 'closed' ? value : null; } catch { return null; }
+}
+function saveChatPreference(value: 'open' | 'closed') {
+ try { window.localStorage.setItem(chatPreferenceKey, value); } catch {}
+}
+
 function Planner({ token, premium }: { token: string; premium: boolean }) {
  const [buyingWeek, setBuyingWeek] = useState(false);
  const [workspace, setWorkspace] = useState<Workspace | null>(null);
@@ -55,8 +63,8 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const [text, setText] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
  const [partial, setPartial] = useState(true);
  const chatRequested = useSearchParams()?.get('chat') === '1';
- const [helperOpen, setHelperOpen] = useState(chatRequested);
- const helperDismissed = useRef(isPipChatOpen()); const helperTakesFocus = useRef(true);
+ const [helperOpen, setHelperOpen] = useState(chatRequested || readChatPreference() === 'open');
+ const helperDismissed = useRef(isPipChatOpen() || (!chatRequested && readChatPreference() === 'closed')); const helperTakesFocus = useRef(true);
  const [configuring, setConfiguring] = useState(false);
  const [weekRequest, setWeekRequest] = useState<string | null>(null);
  function requestWeek(message: string) {
@@ -205,12 +213,14 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   if (!chatRequested) return;
   helperTakesFocus.current = true;
   helperDismissed.current = false;
+  saveChatPreference('open');
   notifyPageSideChatOpened();
   setHelperOpen(true);
  }, [chatRequested]);
  useEffect(() => onPipChatShown(closeHelper), []);
  function closeHelper() {
   helperDismissed.current = true;
+  saveChatPreference('closed');
   setHelperOpen(false);
   const url = new URL(window.location.href);
   if (url.searchParams.get('chat') === '1') {
