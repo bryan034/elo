@@ -658,9 +658,9 @@ Set the following in the private Docker configuration and rebuild Roadmap and th
 
 - Set `ROADMAP_CALENDAR_KEY` to a dedicated Fernet key generated with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` in the Roadmap environment. Keep it private and stable across restarts. Replacing it requires reconnecting calendars.
 - For Google, enable Calendar API for the web OAuth client identified by `GOOGLE_CLIENT_ID`. Supply `ROADMAP_GOOGLE_CLIENT_SECRET` to Roadmap and register the exact `ROADMAP_GOOGLE_REDIRECT_URI` ending in `/calendar-oauth.html`. The local default is `http://127.0.0.1:8080/calendar-oauth.html`. Configure [Google consent](https://developers.google.com/workspace/calendar/api/auth) for calendar list read access and event read or edit access. Keep callback query strings out of upstream logs.
-- For Apple, each user shares one iCloud calendar as Public and pastes its `webcal://pNN-caldav.icloud.com/published/2/…` link. Anyone with that link can view the calendar. Apple calendars are read only, and elo never asks for or stores an Apple password. Roadmap removes Apple connections saved with a password before this change at service start, so those users reconnect with a link. Stop sharing the calendar at Apple to invalidate the link.
+- For Apple, users share each iCloud calendar they want elo to read as Public and paste one `webcal://pNN-caldav.icloud.com/published/2/…` link per calendar (up to 10). Anyone with a link can view that calendar. Apple calendars are read only, and elo never asks for or stores an Apple password. Roadmap removes Apple connections saved with a password before this change at service start, so those users reconnect with a link. Stop sharing the calendar at Apple to invalidate the link.
 
-Choose calendars in Profile → Settings or before study blocks. To separate study sessions, create a calendar in Google first and select it as the editable destination. Disconnecting stops refreshes and leaves existing events there.
+Choose calendars in Profile → Settings or before study blocks, and change or remove them later without reconnecting. To separate study sessions, create a calendar in Google first and select it as the editable destination. Disconnecting stops refreshes and leaves existing events there.
 
 ## Assessment and Roadmap adviser
 

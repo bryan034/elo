@@ -12,7 +12,7 @@ from starlette.concurrency import run_in_threadpool as thread
 
 from app.calendars.repository import unseal
 from app.clients.google_calendar import GoogleCalendar, GoogleError
-from app.clients.icloud import ICloud, ICloudError
+from app.clients.icloud import FEED, ICloud, ICloudError
 from app.planning.calendar_busy import calendar_busy, reconcile_calendar
 from app.planning.sessions import calendar, move_sessions
 from app.planning.state import planner_state
@@ -27,9 +27,23 @@ RETRY = 'Sync failed. Try again or reconnect this calendar.'
 log = logging.getLogger(__name__)
 
 
+def apple_feeds(credentials):
+    return dict(credentials['feeds']) if 'feeds' in credentials else {FEED: credentials['url']}
+
+
+class AppleFeeds:
+    def __init__(self, feeds):
+        self.feeds = feeds
+
+    async def events(self, calendar_id, start, end, zone):
+        return await ICloud(self.feeds[calendar_id]).events(FEED, start, end, zone)
+
+
 def provider_client(client, provider, credentials):
     if provider == 'google':
         return GoogleCalendar(client, credentials['refresh_token'])
+    if 'feeds' in credentials:
+        return AppleFeeds(credentials['feeds'])
     return ICloud(credentials['url'])
 
 

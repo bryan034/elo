@@ -4,10 +4,11 @@ const base = '/api/v1/roadmaps/calendars';
 const GOOGLE_AUTH_ORIGIN = 'https://accounts.google.com';
 
 export type CalendarProvider = 'google' | 'apple';
-export type CalendarConnection = { provider: CalendarProvider; names: string[]; destination: string | null; synced_at: string | null; error: string | null };
+export type CalendarRef = { id: string; name: string };
+export type CalendarConnection = { provider: CalendarProvider; calendars: CalendarRef[]; destination: string | null; synced_at: string | null; error: string | null };
 export type BusyTime = { start: string; end: string };
 export type CalendarState = { available: CalendarProvider[]; connections: CalendarConnection[]; busy: BusyTime[]; workspace_version: number };
-export type DiscoveredCalendar = { id: string; name: string; writable: boolean };
+export type DiscoveredCalendar = CalendarRef & { writable: boolean; selected: boolean; destination: boolean };
 export type Discovery = { ticket: string; calendars: DiscoveredCalendar[] };
 export type GoogleStart = { url: string; state: string };
 export type DiscoverRequest = { provider: 'google'; code: string; state: string } | { provider: 'apple'; url: string };
@@ -20,8 +21,11 @@ const isProvider = (value: unknown): value is CalendarProvider => value === 'goo
 const isInstant = (value: unknown): value is string => typeof value === 'string' && /T.*(?:Z|[+-]\d{2}:?\d{2})$/.test(value) && Number.isFinite(Date.parse(value));
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === 'string');
 
+const isCalendar = (value: unknown): value is CalendarRef & Record<string, unknown> => record(value) && typeof value.id === 'string' && typeof value.name === 'string';
+
 function isConnection(value: unknown): value is CalendarConnection {
- return record(value) && isProvider(value.provider) && strings(value.names)
+ return record(value) && isProvider(value.provider)
+  && Array.isArray(value.calendars) && value.calendars.every(isCalendar)
   && (value.destination === null || typeof value.destination === 'string')
   && (value.synced_at === null || isInstant(value.synced_at))
   && (value.error === null || typeof value.error === 'string');
@@ -40,7 +44,7 @@ export function isCalendarState(value: unknown): value is CalendarState {
 
 function isDiscovery(value: unknown): value is Discovery {
  return record(value) && typeof value.ticket === 'string' && !!value.ticket && Array.isArray(value.calendars)
-  && value.calendars.every(item => record(item) && typeof item.id === 'string' && typeof item.name === 'string' && typeof item.writable === 'boolean');
+  && value.calendars.every(item => isCalendar(item) && typeof item.writable === 'boolean' && typeof item.selected === 'boolean' && typeof item.destination === 'boolean');
 }
 
 function isGoogleStart(value: unknown): value is GoogleStart {
@@ -70,6 +74,8 @@ async function request<T>(path: string, token: string, valid: (value: unknown) =
 export const loadCalendars = (token: string, signal?: AbortSignal) => request('', token, isCalendarState, undefined, signal);
 export const syncCalendars = (token: string, signal?: AbortSignal) => request('/sync', token, isCalendarState, {}, signal);
 export const disconnectCalendar = (token: string, provider: CalendarProvider) => request('/disconnect', token, isCalendarState, { provider });
+export const removeCalendar = (token: string, provider: CalendarProvider, id: string) => request('/remove', token, isCalendarState, { provider, calendar: id });
+export const loadCalendarChoices = (token: string) => request('/choices', token, isDiscovery, { provider: 'google' });
 export const connectCalendar = (token: string, body: ConnectRequest) => request('/connect', token, isCalendarState, body);
 export const startGoogleCalendar = (token: string, edit: boolean) => request('/google', token, isGoogleStart, { edit });
 export const discoverCalendars = (token: string, body: DiscoverRequest) => request('/discover', token, isDiscovery, body);
