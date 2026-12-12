@@ -1,7 +1,7 @@
 """Read-time status of the saved evaluation."""
 import time
-from app.competence import RUBRIC_VERSION
-from app.inputs import input_hash, legacy_input_hash, planning_hash
+from app.competence import RUBRIC_VERSION, role_level
+from app.inputs import goal_skill_requirements, input_hash, legacy_input_hash, planning_hash
 
 GOAL_TARGET=('goal_id','goal_target_revision')
 LEGACY_GOAL=('goal_id','goal_version','goal_selection_version')
@@ -29,15 +29,24 @@ def pins_goal_target(inputs):
     return inputs.get('goal_target_revision') is not None
 
 
+def target_levels(requirements):
+    return {r['ref']:(role_level(r),{s['ref']:s['target'] for s in r.get('sub_skills') or []})
+            for r in requirements if r.get('kind')=='job_skill'}
+
+
 def goal_changes(result,before,now,requirements):
     """Goal requirements added, edited or removed since the saved evaluation, within the same goal target."""
     names={r['ref']:r['name'] for r in requirements}
     saved={o['ref']:o['name'] for section in ('job_skill_gaps','constraints') for o in result.get(section) or []}
+    previous=(result.get('source_snapshot') or {}).get('goal') or {}
+    prior=target_levels(goal_skill_requirements(previous)) if previous.get('skills') else {}
+    current=target_levels(requirements)
+    recalibrated={ref for ref in prior.keys()&current.keys() if prior[ref]!=current[ref]}
     changes=[]
     for field in REQUIREMENT_PINS:
         old=before.get(field) or {};new=now.get(field) or {}
         for ref in sorted(old.keys()|new.keys()):
-            if old.get(ref)==new.get(ref):continue
+            if old.get(ref)==new.get(ref) and ref not in recalibrated:continue
             change='added' if ref not in old else 'removed' if ref not in new else 'edited'
             changes.append({'ref':ref,'name':names.get(ref) or saved.get(ref) or ref,'change':change})
     return changes
@@ -86,7 +95,8 @@ def needs_evaluation(row, snapshot):
     if not result:return True
     now=compared_inputs(result,snapshot)
     if result.get('input_hash') not in (input_hash(now),legacy_input_hash(now)):return True
-    return 'evaluation_update_required' in evaluation_status(row,snapshot)['reasons']
+    status=evaluation_status(row,snapshot)
+    return bool(status['goal_changes']) or 'evaluation_update_required' in status['reasons']
 
 
 def skill_refreshing(row):

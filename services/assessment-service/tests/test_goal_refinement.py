@@ -155,3 +155,20 @@ def test_research_only_skill_version_change_can_be_refreshed_with_saved_expectat
     current = client.get(PATH + '/current', headers=H).json()
     assert current['result']['job_skill_gaps'][0]['expectation']['depth'] == expectation['depth']
     assert current['evaluation']['goal_changes'] == []
+
+
+def test_recalibrated_target_without_a_goal_edit_refreshes_only_the_affected_requirement():
+    sources = Sources()
+    sources.goal.update(target_revision=1, skills=[{**skill('req1','Python'),'competence_target':{'level':5}},skill('req2','Excel')])
+    model = Comparer()
+    client, saved = evaluated(sources, model)
+    sources.goal['skills'][0]['competence_target'] = {'level':7}
+    changes = [{'ref':'job:req1','name':'Python','change':'edited'}]
+    current = client.get(PATH + '/current', headers=H).json()
+    assert current['evaluation']['goal_changes'] == changes
+    refreshed = client.post(PATH + '/requirements/refresh', headers=H, json={'expected_version':saved['version']})
+    assert refreshed.json()['refreshed'] == changes
+    assert model.compared[-1] == ['job:req1']
+    current = client.get(PATH + '/current', headers=H).json()
+    assert current['evaluation']['goal_changes'] == []
+    assert current['result']['job_skill_gaps'][0]['required_score'] == 7
