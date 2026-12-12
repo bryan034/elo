@@ -28,7 +28,7 @@ from app.planning.tasks import ensure_tasks, project_assignments
 from app.schemas.base import Mutation
 from app.schemas.planner import Workspace
 from app.schemas.roadmap import OperationAccepted, PlannerConfig
-from app.schemas.weeks import CarryDecision, GenerateWeek, ReviewCarryover
+from app.schemas.weeks import CarryDecision, GenerateWeek, ReviewCarryover, TaskBrief
 
 MAX_WEEK_BYTES=256*1024
 MAX_ACTIVE_BYTES=3*1024*1024
@@ -516,7 +516,9 @@ def new_task_room(draft,pending,config,target,routines,scope,feedback):
 
 def unnumbered_practice(item):
     """A task that mentions LeetCode but names no problem number."""
-    text=' '.join([item.title,item.label,item.instructions,item.description,*(step.text for step in item.steps),*item.materials])
+    parts=[item.title,item.label,item.instructions]
+    if not isinstance(item,TaskBrief):parts.extend([item.description,*(step.text for step in item.steps),*item.materials])
+    text=' '.join(parts)
     return bool(re.search(r'leet\s*code',text,re.I)) and not re.search(r'leet\s*code\s*(?:#|no\.?\s*|problem\s*)?\d{1,4}\b',text,re.I)
 
 def snapshot(task):

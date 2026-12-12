@@ -28,7 +28,7 @@ def test_r2_update_with_all_weeks_scheduled_preserves_tasks_and_activates_outlin
         after=[t for t in state['planner']['active']['editable_tasks'] if not t.get('removed')]
         assert sorted(t['title'] for t in after)==sorted(t['title'] for t in before) and {t['id'] for t in after}.isdisjoint(t['id'] for t in before)
         assert [(b['week_start'],b['revision']) for b in state['planner']['week_blocks']]==[(blocks[0]['week_start'],2)]
-        assert model.schemas==['OutlineDraft','WeekDraft','OutlineDraft','WeekDraft']
+        assert model.schemas==['OutlineDraft','WeekDraft','TaskDesignBatch','OutlineDraft','WeekDraft','TaskDesignBatch']
         assert state['planner']['outline_candidate'] is None and state['planner']['first_week']['status']=='planned'
 
 
@@ -112,4 +112,4 @@ def test_r4_retry_after_capture_and_publication_failure_keeps_one_coherent_attem
         replay=client.post(PREFIX+'/outlines/generate',headers=H,json=body)
         assert replay.status_code==202
         assert read(client)['planner']['active']==active
-        assert model.schemas==['OutlineDraft','OutlineDraft','WeekDraft']
+        assert model.schemas==['OutlineDraft','OutlineDraft','WeekDraft','TaskDesignBatch']

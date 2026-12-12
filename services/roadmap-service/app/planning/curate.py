@@ -11,7 +11,7 @@ from app.planning.milestone_membership import mark_membership_review
 from app.planning.placement import reservations
 from app.planning.practice import gain_errors, known_levels, known_skills
 from app.planning.state import saved_config
-from app.planning.task_instructions import TASK_INSTRUCTIONS
+from app.planning.task_instructions import TASK_INSTRUCTIONS, TASK_PLANNER_ROLE
 from app.planning.tasks import ensure_tasks, project_assignments
 from app.planning.visibility import active_visibility
 from app.planning.week_tasks import (
@@ -21,7 +21,8 @@ from app.planning.week_tasks import (
 from app.planning.weeks import MAX_ACTIVE_BYTES, block_on, bounded_size, day_of, task_record, unfinished, unnumbered_practice
 from app.schemas.curate import CurationDraft
 
-INSTRUCTIONS = '''Design specific study tasks for the user's request. Follow the requested scope: one task, tasks for a day, or work spread across a few days. Build on the weekly briefs, saved tasks and backlog without duplicating, rewriting or moving saved work. Match the difficulty to the user's skill levels and the weekly objective.
+INSTRUCTIONS = TASK_PLANNER_ROLE + '''
+Design specific study tasks for the user's request. Follow the requested scope: one task, tasks for a day, or work spread across a few days. Build on the weekly briefs, saved tasks and backlog without duplicating, rewriting or moving saved work. Match the difficulty to the user's skill levels and the weekly objective.
 
 Choose the next concrete focus from briefs, planned_tasks and backlog. Check status and outcomes first. Continue completed work with a new challenge, and respect the prerequisites of unfinished work. For example, after basic SQL joins, compare how INNER JOIN and LEFT JOIN handle unmatched rows in a small orders dataset. Name the specific concept, exercise and result to check, even when the user names only a skill.
 

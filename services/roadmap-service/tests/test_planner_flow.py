@@ -14,7 +14,7 @@ from app.planning.preferences import learner_preferences
 from app.planning.week_agent import WEEK_TOKEN_SPEND
 from app.planning.state import learning_view
 from app.schemas.roadmap import ChatTurn, LearningPlan, OutlineDraft, PlannedRoadmap, PlannerConfig
-from app.schemas.weeks import WeekDraft
+from app.schemas.weeks import TaskBrief, TaskDesignBatch, WeekDraft, WeekTask
 
 H={'Authorization':'Bearer synthetic'}
 PREFIX='/api/v1/roadmaps/planner'
@@ -97,11 +97,26 @@ def week_draft(tasks=(),**changes):
         'duration_minutes':t['duration_minutes'],'kind':t.get('kind','study'),'gap_id':t.get('gap_id'),'materials':t.get('materials',[]),
         'skill_gains':t.get('skill_gains',[] if t.get('kind')=='diagnostic' else [{'skill':'Python','points':0.1}]),
         **({'brief_item_id':t['brief_item_id']} if 'brief_item_id' in t else {}),**({'checkpoint_key':t['checkpoint_key']} if 'checkpoint_key' in t else {}),**({'prerequisites':t['prerequisites']} if 'prerequisites' in t else {})} for t in tasks],'carryover':[],'objective_changes':[],**changes}
+class DetailedWeek(WeekDraft):
+    tasks:list[WeekTask]
+
+def weekly_briefs(item):
+    return {**item,'tasks':[{k:v for k,v in t.items() if k in TaskBrief.model_fields} for t in item['tasks']]}
+
+def task_designs(tasks,context):
+    designs=[]
+    for brief in context['tasks']:
+        t=tasks[brief['key']]
+        designs.append({'key':t['key'],'description':t['description'],'completion_outcome':t['completion_outcome'],
+            'steps':t.get('steps') or [{'text':t['instructions'],'minutes':t['duration_minutes']}],
+            'outcome':t.get('outcome') or t['completion_outcome'],'materials':t.get('materials',[]),'check_questions':t.get('check_questions',[])})
+    return {'tasks':designs}
+
 class Scripted:
     """Returns each supplied outline once; a callable outline is called with the model context. A fixture draft's assignments become the tasks of its first week unless `weeks` scripts them."""
     configured=True
     def __init__(self,plans=(),chats=(),weeks=()):
-        self.plans=list(plans);self.chats=list(chats);self.weeks=list(weeks);self.contexts=[];self.schemas=[];self.instructions=[];self.first_week=[]
+        self.plans=list(plans);self.chats=list(chats);self.weeks=list(weeks);self.contexts=[];self.schemas=[];self.instructions=[];self.first_week=[];self.assignments={}
     async def generate(self,schema,instructions,context):
         self.contexts.append(copy.deepcopy(context));self.schemas.append(schema.__name__);self.instructions.append(instructions)
         if schema is ChatTurn:return ChatTurn.model_validate(self.chats.pop(0))
@@ -111,6 +126,8 @@ class Scripted:
             item=copy.deepcopy(item(context) if callable(item) else item);self.first_week=item.pop('assignments',[]);item.pop('gaps',None)
             item.setdefault('weeks',objectives(item,context))
             return OutlineDraft.model_validate(item)
+        if schema is TaskDesignBatch:
+            return schema.model_validate(task_designs(self.assignments,context))
         assert schema is WeekDraft
         item=self.weeks.pop(0) if self.weeks else week_draft(self.first_week)
         if isinstance(item,Exception):raise item
@@ -118,7 +135,8 @@ class Scripted:
         items=(context['brief'] or {}).get('items') or []
         for number,task in enumerate(t for t in item.get('tasks',[]) if 'brief_item_id' not in t):
             if items:task['brief_item_id']=items[number%len(items)]['id']
-        return WeekDraft.model_validate(item)
+        self.assignments.update({t['key']:t for t in item['tasks']})
+        return WeekDraft.model_validate(weekly_briefs(item))
     def sent(self,schema):
         return [context for name,context in zip(self.schemas,self.contexts) if name==schema]
 class Clock:
@@ -206,7 +224,7 @@ def test_a_first_generation_activates_the_outline_and_the_week_agent_publishes_i
         state=generate(client,configure(client))
         assert state['operation']['status']=='succeeded',state['operation']
         planner=state['planner'];active=planner['active']
-        assert model.schemas==['OutlineDraft','WeekDraft'] and planner['outline_candidate'] is None and planner['week_candidate'] is None
+        assert model.schemas==['OutlineDraft','WeekDraft','TaskDesignBatch'] and planner['outline_candidate'] is None and planner['week_candidate'] is None
         assert planner['outline_active']['status']=='accepted' and planner['first_week']['outline_id']==planner['outline_active']['id']
         assert active['closing_plans']==[closing_plan()] and active['roadmap_assessment_id']=='roadmap-assessment-1' and active['gaps']==[gap()]
         assert [(w['week_start'],w['status'],w['tasks_total'],w['planned_minutes']) for w in planner['weeks']]==[('2030-01-07','planned',1,60),('2030-01-14','projected',0,0),('2030-01-21','projected',0,0)]
@@ -227,7 +245,7 @@ def test_learning_topics_styles_and_notes_reach_the_outline_and_week_system_prom
     with client_for(model) as client:
         state=generate(client,configure(client,learning_topics=['Python'],learning_focus=['hands_on_projects'],learning_notes='Weekdays light, deep dives on weekends.'))
         assert state['operation']['status']=='succeeded',state['operation']
-        assert model.schemas==['OutlineDraft','WeekDraft']
+        assert model.schemas==['OutlineDraft','WeekDraft','TaskDesignBatch']
         for prompt in model.instructions:
             assert 'Learner preferences.' in prompt and 'Skills to prioritise: Python' in prompt and 'Preferred learning styles: hands on projects' in prompt
             assert '"""\nWeekdays light, deep dives on weekends.\n"""' in prompt

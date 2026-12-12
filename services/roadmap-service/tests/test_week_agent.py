@@ -84,7 +84,7 @@ def test_the_first_week_is_queued_then_started_and_shown_by_a_progress_read():
             time.sleep(.01)
         assert progress['operation']['status']=='succeeded' and progress['operation']['stage']=='complete'
         state=read(client)
-        assert state['planner']['first_week']['status']=='planned' and len(state['planner']['week_blocks'])==1 and model.schemas==['OutlineDraft','WeekDraft']
+        assert state['planner']['first_week']['status']=='planned' and len(state['planner']['week_blocks'])==1 and model.schemas==['OutlineDraft','WeekDraft','TaskDesignBatch']
 
 def staged(context):
     """An outline whose briefs work through the two-step plan: step one in week one, step two after."""
@@ -101,6 +101,7 @@ def staged(context):
 
 def test_the_week_agent_gets_one_brief_its_plans_steps_and_the_time_available():
     sources=Sources();sources.plans=[two_steps()];clock=Clock()
+    sources.plans[0]['steps'][0]['tasks'][0]['detail']='Return a JSON object with one key.'
     def second_week(context):
         return week_draft([task('b'+str(n),'Build feature '+str(n),minutes) for n,minutes in enumerate((60,60,60,60,50))],carryover=carry_all('defer')(context))
     model=Scripted([staged],weeks=[week_draft([task('a1','Write one tested endpoint')]),second_week])
@@ -110,7 +111,10 @@ def test_the_week_agent_gets_one_brief_its_plans_steps_and_the_time_available():
         first=model.sent('WeekDraft')[0]
         assert first['brief']['items'][0]['step_id']=='s1' and first['brief']['planner_notes']=='Finish step s1 first.'
         assert [w['week_start'] for w in first['next_briefs']]==['2030-01-14','2030-01-21']
-        assert first['closing_plans']==[{'ref':'job:python','kind':'job_skill','name':'Python','baseline':two_steps()['baseline'],'target':two_steps()['target'],'steps':[step('s1',('t1',60))],
+        assert model.sent('TaskDesignBatch')[0]['items'][0]['guidance']==['Return a JSON object with one key.']
+        expected_step=step('s1',('t1',60))
+        expected_step['tasks'][0].pop('detail')
+        assert first['closing_plans']==[{'ref':'job:python','kind':'job_skill','name':'Python','baseline':two_steps()['baseline'],'target':two_steps()['target'],'steps':[expected_step],
             'planning_rank':1,'selected':False,'importance':None}]
         assert first['availability'] and all('2030-01-09'<=day['date']<'2030-01-16' and day['free_minutes']>0 for day in first['availability'])
         assert {'assessment','goal_requirements','objective'}.isdisjoint(first) and first['progress']['unfinished']==[]
@@ -178,6 +182,7 @@ def test_explicit_first_week_retry_publishes_using_the_saved_outline():
 @pytest.mark.parametrize(('stage','detail'), [
     ('correcting','Refining the response…'),
     ('scheduling','Scheduling week 1'),
+    ('designing','Writing task steps and outcomes'),
 ])
 def test_first_week_checklist_keeps_the_saved_outline_done(stage,detail):
     row={'planner':{'outline_active':{'id':'outline'},'first_week':{'outline_id':'outline','status':'running'}},

@@ -244,9 +244,27 @@ milestone's `estimated_minutes` against `completed_minutes`, `projected_minutes`
 `backlog_minutes` and its checkpoints `reached`. Feedback is read as: `difficulty` for how hard
 recent work felt, `time_available` for the requested workload (`busier` less, `same` the usual
 hours, `freer` more) and `note` for the user's focus, shaped within the brief (prompt
-`roadmap-week-v12`).
+`roadmap-week-v13`). `previous_window` reviews the last accepted window before this one: its
+dates, the briefs' objectives and expected outcomes, task counts (completed, backlog, upcoming,
+rescheduled out), up to ten titles rated too hard, rated with confidence 4 or less or flagged for
+review, and its checkpoints as `reached`, `unconfirmed` (date passed) or `upcoming`. The goal is
+sent as role facts only, and milestones as key, gaps, prerequisites and outcome.
 
-The model writes actionable titles under 12 whitespace-separated words (at most 11, up to 160 characters), brief instructions, a required `description` with detailed numbered steps and practical completion guidance, observable criteria and effort. The week agent writes each step for a reader with no prior understanding of the task, whatever its difficulty, using as many steps as the task needs, up to 20. Description is stored on canonical editable tasks and returned in week previews, task reads and session views. New or edited task titles use the same word limit; historical titles remain readable. Older tasks without descriptions return null; no model-generated guidance is retroactively invented. Descriptions may be edited through the existing task edit API and retained in its change history.
+Week planning has two model stages. The week agent (`WeekDraft`) returns task briefs only: key,
+title, label, category, one or two sentences of `instructions`, duration, kind, prerequisites,
+skill gains and links (milestone, brief item, checkpoint, repeat). Closing-plan task `detail`
+text is left out of its request. The service validates and schedules the briefs, then the task
+planner (`app/planning/task_agent.py`, `TaskDesignBatch`) designs each placed task in batches of
+eight, reading only the objective, the brief items it carries out with their closing-plan task
+detail as `guidance`, its checkpoints, the matching skill levels, feedback, the interview focus
+and the outcomes of its prerequisites. It returns `description`, `outcome`, `steps`,
+`check_questions`, `materials` and `completion_outcome`; dates, durations, prerequisites and
+skill links stay as scheduled. Keys missing, duplicated, with step minutes that do not add up or
+unnumbered LeetCode practice get one repair round for those keys only; when that fails the week
+fails with `model_output` and saved work is unchanged. The operation stage is `designing` while
+it runs. Both stages use the generation reasoning effort.
+
+The week agent writes actionable titles under 12 whitespace-separated words (at most 11, up to 160 characters) and brief instructions; the task planner writes a required `description` with ordered steps and practical completion guidance, observable criteria and effort. The task planner writes each step for a reader with no prior understanding of the task, whatever its difficulty, using as many steps as the task needs, up to 20. Description is stored on canonical editable tasks and returned in week previews, task reads and session views. New or edited task titles use the same word limit; historical titles remain readable. Older tasks without descriptions return null; no model-generated guidance is retroactively invented. Descriptions may be edited through the existing task edit API and retained in its change history.
 
 Each generated task also has a required `label` naming what it is for (a project, problem set, course or topic; every step of one project shares the label) and up to eight `materials`: named resources such as LeetCode problems by number and title, book chapters or documentation sections, never URLs. A project named in the learning notes, topics, goal or objective is broken into ordered step tasks. Week validation rejects a task that mentions LeetCode without a problem number. Label and materials are stored on editable tasks and returned in previews, task reads and session views; older and user-created tasks have a null label and no materials.
 

@@ -1,6 +1,6 @@
 import { fullDate } from './roadmap-calendar';
 import { shortLength, timeRange } from './roadmap-day';
-import { parseSteps, type TaskDraft } from './task-form';
+import { parseSteps, taskIntro, type TaskDraft } from './task-form';
 import type { NotesDocument, Session } from './types';
 
 export const categoryLabels = { practice: 'Practice', learn: 'Learn', review: 'Review', project: 'Project', interview_prep: 'Interview prep' } as const;
@@ -32,8 +32,10 @@ export function taskMarkdown(session: Session, draft: TaskDraft) {
  const section = (heading: string, body: string[]) => { if (body.length) lines.push('', `## ${heading}`, ...body); };
  section('Outcome', session.outcome ? [session.outcome] : []);
  section('Before you start', (session.prerequisites ?? []).map(item => `- [${item.done ? 'x' : ' '}] ${item.title}`));
- if (session.steps?.length) section('Steps', session.steps.map((step, index) => `${index + 1}. ${step.text}${step.minutes != null ? ` (${step.minutes} min)` : ''}`));
- else {
+ if (session.steps?.length) {
+  const intro = taskIntro(session);
+  section('Steps', [...(intro ? [intro, ''] : []), ...session.steps.map((step, index) => `${index + 1}. ${step.text}${step.minutes != null ? ` (${step.minutes} min)` : ''}`)]);
+ } else {
   const { intro, steps } = parseSteps(session.description);
   section('Steps', [...(intro ? [intro, ''] : []), ...steps.map((step, index) => `${index + 1}. ${step}`)]);
  }

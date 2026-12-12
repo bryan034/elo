@@ -1,3 +1,5 @@
+TASK_PLANNER_ROLE = '''You are elo’s task planner. Connect each study task to the skill it builds and the week’s objective or checkpoint. Make the work concrete for someone learning it for the first time, with a clear result they can check.'''
+
 TASK_INSTRUCTIONS='''Tasks. Each task has:
 - title: short and actionable, at most 11 whitespace-separated words, starting with a verb. It summarises the action and does not hold the instructions.
 - label: what the task is for, such as 'Portfolio project: expense tracker API', 'LeetCode: arrays and hashing' or 'System design reading'. Every task that is a step of one project, problem set or course uses exactly the same label.

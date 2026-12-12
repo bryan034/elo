@@ -19,6 +19,7 @@ test('asks Pip about the open task using the shared sidechat', async ({ page }) 
  const plan = roadmap({ assignments: [] });
  const task: Session = {
   id: 'session-1', task_id: 'task-1', title: 'Write a routing test', instructions: 'Write a test for the route.',
+  description: 'Start with the sample API project.', steps: [{ text: 'Assert the response status is 200.', minutes: 30 }],
   completion_criterion: 'The test passes.', date: '2030-01-09', start_time: '19:00', duration_minutes: 30,
   status: 'scheduled', missed: false, origin: 'generated', milestone_key: null, skills: [],
   skill_gains: [{ name: 'Python', canonical_skill_id: 'python', points: 0.2, level: 3, projected_level: 3.2 }],
@@ -32,6 +33,8 @@ test('asks Pip about the open task using the shared sidechat', async ({ page }) 
  await page.goto('/roadmap?view=day&date=2030-01-09');
  await page.getByRole('button', { name: task.title, exact: true }).click();
  const dialog = page.getByRole('dialog', { name: task.title });
+ await expect(dialog.getByText('Start with the sample API project.')).toBeVisible();
+ await expect(dialog.getByText('Assert the response status is 200.')).toBeVisible();
  await expect(dialog.getByRole('button', { name: 'Copy task to clipboard' })).toHaveText('Copy task to clipboard');
  const gains = dialog.getByRole('group', { name: 'Finishing this adds' });
  await expect(gains).toContainText('Python 3 +0.2 → 3.2');

@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from elo_shared.skills import normalize
 from app.planning.validator import minimum_milestones
 from app.schemas.roadmap import OutlineDraft
-from app.schemas.weeks import WeekDraft
+from app.schemas.weeks import TaskDesignBatch, WeekDraft
 
 SAMPLE_BLOCKS = [{'day': 0, 'start_time': '19:30', 'duration_minutes': 90}, {'day': 2, 'start_time': '19:30', 'duration_minutes': 90},
                  {'day': 5, 'start_time': '10:00', 'duration_minutes': 180}]
@@ -91,8 +91,7 @@ def _task(number, item, minutes, milestone_key, skills):
     skill = item.get('sub_skill') or skills.get(normalize(item['title'])) or next(iter(skills.values()), None)
     return {'key': f't{number}', 'milestone_key': milestone_key, 'brief_item_id': item['id'], 'category': 'practice',
             'title': f'Practice session {number}: {_words(item["title"], 4)}', 'label': item['title'][:160],
-            'description': '1. Pick one small exercise for this step. 2. Work through it step by step. 3. Check the result against: ' + item['done_when'],
-            'instructions': 'Work through one focused exercise on ' + item['title'] + '.', 'completion_outcome': item['done_when'],
+            'instructions': 'Work through one focused exercise on ' + item['title'] + '.',
             'duration_minutes': minutes, 'skill_gains': [{'skill': skill, 'points': 0.2}] if skill else []}
 
 
@@ -119,4 +118,10 @@ def respond(schema, context):
         return _outline(context)
     if schema is WeekDraft:
         return _week(context)
+    if schema is TaskDesignBatch:
+        items = {item['id']: item for item in context['items']}
+        return {'tasks': [{'key': t['key'], 'description': t['instructions'], 'outcome': 'A worked example with a checked result.',
+                           'steps': [{'text': t['instructions'], 'minutes': t['duration_minutes']-2},
+                                     {'text': 'Check the result against the completion criterion.', 'minutes': 2}],
+                           'completion_outcome': items[t['brief_item_id']]['done_when']} for t in context['tasks']]}
     raise ValueError('Sample data has no answer for ' + schema.__name__)

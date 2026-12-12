@@ -40,7 +40,7 @@ def test_a_free_account_generates_one_roadmap_and_keeps_editing_it():
         assert store.data[OWNER]['planner']['outline_active']['summary']=='Edited outline.'
         blocked,_=start(client,state)
         assert blocked.status_code==402 and blocked.json()['code']=='premium_required'
-        assert model.schemas==['OutlineDraft','WeekDraft']
+        assert model.schemas==['OutlineDraft','WeekDraft','TaskDesignBatch']
 
 @pytest.mark.parametrize('auto_accept',[False,True])
 def test_a_free_account_cannot_replace_its_roadmap(auto_accept):
@@ -52,7 +52,7 @@ def test_a_free_account_cannot_replace_its_roadmap(auto_accept):
         blocked,_=start(client,state,auto_accept=auto_accept)
         assert blocked.status_code==402 and blocked.json()['code']=='premium_required'
         assert read(client)['planner']['active']==state['planner']['active']
-        assert model.schemas==['OutlineDraft','WeekDraft']
+        assert model.schemas==['OutlineDraft','WeekDraft','TaskDesignBatch']
 
 def test_a_premium_account_generates_again():
     model=Scripted([draft(),draft()])
@@ -94,4 +94,4 @@ def test_the_adviser_chat_does_not_revise_a_free_roadmap():
         state=chat(client,state,'Make the plan lighter.')
         assert state['operation']['status']=='failed' and state['operation']['error']['code']=='premium_required'
         assert state['planner']['outline_candidate'] is None
-        assert model.schemas==['OutlineDraft','WeekDraft','ChatTurn']
+        assert model.schemas==['OutlineDraft','WeekDraft','TaskDesignBatch','ChatTurn']

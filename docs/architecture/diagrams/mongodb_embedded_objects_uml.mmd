@@ -974,7 +974,7 @@ class ExpectationExample {
 TargetSkill *-- SkillExpectation
 SkillExpectation *-- ExpectationExample
 note for SkillExpectation "Written only by a finished Opportunity Intelligence run for the same target revision, matched by skill name. Bumps only that skill's version and logs a research change; never the goal version, user-change diffs or the CV confirmation stamp. Sets the depth the roadmap aims for."
-note for CompetenceTarget "Current goal, workspace and Assessment handoff use Career's weighted targets. A specific job uses stored skill centrality, with a fresh research tier only when it is absent; career exploration takes the higher. required_proficiency floors apply to every tier. Basic ceilings apply only to skills that are peripheral before the required lift."
+note for CompetenceTarget "Current goal, workspace and Assessment handoff use Career's weighted targets. A specific job uses stored skill centrality, with a fresh research tier only when it is absent; career exploration takes the higher. required_proficiency floors apply to every tier. Basic ceilings apply only to skills that are peripheral before the required lift. The strongest of duty depth (from the skill's own responsibility or the matched research rating depth, at most +2), skill-specific experience and one sourced mention applies; they never stack."
 note for ReviewFact "self_rating is an explicitly stated skill-specific whole number 1..10, saved as a string with an exact answer quote. It informs review but never overrides evidence-based competence."
 
 class SkillLevelInfo {

@@ -119,7 +119,7 @@ def test_a_failed_action_does_not_stop_the_others_and_no_week_or_outline_is_repl
                                'I couldn’t remove that task: This task was not found in your active roadmap.\n'
                                'I’ve marked “Write one tested endpoint” as done.')
         assert named(state, 'Practise SQL joins') and seeded(state)['status'] == 'completed'
-        assert model.schemas == ['OutlineDraft', 'WeekDraft', 'ChatTurn']
+        assert model.schemas == ['OutlineDraft', 'WeekDraft', 'TaskDesignBatch', 'ChatTurn']
 
 
 def test_without_a_roadmap_no_task_is_changed():

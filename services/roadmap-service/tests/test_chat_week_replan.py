@@ -37,7 +37,7 @@ def test_a_free_account_asking_for_a_week_outside_its_access_gets_the_dates_it_c
         assert state['operation']['status']=='succeeded',state['operation']
         assert state['messages'][-1]['content']==('On the Free plan you can replan Wed 9 Jan to Tue 15 Jan (week 1). Use Plan next week on your Roadmap page for Wed 16 Jan to Tue 22 Jan (week 2). '
             'A week token adds seven days of Free access. Premium includes access to every week.')
-        assert model.schemas==['OutlineDraft','WeekDraft','ChatTurn'] and unchanged(before,state)
+        assert model.schemas==['OutlineDraft','WeekDraft','TaskDesignBatch','ChatTurn'] and unchanged(before,state)
 
 def test_dates_outside_the_week_asked_for_change_nothing():
     model=Scripted([long_draft()],chats=[replan('2030-01-07',dates=['2030-01-17'])],weeks=[week_draft([assignment()])])
@@ -45,7 +45,7 @@ def test_dates_outside_the_week_asked_for_change_nothing():
         before=accepted(client)
         state=chat(client,before,'Replan week 1 and move Thursday the 17th.')
         assert state['messages'][-1]['content']=='Right now you can replan Wed 9 Jan to Tue 15 Jan (week 1). Other weeks can’t be replanned yet, so nothing changed. Use Plan next week on your Roadmap page for Wed 16 Jan to Tue 22 Jan (week 2).'
-        assert model.schemas==['OutlineDraft','WeekDraft','ChatTurn'] and unchanged(before,state)
+        assert model.schemas==['OutlineDraft','WeekDraft','TaskDesignBatch','ChatTurn'] and unchanged(before,state)
 
 def test_chat_offers_only_the_accessible_dates_in_a_capped_window():
     clock=Clock()
@@ -97,7 +97,7 @@ def test_chat_redirects_an_unplanned_next_week_by_key_or_date_without_decisions(
         assert state['operation']['status']=='succeeded'
         assert state['messages'][-1]['content']==NEXT_WEEK_REPLY
         assert 'plan_next_week' not in state['messages'][-1]
-        assert model.schemas==['OutlineDraft','WeekDraft','ChatTurn'] and unchanged(before,state)
+        assert model.schemas==['OutlineDraft','WeekDraft','TaskDesignBatch','ChatTurn'] and unchanged(before,state)
 
 
 def test_high_confidence_next_week_saves_only_the_redirect(decisions):
@@ -108,7 +108,7 @@ def test_high_confidence_next_week_saves_only_the_redirect(decisions):
         message='Plan next week with four hours a day.'
         state=chat(client,before,message)
         assert state['operation']['status']=='succeeded' and state['version']>before['version']
-        assert model.schemas==['OutlineDraft','WeekDraft'] and unchanged(before,state)
+        assert model.schemas==['OutlineDraft','WeekDraft','TaskDesignBatch'] and unchanged(before,state)
         assert [q['name'] for q in calls[0]['questions']]==['next_week_request']
         saved=client.app.state.store.load(OWNER)
         assert saved['pending'] is None and saved['messages']==state['messages']

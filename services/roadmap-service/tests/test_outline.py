@@ -6,7 +6,8 @@ from app.planning.capacity import Capacity
 from app.planning.outlines import build_outline, clamp_to_start, draft_from_outline, validate_outline
 from app.schemas.roadmap import Outline, OutlineDraft
 from app.schemas.roadmap import PlannerConfig
-from app.schemas.weeks import WeekDraft
+from app.schemas.weeks import TaskDesignBatch, WeekDraft
+from test_planner_flow import task_designs, weekly_briefs, week_draft
 
 def outline(**changes):
     data=draft();data.pop('assignments');data['routine_rules']=[];data.update(changes)
@@ -19,8 +20,10 @@ def with_weeks(value,context):
     return OutlineDraft.model_validate(data)
 def first_week(context):
     """The fixture task, carrying out the week's first brief item."""
-    from test_planner_flow import week_draft
-    return WeekDraft.model_validate(week_draft([{**assignment(),'brief_item_id':context['brief']['items'][0]['id']}]))
+    if 'tasks' in context:
+        item=week_draft([assignment()])['tasks'][0]
+        return TaskDesignBatch.model_validate(task_designs({item['key']:item},context))
+    return WeekDraft.model_validate(weekly_briefs(week_draft([{**assignment(),'brief_item_id':context['brief']['items'][0]['id']}])))
 
 def codes(value,config=None):
     capacity=Capacity(PlannerConfig.model_validate(config or settings()),NOW)
@@ -62,7 +65,7 @@ def test_outline_preview_edit_and_accept_are_versioned_and_preserve_work():
         configured=True
         def __init__(self):self.calls=0
         async def generate(self,schema,instructions,context,max_tokens=8192):
-            if schema is WeekDraft:return first_week(context)
+            if schema in (WeekDraft,TaskDesignBatch):return first_week(context)
             assert schema is OutlineDraft
             self.calls+=1
             return with_weeks(outline(),context)
@@ -120,7 +123,7 @@ def test_operation_key_cannot_be_reused_across_generate_routes():
     from test_planner_flow import H, Sources, configure, finish
     class Model:
         configured=True
-        async def generate(self,schema,instructions,context,max_tokens=8192):return first_week(context) if schema is WeekDraft else with_weeks(outline(),context)
+        async def generate(self,schema,instructions,context,max_tokens=8192):return first_week(context) if schema in (WeekDraft,TaskDesignBatch) else with_weeks(outline(),context)
     with TestClient(create_app(MemoryStore(),Sources(),Model(),clock=lambda:NOW)) as client:
         state=configure(client)
         body={'expected_version':state['version'],'mutation_id':str(uuid4()),'allow_partial_assessment':False}
@@ -142,7 +145,7 @@ def test_chat_revision_refines_outline_without_legacy_tasks():
         async def generate(self,schema,instructions,context,max_tokens=8192):
             self.schemas.append(schema)
             if schema is ChatTurn:return ChatTurn(reply='I will revise the outline.',revision_instruction='Practise arrays weekly.')
-            if schema is WeekDraft:return first_week(context)
+            if schema in (WeekDraft,TaskDesignBatch):return first_week(context)
             assert schema is OutlineDraft
             return with_weeks(outline(summary='Revised outline.' if context.get('instruction') else 'Initial outline.'),context)
     model=Model()
@@ -158,7 +161,7 @@ def test_chat_revision_refines_outline_without_legacy_tasks():
         assert state['planner']['outline_candidate'] is None and state['planner']['outline_active']['summary']=='Revised outline.'
         assert state['planner']['active']['summary']=='Revised outline.' and state['planner']['outline_active']['revision']==2
         assert len(state['planner']['active']['editable_tasks'])==1 and state['planner']['week_candidate'] is None
-        assert model.schemas[:4]==[OutlineDraft,WeekDraft,ChatTurn,OutlineDraft]
+        assert model.schemas[:5]==[OutlineDraft,WeekDraft,TaskDesignBatch,ChatTurn,OutlineDraft]
 
 def test_legacy_generation_month_and_roll_forward_routes_are_gone():
     from uuid import uuid4
@@ -191,7 +194,7 @@ def test_user_quoted_exclusion_survives_edit_and_accept_without_allowing_a_new_q
         configured=True
         async def generate(self,schema,instructions,context,max_tokens=8192):
             if schema is ChatTurn:return ChatTurn(reply='I will revise the outline.',revision_instruction=quote)
-            if schema is WeekDraft:return first_week(context)
+            if schema in (WeekDraft,TaskDesignBatch):return first_week(context)
             if context.get('instruction'):
                 return with_weeks(outline(milestones=[milestone(gap_ids=[])],exclusions=[{'requirement_ref':'job:python','reason':'User request','quote':quote}]),context)
             return with_weeks(outline(),context)

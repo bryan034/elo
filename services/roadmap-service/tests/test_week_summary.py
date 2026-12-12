@@ -159,7 +159,7 @@ def test_the_week_agent_is_handed_the_week_statistics_and_told_to_use_them():
         assert sent['week_stats']['tasks_completed_rate']=={'value':0.0,'previous':None}
         assert sent['week_stats']['history'][-1]['not_done']==1.0 and sent['week_stats']['days_over_daily_limit']=={'value':0,'previous':None}
         assert set(sent['last_week'])=={'tasks_planned','tasks_completed','minutes_planned','minutes_completed','average_difficulty','average_confidence','tasks_upcoming','minutes_upcoming'}
-        assert 'week_stats' in model.instructions[-1]
-        assert published_week(state)['generation']['prompt_version']=='roadmap-week-v12'
+        assert 'week_stats' in model.instructions[model.schemas.index('WeekDraft')]
+        assert published_week(state)['generation']['prompt_version']=='roadmap-week-v13'
         summary_view=read(client)['planner']['week_summary']
         assert summary_view['week_start']=='2030-01-14' and summary_view['carried']['tasks'] and summary_view['last_week']['rescheduled_rate']['value']==1.0

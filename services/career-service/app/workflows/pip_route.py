@@ -78,6 +78,8 @@ async def model_route(request, account, message, page, live, facts, history):
         for turn in history]
     context = {'current_page': page_guide(page) if page else None,
         'pages': [page_guide(item) for item in PAGES.values()], 'live': live, 'actionable': actionable(facts)}
+    if history and history[-1].get('task_session') in {item['id'] for item in facts.sessions}:
+        context['last_task_session'] = history[-1]['task_session']
     try:
         result = await chat_models(request.app.state).generate(
             AIInput(stage='pip_route', conversation=[*turns, Message(role='user', content=message)],
@@ -90,11 +92,11 @@ async def model_route(request, account, message, page, live, facts, history):
 
 def guide(page, facts):
     view = PipRouteView(reply=help_reply(page), destination=None, offer=offer_for(page, facts))
-    return view, f'What I can do on {DESTINATIONS[page.id].label}', [], False
+    return view, f'What I can do on {DESTINATIONS[page.id].label}', [], None
 
 
 async def route(request, account, message, *, page=None, verdict=None, facts=PipFacts(), live='', history=()):
-    """Return the view, a suggested chat title, the actions to run and whether the Roadmap adviser should answer.
+    """Return the view, a suggested chat title, the actions to run and the planner to answer, if any.
 
     `verdict` is the Decisions answer, None when it gave none. A request to plan next week is answered with a fixed reply that
     points to the Plan next week button on the Roadmap page, without calling the routing model, running actions or asking the
@@ -103,9 +105,11 @@ async def route(request, account, message, *, page=None, verdict=None, facts=Pip
     if verdict is not None and verdict.plan_next_week:
         destination = elsewhere(PipTarget.roadmap, page)
         reply = PLAN_NEXT_WEEK_REPLY if destination else PLAN_NEXT_WEEK_ON_ROADMAP_REPLY
-        return PipRouteView(reply=reply, destination=destination), None, [], False
+        return PipRouteView(reply=reply, destination=destination), None, [], None
     page_help = None if verdict is None else verdict.page_help
     chosen = await model_route(request, account, message, page, live, facts, history)
+    if question := getattr(chosen, 'task_question', None):
+        return PipRouteView(reply=chosen.reply, destination=None), chosen.title, [], question
     requested = list(getattr(chosen, 'actions', ()))
     if page_help is None:
         page_help = getattr(chosen, 'intent', None) == 'page_help'
@@ -114,7 +118,7 @@ async def route(request, account, message, *, page=None, verdict=None, facts=Pip
     title = getattr(chosen, 'title', None)
     target = getattr(chosen, 'target', None)
     if chosen is None or (target is not None and target not in DESTINATIONS):
-        return keyword_route(message, page), title, [], False
+        return keyword_route(message, page), title, [], None
     if page is not None and page.id == PipTarget.roadmap and target == PipTarget.roadmap_adviser_chat and not requested:
-        return PipRouteView(reply=chosen.reply, destination=DESTINATIONS[target]), title, [], True
-    return PipRouteView(reply=chosen.reply, destination=elsewhere(target, page)), title, requested, False
+        return PipRouteView(reply=chosen.reply, destination=DESTINATIONS[target]), title, [], 'adviser'
+    return PipRouteView(reply=chosen.reply, destination=elsewhere(target, page)), title, requested, None

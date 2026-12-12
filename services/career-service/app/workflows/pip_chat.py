@@ -1,6 +1,7 @@
 import asyncio
 from urllib.parse import urlencode
 from starlette.concurrency import run_in_threadpool
+from app.ai.pip_route import PipTaskQuestion
 from app.domain.pip_pages import page_for
 from app.domain.pip_title import chat_title
 from app.repositories.goals import now
@@ -31,27 +32,37 @@ def summary(row):
 async def send(request, owner, account_type, command):
     store = request.app.state.pip_chats
     message, chat_id = command.message, command.chat_id
-    history = []
-    if chat_id is not None:
-        saved = await run_in_threadpool(store.get, owner, chat_id)
-        history = saved['messages'][-HISTORY_TURNS:]
-    asked_at = now()
+    saved = await run_in_threadpool(store.get, owner, chat_id) if chat_id is not None else None
+    history = saved['messages'][-HISTORY_TURNS:] if saved else []
+    asked = chat_message('user', message, now())
+    if saved and saved.get('kind') == 'task':
+        answer = await pip_adviser.continue_task(request, saved.get('subject'), command.time_zone, history, message)
+        row = await run_in_threadpool(store.append, owner, chat_id, [asked, chat_message('pip', answer, now())])
+        return PipRoutedView(reply=answer, destination=None, chat=summary(row))
     page = page_for(command.path)
     (facts, live), verdict = await asyncio.gather(
         pip_context.gather_facts(request, owner, account_type, command.time_zone),
         pip_route.classify(request, message, page))
-    view, suggested_title, requested, for_planner = await pip_route.route(request, owner, message, page=page,
+    view, suggested_title, requested, handoff = await pip_route.route(request, owner, message, page=page,
         verdict=verdict, facts=facts, live=live, history=history)
-    asked = chat_message('user', message, asked_at)
-    if for_planner:
+    session = None
+    if isinstance(handoff, PipTaskQuestion):
+        session = next((item for item in facts.sessions if item['id'] == handoff.session_id), None)
+        related = [turn for turn in history if 'task_session' in turn and turn['task_session'] in (None, handoff.session_id)]
+        answer = await pip_adviser.task_answer(request, session, related, message)
+        view = view.model_copy(update={'reply': answer})
+    elif handoff == 'adviser':
         answer = await pip_adviser.ask(request, owner, message, command.time_zone, asked['id'])
         view = view.model_copy(update={'reply': answer})
-    outcomes = await pip_actions.run(request, owner, requested, facts, asked['id'])
+    outcomes = await pip_actions.run(request, owner, requested, facts, asked['id']) if requested else []
     view = view.model_copy(update={'actions': outcomes})
     reply = view.reply
     if outcomes:
         reply = '\n\n'.join((reply, '\n'.join(outcome.summary for outcome in outcomes)))
     messages = [asked, chat_message('pip', reply, now(), view.destination.target.value if view.destination else None)]
+    if isinstance(handoff, PipTaskQuestion):
+        for turn in messages:
+            turn['task_session'] = session['id'] if session else None
     if view.offer:
         messages.append(chat_message('pip', view.offer.text, now(), view.offer.action.destination.target.value))
     if chat_id is None:

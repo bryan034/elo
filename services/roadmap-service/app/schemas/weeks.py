@@ -32,31 +32,51 @@ class WeekStep(Contract):
     text:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=600)]=Field(description='One concrete action, with enough context for someone new to the task to understand and do it.')
     minutes:int=Field(strict=True,ge=1,le=1200,description='How long this step takes; the steps add up to about duration_minutes.')
 
-class TaskDraft(Contract):
+class TaskScope(Contract):
     key:Key
     title:TaskTitle
     label:Title=Field(description='What the task is for, such as the project, problem set or topic. Every step of one project uses the same label.')
-    description:Text=Field(description='What the task is about and why it matters now, in a short paragraph that ends with how to check the result. Without steps, write numbered, concrete steps instead.')
     category:TaskCategory|None=Field(default=None,description='The kind of work: practice, learn, review, project or interview_prep.')
-    outcome:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=400)]|None=Field(default=None,description='One sentence on what the user will have produced by the end.')
-    steps:list[WeekStep]=Field(default_factory=list,max_length=20,description='The ordered steps of the task, each with its minutes: as many as it takes to make the task clear and digestible.')
-    check_questions:list[CheckQuestion]=Field(default_factory=list,max_length=3,description='Zero to three short questions the user answers from memory afterwards.')
     prerequisites:list[Key]=Field(default_factory=list,max_length=8,description="The key of an earlier task of this week's list, or the task_id of an earlier week's task, that must be done first.")
-    materials:list[Material]=Field(default_factory=list,max_length=8,description='Specific named resources for this task: exact problem numbers and titles, book chapters, documentation sections or datasets.')
-    instructions:Text
-    completion_outcome:Text
     duration_minutes:int=Field(strict=True,ge=5,le=1200)
     kind:Literal['study','diagnostic']='study'
     skill_gains:list[SkillGain]=Field(default_factory=list,max_length=4,description='The skills a study task improves and by how much. Empty for a diagnostic.')
 
-class WeekTask(TaskDraft):
-    """A task tied to a weekly brief. The service chooses the dates and times."""
+class TaskDraft(TaskScope):
+    description:Text=Field(description='What the task is about and why it matters now, in a short paragraph that ends with how to check the result. Without steps, write numbered, concrete steps instead.')
+    outcome:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=400)]|None=Field(default=None,description='One sentence on what the user will have produced by the end.')
+    steps:list[WeekStep]=Field(default_factory=list,max_length=20,description='The ordered steps of the task, each with its minutes: as many as it takes to make the task clear and digestible.')
+    check_questions:list[CheckQuestion]=Field(default_factory=list,max_length=3,description='Zero to three short questions the user answers from memory afterwards.')
+    materials:list[Material]=Field(default_factory=list,max_length=8,description='Specific named resources for this task: exact problem numbers and titles, book chapters, documentation sections or datasets.')
+    instructions:Text
+    completion_outcome:Text
+
+class WeekLinks(Contract):
     milestone_key:Key
     repeat_of:Key|None=Field(default=None,description='The task_id of an earlier task this task repeats because it was not done properly.')
     repeat_reason:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=400)]|None=Field(default=None,description='Why the earlier task is repeated, from the progress shown.')
     gap_id:Key|None=None
     brief_item_id:Key|None=Field(default=None,description='The id of the brief item this task carries out, copied exactly. Null for a capstone part.')
     checkpoint_key:Key|None=Field(default=None,description='For a part of a capstone in checkpoints: that checkpoint\'s key, copied exactly. Null for every other task.')
+
+class TaskBrief(TaskScope,WeekLinks):
+    instructions:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=600)]
+
+class WeekTask(TaskDraft,WeekLinks):
+    pass
+
+class TaskDesign(Contract):
+    key:Key
+    description:Text
+    outcome:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=400)]
+    steps:list[WeekStep]=Field(min_length=1,max_length=20)
+    check_questions:list[CheckQuestion]=Field(default_factory=list,max_length=3)
+    materials:list[Material]=Field(default_factory=list,max_length=8)
+    completion_outcome:Text
+
+class TaskDesignBatch(Salvageable):
+    salvageable:ClassVar[tuple[str,...]]=('tasks',)
+    tasks:list[TaskDesign]=Field(max_length=40)
 
 class CarryDecision(Contract):
     task_id:Key
@@ -79,7 +99,7 @@ class ObjectiveChange(Contract):
 class WeekDraft(Salvageable):
     salvageable:ClassVar[tuple[str,...]]=('tasks','carryover','objective_changes')
     summary:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=1000)]
-    tasks:list[WeekTask]=Field(default_factory=list,max_length=40)
+    tasks:list[TaskBrief]=Field(default_factory=list,max_length=40)
     carryover:list[CarryDecision]=Field(default_factory=list,max_length=60)
     objective_changes:list[ObjectiveChange]=Field(default_factory=list,max_length=52)
 
@@ -133,6 +153,7 @@ class WeekHandoff(Contract):
     replan_request:dict|None=None
     instruction:str|None=Field(default=None,description='What the user asked for this week in chat.')
     milestone_progress:list[dict]=Field(default_factory=list,description="Each milestone's estimate against the minutes completed, projected to be done before this window and left in the backlog, with its checkpoints reached.")
+    previous_window:dict|None=None
     last_week:dict|None
     week_stats:dict|None=Field(default=None,description='How the week before this one went against the week before that: completion and reschedule rates, minutes, skill points per skill, carried-over tasks, days over the daily limit, the longest session and recent weekly history; null when it had no tasks.')
     feedback:dict|None

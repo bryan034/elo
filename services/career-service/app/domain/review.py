@@ -5,7 +5,7 @@ from uuid import uuid4
 from app.domain.skills import canonical_skill_id
 from app.repositories.goals import GoalError
 from app.schemas.jd import JDExtraction
-from app.domain.competence import target_for, sub_skill_targets
+from app.domain.competence import duty_depth, target_for, sub_skill_targets
 from app.domain.sub_skills import settle, kept_sub_skills
 from app.core.user_messages import SAVE_FAILED
 
@@ -83,6 +83,8 @@ def prepare(content, previous=None, *, extracted=False, map_skills=True):
         prior=old.get(skill.item_id)
         unchanged=role_same and prior and all(getattr(skill,key)==prior.get(key) for key in
             ('name','evidence','context','origin','priority','priority_origin','required_proficiency','required_experience_months','centrality'))
+        if unchanged and result.responsibilities != previous.responsibilities:
+            unchanged = duty_depth(skill.name, result) == duty_depth(skill.name, previous)
         kept=prior.get('competence_target') if unchanged and not extracted else None
         skill.competence_target=kept or target_for(skill,goal=result)
         skill.sub_skills=sub_skill_targets(skill,skill.competence_target)

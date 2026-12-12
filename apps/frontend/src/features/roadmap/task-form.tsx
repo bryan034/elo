@@ -71,6 +71,13 @@ export function parseSteps(description?: string | null) {
  return { intro: text.slice(0, marks[0].at).trim(), steps: marks.map((mark, index) => text.slice(mark.end, marks[index + 1]?.at ?? text.length).trim()).filter(Boolean) };
 }
 
+export function taskIntro(session: Session) {
+ const text = session.description?.trim() ?? '';
+ const { intro, steps } = parseSteps(text);
+ const repeated = steps.length && steps.length === session.steps?.length && steps.every((step, i) => step === session.steps?.[i].text);
+ return repeated ? intro : text;
+}
+
 export function resourceUrl(value: string) {
  try {
   const url = new URL(value);

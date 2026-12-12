@@ -6,11 +6,12 @@ from test_backend_review import CONFIG, outline_data, week_errors
 from test_placement import placer
 from test_planner_flow import task, week_draft
 from app.planning.weeks import check_week
-from app.schemas.weeks import WeekDraft, WeekTask
+from app.schemas.weeks import WeekTask
+from test_planner_flow import DetailedWeek
 
 TARGET={'week_start':'2030-01-14','target_minutes':300}
 def errors_with_scope(output,scope):
-    return check_week(WeekDraft.model_validate(output),outline_data(),CONFIG,None,[],[],TARGET,scope)
+    return check_week(DetailedWeek.model_validate(output),outline_data(),CONFIG,None,[],[],TARGET,scope)
 
 def test_a_week_fills_the_weekly_hours_even_when_the_milestone_estimate_is_smaller():
     assert errors_with_scope(week_draft([task('a','Build the expense API',280)]),{'m1':60})==[]

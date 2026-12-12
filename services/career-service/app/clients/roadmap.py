@@ -5,6 +5,7 @@ MAX_WORKSPACE_BYTES = 8 * 1024 * 1024
 PLANNER = '/api/v1/roadmaps/planner/'
 MAX_PROGRESS_BYTES = 64 * 1024
 CURATE_TIMEOUT_SECONDS = 180
+ASK_TIMEOUT_SECONDS = 90
 
 
 class RoadmapClient:
@@ -20,6 +21,10 @@ class RoadmapClient:
 
     async def message(self, token, body):
         return await send_json(self.client, 'POST', '/api/v1/roadmaps/messages', token, body, limit=MAX_PROGRESS_BYTES)
+
+    async def ask_task(self, token, task_id, messages):
+        return await send_json(self.client, 'POST', PLANNER + 'tasks/ask', token,
+            {'task_id': task_id, 'messages': messages}, limit=MAX_PROGRESS_BYTES, timeout=ASK_TIMEOUT_SECONDS)
 
     async def free_times(self, token, duration_minutes, session_id=None):
         return await self.change(token, 'sessions/free-times',

@@ -1,4 +1,4 @@
-"""Pass one message to the Roadmap adviser with the owner's bearer and wait, for a bounded time, for its saved answer."""
+"""Pass one message to the Roadmap adviser or task planner with the owner's bearer."""
 import asyncio
 import logging
 from uuid import NAMESPACE_URL, uuid5
@@ -16,6 +16,9 @@ UNCONFIRMED = 'I couldn’t confirm what the Roadmap planner did. Check your Roa
 STILL_WORKING = 'The Roadmap planner is still working on that. Your Roadmap will update when it finishes.'
 REJECTED = 'The Roadmap planner couldn’t take that on'
 FAILED = 'The Roadmap planner couldn’t finish that'
+TASK_UNAVAILABLE = 'I couldn’t read that task just now. Open it in your Roadmap and try Ask Pip again.'
+WHICH_TASK = 'Which task do you mean? Tell me its title and date, or open the task and choose Ask Pip.'
+TASK_TURN_LIMIT = 2000
 
 
 def explained(lead, detail):
@@ -72,3 +75,35 @@ async def ask(request, owner, message, time_zone, message_id):
             return fitted(await answer_to(roadmap, token, time_zone_for(time_zone), mutation_id))
     except TimeoutError:
         return STILL_WORKING
+
+
+async def task_answer(request, session, history, message):
+    if not session:
+        return WHICH_TASK
+    token = request.headers.get('authorization', '')
+    turns = [{'role': turn['role'], 'content': turn['content'][:TASK_TURN_LIMIT]} for turn in history]
+    turns.append({'role': 'user', 'content': message})
+    try:
+        answer = await request.app.state.roadmap.ask_task(token, session['task_id'], turns)
+        reply = answer['reply']
+        if answer['task_id'] == session['task_id'] and isinstance(reply, str) and reply.strip():
+            return fitted(reply.strip())
+    except (UpstreamRejected, *UPSTREAM_ERRORS) as error:
+        logger.warning('pip_task_answer_failed error_type=%s', type(error).__name__)
+    return TASK_UNAVAILABLE
+
+
+async def continue_task(request, subject, time_zone, history, message):
+    session_id, _, opened = (subject or '').rpartition(':')
+    if not session_id or not opened.isdecimal():
+        return TASK_UNAVAILABLE
+    token = request.headers.get('authorization', '')
+    try:
+        workspace = await request.app.state.roadmap.workspace(token, time_zone_for(time_zone))
+        session = next((item for item in workspace['planner']['active_sessions'] if item['id'] == session_id), None)
+    except UPSTREAM_ERRORS as error:
+        logger.warning('pip_task_lookup_failed error_type=%s', type(error).__name__)
+        return TASK_UNAVAILABLE
+    if not session:
+        return TASK_UNAVAILABLE
+    return await task_answer(request, session, history, message)

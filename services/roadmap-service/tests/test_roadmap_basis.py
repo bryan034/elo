@@ -144,7 +144,7 @@ def test_week_planning_is_allowed_after_a_rating_and_uses_the_latest_levels():
         state = plan_week(client, state, '2030-01-07')
         assert state['operation']['status'] == 'succeeded', state['operation']
         assert state['planner']['week_candidate'] is None and [b['week_start'] for b in state['planner']['week_blocks']]==['2030-01-07']
-        levels = {item['name']: item['level'] for item in model.contexts[-1]['skill_levels']}
+        levels = {item['name']: item['level'] for item in model.sent('WeekDraft')[-1]['skill_levels']}
         assert levels['Python'] == 4.0
         assert levels['Git'] == 0
 

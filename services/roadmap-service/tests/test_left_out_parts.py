@@ -2,7 +2,7 @@
 import json
 from elo_shared.runtime import Problem
 from planner_fixtures import assignment
-from test_planner_flow import Scripted, client_for, configure, generate, long_draft, objectives, plan_week, task, week_draft
+from test_planner_flow import Scripted, client_for, configure, generate, long_draft, objectives, plan_week, task, week_draft, weekly_briefs
 from app.schemas.roadmap import OutlineDraft
 from app.schemas.weeks import WeekDraft
 
@@ -19,7 +19,7 @@ def test_salvage_keeps_valid_items_and_reports_the_rejected_ones():
 
 
 def test_a_week_draft_keeps_its_valid_tasks():
-    value=week_draft([task('a1','Write endpoint tests')])
+    value=weekly_briefs(week_draft([task('a1','Write endpoint tests')]))
     value['tasks'].append({'key':'broken'})
     kept=WeekDraft.salvage_json(json.dumps(value))
     assert [t.key for t in kept.tasks]==['a1'] and kept.left_out=={'tasks':[{'key':'broken'}]}
