@@ -66,7 +66,7 @@ export function WeeklyPlanning({ planner, frozen, change, premium = false, gener
    {(open || locked) && tokenNote && <p id="plan-week-token-note" className="small">{tokenNote}</p>}</div>
    {locked ? <div className="plan-token-actions">
     <button className="btn primary" type="button" aria-haspopup="dialog" aria-describedby={tokenNote ? 'plan-week-token-note' : undefined} onClick={buyWeek}>Buy a week token</button>
-    <button className="btn ghost" type="button" onClick={() => openPremium('roadmap')}>See Premium</button>
+    <button className="btn ghost" type="button" onClick={() => openPremium('plan')}>See Premium</button>
    </div> : <button ref={trigger} type="button" className="btn primary plan-next-action" aria-describedby={open && tokenNote ? 'plan-week-token-note' : undefined} disabled={frozen || !open} onClick={() => setCheckInWeek(next.week_start)}>{title}</button>}</div>}
   {next?.notice && <p role="status">{next.notice}</p>}
   {next && (open || locked) && <ol className="plan-next-steps">{PLAN_STEPS.map((step, index) => <li key={step}><span className="plan-next-num" aria-hidden="true">{index + 1}</span>{step}</li>)}</ol>}

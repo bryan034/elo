@@ -138,7 +138,7 @@ it('offers a token or Premium when a later week needs a token and none are left'
  expect(card.queryByRole('button',{name:'Plan next week'})).toBeNull();
  fireEvent.click(card.getByRole('button',{name:'See Premium'}));
  window.removeEventListener(PREMIUM_REQUIRED_EVENT,shown);
- expect((shown.mock.calls[0][0] as CustomEvent).detail).toEqual({feature:'roadmap'});
+ expect((shown.mock.calls[0][0] as CustomEvent).detail).toEqual({feature:'plan'});
  expect(api.mock.calls.some(c=>c[0]==='/planner/weeks/generate')).toBe(false);
 });
 it('keeps the opening date visible when the balance is zero and the window is closed',async()=>{
