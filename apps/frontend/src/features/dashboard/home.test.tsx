@@ -102,6 +102,8 @@ test('a Free account sees the shared preview for locked dates and can open a che
  expect(within(preview).getByRole('button', { name: 'View Pip’s curated plan for you' })).toBeVisible();
  expect(document.body).not.toHaveTextContent('Locked generated checkpoint');
  expect(within(roadmap).getByRole('link', { name: /Open December checkpoint/ })).toHaveAttribute('href', '/roadmap?view=day&date=2026-12-01');
+ expect(within(roadmap).getByLabelText('Checkpoint 1, 26 Nov, requires Premium').tagName).toBe('SPAN');
+ expect(roadmap.querySelectorAll('.ws-cptl-tick')).toHaveLength(2);
 });
 
 const lockedHero = async (plan: object) => {
