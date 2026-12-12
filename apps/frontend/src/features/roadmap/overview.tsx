@@ -29,6 +29,18 @@ export function markOverviewShown(planId: string): void {
 
 const clamp = (value: number) => Math.min(Math.max(value, 0), 1);
 const percent = (value: number) => `${Math.round(clamp(value) * 100)}%`;
+export const readinessTone = (value: number): 'good' | 'warn' | 'bad' => {
+ const rounded = Math.round(clamp(value) * 100);
+ return rounded >= 90 ? 'good' : rounded >= 60 ? 'warn' : 'bad';
+};
+function ReadinessRing({ value }: { value: number }) {
+ const share = Math.round(clamp(value) * 100);
+ return <svg className={`ov-ring ${readinessTone(value)}`} viewBox="0 0 132 132" aria-hidden="true">
+  <circle className="ov-ring-track" cx="66" cy="66" r="54" />
+  {share > 0 && <circle className="ov-ring-fill" cx="66" cy="66" r="54" pathLength={100} strokeDasharray={`${share} ${100 - share}`} transform="rotate(-90 66 66)" />}
+  <text x="66" y="66" dy=".36em" textAnchor="middle">{share}%</text>
+ </svg>;
+}
 const level = (value: number) => String(Number(value.toFixed(1)));
 const clock = (minutes: number) => {
  const total = Math.max(0, Math.round(minutes)); const hours = Math.floor(total / 60); const rest = total % 60;
@@ -42,16 +54,17 @@ function TimeSummary({ overview, openSettings }: { overview: PlanOverview; openS
  const by = target ? shortDate(target) : 'your target date';
  const ready = percent(readiness);
  const recommended = time.recommended_minutes_per_day;
- const ring = <span className="ov-ring" aria-hidden="true" style={{ '--ov-ready': ready } as CSSProperties}><i>{ready}</i></span>;
+ const ring = <ReadinessRing value={readiness} />;
+ const tier = readinessTone(readiness);
  if (time.shortfall_minutes <= 0) {
-  return <section className="ov-time ok" aria-labelledby="ov-time-h">
+  return <section className={`ov-time ok ${tier}`} aria-labelledby="ov-time-h">
    {ring}
    <div><h2 id="ov-time-h">Your study time covers the plan</h2><p>{clock(time.budget_minutes_per_day)} a day is enough to reach your target by {by}.</p></div>
   </section>;
  }
  const extra = recommended === null ? 0 : Math.max(recommended - time.budget_minutes_per_day, 0);
  const filled = recommended ? percent(time.budget_minutes_per_day / recommended) : '100%';
- return <section className="ov-time" aria-labelledby="ov-time-h">
+ return <section className={`ov-time ${tier}`} aria-labelledby="ov-time-h">
   <div className="ov-time-top">
    <div><h2 id="ov-time-h">More study time would help</h2><p>{extra > 0 ? `Adding about ${clock(extra)} a day would reach your target by ${by}.` : `Your current plan reaches about ${ready} of the target by ${by}.`}</p></div>
    <button type="button" className="rv-btn pri" onClick={() => openSettings(recommended === null ? undefined : { dailyMinutes: recommended })}>Change study time</button>

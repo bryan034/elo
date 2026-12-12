@@ -144,6 +144,21 @@ it('shows a calm study time summary without a button when the study time covers 
  expect(screen.queryByRole('region', { name: 'More study time would help' })).toBeNull();
 });
 
+it.each([[0.95, 'good'], [0.895, 'good'], [0.89, 'warn'], [0.6, 'warn'], [0.59, 'bad'], [0, 'bad']])('colours the readiness ring for %s as %s', (readiness, tier) => {
+ show$({ readiness });
+ const box = screen.getByRole('region', { name: 'More study time would help' });
+ expect(box).toHaveClass(tier);
+ expect(box.querySelector('.ov-ring')).toHaveClass(tier);
+ expect(box.querySelector('.ov-ring text')?.textContent).toBe(`${Math.round(readiness * 100)}%`);
+});
+
+it('shows the covered ring in the green tier', () => {
+ show$({ ...noShortfall(), readiness: 1 });
+ const box = screen.getByRole('region', { name: 'Your study time covers the plan' });
+ expect(box).toHaveClass('ok', 'good');
+ expect(box.querySelector('.ov-ring-fill')).toHaveAttribute('stroke-dasharray', '100 0');
+});
+
 it('lists milestones in order with their outcomes and marks the current step', () => {
  show$({ milestones: [milestone('a Python API', '2030-01-07'), milestone('a SQL report', '2030-01-14')] });
  const card = screen.getByRole('region', { name: 'Milestones' });
