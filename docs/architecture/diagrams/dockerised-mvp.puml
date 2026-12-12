@@ -65,6 +65,8 @@ Profile --> ProfileDB
 CV --> CVDB
 Career --> CareerDB
 Assessment --> AssessmentDB
+cloud "Google Calendar and iCloud CalDAV" as Calendars
+Roadmap --> Calendars : Optional busy reads and linked session updates
 Roadmap --> RoadmapDB
 Assessment --> Career : Goal expectations, interview research and interview-prep suggestions
 Roadmap --> Assessment : Evaluation freshness, internal closing plans and completed task skill points

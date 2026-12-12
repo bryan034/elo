@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useProfile } from '@/features/profile/profile-provider';
 import { disconnectCalendar, loadCalendars, syncCalendars, type CalendarConnection, type CalendarProvider, type CalendarState } from '@/lib/api/calendars';
+import { emitWorkspaceChanged } from '@/lib/workspace-events';
 import { isAbortError, errorText } from '@/lib/errors';
 import { CalendarConnectFlow, providerName } from './calendar-connect-flow';
 import '@/styles/calendar-sync.css';
@@ -28,7 +29,7 @@ function ConnectionRow({ connection, busy, confirming, onRefresh, onAskDisconnec
    {connection.error && <p className="cal-sync-error" role="alert">{connection.error}</p>}
   </div>
   {confirming ? <div className="cal-sync-confirm" role="group" aria-label={`Disconnect ${name}`}>
-   <p>elo will stop reading your busy times and stop updating your calendar.</p>
+   <p>elo will stop reading your busy times and updating your calendar. Existing events will stay in your calendar.</p>
    <div className="cal-sync-actions">
     <button type="button" className="btn pri sm" onClick={onDisconnect} disabled={busy !== null}>{disconnecting ? 'Disconnecting…' : 'Disconnect'}</button>
     <button type="button" className="btn ghost sm" onClick={onCancelDisconnect} disabled={disconnecting}>Keep connected</button>
@@ -68,9 +69,10 @@ export function CalendarConnections() {
   setBusy(action); setNotice(''); setFailure('');
   try {
    const state = await work();
+   emitWorkspaceChanged('roadmap');
    setLoad({ status: 'ready', state });
    setConfirming(null);
-   setNotice(done);
+   setNotice(action === 'sync' && state.connections.some(item => item.error) ? '' : done);
   } catch (cause) { setFailure(errorText(cause, fallback)); }
   finally { setBusy(null); }
  };
@@ -81,7 +83,7 @@ export function CalendarConnections() {
 
  return <section className="cal-sync" aria-labelledby="cal-sync-title">
   <h3 id="cal-sync-title">Your other calendars</h3>
-  <p className="cal-sync-lead">Connect a calendar so elo plans study around events you already have. They appear in elo only as “Busy”.</p>
+  <p className="cal-sync-lead">Optional. elo checks for changes every minute and plans around your events. They appear in elo only as “Busy”.</p>
   {load.status === 'loading' && <p className="cal-sync-note" role="status">Loading your calendar connections…</p>}
   {load.status === 'error' && <div className="cal-sync-error" role="alert"><p>{load.message}</p><button type="button" className="btn ghost sm" onClick={() => fetchState()}>Try again</button></div>}
   {state && state.connections.length > 0 && <ul className="cal-sync-list">{state.connections.map(connection => <ConnectionRow key={connection.provider} connection={connection} busy={busy} confirming={confirming === connection.provider}
@@ -91,7 +93,7 @@ export function CalendarConnections() {
    onDisconnect={() => void run(`disconnect:${connection.provider}`, () => disconnectCalendar(token!, connection.provider), `${providerName[connection.provider]} disconnected.`, `We couldn’t disconnect ${providerName[connection.provider]}. Try again.`)} />)}</ul>}
   {state && connecting && token && <CalendarConnectFlow provider={connecting} token={token}
    onCancel={() => setConnecting(null)}
-   onConnected={next => { setLoad({ status: 'ready', state: next }); setConnecting(null); setNotice(`${providerName[connecting]} connected.`); }} />}
+   onConnected={next => { emitWorkspaceChanged('roadmap'); setLoad({ status: 'ready', state: next }); setConnecting(null); setNotice(`${providerName[connecting]} connected.`); }} />}
   {state && !connecting && offered.length > 0 && <div className="cal-sync-actions">{offered.map(provider => <button key={provider} type="button" className="btn ghost sm" disabled={busy !== null} onClick={() => { setNotice(''); setFailure(''); setConnecting(provider); }}>Connect {providerName[provider]}</button>)}</div>}
   {state && state.available.length === 0 && state.connections.length === 0 && <p className="cal-sync-note">Calendar connections aren’t available right now.</p>}
   <p className="cal-sync-live" role="status" aria-live="polite">{notice}</p>

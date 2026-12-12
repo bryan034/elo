@@ -7,12 +7,10 @@ export const providerName: Record<CalendarProvider, string> = { google: 'Google 
 const OAUTH_MESSAGE = 'elo-calendar-oauth';
 const POPUP_CLOSED_GRACE_MS = 400;
 
-type Pending = { popup: Window; state: string };
+type Pending = { popup: Window; state: string; url: string };
 type Step = 'consent' | 'waiting' | 'choose';
 
-function oauthResult(event: MessageEvent, pending: Pending) {
- if (event.origin !== window.location.origin || event.source !== pending.popup) return null;
- const data: unknown = event.data;
+function oauthResult(data: unknown, pending: Pending) {
  if (!data || typeof data !== 'object') return null;
  const message = data as Record<string, unknown>;
  if (message.type !== OAUTH_MESSAGE || message.state !== pending.state) return null;
@@ -37,15 +35,22 @@ export function CalendarConnectFlow({ provider, token, onConnected, onCancel }: 
  const popup = useRef<Window | null>(null);
  const finished = useRef(false);
 
- useEffect(() => () => { finished.current = true; popup.current?.close(); }, []);
+ useEffect(() => {
+  finished.current = false;
+  return () => { finished.current = true; popup.current?.close(); };
+ }, []);
 
  useEffect(() => {
   if (!pending) return;
   let closedTimer: ReturnType<typeof setTimeout> | undefined;
-  const settle = () => { clearInterval(watch); clearTimeout(closedTimer); window.removeEventListener('message', onMessage); };
+  const channel = window.BroadcastChannel ? new BroadcastChannel('elo-calendar-' + pending.state) : null;
+  let received = false;
+  const settle = () => { channel?.close(); clearInterval(watch); clearTimeout(closedTimer); window.removeEventListener('message', onMessage); };
   const onMessage = (event: MessageEvent) => {
-   const result = oauthResult(event, pending);
+   if (received || event.origin !== window.location.origin || (event.target !== channel && event.source !== pending.popup)) return;
+   const result = oauthResult(event.data, pending);
    if (!result) return;
+   received = true;
    settle();
    pending.popup.close();
    setPending(null);
@@ -54,9 +59,11 @@ export function CalendarConnectFlow({ provider, token, onConnected, onCancel }: 
   };
   const watch = setInterval(() => {
    if (!pending.popup.closed || closedTimer) return;
-   closedTimer = setTimeout(() => { settle(); setPending(null); setStep('consent'); setError('The Google window was closed before access was granted.'); }, POPUP_CLOSED_GRACE_MS);
+   closedTimer = setTimeout(() => { settle(); setPending(null); setStep('consent'); setError('The Google window was closed before access was granted.'); }, channel ? 600_000 : POPUP_CLOSED_GRACE_MS);
   }, 400);
   window.addEventListener('message', onMessage);
+  channel?.addEventListener('message', onMessage);
+  pending.popup.location.href = pending.url;
   return settle;
  }, [pending]);
 
@@ -86,8 +93,7 @@ export function CalendarConnectFlow({ provider, token, onConnected, onCancel }: 
   try {
    const start = await startGoogleCalendar(token, edit);
    if (finished.current) { opened.close(); return; }
-   opened.location.href = start.url;
-   setPending({ popup: opened, state: start.state });
+   setPending({ popup: opened, ...start });
   } catch (cause) {
    opened.close();
    if (finished.current) return;
@@ -162,7 +168,7 @@ export function CalendarConnectFlow({ provider, token, onConnected, onCancel }: 
    </label>
    <label className="cal-sync-choice">
     <input type="radio" name={`${id}-access`} checked={edit} onChange={() => setEdit(true)} />
-    <span><b>View and add study sessions</b>Also lets elo add your study sessions to one calendar you choose. If you move a session there to a time that works, elo updates your roadmap. If you delete it, elo stops adding it. elo doesn’t edit any other event.</span>
+    <span><b>View and add study sessions</b>Edit access lets elo add and update sessions in one calendar you choose. If you move a session there to a time that works, elo updates your roadmap. If you delete it, elo stops adding it. elo doesn’t edit any other event.</span>
    </label>
   </fieldset>
   {provider === 'apple' && <div className="cal-sync-fields">
@@ -173,7 +179,7 @@ export function CalendarConnectFlow({ provider, token, onConnected, onCancel }: 
    <div className="cal-sync-field">
     <label htmlFor={`${id}-password`}>App-specific password</label>
     <input id={`${id}-password`} type="password" autoComplete="off" required value={password} onChange={event => setPassword(event.target.value)} />
-    <p className="cal-sync-note">Use an app-specific password, not your Apple ID password. Create one at <a href="https://account.apple.com" target="_blank" rel="noopener noreferrer">account.apple.com</a> under Sign-In and Security. elo uses it only to reach your calendars.</p>
+    <p className="cal-sync-note">Create an app-specific password at <a href="https://account.apple.com" target="_blank" rel="noopener noreferrer">account.apple.com</a> under Sign-In and Security. Apple may grant broader access. elo encrypts the password and uses it only for your selected calendars.</p>
    </div>
   </div>}
   {feedback}

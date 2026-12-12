@@ -6,7 +6,7 @@ import { ProfileProvider } from '@/features/profile/profile-provider';
 import { addDays } from '@/features/roadmap/roadmap-calendar';
 
 const pad = (value: number) => String(value).padStart(2, '0');
-const now = new Date();
+const now = new Date(2030, 0, 9);
 const day = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 const target = addDays(day, 30);
 const session = (id: string, start_time: string) => ({ id, title: `Session ${id}`, date: addDays(day, 1), start_time, duration_minutes: 45, status: 'scheduled', missed: false, completion_criterion: null });
@@ -24,6 +24,7 @@ let workspaceReads: number;
 const exportCalls: string[][] = [];
 
 beforeEach(() => {
+ vi.setSystemTime(now);
  exportCalls.length = 0; workspaceReads = 0;
  calendarBody = () => sync();
  claim = ids => ids;
@@ -47,7 +48,7 @@ beforeEach(() => {
   return json({ version: 1 });
  }));
 });
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 const renderCalendar = () => render(<ProfileProvider><CalendarPreview /></ProfileProvider>);

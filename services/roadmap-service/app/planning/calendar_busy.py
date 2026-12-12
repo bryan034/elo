@@ -2,6 +2,7 @@
 from datetime import date
 from zoneinfo import ZoneInfo
 
+from elo_shared.runtime import digest
 from app.planning.capacity import Placer, calendar_busy, calendar_clash, calendar_windows, shortest_session, to_clock, to_minute
 from app.planning.placement import reservations
 from app.planning.tasks import ensure_tasks, finished_sessions, fix_slot_ids, project_assignments, slot_id
@@ -75,13 +76,24 @@ def replacement(placer, slot, after, before, routine):
 
 def reconcile_calendar(row, now):
     """Only release future conflicting slots. All other work remains reserved while replacements are placed."""
-    plan = (row.get('planner') or {}).get('active')
-    if not plan or not calendar_busy.get():
+    state = row.get('planner') or {}
+    plan = state.get('active')
+    if not plan or not (calendar_busy.get() or state.get('calendar_unplaced')):
         return
     config = PlannerConfig.model_validate(plan['config'])
     editable = ensure_tasks(dict(plan))
     tasks = {task['id']: task for task in editable if not task.get('removed')}
     conflicts = collisions(tasks, ZoneInfo(config.time_zone), now)
+    for saved in state.pop('calendar_unplaced', []):
+        ident = saved['task']
+        task = tasks.get(ident)
+        if not task or task['status'] == 'completed' or task.get('anytime_date'):
+            continue
+        if digest(task['schedule']) != saved['remaining']:
+            continue
+        for slot in saved['slots']:
+            conflicts.setdefault(ident, set()).add(len(task['schedule']))
+            task['schedule'].append(slot)
     if not conflicts:
         return
 
@@ -127,4 +139,12 @@ def reconcile_calendar(row, now):
             task['schedule'].append(moved)
             after = slot_finish(moved)
         task['schedule'].sort(key=slot_start)
+    for ident, indices in conflicts.items():
+        task = tasks[ident]
+        placed = {slot_id(task, i) for i in range(len(task['schedule']))}
+        missing = [originals[ident][i] for i in sorted(indices)
+                   if (originals[ident][i].get('id') or ident) not in placed]
+        if missing:
+            state.setdefault('calendar_unplaced', []).append({
+                'task': ident, 'slots': missing, 'remaining': digest(task['schedule'])})
     project_assignments(plan)

@@ -9,7 +9,7 @@
 .theme-option:hover{border-color:var(--field-line)}
 .theme-option:has(input:checked){border-color:var(--forest);box-shadow:0 0 0 1px var(--forest)}
 .theme-option:has(input:focus-visible){outline:2px solid var(--forest);outline-offset:3px}
-.theme-option input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.theme-option input{position:absolute;z-index:1;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 .theme-option-name{margin-top:8px;font-size:14px;font-weight:600}
 .theme-option-hint{font-size:12.5px;line-height:1.5;color:var(--slate)}
 .theme-preview{--preview-bg:#f8fafc;--preview-surface:#ffffff;--preview-line:#e2e8f0;--preview-ink:#111827;--preview-mint:#34d399;position:relative;display:grid;align-content:center;gap:7px;aspect-ratio:16/9;padding:14px 14px 14px 52px;overflow:hidden;border:1px solid var(--preview-line);border-radius:10px;background:var(--preview-bg)}
@@ -20,5 +20,5 @@
 .theme-preview i:nth-child(2){width:72%;opacity:.35}
 .theme-preview i:nth-child(3){width:46%;height:14px;border-radius:5px;background:var(--preview-mint);opacity:1}
 @media(max-width:700px){.settings-group{grid-template-columns:minmax(0,1fr);gap:16px}}
-@media(max-width:420px){.theme-options{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.theme-options{gap:10px}.theme-option{padding:9px}.theme-preview{padding:8px 9px 8px 36px}.theme-preview::before{width:25px}.theme-preview::after{left:7px;top:8px;width:11px;height:11px}.theme-option-hint{display:none}.settings-home .cal-sync{min-width:0;padding:12px}.cal-sync-flow{min-width:0}}
 @media(prefers-reduced-motion:reduce){.theme-option{transition:none}}

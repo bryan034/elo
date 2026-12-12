@@ -28,7 +28,8 @@ the Inter OFL licence; no runtime font request is needed. The browser tab icon u
 | `/jobs` | **Search Jobs** (off behind the `jobs` feature flag): search and filter Singapore listings, apply on the employer's site and track self-reported applications; see the [feature README](src/features/jobs/README.md) |
 | `/chats-socials` | Coffee chats, skill and field filters, bookings and the expert inbox |
 | `/chats-socials/apply` | Save an expert application, verify work email, review, submit and check status from Chats & Socials or My profile |
-| `/calendar` | Current week/month views; events and task actions unavailable |
+| `/calendar` | Day, week and month views, connected busy times and incremental session downloads |
+| `/settings` | Calendar connections and browser theme, accessible from Profile |
 | `/career`, `/reviews` | Matching placeholders for existing reserved routes |
 | `/login`, `/register` | P09–P16 account screens: email/password, optional Google and email-code verification |
 

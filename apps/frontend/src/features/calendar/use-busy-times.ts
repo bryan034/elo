@@ -22,7 +22,7 @@ export function useBusyTimes(token: string | undefined, onWorkspaceChanged: () =
     const state = await (connected ? syncCalendars : loadCalendars)(token, controller.signal);
     connected = state.connections.length > 0;
     setBusy(state.busy);
-    setFailed(false);
+    setFailed(state.connections.some(item => !!item.error));
     if (version !== null && version !== state.workspace_version) changed.current();
     version = state.workspace_version;
    } catch (cause) {

@@ -3,7 +3,7 @@ import type { BusyTime } from '@/lib/api/calendars';
 
 export type BusySpan = { start: number; end: number };
 
-const MAX_DAYS = 62;
+const MAX_DAYS = 370;
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 function formatter(timeZone: string) {
