@@ -6,7 +6,7 @@ from pydantic import ValidationError
 from elo_shared.runtime import Problem
 from elo_shared.skills import normalize, resolve
 
-from app.planning.capacity import Capacity, Placer, shortest_session, to_clock, to_minute
+from app.planning.capacity import Capacity, Placer, require_calendar_slots, shortest_session, to_clock, to_minute
 from app.planning.milestone_membership import mark_membership_review
 from app.planning.placement import reservations
 from app.planning.practice import gain_errors, known_levels, known_skills
@@ -331,6 +331,8 @@ def confirm_dates(state, account, source, now, requested, curation):
     dates = [*requested,*(day_of(task['schedule'][0]['date']) for task in curation.tasks)]
     if dates:
         require_dates(active_visibility(state,account,now),account,capacity.today,dates)
+    for task in curation.tasks:
+        require_calendar_slots(capacity.calendar_windows, task['schedule'])
     elapsed = capacity.now_minute+config.lead_minutes
     earliest = (capacity.today+timedelta(days=elapsed//1440),elapsed%1440)
     if any((day_of(slot['date']),to_minute(slot['start_time']))<earliest

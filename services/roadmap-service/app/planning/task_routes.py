@@ -2,10 +2,12 @@
 import copy
 from datetime import date
 from uuid import NAMESPACE_URL, uuid5
+from zoneinfo import ZoneInfo
 from fastapi import Depends, Request
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.plans import account_type
 from elo_shared.runtime import ErrorView, Problem, authenticated, begin, launch, stamp
+from app.planning.capacity import calendar_busy, calendar_windows, require_calendar_slots
 from app.planning.curate import confirm_dates, curate_tasks
 from app.planning.sessions import locate, remove_task
 from app.planning.state import planner_state, roadmap_operation_view, saved_config
@@ -19,6 +21,11 @@ from app.schemas.planner import Workspace
 from app.schemas.roadmap import OperationAccepted
 from app.schemas.tasks import AddTask, EditTask, RemoveTask, ChangeTaskStatus, ReplanRequest, ReplanTask, SaveTaskNotes, TaskList
 from app.schemas.weeks import GenerateWeek
+
+
+def check_calendar(plan, slots):
+    if slots and calendar_busy.get():
+        require_calendar_slots(calendar_windows(ZoneInfo(plan['config']['time_zone'])), slots)
 
 
 def register_task_routes(app,context,mutate,worker):
@@ -68,6 +75,7 @@ def register_task_routes(app,context,mutate,worker):
                 'requirement_source_id':plan.get('assessment_id'),
                 'status':'not_started','completed_at':None,'evidence_note':None,'history':[],
                 'removed':False,'removal':None,'definition_review_required':False,'origin':'user','generated_key':None,'overrides':[], 'source_assignment':None}
+            check_calendar(plan, task['schedule'])
             validate_links(plan,task);tasks.append(task)
             mark_membership_review(plan,[task.get('milestone_key')]);project_assignments(plan)
             return row
@@ -95,6 +103,8 @@ def register_task_routes(app,context,mutate,worker):
             if any(v is None and k!='milestone_key' for k,v in changes.items()):raise Problem('Task fields cannot be empty.',422,'validation')
             updated={**task,**changes};validate_links(copy.deepcopy(plan),updated,() if 'requirement_refs' in changes else task.get('requirement_refs',[]))
             changed=[k for k,v in changes.items() if task.get(k)!=v]
+            if 'schedule' in changed:
+                check_calendar(plan, changes['schedule'])
             if 'requirement_refs' in changes and (task.get('requirement_source_hash')!=plan.get('assessment_hash') or task.get('requirement_source_id')!=plan.get('assessment_id')) and 'requirement_refs' not in changed:
                 changed.append('requirement_refs')
             if changed:
