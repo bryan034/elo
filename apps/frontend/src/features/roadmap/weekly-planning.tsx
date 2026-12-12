@@ -73,7 +73,7 @@ export function WeeklyPlanning({ planner, frozen, change, premium = false, gener
     <p className="small" id="next-token">{nextTokenLabel(allowance?.next_token_at)}</p>
     <div className="checkin-nav">
      <button className="rv-btn" type="button" aria-describedby="next-token" onClick={() => { close(); buyWeek(); }}>Buy a week token</button>
-     <button className="rv-btn pri" type="button" onClick={() => { close(); openPremium('roadmap'); }}>See Premium</button>
+     <button className="rv-btn pri" type="button" onClick={() => { close(); openPremium('plan'); }}>See Premium</button>
     </div>
    </> : <WeekCheckin planThis={planThis} unfinished={next?.unfinished ?? []} focus={next?.focus} message={checkIn.message}
     disabled={frozen} tokens={needsToken ? balance : undefined} close={close} error={requestError || failure?.message}

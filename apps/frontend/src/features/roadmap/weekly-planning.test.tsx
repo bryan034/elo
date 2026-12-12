@@ -136,7 +136,7 @@ it('offers a token or Premium when a later week needs a token and none are left'
  expect(card.queryByRole('form')).toBeNull();
  fireEvent.click(card.getByRole('button',{name:'See Premium'}));
  window.removeEventListener(PREMIUM_REQUIRED_EVENT,shown);
- expect((shown.mock.calls[0][0] as CustomEvent).detail).toEqual({feature:'roadmap'});
+ expect((shown.mock.calls[0][0] as CustomEvent).detail).toEqual({feature:'plan'});
  expect(api.mock.calls.some(c=>c[0]==='/planner/weeks/generate')).toBe(false);
 });
 it('honours unavailable planning state without generating',async()=>{

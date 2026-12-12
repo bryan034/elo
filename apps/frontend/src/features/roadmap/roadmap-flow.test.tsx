@@ -244,7 +244,7 @@ it('shows custom week boundaries as a Premium feature to Free accounts and opens
  try { fireEvent.click(within(stop).getByRole('button', { name: 'Choose when your study week ends with Premium' })); }
  finally { window.removeEventListener(PREMIUM_REQUIRED_EVENT, opened); }
  expect(opened).toHaveBeenCalledTimes(1);
- expect((opened.mock.calls[0][0] as CustomEvent).detail).toEqual({ feature: 'roadmap' });
+ expect((opened.mock.calls[0][0] as CustomEvent).detail).toEqual({ feature: 'plan' });
  await new Promise(resolve => setTimeout(resolve, 350));
  expect(calls('/planner/runway')).toHaveLength(0);
 });

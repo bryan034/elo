@@ -477,7 +477,7 @@ export function SettingsPanel({ processing = false, workspace, settings, evaluat
     <p className="road-clause">and end my study week on <Weekdays selected={config.plan_day ?? lastDay} onChange={plan_day => update({ plan_day })} /></p>
     <p className="small road-hint">Pip plans automatically on this day if you haven’t already. You can plan next week at any time.</p>
    </> : <>
-    <button type="button" className="road-locked" onClick={() => openPremium('roadmap')} aria-label="Choose when your study week ends with Premium">
+    <button type="button" className="road-locked" onClick={() => openPremium('plan')} aria-label="Choose when your study week ends with Premium">
      <span className="road-clause">and end my study week on <span className="weekdays" aria-hidden="true">{days.map((day, index) => <span key={day} className={`weekday${index === lastDay ? ' on' : ''}`}>{day[0]}</span>)}</span></span>
     </button>
     <p className="small road-hint">Free weeks last seven days. You can plan next week at any time. Premium lets you choose when each week ends.</p>
