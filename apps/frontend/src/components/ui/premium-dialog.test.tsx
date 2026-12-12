@@ -62,7 +62,7 @@ it('shows an error and allows a retry when Stripe Checkout cannot be opened',asy
  vi.stubGlobal('fetch',fetch);
  const assign=vi.fn();vi.stubGlobal('location',{...window.location,assign});
  render(<PremiumDialog/>);
- act(()=>openPremium('roadmap'));
+ act(()=>openPremium('plan'));
  fireEvent.click(screen.getByRole('button',{name:'Upgrade to Premium'}));
  expect(await screen.findByRole('alert')).toHaveTextContent('The Stripe link could not be opened. Try again.');
  expect(screen.getByRole('button',{name:'Upgrade to Premium'})).toBeEnabled();
@@ -95,10 +95,10 @@ it('highlights the quiz allowance and unlimited Premium quizzes',()=>{
  expect(premium.getByText('Unlimited Check yourself quizzes').closest('li')).toHaveClass('hit');
 });
 
-it('offers a single extra week below the plan comparison for roadmap planning and links to buying it',async()=>{
+it('offers a single extra week below the plan comparison from My profile and links to buying it',async()=>{
  vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify(billing),{status:200,headers:{'content-type':'application/json'}})));
  render(<PremiumDialog/>);
- act(()=>openPremium('roadmap'));
+ act(()=>openPremium('plan'));
  const buy=await screen.findByRole('link',{name:/Buy a week/});
  expect(buy).toHaveAttribute('href','/profile/buy-week');
  expect(screen.getByText('One extra week')).toBeVisible();
@@ -114,4 +114,17 @@ it('does not offer an extra week for features that are not roadmap weeks',async(
  act(()=>openPremium('cv'));
  await waitFor(()=>expect(screen.getByRole('dialog')).toBeVisible());
  expect(screen.queryByRole('link',{name:/Buy a week/})).toBeNull();
+});
+
+it('opens the week token purchase instead of the Premium comparison when a free account has no token for a week',async()=>{
+ vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({...billing,week_tokens:0}),{status:200,headers:{'content-type':'application/json'}})));
+ HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','')};
+ HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');this.dispatchEvent(new Event('close'))};
+ render(<PremiumDialog/>);
+ act(()=>openPremium('roadmap'));
+ expect(await screen.findByRole('heading',{name:'Buy week tokens'})).toBeVisible();
+ expect(screen.queryByRole('region',{name:'Premium'})).toBeNull();
+ expect(await screen.findByText('You have 0 week tokens.')).toBeVisible();
+ fireEvent.click(screen.getByRole('button',{name:'Not now'}));
+ expect(screen.queryByRole('heading',{name:'Buy week tokens'})).toBeNull();
 });

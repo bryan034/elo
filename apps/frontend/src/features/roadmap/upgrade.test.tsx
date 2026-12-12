@@ -44,7 +44,7 @@ it('re-checks the session when a premium limit is reached and closes the dialog 
  const upgrade = await screen.findByRole('button', { name: 'See Premium' });
  const before = sessions; plan = 'premium';
  fireEvent.click(upgrade);
- expect(screen.getByRole('dialog', { name: 'Plan your career without the waiting.' })).toHaveTextContent('Get more weeks of full task details');
+ expect(screen.getByRole('dialog', { name: 'Plan your career without the waiting.' })).toHaveTextContent('elo Premium');
  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
  expect(sessions).toBe(before + 1);
  expect(screen.queryByRole('button', { name: 'Buy a week token' })).toBeNull();
@@ -56,5 +56,5 @@ it('keeps the dialog open when the re-check still shows a free account', async (
  const before = sessions;
  fireEvent.click(upgrade);
  await waitFor(() => expect(sessions).toBe(before + 1));
- expect(screen.getByRole('dialog', { name: 'Plan your career without the waiting.' })).toHaveTextContent('Get more weeks of full task details');
+ expect(screen.getByRole('dialog', { name: 'Plan your career without the waiting.' })).toHaveTextContent('elo Premium');
 });

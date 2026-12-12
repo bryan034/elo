@@ -477,7 +477,7 @@ export function SettingsPanel({ processing = false, workspace, settings, evaluat
     <p className="road-clause">and plan the next week on <Weekdays selected={config.plan_day ?? lastDay} onChange={plan_day => update({ plan_day })} /></p>
     <p className="small road-hint">Pip automatically plans next week on this day, or when all of the week’s tasks are done.</p>
    </> : <>
-    <button type="button" className="road-locked" onClick={() => openPremium('roadmap')} aria-label="Choose the day Pip plans your next week with Premium">
+    <button type="button" className="road-locked" onClick={() => openPremium('plan')} aria-label="Choose the day Pip plans your next week with Premium">
      <span className="road-clause">and plan the next week on <span className="weekdays" aria-hidden="true">{days.map((day, index) => <span key={day} className={`weekday${index === lastDay ? ' on' : ''}`}>{day[0]}</span>)}</span></span>
     </button>
     <p className="small road-hint">Choosing this day is a Premium feature. On Free, each week runs for seven days from its first day, and you plan the next one on its last day or once you finish everything.</p>

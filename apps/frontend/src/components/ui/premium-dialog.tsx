@@ -5,12 +5,12 @@ import Link from 'next/link';
 import { billingRedirect, billingStatus, formatPrice, type WeekPrice } from '@/lib/api/billing';
 import { PREMIUM_REQUIRED_EVENT, type PremiumFeature } from '@/lib/api/premium';
 import { errorText } from '@/lib/errors';
+import { BuyWeekDialog } from '@/features/profile/buy-week-dialog';
 import { useProfile } from '@/features/profile/profile-provider';
 
-const TRIGGER: Record<PremiumFeature, string> = {
+const TRIGGER: Record<Exclude<PremiumFeature, 'roadmap'>, string> = {
  career: 'Switching your goal is Premium',
  cv: 'Re-uploading a CV is Premium',
- roadmap: 'Get more weeks of full task details',
  roadmap_outline: 'Generating another roadmap is Premium',
  quiz: 'You’ve used this month’s free quizzes',
  plan: 'elo Premium',
@@ -79,7 +79,8 @@ export function PremiumDialog() {
   returnTo.current = null;
  };
  useEffect(() => { if (open && premium && !open.premium) dismiss(); }, [open, premium]);
- const buyWeek = !!open && !open.premium && (open.feature === 'roadmap' || open.feature === 'plan');
+ const weekTokens = !!open && !open.premium && open.feature === 'roadmap';
+ const buyWeek = !!open && !open.premium && open.feature === 'plan';
  useEffect(() => {
   if (!buyWeek || !token) { setWeekPrice(null); return; }
   const controller = new AbortController();
@@ -105,6 +106,7 @@ export function PremiumDialog() {
  }
 
  if (!open) return null;
+ if (weekTokens && token) return <BuyWeekDialog initiallyOpen token={token} onDismiss={dismiss} />;
  return <div className="premium-dialog-veil" onClick={event => { if (event.target === event.currentTarget) dismiss(); }}>
   <div ref={dialog} className="premium-dialog" role="dialog" aria-modal="true" aria-labelledby="premium-dialog-title" aria-describedby="premium-dialog-description"
    onKeyDown={event => {
@@ -121,7 +123,7 @@ export function PremiumDialog() {
    <button ref={close} type="button" className="premium-dialog-close" aria-label="Close" onClick={dismiss}><Cross /></button>
    <p className="premium-dialog-trigger">
     {open.feature !== 'plan' && <span aria-hidden="true"><svg width="10" height="10" viewBox="0 0 10 10"><rect x="2" y="4.5" width="6" height="4.5" rx="1" fill="currentColor" /><path d="M3.3 4.5V3.3a1.7 1.7 0 013.4 0v1.2" stroke="currentColor" fill="none" /></svg></span>}
-    {TRIGGER[open.feature]}
+    {open.feature !== 'roadmap' && TRIGGER[open.feature]}
    </p>
    <h2 id="premium-dialog-title">Plan your career <em>without the waiting.</em></h2>
    <p id="premium-dialog-description" className="premium-dialog-sub">Change direction whenever you need to.</p>
