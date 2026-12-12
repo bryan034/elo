@@ -1,6 +1,6 @@
 """The research request also sorts each goal skill into a tier; a missing rating never blocks research."""
 from tests.test_opportunity import DEPTH, every_field, opportunity_flow, refresh, research, saved_levels  # noqa: F401 (fixture)
-from tests.test_workspace import ingest
+from tests.test_workspace import headers, ingest
 from app.schemas.opportunity import CATEGORIES
 
 
@@ -19,10 +19,14 @@ def test_research_rates_every_goal_skill_and_sets_its_target(opportunity_flow):
     cited = result['categories']['interview_intelligence']['findings'][0]
     assert [(r['skill'], r['tier'], r['finding_ids']) for r in saved_levels(flow)] == [('SQL', 'supporting', [cited['finding_id']])]
     target = targets(workspace)['SQL']
+    assert target['level'] == 6 and 'weighing trade-offs' in target['explanation']
     assert (target['basis'], target['rating_reason']) == ('research', 'Interviews test this in practice.')
     assert target['source_urls'] == ['https://example.test/intern-guide']
     assert target['employer_demand'] == 'PRIVATE employer wording about daily SQL work.'
     assert target['reported_examples'] == [{'text': 'Example interns report recruitment stages details.', 'source_url': 'https://example.test/intern-guide'}]
+    for endpoint in ('goals/current', 'assessment-input'):
+        goal = flow[0].get(f'/api/v1/career/{endpoint}', headers=headers()).json()['goal']
+        assert next(s['competence_target'] for s in goal['skills'] if s['name'] == 'SQL') == target
 
 
 def test_a_full_run_writes_each_expectation_into_the_goal_without_a_new_goal_version(opportunity_flow):
@@ -61,5 +65,6 @@ def test_a_full_refresh_replaces_the_saved_levels(opportunity_flow):
     assert [r['tier'] for r in saved_levels(flow)] == ['core']
     flow[3].reply = without_ratings
     assert refresh(flow).status_code == 202
-    research(flow)
+    refreshed, _, _ = research(flow)
     assert saved_levels(flow) == [] and len(flow[3].requests) == 3 * len(CATEGORIES)
+    assert targets(refreshed)['SQL']['level'] == 5
