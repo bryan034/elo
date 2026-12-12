@@ -244,7 +244,7 @@ def link_items(draft,brief,outline):
         item=items.get(task.brief_item_id)
         if item and item['plan_ref'] in gap_of:task.gap_id=gap_of[item['plan_ref']]
 
-async def plan_week(app,row,account,read_context,*,mode,request=None):
+async def plan_week(app,row,account,read_context,*,mode,request=None,activate=False):
     """Write, check and place one week, and store it as the week preview. `mode` is 'first', 'next' or 'revise'; a first week replanned for a replaced outline is a revision.
 
     `request` holds the week's details when they are not the pending operation's body, as for a week replanned from chat.
@@ -402,19 +402,22 @@ async def plan_week(app,row,account,read_context,*,mode,request=None):
     check_token_consent(allowed,consented)
     if allowed['end']<end:
         raise Problem('Your week access changed during planning. Refresh and retry.',409,'inputs_changed')
+    state['config']=config.model_dump(mode='json');state['week_candidate']=candidate;state['week_notice']=None
+    if mode=='next':state['next_window']={'outline_id':outline['id'],'week_start':week.isoformat()}
+    if activate:
+        await save_week(app,row,account,read_context,candidate)
     if allowed['needs_token']:
         granted=await spend_week_token(app,latest['token'],candidate['id'],start)
         if granted is None or granted<=max(start,singapore_day(published_at)):
             raise Problem(WEEK_ALLOWANCE_USED,429,'roadmap_monthly_allowance')
         if granted<end:
             raise Problem('Your week access changed during planning. Refresh and retry.',409,'inputs_changed')
-    state['config']=config.model_dump(mode='json');state['week_candidate']=candidate;state['week_notice']=None
-    if mode=='next':state['next_window']={'outline_id':outline['id'],'week_start':week.isoformat()}
     return candidate
 
 async def publish_week(app,row,account,read_context,*,mode,request=None):
-    """Plan a week and publish it straight away; no week waits for review."""
-    candidate=await plan_week(app,row,account,read_context,mode=mode,request=request)
+    await plan_week(app,row,account,read_context,mode=mode,request=request,activate=True)
+
+async def save_week(app,row,account,read_context,candidate):
     state=planner_state(row)
     source=await read_context(account,plan=state['active'])
     accept_week(state,source,candidate['id'],app.state.clock())

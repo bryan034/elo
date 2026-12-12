@@ -761,7 +761,8 @@ def queue_first_week(state,config,now,*,premium,replan=False):
 def register_week_routes(app,context,mutate,worker):
     prefix='/api/v1/roadmaps/planner/weeks'
     @app.post(prefix+'/generate',status_code=202,response_model=OperationAccepted,
-        responses={429:{'model':ErrorView,'description':WEEK_ALLOWANCE_DESCRIPTION}})
+        responses={409:{'model':ErrorView,'description':'The week or workspace changed, or a required token spend was not confirmed (week_token_confirmation_required).'},
+                   429:{'model':ErrorView,'description':WEEK_ALLOWANCE_DESCRIPTION}})
     async def generate(body:GenerateWeek,request:Request,account=Depends(authenticated)):
         row=await thread(app.state.store.load,account['id']);state=planner_state(row);now=app.state.clock()
         key=str(body.mutation_id)

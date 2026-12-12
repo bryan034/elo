@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { RoadmapError } from '@/lib/api/roadmap';
 import { RoadmapPlanner } from './roadmap-planner';
 import { PREMIUM_REQUIRED_EVENT } from '@/lib/api/premium';
 import type { Outline, WeekAllowance, WeekPreview, Workspace } from './types';
@@ -250,5 +251,23 @@ it.each([false, true])('shows one confirmation for a partial week (outline also 
  expect(screen.queryByRole('dialog')).toBeNull();
  view.unmount();serve(state);render(<RoadmapPlanner/>);
  await screen.findByRole('navigation',{name:'Roadmap views'});
+ expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('refreshes a stale allowance and asks again without replaying a spend',async()=>{
+ const state=thirdWeek();
+ let allowance=coveredThirdWeek;
+ api.mockImplementation(async(path:string)=>{
+  if(path==='/planner/weeks/generate'){
+   allowance={...thirdWeekAllowance,week_tokens:1,premium_acc_access:'2030-01-21'};
+   throw Object.assign(new RoadmapError('Confirm token',409,'week_token_confirmation_required'),{code:'week_token_confirmation_required'});
+  }
+  return {...state,planner:{...state.planner,week_allowance:allowance}};
+ });
+ render(<RoadmapPlanner/>);
+ await checkInAndPlan();
+ expect(await screen.findByRole('button',{name:'Use 1 token & plan'})).toBeVisible();
+ expect(api.mock.calls.filter(c=>c[0]==='/planner/weeks/generate')).toHaveLength(1);
+ fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
  expect(screen.queryByRole('dialog')).toBeNull();
 });

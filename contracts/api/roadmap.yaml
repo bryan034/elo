@@ -3440,7 +3440,7 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "The week or workspace changed, or a required token spend was not confirmed (week_token_confirmation_required).",
             "content": {
               "application/json": {
                 "schema": {

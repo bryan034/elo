@@ -248,6 +248,12 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
    }
    return true;
   } catch (failure) {
+   if (mounted.current && path === '/planner/weeks/generate' && failure instanceof RoadmapError &&
+       ['week_token_confirmation_required', 'roadmap_monthly_allowance'].includes(failure.code)) {
+    unknownMutation.current = null;
+    await load();
+    return false;
+   }
    if (mounted.current) { setError(explanation(failure)); const uncertain = !(failure instanceof RoadmapError) || failure.status >= 500; setUnknown(uncertain); if (!uncertain) unknownMutation.current = null; }
    return false;
   } finally { if (mounted.current) setBusy(false); }

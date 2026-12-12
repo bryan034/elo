@@ -225,7 +225,7 @@ it('highlights the last day of the week for planning until a day is chosen', asy
  expect(within(daysGroup).getAllByRole('button').map(day => day.textContent)).toEqual(['M', 'T', 'W', 'T', 'F', 'S', 'S']);
  expect(within(daysGroup).getByRole('button', { name: 'Tuesday' })).toHaveAttribute('aria-pressed', 'true');
  expect(within(daysGroup).getAllByRole('button', { pressed: true })).toHaveLength(1);
- expect(screen.getByText(/This sets the end of your planning window. You can plan next week at any time\./)).toBeVisible();
+ expect(screen.getByText(/Pip plans automatically on this day if you haven’t already. You can plan next week at any time\./)).toBeVisible();
  await new Promise(resolve => setTimeout(resolve, 350));
  expect(calls('/planner/runway')).toHaveLength(0);
  fireEvent.click(within(daysGroup).getByRole('button', { name: 'Friday' }));

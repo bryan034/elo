@@ -6,6 +6,8 @@ Free accounts can generate one roadmap outline. Elo plans the first starter week
 
 Free accounts can read generated detail for the starter weeks, dates before `premium_acc_access`, and accepted windows, including legacy month blocks and weeks published before a downgrade. Personal tasks are editable on any date. Generating a replacement outline requires Premium. Free accounts get three **Check yourself** quizzes per Singapore calendar month. Premium accounts get unlimited quizzes.
 
+A request for the unplanned next week in adviser chat returns a `plan_next_week` signal on the assistant reply. The user can then check in and confirm any required token spend before generation.
+
 ## API by capability
 
 | Stories | Available endpoints under `/api/v1/roadmaps` |

@@ -14,7 +14,7 @@ class GenerateWeek(Mutation):
         description='Reshape one task of the accepted week being revised; only valid with revision.')
     retry_first_week:bool=Field(default=False,exclude_if=lambda value:not value,
         description='Retry automatic publication for the saved outline after its first week failed.')
-    confirm_token:bool=Field(default=False,exclude_if=lambda value:not value,
+    confirm_token:bool=Field(default=False,strict=True,exclude_if=lambda value:not value,
         description='The user agreed to spend one week token when this Free window needs one. Without it such a window is refused with week_token_confirmation_required and nothing is spent.')
 
 class CarryChoice(Contract):

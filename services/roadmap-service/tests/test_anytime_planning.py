@@ -1,6 +1,7 @@
 """Planning next week on any day: current work stays as it is and is read as projected, and a Free week token is spent only with consent."""
 from datetime import date, datetime, timedelta, timezone
 
+from elo_shared.runtime import Problem
 from planner_fixtures import assignment, settings
 from test_planner_flow import (RESET_DAY, WEEK_TOKEN_SPEND, Clock, Scripted, Sources, accept_week, accepted, before_third_week, client_for,
     free_extra_week, long_draft, next_window, plan_week, published_week, read, request, task, week_draft)
@@ -94,3 +95,22 @@ def test_revising_a_bought_week_after_access_ends_spends_nothing():
         revised = plan_week(client, read(client), '2030-01-21', revision=True)
         assert revised['operation']['status'] == 'succeeded', revised['operation']
         assert sources.writes.count(WEEK_TOKEN_SPEND) == 1 and sources.week_tokens == 0
+
+
+def test_failed_plan_storage_does_not_spend_a_token(monkeypatch):
+    sources = Sources('free')
+    client, clock = free_extra_week(sources)
+    with client:
+        before_third_week(client, clock)
+        sources.week_tokens = 1
+        state = read(client)
+
+        def fail_save(*args):
+            raise Problem('The result was too large.', 413, 'result_capacity')
+
+        monkeypatch.setattr(client.app.state.store, 'save_result', fail_save)
+        failed = plan_week(client, state, '2030-01-21', confirm_token=True)
+        assert failed['operation']['status'] == 'failed'
+        assert failed['operation']['error']['code'] == 'result_capacity'
+        assert sources.week_tokens == 1 and WEEK_TOKEN_SPEND not in sources.writes
+        assert failed['planner']['week_blocks'] == state['planner']['week_blocks']
