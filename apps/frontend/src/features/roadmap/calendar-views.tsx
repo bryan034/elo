@@ -5,7 +5,7 @@ import { Backlog } from './backlog';
 import { DayCheckpoints, checkpointsOn } from './day-checkpoints';
 import { Star, TaskList, Tick, type TaskEditor, type ViewContext } from './day-list';
 import { addDays, addMonths, dayOfMonth, fullDate, monthKey, monthName, monthTitle, monthWeeks, shortDate, weekColumns, weekDates, weekStart, weekdayName } from './roadmap-calendar';
-import { blackoutOn, blockedOutDay, clashWith, clockText, currentSession, isDone, listOrder, lockLabel, minutesOf, monthLockGroups, onDay, orderedMilestones, shortLength, spacedSpanText, spanText, studyBlocks, taskBlocks, timeRange, toClock, toMinutes, weekRuns } from './roadmap-day';
+import { blackoutOn, blockedOutDay, clashWith, clockText, currentSession, earliestTaskStart, isDone, listOrder, lockLabel, minutesOf, monthLockGroups, onDay, orderedMilestones, shortLength, spacedSpanText, spanText, studyBlocks, taskBlocks, timeRange, toClock, toMinutes, weekRuns } from './roadmap-day';
 import { categoryLabels } from './task-copy';
 import { WeekBrief } from './week-brief';
 import { NextStudyDay } from './next-study-day';
@@ -208,9 +208,9 @@ export function useSlotDrag(range: { start: number; end: number }, pick: (date: 
   return () => window.removeEventListener('keydown', cancel);
  }, []);
  const offsetAt = (event: PointerEvent<HTMLDivElement>) => (event.clientY - event.currentTarget.getBoundingClientRect().top) / HOUR * 60;
- const selection = ({ date, anchor }: SlotPress, event: PointerEvent<HTMLDivElement>): SlotSelection => {
+ const selection = ({ date, anchor }: SlotPress, event: PointerEvent<HTMLDivElement>, earliest: number): SlotSelection => {
   const boundary = range.start + Math.round(offsetAt(event) / 15) * 15;
-  const endPoint = Math.max(range.start, anchor - MAX_SLOT_MINUTES, Math.min(range.end, anchor + MAX_SLOT_MINUTES, boundary));
+  const endPoint = Math.max(range.start, Math.ceil(earliest / 15) * 15, anchor - MAX_SLOT_MINUTES, Math.min(range.end, anchor + MAX_SLOT_MINUTES, boundary));
   return { date, start: Math.min(anchor, endPoint), end: Math.max(anchor, endPoint) };
  };
  const movedTouch = (active: Extract<SlotPress, { kind: 'hold' }>, event: PointerEvent<HTMLDivElement>) => Math.hypot(event.clientX - active.x, event.clientY - active.y) > HOLD_SLOP;
@@ -218,37 +218,39 @@ export function useSlotDrag(range: { start: number; end: number }, pick: (date: 
   const active = press.current;
   return active?.pointer === event.pointerId && active.date === date ? active : null;
  };
- const handlers = (date: string, enabled = true) => ({
+ const handlers = (date: string, enabled: boolean, earliestStart: number) => ({
   onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
    if (!enabled || !event.isPrimary || event.button !== 0 || event.target !== event.currentTarget || press.current) return;
    const column = event.currentTarget, pointer = event.pointerId;
    const offset = offsetAt(event);
+   const earliest = Math.max(range.start, Math.ceil(earliestStart / 15) * 15);
+   if (range.start + offset < earliestStart || earliest >= range.end) return;
    if (event.pointerType === 'touch') {
-    const anchor = Math.max(range.start, Math.min(range.end - 15, range.start + snapDown(offset)));
+    const anchor = Math.max(earliest, Math.min(range.end - 15, range.start + snapDown(offset)));
     press.current = { kind: 'hold', date, pointer, column, anchor, x: event.clientX, y: event.clientY, time: event.timeStamp };
     return;
    }
-   const anchor = Math.max(range.start, Math.min(range.end, range.start + Math.round(offset / 15) * 15));
+   const anchor = Math.max(earliest, Math.min(range.end, range.start + Math.round(offset / 15) * 15));
    press.current = { kind: 'drag', date, pointer, column, anchor };
    column.setPointerCapture?.(pointer);
   },
   onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
    const active = activeAt(date, event);
    if (!active) return;
-   if (!enabled || (active.kind === 'hold' && movedTouch(active, event))) { clear(); return; }
+   if (!enabled || active.anchor < earliestStart || (active.kind === 'hold' && movedTouch(active, event))) { clear(); return; }
    if (active.kind === 'hold') return;
-   const next = selection(active, event);
+   const next = selection(active, event, earliestStart);
    setDrag(next.start < next.end ? next : null);
   },
   onPointerUp: (event: PointerEvent<HTMLDivElement>) => {
    const active = activeAt(date, event);
    if (!active) return;
    clear();
-   if (!enabled) return;
+   if (!enabled || active.anchor < earliestStart) return;
    if (active.kind === 'hold' && (event.timeStamp - active.time < HOLD_MS || movedTouch(active, event))) return;
    const { start, end } = active.kind === 'hold'
     ? { start: active.anchor, end: Math.min(active.anchor + 30, range.end) }
-    : selection(active, event);
+    : selection(active, event, earliestStart);
    if (end > start) pick(date, { time: toClock(start), minutes: end - start });
   },
   onPointerCancel: (event: PointerEvent<HTMLDivElement>) => { if (activeAt(date, event)) clear(); },
@@ -368,7 +370,7 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
       <span className="rv-cal-name">{weekdayName(date)} <b>{dayOfMonth(date)}</b></span><small>{blocked ? 'Blocked out' : dayMinutes ? shortLength(dayMinutes) : ' '}</small>
      </button></h3>
      <div className="rv-cal-any">{list.filter(item => !item.start_time).map(item => <button key={item.id} type="button" className={`rv-cal-chip ${tileState(item)}${item.checkpoint_key ? ' cp' : ''}`} aria-haspopup="dialog" aria-label={label(item)} title={item.title} onClick={() => editor.open(item.id)}>{isDone(item) && <Tick size={11} />}{item.checkpoint_key && <Star size={11} />}{item.title}</button>)}</div>
-     <div className={`rv-cal-body${open ? ' open' : ''}`} data-date={date} style={{ height }} {...handlers(date, open)}>
+     <div className={`rv-cal-body${open ? ' open' : ''}`} data-date={date} style={{ height }} {...handlers(date, open, earliestTaskStart(date, today, nowMinute))}>
       {!blocked && blackouts.map(([start, end], index) => <div key={index} className="rv-cal-blackout" role="img" aria-label={`Blocked out ${spanText(start, end)}`} style={{ top: top(start), height: top(end) - top(start) }} />)}
       {placeTimed(list).map(({ session: item, start, end, lane, lanes }) => { const short = end - start < 30;
        return <button key={item.id} type="button" className={`rv-cal-ev ${tileState(item)}${item.checkpoint_key ? ' cp' : ''}${short ? ' short' : ''}${moving?.id === item.id ? ' lifted' : ''}`} aria-haspopup="dialog" aria-label={label(item)} title={item.title} {...tileEvents(item)} onClick={() => tile(item).click(() => editor.open(item.id))}

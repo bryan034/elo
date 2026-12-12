@@ -41,6 +41,7 @@
 @media(max-width:700px){.job-application-check{right:16px;bottom:16px}.job-search-panel{padding:20px}.job-search-form{grid-template-columns:minmax(0,1fr)}.job-filters{grid-template-columns:minmax(0,1fr)}.job-card{padding:18px}.job-search-destinations{flex-direction:column}.job-search-destinations a{justify-content:space-between}}
 :root{
   --ink: #111827;
+  --black: #000000;
   --mint: #34d399;
   --snow: #f8fafc;
   --mint-mist: #ecfdf5;

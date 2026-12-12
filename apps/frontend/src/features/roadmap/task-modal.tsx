@@ -5,8 +5,8 @@ import { formatLevel } from '@/features/assessment/levels';
 import type { SkillLevel } from '@/lib/api/assessment';
 import { NotesEditor } from './notes-editor';
 import { addDays, weekdayName } from './roadmap-calendar';
-import { clashWith, currentSession, isDone, onDay, toMinutes } from './roadmap-day';
-import { RatingScale, SkillPicker, isDirty, resourceUrl, titleFits, titleWords } from './task-form';
+import { clashWith, currentSession, earliestTaskStart, isDone, onDay, toMinutes } from './roadmap-day';
+import { DEFAULT_TASK_TITLE, RatingScale, SkillPicker, isDirty, resourceUrl, titleFits, titleWords } from './task-form';
 import { CheckYourself, CopyTask, DoneWhen, FeelScale, Outcome, Prerequisites, Replan, Resources, Steps, TaskTags, type TaskPanel } from './task-sections';
 import { TaskTimer } from './task-timer';
 import { TimingBar, type FullScreen } from './task-timing';
@@ -219,7 +219,7 @@ function ExistingTask({ context, editor, levels, session }: { context: ViewConte
  </>;
 }
 
-type NewTaskContext = Pick<ViewContext, 'sessions' | 'frozen' | 'catalog' | 'today' | 'plan'>;
+type NewTaskContext = Pick<ViewContext, 'sessions' | 'frozen' | 'catalog' | 'today' | 'nowMinute' | 'plan'>;
 type NewTaskEditor = Pick<TaskEditor, 'changeNew' | 'add' | 'leaveNew' | 'cancelNew' | 'problem' | 'busy'>;
 
 export function NewTask({ context, editor, adding, confirming }: {
@@ -235,10 +235,12 @@ export function NewTask({ context, editor, adding, confirming }: {
  const others = onDay(sessions, draft.date);
  const clash = clashWith(others, draft.time, draft.minutes);
  const tooLate = !!draft.time && toMinutes(draft.time) + draft.minutes > 1440;
+ const earliest = earliestTaskStart(draft.date, context.today, context.nowMinute);
+ const elapsed = draft.time !== null && toMinutes(draft.time) < earliest;
  const words = titleWords(draft.title);
  const resourcesValid = draft.resources.every(validResource);
- const ready = titleFits(draft.title) && !tooLate && resourcesValid && !frozen && !editor.busy;
- const status = !words ? 'Give the task a name to add it' : !titleFits(draft.title) ? 'Use at most 11 words and 160 characters' : tooLate ? 'Choose a time that ends by midnight' : !resourcesValid ? 'Check your resource links' : 'Ready to add';
+ const ready = titleFits(draft.title) && !elapsed && !tooLate && resourcesValid && !frozen && !editor.busy;
+ const status = !titleFits(draft.title) ? 'Use at most 11 words and 160 characters' : elapsed ? 'Choose a later time or Anytime' : tooLate ? 'Choose a time that ends by midnight' : !resourcesValid ? 'Check your resource links' : 'Ready to add';
  const close = () => editor.leaveNew(editor.cancelNew);
  const setStep = (index: number, value: string) => change({ steps: draft.steps.map((step, at) => at === index ? value : step) });
  const foot = <>
@@ -250,10 +252,10 @@ export function NewTask({ context, editor, adding, confirming }: {
   </div>
  </>;
  return <Shell label="New task" onClose={close} foot={foot} inert={confirming}
-  bar={fullScreen => <TimingBar fullScreen={fullScreen} lead="New task" draft={draft} others={others} days={dayChoices(context, draft.date)} startDay={context.plan.config.week_start_day ?? 0} defaultTime={context.plan.config.blocks[0]?.start_time ?? '09:00'} locked={frozen || editor.busy} onChange={change} onClose={close} />}>
+  bar={fullScreen => <TimingBar fullScreen={fullScreen} lead="New task" draft={draft} others={others} days={dayChoices(context, draft.date)} earliest={earliest} startDay={context.plan.config.week_start_day ?? 0} defaultTime={context.plan.config.blocks[0]?.start_time ?? '09:00'} locked={frozen || editor.busy} onChange={change} onClose={close} />}>
   <div className="tm-main">
    <label htmlFor={`${id}-title`} className="tm-lab">Task name</label>
-   <input id={`${id}-title`} type="text" className="rv-input tm-name" maxLength={160} autoFocus placeholder="What will you do?" aria-describedby={`${id}-words`} value={draft.title}
+   <input id={`${id}-title`} type="text" className="rv-input tm-name" maxLength={160} autoFocus placeholder={DEFAULT_TASK_TITLE} aria-describedby={`${id}-words`} value={draft.title}
     onChange={event => change({ title: event.target.value })} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); if (ready) void editor.add(!!clash); } }} />
    <p id={`${id}-words`} className="rv-note tm-words">{words} of 11 words</p>
    <div className="tm-section"><SkillPicker id={`${id}-skill`} value={draft.skills} catalog={catalog} onChange={skills => change({ skills })} /></div>

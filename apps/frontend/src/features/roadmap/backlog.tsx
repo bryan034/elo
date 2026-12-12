@@ -78,9 +78,11 @@ export function ReschedulePanel({ session, context, onMoved, onClose }: { sessio
 
 const Grip = () => <span className="rv-grip" aria-hidden="true"><svg width="16" height="20" viewBox="0 0 16 20" fill="currentColor"><circle cx="5" cy="5" r="1.6" /><circle cx="11" cy="5" r="1.6" /><circle cx="5" cy="10" r="1.6" /><circle cx="11" cy="10" r="1.6" /><circle cx="5" cy="15" r="1.6" /><circle cx="11" cy="15" r="1.6" /></svg></span>;
 
+export const backlogItems = (sessions: Session[]) => sessions.filter(item => item.missed);
+
 export function Backlog({ context, panel = false, autoOpen = 0 }: { context: ViewContext; panel?: boolean; autoOpen?: number }) {
  const { sessions, actions, today, frozen } = context;
- const items = sessions.filter(item => item.missed);
+ const items = backlogItems(sessions);
  const [openId, setOpenId] = useState<string | null>(null);
  const [proposal, setProposal] = useState<BacklogProposal[] | null>(null);
  const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false);
