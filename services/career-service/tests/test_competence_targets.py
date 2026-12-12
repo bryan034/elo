@@ -160,10 +160,10 @@ def test_only_employer_skills_state_a_bound(origin):
 
 
 def report(tier=None, *, name='Tessera mapping', cited=('f1',), expired=False, status='completed', findings=None):
-    findings = findings or [NS(finding_id='f1', source_ids=['source1'], value='Teams use Tessera mapping daily.')]
+    findings = findings or [finding(1, 'Teams use Tessera mapping daily.', ['source1'])]
     categories = {}
-    for category, finding in findings if isinstance(findings[0], tuple) else [('internship_insights', f) for f in findings]:
-        categories.setdefault(category, NS(findings=[])).findings.append(finding)
+    for category, fact in findings if isinstance(findings[0], tuple) else [('internship_insights', f) for f in findings]:
+        categories.setdefault(category, NS(status='completed', findings=[])).findings.append(fact)
     ratings = [NS(skill=name, tier=tier, rationale='Interviews test scripting.', finding_ids=list(cited))] if tier else []
     sources = {s for result in categories.values() for f in result.findings for s in f.source_ids}
     return NS(intelligence=NS(status=status, expires_at=now() + timedelta(days=-1 if expired else 1),
@@ -172,7 +172,8 @@ def report(tier=None, *, name='Tessera mapping', cited=('f1',), expired=False, s
 
 
 def finding(index, value, sources):
-    return NS(finding_id=f'f{index}', source_ids=list(sources), value=value)
+    return NS(finding_id=f'f{index}', source_ids=list(sources), value=value, scope='exact', confidence='medium',
+              conflict_group=None, evidence_type='candidate_reported')
 
 
 def test_any_research_mention_adds_one_level_and_cites_its_sources():
@@ -182,6 +183,18 @@ def test_any_research_mention_adds_one_level_and_cites_its_sources():
     probed = report(findings=[('interview_intelligence', finding(1, 'Interviewers ask Tessera mapping questions.', ['a']))])
     assert target_for(skill(), probed, goal()).level == 6
     assert target_for(skill('Facet indexing'), probed, goal()).level == 5
+
+
+@pytest.mark.parametrize('change', [
+    {'value': 'Tessera mapping is not needed.'}, {'scope': 'related_role'}, {'confidence': 'low'},
+    {'confidence': 'insufficient_evidence'}, {'evidence_type': 'inferred'}, {'conflict_group': 'contradiction'},
+])
+def test_unsupported_mentions_cannot_raise_an_unrated_skill(change):
+    research = report()
+    fact = research.intelligence.categories['internship_insights'].findings[0]
+    vars(fact).update(change)
+    target = target_for(skill(), research, goal())
+    assert (target.level, target.basis, target.source_urls) == (5, 'inferred', [])
 
 
 def test_research_signals_match_the_skill_name_as_a_phrase_but_not_lookalike_words():
@@ -379,3 +392,106 @@ def test_calibrated_points_survive_every_goal_response(target_type, centrality, 
               client.get('/api/v1/career/workspace').json()['current']['goal'],
               client.get('/api/v1/career/assessment-input').json()['goal']]
     assert [g['skills'][0]['importance_points'] for g in served] == [points] * 3
+
+
+@pytest.mark.parametrize('title,seniority,employment,expected', [
+    ('Product Manager Intern', None, 'unknown', 5),
+    ('Junior Product Manager', None, 'full_time', 5),
+    ('Project Manager', None, 'internship', 5),
+    ('Project Manager', 'Mid-level', 'internship', 6),
+])
+def test_explicit_role_band_precedes_a_manager_title(title, seniority, employment, expected):
+    assert target_for(skill(), goal=goal(title, seniority, employment)).level == expected
+
+
+def depth_report(depth, tier='supporting', **kwargs):
+    result = report(tier, **kwargs)
+    result.intelligence.skill_levels[0].expectation = NS(depth=depth)
+    return result
+
+
+@pytest.mark.parametrize('depth,level,reason', [
+    ('Explain query trade-offs when writing reports.', 6, 'weighing trade-offs'),
+    ('Explain its concepts and handle edge cases in reports.', 7, 'handling edge cases'),
+    ('Explain how the internals work.', 7, 'explaining internals'),
+])
+def test_role_depth_distinguishes_skills_in_the_same_tier(depth, level, reason):
+    target = target_for(skill(), depth_report(depth), goal())
+    assert (target.level, target.tier, target.basis) == (level, 'supporting', 'research')
+    assert reason in target.explanation
+    assert target.rating_reason == 'Interviews test scripting.'
+    assert target.source_urls == ['https://example.test/source1']
+
+
+def test_duty_depth_is_specific_to_the_named_skill_and_beats_general_research():
+    role = goal(skills=[skill('Flake++'), skill('Flake'), skill('Facet indexing', centrality='core')])
+    role.responsibilities = ['Weigh Flake++ trade-offs.', 'Explain the internals of Facet indexing.']
+    research = depth_report('Handle edge cases.', name='Flake++')
+    first, other, core = calibrated_goal(role, research).skills
+    assert [s.competence_target.level for s in (first, other, core)] == [6, 5, 9]
+    assert [s.importance_points for s in (first, other, core)] == [2, 2, 3]
+    assert 'duties call for weighing trade-offs' in first.competence_target.explanation
+    assert 'edge cases' not in first.competence_target.explanation
+    assert core.competence_target.basis == 'inferred'
+
+
+@pytest.mark.parametrize('text', [
+    'Learn to explain Tessera mapping internals.',
+    'Explain Tessera mapping internals only if needed or requested.',
+    'Explain reports without needing to understand Tessera mapping internals.',
+    'Explain Tessera mapping internals is not a requirement.',
+    'Explain Tessera mapping internal reporting.',
+    'Build reports with Tessera mapping.',
+])
+def test_training_ambiguous_or_unrelated_wording_does_not_set_depth(text):
+    role = goal()
+    role.responsibilities = [text]
+    assert target_for(skill(context=text, evidence=text), depth_report(text), role).level == 5
+
+
+def test_experience_depth_and_research_are_independent_estimates_never_summed():
+    role = goal()
+    role.responsibilities = ['Handle edge cases in Tessera mapping.'] * 3
+    listed = skill(required_experience_months=12)
+    for research in (None, report(), depth_report('Handle edge cases.')):
+        target = target_for(listed, research, role)
+        assert target.level == 7
+        assert target.explanation.count('handling edge cases') == 1
+    assert target_for(listed, report(), goal()).level == 7
+    experienced = skill(centrality='core', required_experience_months=60)
+    assert target_for(experienced, report(), goal()).level == 8
+    assert target_for(experienced, depth_report('Explain internals.', 'core'), goal()).level == 9
+
+
+def test_only_the_current_matching_report_can_supply_expected_depth():
+    listed = skill(expectation={'depth': 'Explain internals.', 'research_id': '0' * 24, 'written_at': now(),
+                                'examples': [{'name': 'First'}, {'name': 'Second'}]})
+    for research in (None, report('supporting'), depth_report('Explain internals.', status='failed')):
+        assert target_for(listed, research, goal()).level == 5
+    unrelated = depth_report('Explain internals.', name='Facet indexing', findings=[finding(1, 'Facet indexing', ['a'])])
+    assert target_for(listed, unrelated, goal()).level == 5
+    estimate = target_for(listed, depth_report('Weigh trade-offs.', status='partial', cited=()), goal())
+    assert (estimate.level, estimate.basis, estimate.source_urls) == (6, 'inferred', [])
+
+
+def test_employer_bounds_still_decide_after_depth_and_duration():
+    research = depth_report('Handle edge cases.', 'peripheral')
+    for proficiency, level in [('beginner', 4), ('expert', 9)]:
+        listed = skill(centrality='peripheral', required_proficiency=proficiency, required_experience_months=12)
+        target = target_for(listed, research, goal())
+        assert (target.level, target.basis) == (level, 'job_description')
+        assert 'handling edge cases' not in target.explanation
+
+
+def test_editing_and_removing_a_duty_recalibrates_saved_skill_and_sub_skills():
+    from app.domain.review import prepare
+    listed = skill(item_id='a', sub_skills=[{'item_id': 'sub-1', 'name': 'Layouts', 'importance': 'important'}])
+    initial = prepare(goal(skills=[listed]), extracted=True, map_skills=False)
+    revised = prepare(initial.model_copy(update={'responsibilities': ['Handle Tessera mapping edge cases.']}),
+                      initial, map_skills=False)
+    removed = prepare(revised.model_copy(update={'responsibilities': []}), revised, map_skills=False)
+    for saved, expected in [(initial, 5), (revised, 7), (removed, 5)]:
+        parent = saved.skills[0]
+        assert parent.competence_target.level == expected
+        assert parent.sub_skills[0].competence_target.level == expected - 1
+        assert parent.competence_target == calibrated_goal(saved).skills[0].competence_target

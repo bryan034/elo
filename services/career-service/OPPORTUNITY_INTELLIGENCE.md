@@ -95,7 +95,7 @@ Each field keeps three sources for pay (`compensation`, `conversion_salary`), tw
 (conversion figures and process stages) or four (reviews and experiences), preferring different sites, exact scope and higher confidence. A category
 keeps at most 20 findings. A refresh adds to the category's saved findings and sources.
 
-Skill tiers feed competence targets (see
+Skill tiers and their expected depth feed competence targets (see
 [the specification](SPECIFICATION.md#role-competence-targets)). `employer_demand` is the goal's
 stored wording for the skill, not model text. Examples and finding IDs come from the cited facts.
 Each rating keeps its `expectation` (depth and example names with the finding they cite). When a
