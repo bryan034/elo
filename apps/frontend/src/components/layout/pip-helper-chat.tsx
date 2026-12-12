@@ -6,6 +6,7 @@ import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatPanel, SideC
 import { deviceTimeZone } from '@/features/profile/planning-preferences';
 import { useProfile } from '@/features/profile/profile-provider';
 import { CareerApiError, readPipChat, routePipMessage, type PipAction, type PipActionResult, type PipChatKind, type PipChatSummary, type PipDestination, type PipPage } from '@/lib/api/career';
+import { openPremium } from '@/lib/api/premium';
 import { featureFlags } from '@/lib/feature-flags';
 import { errorText } from '@/lib/errors';
 import { isPipHandoffTarget, storePipHandoff } from '@/lib/pip-handoff';
@@ -32,8 +33,13 @@ const gone = (cause: unknown) => cause instanceof CareerApiError && cause.status
 const jobsUnavailable = (destination: PipDestination | null) => !featureFlags.jobs && destination?.target === 'jobs';
 const jobsUnavailableReply = 'Jobs aren’t available yet.';
 const onPage = (destination: PipDestination, pathname: string) => destination.kind === 'page' && destination.href.split(/[?#]/)[0] === pathname;
+const showsDestination = (destination: PipDestination, pathname: string) => destination.target === 'upgrade_premium' || !onPage(destination, pathname);
 const inPip = (destination: PipDestination) => destination.target === 'roadmap_adviser_chat' ? roadmapPlanning : destination;
-const destinationLabel = ({ target, kind, label }: PipDestination) => target === 'roadmap' || target === 'roadmap_adviser_chat' ? 'Open Roadmap' : `${kind === 'chat' ? 'Open' : 'Go to'} ${label}`;
+function destinationLabel({ target, kind, label }: PipDestination) {
+ if (target === 'upgrade_premium') return label;
+ if (target === 'roadmap' || target === 'roadmap_adviser_chat') return 'Open Roadmap';
+ return `${kind === 'chat' ? 'Open' : 'Go to'} ${label}`;
+}
 
 const savedPlaces: Partial<Record<PipChatKind, { label: string; path?: string; closesChat?: boolean }>> = {
  roadmap: { label: 'Open Roadmap', path: '/roadmap' },
@@ -147,6 +153,10 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
  }
 
  function follow(destination: PipDestination, handoff?: string) {
+  if (destination.target === 'upgrade_premium') {
+   openPremium('plan');
+   return;
+  }
   input.current?.focus();
   go(destination, handoff);
  }
@@ -213,7 +223,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
  }
 
  const latest = entries.at(-1);
- const awaitingGo = !!latest?.destination && !onPage(latest.destination, pathname);
+ const awaitingDestination = !!latest?.destination && showsDestination(latest.destination, pathname);
 
  return <SideChatPanel id={id} label="Ask Pip for help" className="workspace-pip-chat">
   <SideChatHeader context={chat?.title ?? 'Online'} contextIsTitle={!!chat} note="Ask me about this page or anything in elo." onClose={() => onClose(true)} menu={menu} />
@@ -233,7 +243,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
      {entry.actions?.map((action, index) => action.status === 'done'
       ? <p key={index} className="side-chat-note">{action.summary}</p>
       : <p key={index} className="side-chat-note alert" role="alert">{action.summary}</p>)}
-     {entry.destination && !onPage(entry.destination, pathname) && <SideChatReplies>
+     {entry.destination && showsDestination(entry.destination, pathname) && <SideChatReplies>
       <button type="button" onClick={() => follow(entry.destination!, entry.handoff)}>{destinationLabel(entry.destination)}</button>
      </SideChatReplies>}
     </Fragment>)}
@@ -247,7 +257,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
     <SideChatReplies><button type="button" className="solid" onClick={() => setHistoryAttempt(attempt => attempt + 1)}>Try again</button></SideChatReplies>
    </>}
    {busy && <SideChatThinking />}
-   {((showReplies && !awaitingGo) || failedMessage) && <SideChatReplies>
+   {((showReplies && !awaitingDestination) || failedMessage) && <SideChatReplies>
     {failedMessage && <button type="button" className="solid" disabled={busy} onClick={() => void ask(failedMessage, true)}>Try again</button>}
     <button type="button" disabled={busy} onClick={() => void ask(pageQuestion)}>What can I do here?</button>
     {quickReplies.filter(option => featureFlags.jobs || option.destination.target !== 'jobs').map(option => <button key={option.label} type="button" disabled={busy} onClick={() => choose(option)}>{option.label}</button>)}
