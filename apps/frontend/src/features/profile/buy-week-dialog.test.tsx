@@ -61,6 +61,42 @@ test('shows the returned price and total, then opens Stripe Checkout', async () 
   expect(JSON.parse(String(init.body))).toEqual({ quantity: 3 });
 });
 
+test('a Roadmap purchase starts at one and ignores rapid repeat clicks', async () => {
+  render(<React.StrictMode><BuyWeekDialog initiallyOpen token="synthetic-session" onDismiss={vi.fn()} /></React.StrictMode>);
+  const dialog = within(screen.getByRole('dialog', { hidden: true }));
+  await dialog.findByText('Total $2.49');
+  expect(dialog.getByRole('button', { name: 'Remove one week', hidden: true })).toBeDisabled();
+  const buy = dialog.getByRole('button', { name: 'Buy 1 week', hidden: true });
+  fireEvent.click(buy);
+  fireEvent.click(buy);
+  await waitFor(() => expect(assign).toHaveBeenCalledOnce());
+  expect(purchases()).toHaveLength(1);
+  expect(JSON.parse(String(purchases()[0][1]?.body))).toEqual({ quantity: 1 });
+});
+
+test('a returned price cannot start checkout when billing is disabled', async () => {
+  status.body = { ...status.body as object, enabled: false };
+  const dialog = await open();
+  await dialog.findByText('Purchasing coming soon');
+  expect(dialog.getByRole('button', { name: 'Buy 2 weeks', hidden: true })).toBeDisabled();
+  expect(purchases()).toHaveLength(0);
+});
+
+test('a dismissed pending checkout cannot redirect the member later', async () => {
+  const dialog = await open();
+  await dialog.findByText('$2.49 per week');
+  let finish!: (response: Response) => void;
+  const pending = new Promise<Response>(resolve => { finish = resolve; });
+  vi.mocked(fetch).mockImplementationOnce(() => pending);
+  fireEvent.click(dialog.getByRole('button', { name: 'Buy 2 weeks', hidden: true }));
+  const signal = purchases()[0][1]?.signal;
+  fireEvent.click(dialog.getByRole('button', { name: 'Not now', hidden: true }));
+  expect(signal?.aborted).toBe(true);
+  finish(Response.json({ url: checkoutUrl }));
+  await pending;
+  expect(assign).not.toHaveBeenCalled();
+});
+
 test('shows an inline error when checkout cannot start', async () => {
   purchase = { code: 429, body: { detail: 'Too many checkout attempts. Try again shortly.' } };
   const dialog = await open();

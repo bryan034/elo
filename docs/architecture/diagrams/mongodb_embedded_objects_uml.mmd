@@ -1,6 +1,32 @@
 classDiagram
 direction TB
 
+class ExpertDetails {
+    +String name
+    +String role
+    +String organisation
+    +String field
+    +Integer years_experience
+    +String linkedin_url?
+    +String[] skill_ids
+    +String work_email?
+    +String mobile?
+}
+class EmailChallenge {
+    +String challenge_id
+    +String masked_email
+    +Date expires_at
+    +Date resend_at
+}
+class ExpertAction {
+    +String id
+    +String payload [digest]
+    +String operator_id? [decisions only]
+}
+SocialsApplication *-- ExpertDetails : details
+SocialsApplication *-- EmailChallenge : challenge
+SocialsApplication *-- ExpertAction : last_action or decision
+note for ExpertDetails "Only public listing fields and canonical skill IDs are copied on approval. Work email and optional phone remain private."
 class StripeBilling {
     +String customer_id
     +Boolean livemode

@@ -1,6 +1,7 @@
 "use client";
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { BuyWeekDialog } from '@/features/profile/buy-week-dialog';
 import { useProfile } from '@/features/profile/profile-provider';
 import { deviceTimeZone } from '@/features/profile/planning-preferences';
 import { roadmapApi, RoadmapError, type TaskAnswer, type TaskCheckGrade, type TaskCheckQuestions } from '@/lib/api/roadmap';
@@ -46,6 +47,7 @@ function workspacePath() {
 const TASK_STATUS_PATH = '/planner/tasks/status';
 
 function Planner({ token, premium }: { token: string; premium: boolean }) {
+ const [buyingWeek, setBuyingWeek] = useState(false);
  const [workspace, setWorkspace] = useState<Workspace | null>(null);
  const [workspaceChanged, setWorkspaceChanged] = useState(false);
  const evaluation = useComparison(token);
@@ -319,7 +321,8 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const legacy = earlier || earlierDraft;
  const weekFailure = activeView && failedWeek && !failedOutline ? { message: friendlyOperationError(planningError, 'The week could not be planned. Your saved work is unchanged.') } : null;
  const weekGenerationId = running && workspace.operation?.kind === 'week_generate' ? workspace.operation.id : undefined;
- const weeklyPlanning = (viewWeek?: (weekStart: string) => void) => <WeeklyPlanning planner={planner} premium={premium} generationId={weekGenerationId} failure={weekFailure} frozen={frozen || misaligned} change={(path,data,method) => change(path,data,false,method)} viewWeek={viewWeek}/>;
+ const buyWeek = () => setBuyingWeek(true);
+ const weeklyPlanning = (viewWeek?: (weekStart: string) => void, openBuy = buyWeek) => <WeeklyPlanning buyWeek={openBuy} planner={planner} premium={premium} generationId={weekGenerationId} failure={weekFailure} frozen={frozen || misaligned} change={(path,data,method) => change(path,data,false,method)} viewWeek={viewWeek}/>;
  const recovery = <>
   {error && <div className="roadmap-notice" role="alert"><p>{error}</p><button className="btn ghost" disabled={busy} onClick={() => void load()}>Reload saved work</button>{pending && <button className="btn" disabled={busy || running} onClick={() => void send(pending)}>Recover sent message</button>}{unknown && <button className="btn" disabled={busy || running} onClick={() => void change('', {}, true)}>Recover saved change</button>}</div>}
   {pending && !busy && !error && <div className="roadmap-notice"><p>The sent message is awaiting confirmation.</p><button className="btn" disabled={running} onClick={() => void send(pending)}>Recover sent message</button></div>}
@@ -367,12 +370,17 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   {!activeView && notices}
   <div id="plan-panel">
    {!configuring && !activeView && weeklyPlanning()}
-   {activeView ? <RoadmapViews plan={plan!} review={review!} planner={planner} goal={goalName} version={workspace.version} frozen={frozen || misaligned} updates={updates} openSettings={openSettings} actions={actions} weeklyPlanning={weeklyPlanning} notices={notices} premium={premium} skillLevels={context.skill_levels} planWeek={weekStart => void change('/planner/weeks/generate', { week_start: weekStart })} />
+   {activeView ? <RoadmapViews buyWeek={buyWeek} plan={plan!} review={review!} planner={planner} goal={goalName} version={workspace.version} frozen={frozen || misaligned} updates={updates} openSettings={openSettings} actions={actions} weeklyPlanning={weeklyPlanning} notices={notices} premium={premium} skillLevels={context.skill_levels} planWeek={weekStart => void change('/planner/weeks/generate', { week_start: weekStart })} />
    : blocked || showOutline ? null : <>{!!plan && signals.length > 0 && <ul className="plan-updates" aria-label="Changes since this roadmap was prepared">{signals.map(signal => <li key={signal.kind + signal.message}>{signal.message}</li>)}</ul>}<SettingsPanel processing={starting} workspace={workspace} settings={settings} evaluation={evaluation} premium={premium} frozen={frozen} generate={() => void generate()} save={() => void saveSettings()} autosave={autosave} returnToReview={plan || planner.outline_active ? () => { setConfiguring(false); setStudyChange(null); } : null} studyChange={studyChange} dismissStudyChange={() => setStudyChange(current => current && { ...current, dismissed: true })} /></>}
 
   </div>
   {!showRoadmap && !!legacy && <details className="plan-explanation earlier-plan"><summary>Earlier plan without session times</summary><p className="small">This plan was made before timed roadmaps. It stays here for reference and isn’t part of your current roadmap.</p><ul>{legacy.tasks.filter(task => !task.removed).map(task => <li key={task.id}>{task.title} · {task.status.replaceAll('_', ' ')}</li>)}</ul></details>}
   </div>{helper}</div>
+  {!premium && buyingWeek && <BuyWeekDialog initiallyOpen token={token} onDismiss={view => {
+   setBuyingWeek(false);
+   if (view && view.week_tokens !== (planner.week_allowance?.week_tokens ?? planner.week_tokens)
+    && idle.current && !saving.current && !draftRef.current && !running) void load();
+  }} />}
   <RoadmapPlannedNotice outline={showOutline ? planner.outline_active : null} blocks={planner.week_blocks ?? []} />
  </section>;
 }

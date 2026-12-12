@@ -13,6 +13,8 @@ Session revalidation preserves mounted drafts during temporary connection failur
 and offers retry without a page refresh. Confirmed expiry or an account change
 clears private state. See the [authentication behavior](../../lib/auth/README.md).
 
+`ProfileDashboard` reads only the applicant’s status from Socials for its expert tile. Its retry is independent of the rest of Profile and never loads the directory or private contact details.
+
 `ProfileDashboard` shows the plan beside the name. For Free accounts, `PlanUsage`
 shows goal and CV upload allowances, plus roadmap week access from Roadmap's
 `GET /learning`. The roadmap cell shows the week token balance, the last day
@@ -22,6 +24,10 @@ of full task details, and the date of the next free token when available.
 the price from `GET /billing` and posts the quantity to `/billing/weeks` to
 open Stripe Checkout. The purchase button requires a price and enabled billing.
 Stripe returns to `/profile?weeks=complete` after payment and
-`/profile/buy-week` after cancellation.
+`/profile/buy-week` after cancellation. Both offer a route back to Roadmap.
+The return flag triggers a billing check before reloading week access. It cannot
+confirm an individual payment. People can refresh the balance if credit is delayed.
+The Profile button defaults to two tokens. Roadmap and direct links, including
+cancellation returns, open at one token.
 
 On the profile, **Plan and billing** opens the Premium upgrade dialog for Free accounts and the billing page for Premium accounts.

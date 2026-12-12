@@ -30,7 +30,7 @@ node "Docker Compose — elo-profile" {
     node "Assessment\n/api/v1/assessments\nEvaluations and roadmap closing plans" as Assessment
     node "Roadmap\n/api/v1/roadmaps\nAdviser, plans, sessions and progress\nOwner-scoped plan visibility" as Roadmap
     node "Jobs\n/api/v1/jobs\nLive search and self-reported applications" as Jobs
-    node "Socials\n/api/v1/socials\nExpert chats and pilot credits" as Socials
+    node "Socials\n/api/v1/socials\nApplications, expert chats and pilot credits" as Socials
     node "Dashboard\n/api/v1/dashboard\nStateless progress aggregation" as Dashboard
   }
   package "database network — internal: true" {
@@ -41,7 +41,7 @@ node "Docker Compose — elo-profile" {
       database "elo_assessment\nAssessment-owned" as AssessmentDB
       database "elo_roadmap\nRoadmap-owned" as RoadmapDB
       database "elo_jobs\nJobs-owned application snapshots" as JobsDB
-      database "elo_socials\nSocials-owned schedules, wallets and reports" as SocialsDB
+      database "elo_socials\nApplications, listings, schedules, wallets and reports" as SocialsDB
     }
     node "One-shot database initialisers\nmongodb-career-init\nmongodb-planning-init\nmongodb-jobs-init\nmongodb-socials-init" as Init
   }
@@ -75,6 +75,8 @@ Career --> Assessment : Legacy input-change acknowledgement
 Career --> Roadmap : Pip helper roadmap read, task actions, task curation and adviser messages
 Career --> Jobs : Pip helper applications read and status actions
 Jobs --> JobsDB
+Socials --> Profile : Session, onboarding, private work email verification
+Socials --> Career : Goal skills, role and field
 Socials --> SocialsDB
 Init --> Mongo : Bootstrap service users / databases
 Mongo --> Data

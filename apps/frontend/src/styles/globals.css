@@ -263,7 +263,10 @@ h2, h3{font-family:var(--font-heading);letter-spacing:-.02em}
 .profile-detail{padding:24px 26px;min-width:0}.profile-detail+.profile-detail{border-left:1px solid var(--line)}.profile-detail .k{margin:0}.profile-detail h2{font-size:19px;font-weight:500;letter-spacing:-.02em;margin:6px 0 16px}
 .profile-detail dl{margin:0}.profile-detail dl>div{display:grid;grid-template-columns:minmax(110px,40%) minmax(0,1fr);gap:12px;padding:11px 0;border-top:1px solid var(--line);font-size:13px}.profile-detail dt{color:var(--slate)}.profile-detail dd{margin:0;line-height:1.6;overflow-wrap:anywhere}
 .profile-detail .notice{margin-top:16px}.profile-add-work{display:inline-block;margin-top:16px;font-size:12px;color:var(--forest)}
-.profile-tiles{display:grid;grid-template-columns:1.25fr 1fr;gap:12px}
+.profile-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.profile-tile-expert{background:var(--white);border:1px solid var(--line);color:var(--ink);text-align:left}
+.profile-tile-expert .profile-tile-icon{background:var(--mint-mist);color:var(--forest)}
+.profile-tile-expert small{color:var(--slate)}.profile-tile-expert .profile-tile-arrow{color:var(--forest)}
 .profile-tile{position:relative;overflow:hidden;display:flex;flex-direction:column;gap:4px;padding:18px 20px 20px;border-radius:18px;text-decoration:none;min-height:150px;transition:transform .2s cubic-bezier(.2,.8,.2,1)}
 .profile-tile:hover{transform:translateY(-2px)}.profile-tile:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
 .profile-tile b{margin-top:auto;font-size:15px;font-weight:600;letter-spacing:-.01em}.profile-tile small{font-size:12px;line-height:1.5;padding-right:28px}
@@ -521,6 +524,8 @@ button.profile-tile-billing{border:0;text-align:left;font:inherit;cursor:pointer
 .buy-week-dialog::backdrop{background:color-mix(in srgb,var(--hero) 55%,transparent)}
 .buy-week-dialog h2{margin:16px 0 8px;font-size:36px}
 .buy-week-dialog .premium-dialog-close{font-size:19px}
+.profile-usage-note .text-link,.buy-week-quantity .text-link,.locked-week button.text-link{border:0;background:transparent;padding:0;color:inherit}
+.buy-week-balance{font-size:14px;margin-top:12px;color:var(--forest-ink);font-weight:500}
 .buy-week-quantity{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:24px;padding:18px 22px;border-radius:20px;background:radial-gradient(ellipse at left top,color-mix(in srgb,var(--mint) 24%,var(--hero)),transparent 65%),var(--hero);color:var(--on-fill)}
 .buy-week-quantity strong{color:var(--mint);font-size:12px}
 .buy-week-quantity p{margin-top:4px;font-size:15px}

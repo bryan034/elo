@@ -116,7 +116,7 @@ def test_member_and_expert_flow_privacy_and_reports(stack):
     expert(client)
     offer = slot(client)
     assert workspace(client) == {'access': 'locked', 'credits': 0, 'experts': [], 'recommendation': None,
-                                 'bookings': [], 'expert_inbox': False}
+                                 'bookings': [], 'expert_inbox': False, 'expert_application_status': 'none'}
     assert call(client, 'GET', f'/experts/{DIRECTORY_ID}/slots').status_code == 403
     assert call(client, 'GET', '/operator/reports').status_code == 403
     assert call(client, 'GET', '/expert/requests').status_code == 403
@@ -124,7 +124,7 @@ def test_member_and_expert_flow_privacy_and_reports(stack):
     grant_id = key()
     assert grant(client, credits=2, mutation_id=grant_id)['credits'] == 2
     assert grant(client, credits=2, mutation_id=grant_id)['credits'] == 2
-    assert workspace(client)['recommendation'] == {'expert_id': DIRECTORY_ID, 'role': 'Developer'}
+    assert workspace(client)['recommendation'] == {'expert_id': DIRECTORY_ID, 'role': 'Developer', 'matched_skills': []}
     upstream.goal_available = False
     current = workspace(client)
     assert current['recommendation'] is None

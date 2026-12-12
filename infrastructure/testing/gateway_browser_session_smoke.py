@@ -54,7 +54,9 @@ def verify(base):
             time.sleep(0.2)
     cookie = {'Cookie': f'elo_session={MARKER}.{CREDENTIAL}'}
     browser = {'X-Elo-Browser': '1', 'X-Elo-Session': MARKER}
-    for prefix in ['profile', 'profile/billing', 'career/', 'cv', 'assessments', 'roadmaps', 'dashboard', 'jobs']:
+    for prefix in ['profile', 'profile/billing', 'career/', 'cv', 'assessments', 'roadmaps', 'dashboard', 'jobs',
+                   'socials/expert-application', 'socials/expert-application/status',
+                   'socials/expert-application/work-email/code', 'socials/operator/expert-applications']:
         path = '/api/v1/' + prefix
         assert request(path, cookie) == 401, f'{prefix}: cookie alone authenticated'
         assert request(path, browser) == 401, f'{prefix}: marker alone authenticated'
@@ -63,6 +65,14 @@ def verify(base):
         assert request(path, {'Authorization': 'Bearer ' + CREDENTIAL}) == 200, f'{prefix}: explicit bearer failed'
         assert request(path, {**browser, 'Authorization': 'Bearer ' + CREDENTIAL}) == 401, f'{prefix}: browser bearer override authenticated'
         assert request(path, {**browser, **cookie}, 'POST') == 200, f'{prefix}: matched mutation failed'
+    application = '/api/v1/socials/expert-application'
+    for action in ['work-email/code', 'work-email/verify', 'submit']:
+        path = f'{application}/{action}'
+        assert request(path, {**browser, **cookie}, 'POST', b'x' * 4096) == 200
+        assert request(path, {**browser, **cookie}, 'POST', b'x' * 4097) == 413
+    assert request(application, {**browser, **cookie}, 'POST', b'x' * (16384 + 1)) == 413
+    for action in ['code', 'verify']:
+        assert request(f'/internal/v1/profile/expert-email/{action}', {**browser, **cookie}, 'POST') == 404
     billing = '/api/v1/profile/billing'
     assert request(billing + '/checkout', {**browser, **cookie}, 'POST') == 200
     assert request(billing + '/portal', {**browser, **cookie}, 'POST', b'x' * (4096 + 1)) == 413

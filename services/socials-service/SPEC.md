@@ -7,7 +7,8 @@ Place the Profile account IDs of pilot operators in
 operator, expert, and member uses a verified Profile session and completes
 onboarding. Send API calls through the gateway under `/api/v1/socials`.
 
-1. Create an expert with `PUT /operator/experts/{expert_id}`. Supply an
+1. Approve an application as described below or create a curated expert with
+   `PUT /operator/experts/{expert_id}`. Supply an
    `account_id`, `name`, `role`, `field`, and `organisation`. Optional
    `aliases` support Career goal matching. Supply `linkedin_url` when a
    verified public profile is available. Set `active: false` to remove the
@@ -27,6 +28,96 @@ onboarding. Send API calls through the gateway under `/api/v1/socials`.
 4. Assign an operator to check `GET /operator/reports`. Each entry identifies
    the booking, reporter account, reason, and submission time. Follow up with
    the people involved through your existing support process.
+
+## Apply with the existing account
+
+Any verified, onboarded member can apply even if bookings are locked. Applying
+or becoming an expert does not grant booking access, chat credits or Premium.
+The owner-only `GET /expert-application/status` and the workspace's
+`expert_application_status` distinguish `none`, `draft`, `submitted`,
+`approved`, `declined`, `listed` (active curated expert) and `inactive`.
+The status route does not query Career. Existing assignments retain their
+inbox, including when the operator hides a listing from the directory.
+
+Each write sends a fresh UUID `mutation_id` and the `expected_version` returned
+by the last read. Repeat the same request ID and body after a lost response.
+Treat versions as opaque integers. A new application starts from version zero
+and receives a fresh version after its first save. Refresh on a stale write.
+
+1. Read `GET /expert-application`. Use the supplied registry of skill IDs
+   and names. Save `details` with `PUT /expert-application`. Public fields
+   are name, role, field, organisation, years of experience, optional LinkedIn
+   profile and zero to four distinct skills. Private fields are work email
+   and an optional international mobile number for backup chat contact.
+   Both can be omitted on the first step. The regular Profile is unchanged.
+2. Save the work email and request `POST /expert-application/work-email/code`.
+   Profile validates the employer address, checks personal-mail domains and
+   controls delivery, expiry and rate limits. Send the returned `challenge_id`
+   and six-digit `code` to `POST /expert-application/work-email/verify`.
+   Socials calls Profile's private expert-email endpoints with the owner's
+   bearer, saved address and verification ID. It stores no code. Changing
+   the employer or work address invalidates the challenge and proof.
+3. Confirm the saved fields. `POST /expert-application/submit` requires
+   a verified work email and `adult_attested: true`. It freezes the submitted
+   version. Applicants can revise a declined application with another PUT
+   and must submit the revised version explicitly.
+
+## Operator review
+
+Use the same operator permissions as the rest of the pilot. The queue
+`GET /operator/expert-applications` shows up to 100 oldest submissions first,
+excluding the operator's own application. It includes no private contact
+fields. Read `GET /operator/expert-applications/{account_id}` for review.
+Compare the employer, work email domain, role and any supporting LinkedIn
+profile. A verified work mailbox shows control of that address. The badge
+does not certify job title or skill level.
+
+Send the reviewed version and a fresh mutation ID to
+`POST /operator/expert-applications/{account_id}/decision`. Use
+`decision: approve` to get an `expert_id` for publishing slots. A decline
+requires `decision: decline` and a short applicant-facing `reason`. A reviewer
+cannot decide their own application. Approved listings become bookable only
+when an operator publishes a window. The pilot does not pay hosts.
+
+The private `expert_applications` record uses the account ID as its key.
+An indexed queue orders submitted snapshots by time and account. One
+versioned write records the winning reviewer, decision receipt and, on
+approval, a generated listing ID. A retry or the recovery worker completes
+an interrupted approval with insert-only publication. Conflicting decisions
+fail, and recovery cannot overwrite an operator's changes or reactivate a
+hidden listing. Creating a curated listing reserves the same account key
+briefly to prevent a competing application. Existing curated records keep
+their IDs and do not receive a verification badge. For curated records,
+the operator PUT keeps its replacement behaviour. Omitting the LinkedIn
+URL or aliases clears them and omitting `active` sets it to true.
+For profiles approved by application, the operator PUT can change visibility
+and aliases. It rejects changes to reviewed profile fields and preserves
+omitted settings. Editing an approved profile through a new review is
+outside this pilot.
+
+The applicant can view private contacts on their application. Authorised
+operators can see them on submitted or decided detail reads. The directory,
+workspace, review queue and bookings omit them. MongoDB expires abandoned
+drafts 30 days after the last save and declined records 30 days after the
+decision. Reads discard expired records even before the TTL monitor runs.
+Deactivation removes the backup mobile number before hiding an approved
+listing. If the second write fails, retry the deactivation. Reactivating a
+listing does not restore its old number. Private detail reads also discard
+any stale number for an inactive listing.
+
+## Expert matching
+
+Members cannot browse their own listings, retrieve their own slots or book
+themselves. The directory shows active experts even without open times.
+Only available experts qualify for the recommendation. Compare distinct
+canonical skill IDs in the current Career goal with the expert's chosen
+skills. The goal role can contain up to 160 characters. Public expert names
+and roles retain their 120-character limit. Rank by overlap count, then
+role or alias match, then field match, breaking ties by listing ID.
+At least one match is required. Missing skill
+data leaves role and field matching available. Only the member sees the
+recommendation and shared skill names. Career downtime leaves browsing
+available without a recommendation.
 
 ## Booking, time, and privacy
 

@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
+from elo_shared.skills import REGISTRY
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 Identifier = Annotated[str, StringConstraints(min_length=1, max_length=128, pattern=r'^[A-Za-z0-9_-]+$')]
@@ -11,6 +12,13 @@ WebLink = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, 
 Duration = Literal[30, 60]
 BookingStatus = Literal['submitting', 'requested', 'accepted', 'declined', 'expired', 'slot_unavailable']
 Version = Annotated[int, Field(ge=1)]
+CAREER_ROLE_LIMIT = 160
+ApplicationStatus = Literal['none', 'draft', 'submitted', 'approved', 'declined', 'listed', 'inactive']
+Experience = Annotated[int, Field(strict=True, ge=0, le=100)]
+WorkEmail = Annotated[str, StringConstraints(strip_whitespace=True, max_length=254, pattern=r'^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$')]
+Mobile = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r'^\+[1-9][0-9]{6,14}$')]
+ChallengeId = Annotated[str, StringConstraints(min_length=1, max_length=128, pattern=r'^[A-Za-z0-9_-]+$')]
+Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 
 def https_host(link: str) -> str:
@@ -45,9 +53,20 @@ class ExpertProfile(Contract):
         return link
 
 
+class ChatSkill(Contract):
+    id: str
+    name: str
+
+
+SKILLS = {item['id']: ChatSkill(id=item['id'], name=item['names'][0]) for item in REGISTRY['skills']}
+
+
 class Expert(ExpertProfile):
     id: Identifier
     open_slots: int
+    skills: list[ChatSkill]
+    verified: bool
+    years_experience: Experience | None
 
 
 class ExpertUpdate(ExpertProfile):
@@ -58,7 +77,8 @@ class ExpertUpdate(ExpertProfile):
 
 class Recommendation(Contract):
     expert_id: Identifier
-    role: ShortText
+    role: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=CAREER_ROLE_LIMIT)]
+    matched_skills: list[ChatSkill]
 
 
 class Slot(Contract):
@@ -111,18 +131,67 @@ class Workspace(Contract):
     recommendation: Recommendation | None
     bookings: list[Booking]
     expert_inbox: bool
+    expert_application_status: ApplicationStatus
 
 
 class Mutation(Contract):
     mutation_id: UUID
 
 
-class RequestChat(Mutation):
-    expert_id: Identifier
-    slot_id: UUID
-    slot_version: Version
-    duration_minutes: Duration
-    question: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
+class ApplicationDetails(ExpertProfile):
+    years_experience: Experience
+    skill_ids: Annotated[list[str], Field(max_length=4)]
+    work_email: WorkEmail | None = None
+    mobile: Mobile | None = None
+
+    @field_validator('skill_ids')
+    @classmethod
+    def known_skills(cls, values):
+        if len(set(values)) != len(values) or any(value not in SKILLS for value in values):
+            raise ValueError('Choose distinct skills from the list.')
+        return values
+
+    @field_validator('work_email', mode='before')
+    @classmethod
+    def normalized_email(cls, value):
+        return value.casefold() if isinstance(value, str) else value
+
+
+class EmailChallenge(Contract):
+    challenge_id: ChallengeId
+    masked_email: Annotated[str, StringConstraints(max_length=260, min_length=1)]
+    expires_at: AwareDatetime
+    resend_at: AwareDatetime
+
+
+class ApplicationSummary(Contract):
+    status: ApplicationStatus
+
+
+class ApplicationView(ApplicationSummary):
+    version: Annotated[int, Field(ge=0)]
+    details: ApplicationDetails | None
+    email_verified: bool
+    challenge: EmailChallenge | None
+    reason: Reason | None
+    skills: list[ChatSkill]
+
+
+class SaveApplication(Mutation):
+    expected_version: Annotated[int, Field(strict=True, ge=0)]
+    details: ApplicationDetails
+
+
+class ApplicationMutation(Mutation):
+    expected_version: Annotated[int, Field(strict=True, ge=1)]
+
+
+class VerifyEmail(ApplicationMutation):
+    challenge_id: ChallengeId
+    code: Annotated[str, StringConstraints(pattern=r'^[0-9]{6}$')]
+
+
+class AdultAttestation(Contract):
     adult_attested: Literal[True]
 
     @field_validator('adult_attested', mode='before')
@@ -131,6 +200,57 @@ class RequestChat(Mutation):
         if value is not True:
             raise ValueError('Confirm that you are at least 18.')
         return value
+
+
+class SubmitApplication(ApplicationMutation, AdultAttestation):
+    pass
+
+
+class ApplicationQueueItem(Contract):
+    account_id: Identifier
+    version: Version
+    name: ShortText
+    role: ShortText
+    organisation: ShortText
+    submitted_at: datetime
+
+
+class ReviewApplication(Contract):
+    account_id: Identifier
+    version: Version
+    status: Literal['submitted', 'approved', 'declined']
+    details: ApplicationDetails
+    submitted_at: datetime
+    email_verified_at: datetime
+    expert_id: Identifier | None
+    reason: Reason | None
+
+
+class DecideApplication(ApplicationMutation):
+    decision: Literal['approve', 'decline']
+    reason: Reason | None = None
+
+    @model_validator(mode='after')
+    def decline_reason(self):
+        if (self.decision == 'decline') != (self.reason is not None):
+            raise ValueError('Only a decline needs a reason for the applicant.')
+        return self
+
+
+class ApplicationDecision(Contract):
+    account_id: Identifier
+    version: Version
+    status: Literal['approved', 'declined']
+    expert_id: Identifier | None
+    reason: Reason | None
+
+
+class RequestChat(Mutation, AdultAttestation):
+    expert_id: Identifier
+    slot_id: UUID
+    slot_version: Version
+    duration_minutes: Duration
+    question: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
 
 
 class BookingMutation(Mutation):

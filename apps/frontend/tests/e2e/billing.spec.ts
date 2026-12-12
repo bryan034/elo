@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { planner, review, roadmap, workspace } from '../fixtures/roadmap-workspace';
 import type { BillingView } from '../../src/lib/api/billing';
 
 const checkoutUrl = 'https://checkout.stripe.com/c/pay/cs_test_synthetic';
@@ -92,6 +93,93 @@ test('handles disabled billing, a cancelled checkout and an unexpected redirect'
   await expect(checkout).toBeEnabled();
 });
 
+test('Free Roadmap opens a single picker from every entry and preserves planning and focus', async ({ page, baseURL }) => {
+  const plan = roadmap();
+  const weeks = ['2030-01-07', '2030-01-14', '2030-01-21'].map(week_start => ({
+    week_start, start_date: week_start, end_date: '2030-01-27', objective: 'Practise Python',
+    expected_outcome: 'A working example', estimated_minutes: 60, milestone_key: 'm1', gap_ids: ['python'],
+  }));
+  const state = workspace({ planner: planner({
+    active: plan, active_review: review(plan),
+    outline_active: { ...plan, revision: 1, routine_rules: [], beyond_deadline: [], exclusions: [], weeks },
+    week_allowance: { week_tokens: 0, premium_acc_access: null, next_token_at: '2030-01-31T16:00:00Z', needs_token: true },
+    week_planning: { action: 'plan_next', week_start: '2030-01-21', available: true, plan_day: '2030-01-20', week_done: false, unfinished_count: 0 },
+  }) });
+  const orders: number[] = [];
+  let priceReads = 0;
+  let plans = 0;
+  await signIn(page, { status: () => { priceReads++; return freeView(); }, checkout: () => checkoutUrl, weeks: quantity => { orders.push(quantity); return weekCheckoutUrl; } });
+  await page.route('**/api/v1/roadmaps/**', route => {
+    if (route.request().url().endsWith('/weeks/generate')) plans++;
+    return route.fulfill({ json: state });
+  });
+  await page.route(weekCheckoutUrl, route => route.fulfill({ contentType: 'text/html', body: `<a href="${baseURL}/profile/buy-week">Cancel checkout</a>` }));
+  await page.goto('/roadmap?view=week&date=2030-01-21');
+  const balance = page.getByRole('button', { name: 'Week tokens · 0' });
+  const picker = page.getByRole('dialog', { name: 'Buy week tokens' });
+  await expect(balance).toBeVisible();
+  expect(priceReads).toEqual(0);
+  for (const opener of [balance, page.getByRole('button', { name: 'Buy an extra week' }), page.getByRole('button', { name: 'Buy a week token' })]) {
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    await expect(picker).toHaveCount(1);
+    await expect(picker.getByText('Total $2.49')).toBeVisible();
+    await picker.getByRole('button', { name: 'Add one week' }).click();
+    await page.keyboard.press('Escape');
+    await expect(picker).toBeHidden();
+    await expect(opener).toBeFocused();
+  }
+  expect(orders).toEqual([]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await balance.click();
+  await expect(picker.getByText('Total $2.49')).toBeVisible();
+  expect(await picker.evaluate(element => element.scrollWidth <= element.clientWidth)).toBeTruthy();
+  await picker.getByRole('button', { name: 'Buy 1 week' }).click();
+  await page.getByRole('link', { name: 'Cancel checkout' }).click();
+  await expect(picker.getByText('Total $2.49')).toBeVisible();
+  await picker.getByRole('link', { name: 'Back to Roadmap' }).click();
+  await expect(balance).toBeVisible();
+  expect(orders).toEqual([1]);
+  expect(plans).toEqual(0);
+});
+
+test('an earlier checkout reconciled in the picker lets the member plan without a duplicate order', async ({ page }) => {
+  let credited = false;
+  let orders = 0;
+  await signIn(page, {
+    status: () => { credited = true; return { ...freeView(), week_tokens: 1 }; },
+    checkout: () => checkoutUrl,
+    weeks: () => { orders++; return weekCheckoutUrl; },
+  });
+  await page.route('**/api/v1/roadmaps/workspace*', route => route.fulfill({ json: workspace({ planner: planner({
+    active: roadmap(), active_review: review(),
+    week_allowance: { week_tokens: credited ? 1 : 0, premium_acc_access: null, next_token_at: '2030-01-31T16:00:00Z', needs_token: true },
+    week_planning: { action: 'plan_next', week_start: '2030-01-21', available: true, plan_day: '2030-01-20', week_done: true, unfinished_count: 0 },
+  }) }) }));
+  await page.goto('/roadmap');
+  await page.getByRole('button', { name: 'Week tokens · 0' }).click();
+  await expect(page.getByText(/You already have 1 week token/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Week tokens · 1' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Plan next week' })).toBeEnabled();
+  expect(orders).toBe(0);
+});
+
+test('a direct return link can refresh a delayed credit without confirming a payment', async ({ page }) => {
+  let credited = false;
+  let reads = 0;
+  await signIn(page, { status: () => { reads++; return { ...freeView(), week_tokens: credited ? 1 : 0 }; }, checkout: () => checkoutUrl });
+  await page.route('**/api/v1/roadmaps/learning', route => route.fulfill({ status: 503, json: { detail: 'Synthetic outage' } }));
+  await page.goto('/profile?weeks=complete');
+  await expect(page.getByText('0 week tokens')).toBeVisible();
+  await expect(page.getByText(/Payment received/)).toHaveCount(0);
+  credited = true;
+  await page.getByRole('button', { name: 'Refresh balance' }).click();
+  await expect(page.getByText('1 week token', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Payment received/)).toHaveCount(0);
+  expect(reads).toBeGreaterThanOrEqual(2);
+});
+
 test('buys extra roadmap weeks through Stripe Checkout and shows the balance on return', async ({ page, baseURL }) => {
   let bought = 0;
   await signIn(page, { status: freeView, checkout: () => checkoutUrl, weeks: quantity => { bought = quantity; return weekCheckoutUrl; } });
@@ -101,8 +189,9 @@ test('buys extra roadmap weeks through Stripe Checkout and shows the balance on 
   } }));
   await page.route(weekCheckoutUrl, route => route.fulfill({ contentType: 'text/html', body: `<a href="${baseURL}/profile?weeks=complete">Return to elo</a>` }));
 
-  await page.goto('/profile/buy-week');
-  const popup = page.getByRole('dialog', { name: 'Plan another week right now.' });
+  await page.goto('/profile');
+  await page.getByRole('button', { name: '+ Buy a week' }).click();
+  const popup = page.getByRole('dialog', { name: 'Buy week tokens' });
   await expect(popup.getByText('$2.49 per week')).toBeVisible();
   await expect(popup.getByText('Total $4.98')).toBeVisible();
   await popup.getByRole('button', { name: 'Add one week' }).click();
@@ -111,6 +200,8 @@ test('buys extra roadmap weeks through Stripe Checkout and shows the balance on 
   await expect(page).toHaveURL(weekCheckoutUrl);
   expect(bought).toBe(3);
   await page.getByRole('link', { name: 'Return to elo' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Payment received' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Back to Roadmap' })).toBeVisible();
+  await expect(page.getByText(/Payment received/)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Refresh balance' })).toBeEnabled();
   await expect(page.getByRole('region', { name: 'This month' }).getByText('3 week tokens')).toBeVisible();
 });
