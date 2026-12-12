@@ -698,6 +698,17 @@ class DailyAllocation {
     +Integer minutes
     +Integer order
 }
+class CalendarLink {
+    +String credentials
+    +Object[] selected
+    +String destination
+    +DatePair[] busy
+    +Object published
+    +Date synced_at
+    +String error
+}
+calendar_connections *-- CalendarLink
+note for CalendarLink "Encrypted credentials, chosen provider calendars, busy intervals and session fingerprints. Separate from roadmap snapshots."
 class roadmaps {
     +PlanningPreferences preferences
     +PlanTask[] tasks
@@ -1138,6 +1149,7 @@ class roadmap_workspaces["elo_roadmap.workspaces"] {
     +RoadmapPlannerState planner
 }
 class RoadmapPlannerState {
+    +Object[] calendar_unplaced
     +PlannerConfig config?
     +Boolean interview_focus_selected? [explicit chat choice, including the default]
     +Object candidate?

@@ -6,6 +6,7 @@ repeated daylight-saving hours count once. No date holds more than the user's da
 except where one week's feedback asks for less or more time.
 """
 from calendar import monthrange
+from contextvars import ContextVar
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from elo_shared.runtime import Problem
@@ -15,6 +16,7 @@ MAX_RUNWAY_DAYS=366
 STEP=5
 OVERRUN_MINUTES=15
 EXTRA_TIME=(9*60,23*60)
+calendar_busy: ContextVar[tuple[tuple[datetime, datetime], ...]] = ContextVar('calendar_busy', default=())
 
 def to_minute(text):
     hours,minutes=text.split(':')
@@ -68,6 +70,37 @@ def subtract(intervals,holes):
             cursor=max(cursor,high)
         if cursor<end:result.append((cursor,end))
     return result
+def calendar_windows(zone):
+    """Project busy instants onto local wall minutes, reserving either occurrence of a repeated minute."""
+    windows = {}
+    minute = timedelta(minutes=1)
+    for start, end in calendar_busy.get():
+        start, end = start.astimezone(timezone.utc), end.astimezone(timezone.utc)
+        if end <= start:
+            continue
+        cursor = start.replace(second=0, microsecond=0)
+        while cursor < end:
+            local = cursor.astimezone(zone)
+            low = local.hour*60 + local.minute
+            length = min(1440-low, -((cursor-end)//minute))
+            while (cursor + (length-1)*minute).astimezone(zone).utcoffset() != local.utcoffset():
+                length //= 2
+            windows.setdefault(local.date(), []).append((low, low+length))
+            cursor += length*minute
+    return {day: merge(spans) for day, spans in windows.items()}
+
+def calendar_clash(windows, day, begin, end):
+    return any(begin < high and low < end for low, high in windows.get(day, ()))
+
+def require_calendar_free(windows, day, begin, end):
+    if calendar_clash(windows, day, begin, end):
+        raise Problem('That time overlaps a busy event on your calendar. Choose another time.', 409, 'calendar_busy')
+
+def require_calendar_slots(windows, slots):
+    for slot in slots:
+        begin = to_minute(slot['start_time'])
+        require_calendar_free(windows, date.fromisoformat(str(slot['date'])), begin, begin+slot['duration_minutes'])
+
 def missing_local_minutes(day,zone):
     """Local minutes a forward clock change skips on this date."""
     opening=datetime(day.year,day.month,day.day,tzinfo=zone)
@@ -128,6 +161,7 @@ class Capacity:
         self.config=config
         self.now=now
         self.zone=ZoneInfo(config.time_zone)
+        self.calendar_windows=calendar_windows(self.zone)
         local=now.astimezone(self.zone)
         self.today=local.date()
         self.now_minute=local.hour*60+local.minute+(1 if local.second or local.microsecond else 0)
@@ -183,7 +217,7 @@ class Capacity:
     def _windows(self,day):
         blocks=[b for b in self.config.blocks if b.day==day.weekday()]
         span=lambda b:(to_minute(b.start_time),to_minute(b.start_time)+b.duration_minutes)
-        holes=[*missing_local_minutes(day,self.zone),*self.completed_by_date.get(day,[]),*self.blackout_windows(day)]
+        holes=[*missing_local_minutes(day,self.zone),*self.completed_by_date.get(day,[]),*self.blackout_windows(day),*self.calendar_windows.get(day,())]
         if day==self.today:holes.append((0,self.now_minute))
         if self.closed(day):holes.append((0,1440))
         preferred=merge([span(b) for b in blocks])

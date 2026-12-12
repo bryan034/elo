@@ -44,7 +44,7 @@ export function ProfileDashboard({ openBuyWeek = false, checkoutReturn = false }
     </p>}
     <div className="profile-hero">
       <div className="profile-hero-identity">
-        <div className="profile-hero-top"><h1 className="k">My profile</h1><button type="button" className="btn ghost sm" onClick={edit}>Edit profile</button></div>
+        <div className="profile-hero-top"><h1 className="k">My profile</h1><div className="profile-hero-actions"><Link className="btn ghost sm" href="/settings">Settings</Link><button type="button" className="btn ghost sm" onClick={edit}>Edit profile</button></div></div>
         <h2 className="profile-hero-name"><NameLines name={account?.name || 'Your profile'} /></h2>
         <div className="profile-hero-meta"><span className="profile-occupation-pill">{occupation}</span>{account?.email && <span>{account.email}</span>}</div>
       </div>

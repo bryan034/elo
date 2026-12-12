@@ -1013,6 +1013,7 @@ class PlannerView(Contract):
     active:PlannedRoadmap|None
     active_review:PlanReview|None
     task_warnings:list[TaskWarning]=Field(default_factory=list)
+    calendar_unplaced:list[str]=Field(default_factory=list,description='Visible tasks awaiting a free study block after a calendar conflict.')
     active_sessions:list[SessionView]=Field(default_factory=list)
     preview_sessions:list[SessionView]=Field(default_factory=list,description='The week preview as to-do rows: new tasks and carried work at their proposed times.')
     outline_candidate:SavedOutline|None=None

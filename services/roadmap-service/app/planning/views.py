@@ -101,6 +101,7 @@ def planner_view(row,source,now,active_visibility,account,default_zone=None):
         'weeks':[shown_visibility.week(week) for week in weeks],'week_planning':week_planning,'first_week':first_week,
         'week_allowance':week_allowance(account,state,now,config),'week_tokens':week_tokens(account),'preview_sessions':preview_sessions(state,now,visible_ids,levels) if can_preview else [],
         'task_warnings':schedule_warnings(active,now) if active else [],
+        'calendar_unplaced':[item['task'] for item in state.get('calendar_unplaced',[]) if item['task'] in visible_ids],
         'active_sessions':session_views(active,now,levels) if active else [],'confirmations':state['confirmations'],
         'signals':revision_signals(state,source),'outline_generated':outline_generated(state),'overview':overview,
         'retry_outline':retry_body(row,'outline_generate'),'retry_week':retry_body(row,'week_generate'),

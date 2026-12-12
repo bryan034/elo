@@ -700,6 +700,7 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
   --checkpoint-bg: #4a2a12; --checkpoint-ink: #fdc58f; --checkpoint-mark: #fb923c; --checkpoint-star: #000000;
   --partial-bg: #1d2f47; --partial-ink: #aecbf0;
   --btn-pri: #34d399; --btn-pri-hover: #5fdcae; --on-btn-pri: #0b1f17;
+  --on-mint: #0b1f17;
 }
 :root[data-theme="dark"] body{ background: var(--snow); }
 :root[data-theme="dark"] ::selection{ background: rgb(52 211 153 / .28); }
@@ -727,4 +728,21 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 :root[data-theme="dark"] .job-card-actions .btn.pri .small{ color: rgb(11 31 23 / .75); }
 :root[data-theme="dark"] .brand-logo{content:url('/brand/elo-logo-dark.svg')}
 :root[data-theme="dark"] .brand-symbol{content:url('/brand/elo-mark-dark.svg')}
+:root[data-theme="dark"] .workspace-lock{ background: rgb(20 26 35 / .96); }
+:root[data-theme="dark"] :is(.cv-chat-message-user .cv-chat-bubble, .adviser-message.user .adviser-bubble, .agent-message.user > .agent-bubble, .agent-message.user:not(:has(> .agent-bubble)), .agent-message-user, .route-minichat-row.user .route-minichat-bubble){ background: var(--mint); border-color: var(--mint); color: var(--on-mint); }
+:root[data-theme="dark"] :is(.cv-chat-message-user .cv-chat-bubble, .adviser-message.user .adviser-bubble, .agent-message.user, .agent-message-user) :is(p, a, code, strong, li){ color: inherit; }
+:root[data-theme="dark"] :is(.btn.done, .entry-content .access-actions > .ghost, .briefing-target-actions .btn:hover:not(:disabled), .processing-card.dark .btn.processing-retry, .job-search-form .btn.job-find, .career-briefing .briefing-assessment .btn.pri, .findings-index, .rv-cal-day.today .rv-cal-name b, .rv-mbar.reached, .rv-cell.today .rv-cell-num, .rv-stop.reached, .rv-preview-bar .rv-btn.accept, .roadmap-adviser .settings-runway .btn.primary, .schedule-editor .weekday[aria-pressed=true]){ color: var(--on-mint); }
+:root[data-theme="dark"] :is(.app .cv-chat-composer-footer > button[type="submit"], .app .agent-compose-row > button):disabled{ background: var(--cloud); border-color: var(--cloud); color: var(--slate); }
+:root[data-theme="dark"] :is(.app .cv-chat-composer, .app .cv-workspace .cv-chat .cv-chat-composer, .app .agent-compose-row):focus-within{ border-color: var(--slate); box-shadow: 0 0 0 3px rgb(148 163 184 / .12); }
+:root[data-theme="dark"] .evaluate-banner-mark{ color: var(--snow); }
+:root[data-theme="dark"] .evaluate-banner.is-setup .evaluate-banner-mark{ color: var(--growing-ink); }
+:root[data-theme="dark"] .evaluate-banner p[role=alert]{ color: var(--build-ink); }
+:root[data-theme="dark"] :is(.add-task-options button, .evidence-banner p, .skills-first-note, .cv-chat-pill.is-out, .cv-skip-confirm p, .cv-answer-hints ul, .results-note p:last-child){ color: var(--slate); }
+:root[data-theme="dark"] .add-task-title::placeholder{ color: var(--slate); opacity: .6; }
+:root[data-theme="dark"] :is(.skills-next-num, .side .nav a.on){ color: var(--forest); }
+:root[data-theme="dark"] :is(.cv-chat-done-head p, .cv-chat-pill){ color: var(--ready-ink); }
+:root[data-theme="dark"] .ws-pill.part{ color: var(--partial-ink); }
+:root[data-theme="dark"] .ws-page .ws-check{ border-color: var(--haze-strong); }
+:root[data-theme="dark"] .road-bend:not(.travelled) .road-bed{ stroke: var(--haze-strong); }
+:root[data-theme="dark"] .skills-drop-icon.is-done{ color: var(--snow); }
 .dev-tools{ display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 20px; padding: 8px 12px; border: 1px dashed var(--line); border-radius: 12px; background: var(--side); }

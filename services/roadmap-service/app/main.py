@@ -1,4 +1,5 @@
 """One saved adviser conversation with proposed and active plans beside it."""
+import asyncio
 import copy
 import logging
 from contextlib import asynccontextmanager
@@ -11,6 +12,10 @@ from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.dev_sample import run_sample,sample_mutation
 from elo_shared.plans import account_type
 from elo_shared.runtime import application,authenticated,Problem,begin,launch,stamp,digest
+from app.calendars.repository import Calendars
+from app.calendars.routes import load_busy, register_calendars
+from app.calendars.sync import background_sync, planning_intervals
+from app.planning.calendar_busy import calendar_busy
 from app.clients.decisions import DecisionsClient
 from app.schemas import Message,OperationAccepted,Workspace,Plan,PlannedRoadmap
 from app.schemas.roadmap import GeneratePlan,PlannerConfig,SaveConfig
@@ -43,8 +48,17 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         async with httpx.AsyncClient() as client, shared_lifespan(instance):
             instance.state.decisions=DecisionsClient(client)
             await thread(remove_retired_settings,instance.state.store)
-            yield
+            instance.state.calendars=Calendars(instance.state.store)
+            instance.state.calendar_http=client
+            refresh=asyncio.create_task(background_sync(instance))
+            try:
+                yield
+            finally:
+                refresh.cancel()
+                await asyncio.gather(refresh,return_exceptions=True)
     app.router.lifespan_context=lifespan
+    register_calendars(app)
+    app.router.dependencies.append(Depends(load_busy))
     async def context(account, tolerate_unavailable=False, *, plan=None):
         try:source=await app.state.upstream.read('assessment','/api/v1/assessments/context',account['token'])
         except Problem as error:
@@ -75,6 +89,14 @@ def create_app(store=None,upstream=None,model=None,clock=None):
             raise Problem('Your evaluation is still running. Generate again when it finishes.',409,'evaluation_running')
         raise Problem('Evaluate your latest skills against your Career goal before generating a roadmap.',409,'assessment_required')
     async def worker(row,account):
+        if row['pending']['kind'] not in ('outline_generate','week_generate'):
+            return await process(row,account)
+        token=calendar_busy.set(await planning_intervals(app,account))
+        try:
+            return await process(row,account)
+        finally:
+            calendar_busy.reset(token)
+    async def process(row,account):
         kind=row['pending']['kind']
         if kind=='outline_generate':
             await activate_outline(app,row,account,evaluation,context)
