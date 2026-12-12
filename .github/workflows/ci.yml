@@ -245,7 +245,7 @@ jobs:
             python -m pytest
           fi
         env:
-          TEST_WORKERS: ${{ matrix.service == 'cv' && '4' || '0' }}
+          TEST_WORKERS: ${{ (matrix.service == 'cv' || matrix.service == 'career') && '4' || '0' }}
           MONGODB_TEST_URI: mongodb://localhost:27017
 
   local-ui-integration:
@@ -282,9 +282,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-        working-directory: apps/frontend
+      - name: Build integration images while installing browser dependencies
+        run: |
+          docker compose --env-file /dev/null -p ci-profile -f infrastructure/docker/compose.yaml -f infrastructure/docker/compose.test.yaml build &
+          build_pid=$!
+          npm ci
+          (cd apps/frontend && npx playwright install --with-deps chromium)
+          wait "$build_pid"
       - name: Start the browser integration stack
         env:
           SMTP_USERNAME: ${{ secrets.ELO_TEST_GMAIL_ADDRESS }}
@@ -308,7 +312,7 @@ jobs:
             echo "::warning::MongoDB exited with a bind error during startup. Retrying once."
             "${compose[@]}" up --wait --wait-timeout 120 mongodb
           fi
-          "${compose[@]}" up --build -d
+          "${compose[@]}" up --no-build -d
       - name: Wait for the gateway and API
         run: curl --fail --silent --show-error --retry 20 --retry-delay 2 --retry-all-errors http://localhost:8081/api/v1/profile/auth-config
       - run: npx playwright test --config playwright.integration.config.ts --shard "$PLAYWRIGHT_SHARD"
