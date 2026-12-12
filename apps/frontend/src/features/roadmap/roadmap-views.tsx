@@ -38,8 +38,8 @@ function readAddress(today: string, fallback?: { view: ViewName; date: string })
  return { view: views.includes(view as ViewName) ? view as ViewName : 'day', date: isDay(date) ? date : today };
 }
 
-export function RoadmapViews({ plan, review, planner, goal, version, frozen, updates, openSettings, actions, weeklyPlanning, notices, premium = false, skillLevels, planWeek }: {
- plan: PlannedRoadmap; review: PlanReview; planner: Planner; goal: string; version: number; frozen: boolean; updates: number; openSettings: (change?: StudyTimeChange) => void; actions: RoadmapActions; weeklyPlanning?: (viewWeek: (weekStart: string) => void) => ReactNode; notices?: ReactNode; premium?: boolean; skillLevels?: SkillLevel[] | null; planWeek?: (weekStart: string) => void;
+export function RoadmapViews({ plan, review, planner, goal, version, frozen, updates, openSettings, actions, weeklyPlanning, buyWeek, notices, premium = false, skillLevels, planWeek }: {
+ plan: PlannedRoadmap; review: PlanReview; planner: Planner; goal: string; version: number; frozen: boolean; updates: number; openSettings: (change?: StudyTimeChange) => void; actions: RoadmapActions; weeklyPlanning?: (viewWeek: (weekStart: string) => void, buyWeek: () => void) => ReactNode; buyWeek: () => void; notices?: ReactNode; premium?: boolean; skillLevels?: SkillLevel[] | null; planWeek?: (weekStart: string) => void;
 }) {
  const today = review.remaining.resolved.today;
  const firstWeek = planner.first_week;
@@ -71,6 +71,8 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
  };
  const context: ViewContext = { plan, review, sessions, today, nowMinute, version, catalog, frozen, lockedWeek, actions, go };
  const editor = useTaskEditor(context);
+ const balance = planner.week_allowance?.week_tokens ?? planner.week_tokens;
+ const openBuy = () => editor.leaveNew(() => editor.leave(buyWeek));
  useEffect(() => {
   const url = new URL(window.location.href); const id = url.searchParams.get('task');
   if (!id) return;
@@ -92,15 +94,21 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
    <div><h1>Roadmap</h1>
     <p className="rv-meta"><span className="rv-tag sk goal">{goal}</span>{target && left !== null && left >= 0 && <span><strong>{left === 0 ? 'Today' : `${left} ${left === 1 ? 'day' : 'days'}`}</strong>{left === 0 ? ' is your target date' : ` to ${fullDate(target)}`}</span>}{list.length > 0 && <span>Milestone {index + 1} of {list.length}</span>}</p>
    </div>
-   <button type="button" className="rv-btn" onClick={() => editor.leave(() => openSettings())} aria-label={updates ? `Plan settings, ${updates} ${updates === 1 ? 'update' : 'updates'}` : undefined}>
+   <div className="rv-controls">
+    {!premium && <button type="button" className="rv-btn rv-tokens" aria-haspopup="dialog" onClick={openBuy}>
+     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v10m-5-5h10" /></svg>
+     Week tokens{balance !== undefined && <> · {balance}</>}
+    </button>}
+    <button type="button" className="rv-btn" onClick={() => editor.leave(() => openSettings())} aria-label={updates ? `Plan settings, ${updates} ${updates === 1 ? 'update' : 'updates'}` : undefined}>
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></svg>Plan settings{updates > 0 && <span className="rv-badge" aria-hidden="true">{updates}</span>}
-   </button>
+    </button>
+   </div>
   </header>
   {notices}
-  {weeklyPlanning?.(weekStart => go('week', weekStart))}
+  {weeklyPlanning?.(weekStart => go('week', weekStart), openBuy)}
   <nav className="rv-tabs" aria-label="Roadmap views">{tabs.map(([name, label]) => <button key={name} type="button" className="rv-tab" aria-current={tabOf(place.view) === name ? 'page' : undefined} onClick={() => leave(name, name === 'day' ? today : name === 'week' || name === 'month' ? (place.view === 'day' || place.view === 'week' || place.view === 'month' ? place.date : today) : undefined)}>{label}</button>)}</nav>
   {place.view === 'day' && <TodayView context={context} day={place.date} editor={editor} />}
-  {place.view === 'week' && <>{unplannableWeek && <LockedWeek weekStart={unplannableWeek} nextTokenAt={planner.week_allowance?.next_token_at} showPreview={lockedWeek(unplannableWeek) === null} />}<WeekView context={context} day={place.date} editor={editor} brief={viewedWeek ? weekBrief(planner, viewedWeek) : undefined} planWeek={failedWeek && failedWeek === viewedWeek && planWeek ? { label: 'Plan week 1', run: () => planWeek(failedWeek) } : null} /></>}
+  {place.view === 'week' && <>{unplannableWeek && <LockedWeek buyWeek={openBuy} weekStart={unplannableWeek} nextTokenAt={planner.week_allowance?.next_token_at} showPreview={lockedWeek(unplannableWeek) === null} />}<WeekView context={context} day={place.date} editor={editor} brief={viewedWeek ? weekBrief(planner, viewedWeek) : undefined} planWeek={failedWeek && failedWeek === viewedWeek && planWeek ? { label: 'Plan week 1', run: () => planWeek(failedWeek) } : null} /></>}
   {place.view === 'month' && <MonthView context={context} day={place.date} editor={editor} />}
   {place.view === 'milestones' && <MilestonesView context={context} planner={planner} levels={skillLevels} premium={premium} />}
   {place.view === 'progress' && <ProgressView context={context} />}

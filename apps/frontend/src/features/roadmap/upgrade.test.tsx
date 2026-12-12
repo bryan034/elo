@@ -1,8 +1,7 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ProfileProvider } from '@/features/profile/profile-provider';
 import { PremiumDialog } from '@/components/ui/premium-dialog';
-import { openPremium } from '@/lib/api/premium';
 import { RoadmapPlanner } from './roadmap-planner';
 import type { Outline } from './types';
 import { planner, review, roadmap, workspace } from '../../../tests/fixtures/roadmap-workspace';
@@ -31,28 +30,31 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); });
 it('unlocks a later week when session re-validation shows the account upgraded', async () => {
  render(<ProfileProvider><RoadmapPlanner/></ProfileProvider>);
- const lock = async () => (await screen.findByRole('button', { name: 'Plan next week' })).querySelector('svg');
- expect(await lock()).not.toBeNull();
+ expect(await screen.findByRole('button', { name: 'Buy a week token' })).toBeEnabled();
+ expect(screen.getByRole('button', { name: 'See Premium' })).toBeEnabled();
+ expect(screen.queryByRole('button', { name: 'Plan next week' })).toBeNull();
  plan = 'premium';
  act(() => { document.dispatchEvent(new Event('visibilitychange')); });
- await waitFor(async () => expect(await lock()).toBeNull());
+ await waitFor(() => expect(screen.queryByRole('button', { name: 'Buy a week token' })).toBeNull());
+ expect(screen.queryByRole('button', { name: /Week tokens|See Premium/ })).toBeNull();
  expect(screen.getByRole('button', { name: 'Plan next week' })).toBeEnabled();
 });
 it('re-checks the session when a premium limit is reached and closes the dialog after an upgrade', async () => {
  render(<ProfileProvider><RoadmapPlanner/><PremiumDialog/></ProfileProvider>);
- await screen.findByRole('button', { name: 'Plan next week' });
+ const upgrade = await screen.findByRole('button', { name: 'See Premium' });
  const before = sessions; plan = 'premium';
- act(() => openPremium('roadmap'));
+ fireEvent.click(upgrade);
  expect(screen.getByRole('dialog', { name: 'Plan your career without the waiting.' })).toHaveTextContent('Get more weeks of full task details');
  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
  expect(sessions).toBe(before + 1);
+ expect(screen.queryByRole('button', { name: 'Buy a week token' })).toBeNull();
  expect(screen.getByRole('button', { name: 'Plan next week' })).toBeEnabled();
 });
 it('keeps the dialog open when the re-check still shows a free account', async () => {
  render(<ProfileProvider><RoadmapPlanner/><PremiumDialog/></ProfileProvider>);
- await screen.findByRole('button', { name: 'Plan next week' });
+ const upgrade = await screen.findByRole('button', { name: 'See Premium' });
  const before = sessions;
- act(() => openPremium('roadmap'));
+ fireEvent.click(upgrade);
  await waitFor(() => expect(sessions).toBe(before + 1));
  expect(screen.getByRole('dialog', { name: 'Plan your career without the waiting.' })).toHaveTextContent('Get more weeks of full task details');
 });

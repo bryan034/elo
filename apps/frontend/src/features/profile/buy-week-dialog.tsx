@@ -1,4 +1,5 @@
 "use client";
+import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { billingStatus, buyWeeks, formatPrice, MAX_WEEKS, type BillingView } from '@/lib/api/billing';
 import { openPremium } from '@/lib/api/premium';
@@ -13,11 +14,17 @@ const benefits = [
 
 type Status = { kind: 'loading' } | { kind: 'unavailable' } | { kind: 'ready'; view: BillingView };
 
-export function BuyWeekDialog({ initiallyOpen, token }: { initiallyOpen: boolean; token: string }) {
+type BuyWeekProps = {
+  token: string;
+  initiallyOpen: boolean;
+  onDismiss?: (view: BillingView | null) => void;
+};
+
+export function BuyWeekDialog({ initiallyOpen, token, onDismiss }: BuyWeekProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const reading = useRef<AbortController | null>(null);
   const navigation = useRef<AbortController | null>(null);
-  const [quantity, setQuantity] = useState(2);
+  const [quantity, setQuantity] = useState(initiallyOpen ? 1 : 2);
   const [status, setStatus] = useState<Status>({ kind: 'loading' });
   const [buying, setBuying] = useState(false);
   const [error, setError] = useState('');
@@ -40,8 +47,8 @@ export function BuyWeekDialog({ initiallyOpen, token }: { initiallyOpen: boolean
   }, []);
 
   useEffect(() => {
-    if (initiallyOpen && !dialog.current?.open) {
-      dialog.current?.showModal();
+    if (initiallyOpen) {
+      if (!dialog.current?.open) dialog.current?.showModal();
       load();
     }
   }, [initiallyOpen, load]);
@@ -68,11 +75,12 @@ export function BuyWeekDialog({ initiallyOpen, token }: { initiallyOpen: boolean
   }
 
   function close() {
+    cancelNavigation();
     dialog.current?.close();
   }
 
   async function buy() {
-    if (navigation.current) return;
+    if (navigation.current || !price) return;
     const controller = new AbortController();
     navigation.current = controller;
     setBuying(true);
@@ -98,17 +106,25 @@ export function BuyWeekDialog({ initiallyOpen, token }: { initiallyOpen: boolean
     : 'Purchasing coming soon';
 
   return <>
-    <button type="button" className="profile-usage-buy" onClick={show}>+ Buy a week</button>
-    <dialog ref={dialog} className="premium-dialog buy-week-dialog" aria-labelledby="buy-week-heading" aria-describedby="buy-week-description" onClose={cancelNavigation}>
+    {!onDismiss && <button type="button" className="profile-usage-buy" onClick={show}>+ Buy a week</button>}
+    <dialog ref={dialog} className="premium-dialog buy-week-dialog" aria-labelledby="buy-week-heading" aria-describedby="buy-week-description" onCancel={cancelNavigation} onClose={() => {
+      reading.current?.abort();
+      cancelNavigation();
+      onDismiss?.(view);
+    }}>
       <button type="button" className="premium-dialog-close" aria-label="Close" onClick={close} autoFocus>×</button>
-      <h2 id="buy-week-heading">Plan another week <em>right now.</em></h2>
-      <p id="buy-week-description" className="premium-dialog-sub">Get a week token for each week you buy. Pip uses a token when you plan beyond your current access.</p>
+      <h2 id="buy-week-heading">Buy <em>week tokens</em></h2>
+      <p id="buy-week-description" className="premium-dialog-sub">Pip uses one token when you plan beyond your current access. Buying tokens won’t start a plan or open a week early.</p>
 
+      {view?.account_type === 'free' && <p className="buy-week-balance" role="status">
+        {view.week_tokens === 0 ? 'You have 0 week tokens.' : <>You already have {view.week_tokens} week {view.week_tokens === 1 ? 'token' : 'tokens'}. You can use one at your next eligible check-in.</>}
+      </p>}
       <div className="buy-week-quantity">
         <div>
           <strong>Week tokens</strong>
-          <p id="buy-week-price">{note}</p>
-          {price && <p className="buy-week-total">Total {formatPrice(price.unit_amount * quantity, price.currency)}</p>}
+          <p id="buy-week-price" aria-live="polite">{note}</p>
+          {status.kind === 'unavailable' && <button type="button" className="text-link" onClick={load}>Check price again</button>}
+          {price && <p className="buy-week-total" aria-live="polite">Total {formatPrice(price.unit_amount * quantity, price.currency)}</p>}
         </div>
         <div className="buy-week-stepper" role="group" aria-label="Number of weeks">
           <button type="button" aria-label="Remove one week" disabled={quantity === 1 || buying} onClick={() => setQuantity(quantity - 1)}>−</button>
@@ -124,6 +140,7 @@ export function BuyWeekDialog({ initiallyOpen, token }: { initiallyOpen: boolean
         <span>Planning every week? Premium unlocks them all.</span>
         <button type="button" className="text-link" onClick={() => { close(); openPremium('plan'); }}>See Premium →</button>
       </div>}
+      {initiallyOpen && !onDismiss && <Link className="text-link" href="/roadmap" onClick={cancelNavigation}>Back to Roadmap</Link>}
       {error && <p role="alert">{error}</p>}
       <div className="premium-dialog-actions">
         <button type="button" className="premium-dialog-later" onClick={close}>Not now</button>

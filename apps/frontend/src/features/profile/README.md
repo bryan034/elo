@@ -24,6 +24,10 @@ of full task details, and the date of the next free token when available.
 the price from `GET /billing` and posts the quantity to `/billing/weeks` to
 open Stripe Checkout. The purchase button requires a price and enabled billing.
 Stripe returns to `/profile?weeks=complete` after payment and
-`/profile/buy-week` after cancellation.
+`/profile/buy-week` after cancellation. Both offer a route back to Roadmap.
+The return flag triggers a billing check before reloading week access. It cannot
+confirm an individual payment. People can refresh the balance if credit is delayed.
+The Profile button defaults to two tokens. Roadmap and direct links, including
+cancellation returns, open at one token.
 
 On the profile, **Plan and billing** opens the Premium upgrade dialog for Free accounts and the billing page for Premium accounts.

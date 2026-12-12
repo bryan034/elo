@@ -127,17 +127,35 @@ it('explains a failed weekly generation without a retry button',async()=>{
 const thirdWeekAllowance: WeekAllowance = { week_tokens: 0, premium_acc_access: null, next_token_at: '2030-01-31T16:00:00Z', needs_token: true };
 const coveredThirdWeek = { ...thirdWeekAllowance, premium_acc_access: '2030-01-22', needs_token: false };
 function thirdWeek(): Workspace {const p=roadmap();const o=outline();return workspace({planner:planner({active:p,active_review:review(p),outline_active:{...o,weeks:[...o.weeks!,{week_start:'2030-01-21',start_date:'2030-01-21',end_date:'2030-01-27',objective:'Ship the service',expected_outcome:'It runs',estimated_minutes:180,milestone_key:'m1',gap_ids:['python']}]},week_allowance:thirdWeekAllowance,week_planning:{action:'plan_next',week_start:'2030-01-21',available:true,plan_day:'2030-01-20',week_done:false,unfinished_count:0}})});}
-it('locks the plan button for a later week and opens Premium instead of generating it',async()=>{
+it('offers a token or Premium when a later week needs a token and none are left',async()=>{
  const shown=vi.fn();window.addEventListener(PREMIUM_REQUIRED_EVENT,shown);
  serve(thirdWeek());render(<RoadmapPlanner/>);
  const card=within(await screen.findByRole('region',{name:'Weekly planning'}));
- expect(card.getByText("Let Pip personalise your next week's plan!")).toBeVisible();
- expect(card.getByRole('button',{name:'Plan next week'})).toHaveAccessibleDescription('Next free week token on 1 Feb.');
+ expect(card.getByText('You need 1 week token for this plan.')).toBeVisible();
+ expect(card.getByRole('button',{name:'Buy a week token'})).toHaveAccessibleDescription('Next free week token on 1 Feb.');
  expect(card.getAllByRole('listitem').map(item=>item.textContent)).toEqual(["1This week's performance",'2Reschedule unfinished work','3Recalibrated workload & difficulty']);
- fireEvent.click(card.getByRole('button',{name:'Plan next week'}));
+ expect(card.queryByRole('button',{name:'Plan next week'})).toBeNull();
+ fireEvent.click(card.getByRole('button',{name:'See Premium'}));
  window.removeEventListener(PREMIUM_REQUIRED_EVENT,shown);
  expect((shown.mock.calls[0][0] as CustomEvent).detail).toEqual({feature:'roadmap'});
  expect(api.mock.calls.some(c=>c[0]==='/planner/weeks/generate')).toBe(false);
+});
+it('keeps the opening date visible when the balance is zero and the window is closed',async()=>{
+ const state=thirdWeek();
+ serve({...state,planner:{...state.planner,week_planning:{...state.planner.week_planning!,available:false}}});
+ render(<RoadmapPlanner/>);
+ expect(await screen.findByRole('button',{name:'Week tokens · 0'})).toBeEnabled();
+ const card=within(screen.getByRole('region',{name:'Weekly planning'}));
+ expect(card.getByText(/Opens .*, or when this week is done/)).toBeVisible();
+ expect(card.queryByRole('button',{name:'Buy a week token'})).toBeNull();
+ expect(card.getByRole('button',{name:'Plan next week'})).toBeDisabled();
+});
+it('keeps the picker available without inventing a missing balance',async()=>{
+ const state=thirdWeek();
+ serve({...state,planner:{...state.planner,week_allowance:null,week_tokens:undefined}});
+ render(<RoadmapPlanner/>);
+ expect(await screen.findByRole('button',{name:'Week tokens'})).toBeEnabled();
+ expect(screen.queryByRole('button',{name:'Week tokens · 0'})).toBeNull();
 });
 it('shows Done once the next week is accepted and opens that week from View week',async()=>{
  const before=thirdWeek();const p=roadmap();
@@ -192,6 +210,8 @@ it('keeps the Roadmap title above any notice on the roadmap page',async()=>{
 });
 it('lets premium accounts plan any later week',async()=>{
  profile.account={id:'owner',account_type:'premium'};serve(thirdWeek());render(<RoadmapPlanner/>);
+ await screen.findByRole('button',{name:'Plan next week'});
+ expect(screen.queryByRole('button',{name:/Week tokens|Buy a week token/})).toBeNull();
  await checkInAndPlan();
  await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/weeks/generate')?.[2]).toMatchObject({week_start:'2030-01-21'}));
  expect(screen.queryByRole('button',{name:'Unlock task breakdown'})).toBeNull();

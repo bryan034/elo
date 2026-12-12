@@ -2,6 +2,10 @@
 .rv{display:flex;flex-direction:column;gap:24px;color:var(--ink)}
 .rv :is(button,a,input,select,textarea,[contenteditable]):focus-visible,.tm-veil :is(button,a,input,select,textarea,[contenteditable]):focus-visible,.rv-dialog-veil :is(button,a):focus-visible{outline:2px solid var(--forest);outline-offset:2px}
 .rv-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px}
+.rv-controls,.plan-token-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.rv-controls .rv-tokens{background:var(--mint-mist);border-color:color-mix(in srgb,var(--forest) 28%,transparent);color:var(--forest)}
+.rv-controls .rv-tokens:hover:not(:disabled){background:var(--rv-mint-soft);color:var(--ink)}
+@media(max-width:480px){.rv-controls .rv-btn{padding:0 11px;gap:5px;font-size:13px}.rv-controls .rv-btn svg{display:none}}
 .rv-head h1{margin:0;font-size:clamp(30px,3.2vw,44px);font-weight:500;line-height:1.15;letter-spacing:-.04em}
 .rv-meta{margin:10px 0 0;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:14px;color:var(--slate)}
 .rv-meta strong{color:var(--ink)}

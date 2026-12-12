@@ -1,5 +1,4 @@
 "use client";
-import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { PipPlanLock } from '@/components/ui/pip-plan-lock';
 import { ProcessingCard } from '@/components/ui/processing-card';
@@ -21,18 +20,15 @@ export function detailLocked(planner: Planner, premium: boolean, weekStart: stri
 function nextTokenLabel(nextTokenAt?: string) {
  return nextTokenAt ? `Next free week token on ${singaporeDayMonth(nextTokenAt)}.` : 'You get one free week token each month.';
 }
-export function LockedWeek({ weekStart, showPreview, nextTokenAt }: { weekStart: string; showPreview: boolean; nextTokenAt?: string }) {
+export function LockedWeek({ weekStart, showPreview, nextTokenAt, buyWeek }: { buyWeek: () => void; weekStart: string; showPreview: boolean; nextTokenAt?: string }) {
  return <div className="locked-week" role="group" aria-label={`Task breakdown for the week of ${longDate(weekStart)}`}>
-  <p className="small">{nextTokenLabel(nextTokenAt)} <Link className="text-link" href="/profile/buy-week">Buy an extra week</Link></p>
+  <p className="small">{nextTokenLabel(nextTokenAt)} <button type="button" className="text-link" aria-haspopup="dialog" onClick={buyWeek}>Buy an extra week</button></p>
   {showPreview && <PipPlanLock label="Task details require Premium" feature="roadmap" />}
  </div>;
 }
 const PLAN_STEPS = ["This week's performance", 'Reschedule unfinished work', 'Recalibrated workload & difficulty'];
 type PlanFailure = { message: string };
-function Lock() {
- return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3" /></svg>;
-}
-export function WeeklyPlanning({ planner, frozen, change, premium = false, generationId, failure = null, viewWeek }: {planner: Planner; frozen: boolean; change: Change; premium?: boolean; generationId?: string; failure?: PlanFailure | null; viewWeek?: (weekStart: string) => void}) {
+export function WeeklyPlanning({ planner, frozen, change, premium = false, generationId, failure = null, viewWeek, buyWeek }: {buyWeek: () => void; planner: Planner; frozen: boolean; change: Change; premium?: boolean; generationId?: string; failure?: PlanFailure | null; viewWeek?: (weekStart: string) => void}) {
  const [plannedWeek, setPlannedWeek] = useState<string | null>(null);
  const [checkInWeek, setCheckInWeek] = useState<string | null>(null);
  const trigger = useRef<HTMLButtonElement>(null); const refocus = useRef(false);
@@ -48,7 +44,7 @@ export function WeeklyPlanning({ planner, frozen, change, premium = false, gener
  const title = planThis ? 'Plan this week' : 'Plan next week';
  const allowance = planner.week_allowance;
  const needsToken = !premium && next?.action !== 'review' && !!allowance?.needs_token;
- const locked = !!next?.week_start && (allowance
+ const locked = !!next?.available && !!next.week_start && (allowance
   ? needsToken && allowance.week_tokens === 0
   : detailLocked(planner, premium, next.week_start));
  const tokenNote = needsToken ? locked ? nextTokenLabel(allowance?.next_token_at) : 'Planning uses 1 week token.' : null;
@@ -66,9 +62,12 @@ export function WeeklyPlanning({ planner, frozen, change, premium = false, gener
  return <section className="weekly-continuation review-card plan-next" aria-label="Weekly planning">
   {next && <div className="plan-next-top"><div><h2>{title}</h2>
    <p className="plan-next-sub">{open || locked ? `Week of ${longDate(next.week_start ?? next.plan_day)}` : `Opens ${longDate(next.plan_day)}, or when this week is done`}</p>
-   {(open || locked) && <p className="plan-next-caption">Let Pip personalise your {planThis ? 'this' : 'next'} week's plan!</p>}
+   {(open || locked) && <p className="plan-next-caption">{locked ? 'You need 1 week token for this plan.' : `Let Pip personalise your ${planThis ? 'this' : 'next'} week's plan!`}</p>}
    {(open || locked) && tokenNote && <p id="plan-week-token-note" className="small">{tokenNote}</p>}</div>
-   <button ref={trigger} type="button" className="btn primary plan-next-action" aria-describedby={(open || locked) && tokenNote ? 'plan-week-token-note' : undefined} disabled={!locked && (frozen || !open)} onClick={() => locked ? openPremium('roadmap') : setCheckInWeek(next.week_start)}>{locked && <Lock />}{title}</button></div>}
+   {locked ? <div className="plan-token-actions">
+    <button className="btn primary" type="button" aria-haspopup="dialog" aria-describedby={tokenNote ? 'plan-week-token-note' : undefined} onClick={buyWeek}>Buy a week token</button>
+    <button className="btn ghost" type="button" onClick={() => openPremium('roadmap')}>See Premium</button>
+   </div> : <button ref={trigger} type="button" className="btn primary plan-next-action" aria-describedby={open && tokenNote ? 'plan-week-token-note' : undefined} disabled={frozen || !open} onClick={() => setCheckInWeek(next.week_start)}>{title}</button>}</div>}
   {next?.notice && <p role="status">{next.notice}</p>}
   {next && (open || locked) && <ol className="plan-next-steps">{PLAN_STEPS.map((step, index) => <li key={step}><span className="plan-next-num" aria-hidden="true">{index + 1}</span>{step}</li>)}</ol>}
   {failed}

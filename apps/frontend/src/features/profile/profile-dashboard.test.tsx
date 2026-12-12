@@ -150,9 +150,42 @@ test('usage shows the token balance and the last day of full task details', asyn
   expect(usage.getByText('Full task details through Thu, 31 Jan 2030')).toBeInTheDocument();
 });
 
-test('a returning week purchase shows that Stripe is confirming it', () => {
-  render(<ProfileDashboard weeksPurchased />);
-  expect(screen.getByRole('status')).toHaveTextContent('Payment received. Your week tokens appear here once Stripe confirms it.');
+test('a checkout return checks billing before Roadmap, keeps the last balance on failure and can be refreshed', async () => {
+  let tokens = 0;
+  let offline = false;
+  const calls: string[] = [];
+  const baseline = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (url.endsWith('/billing')) {
+      calls.push('billing');
+      if (offline) throw Error('Synthetic outage');
+      return Response.json({ enabled: true, account_type: 'free', can_manage: false, subscription_state: 'none', week_tokens: tokens, premium_acc_access: null, week_price: null });
+    }
+    if (url.endsWith('/learning')) {
+      calls.push('roadmap');
+      if (offline) throw Error('Synthetic outage');
+      weekAllowance = { ...weekAllowance, week_tokens: tokens };
+    }
+    return baseline(input, init);
+  });
+  render(<ProfileDashboard checkoutReturn />);
+  expect(screen.getByRole('link', { name: 'Back to Roadmap' })).toHaveAttribute('href', '/roadmap');
+  expect(screen.queryByText(/Payment received/)).toBeNull();
+  await screen.findByText('Balance checked.');
+  expect(calls).toEqual(['billing', 'roadmap']);
+  expect(screen.getByText('0 week tokens')).toBeVisible();
+  const refresh = screen.getByRole('button', { name: 'Refresh balance' });
+  tokens = 1;
+  fireEvent.click(refresh);
+  await screen.findByText('1 week token');
+  await waitFor(() => expect(refresh).toBeEnabled());
+  offline = true;
+  fireEvent.click(refresh);
+  await screen.findByText('Couldn’t check with billing.');
+  expect(screen.getByText('1 week token')).toBeVisible();
+  expect(calls).toEqual(['billing', 'roadmap', 'billing', 'roadmap', 'billing', 'roadmap']);
+  expect(screen.queryByText(/Payment received/)).toBeNull();
 });
 
 test('usage says when there is no roadmap yet', async () => {
