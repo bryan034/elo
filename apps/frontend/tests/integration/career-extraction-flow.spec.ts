@@ -26,6 +26,10 @@ test.describe('Career extraction through real services',()=>{
    }),
   ]);
   await expect(page.locator('.goal-chat-header')).toContainText('Software Engineer');
+  const missingResearch=page.getByRole('dialog').filter({hasText:'research on Software Engineer Intern'});
+  await expect(missingResearch).toBeVisible();
+  await missingResearch.getByRole('button',{name:'Got it',exact:true}).click();
+  await expect(missingResearch).toBeHidden();
   const before=await (await account.get('/api/v1/career/goals/current')).json();
   expect(before.goal).toMatchObject({company:'Synthetic ExampleCo',location:'Singapore',employment_type:'internship',
    job_dates:[{kind:'application_deadline',text:'31 December 2026',date:'2026-12-31'}]});
@@ -49,13 +53,21 @@ test.describe('Career extraction through real services',()=>{
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:test.info().outputPath('career-fixture.png'),fullPage:true});
   const noOwner=await page.request.get('/api/v1/career/goals/current');expect(noOwner.status()).toBe(401);
+  const upgrade=await page.request.put('/api/v1/profile/dev/account-type',{headers:account.headers,data:{account_type:'premium'}});
+  expect(upgrade.ok()).toBe(true);
   await page.goto('/career-goal/job-description?new=1');
-  await page.getByRole('textbox',{name:'Job description',exact:true}).fill(source+' Synthetic malformed output.');
+  const description=page.getByRole('textbox',{name:'Job description',exact:true});
+  const malformed=source+' Synthetic malformed output.';
+  await description.fill(malformed);
   await page.getByRole('button',{name:'Extract career goal'}).click();
-  await expect(page.getByRole('log').getByRole('alert')).toBeVisible({timeout:30_000});
-  await expect(page.getByRole('button',{name:'Retry',exact:true})).toBeEnabled();
+  const failed=page.getByRole('region',{name:'Skills needed'});
+  await expect(failed.getByRole('alert')).toBeVisible({timeout:30_000});
+  await expect(failed.getByRole('button',{name:'Retry: Work out the skills needed',exact:true})).toBeEnabled();
   const unchanged=await (await account.get('/api/v1/career/goals/current')).json();expect(unchanged.goal).toEqual(edited.goal);
   await page.getByRole('button',{name:'← Career Goal',exact:true}).click();
+  await expect(description).toHaveValue(malformed);
+  await description.fill('');
+  await page.goto('/career-goal');
   await expect(page.getByRole('heading',{name:/Software Engineer/})).toBeVisible();
  });
 });

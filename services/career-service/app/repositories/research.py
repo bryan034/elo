@@ -33,7 +33,8 @@ class ResearchStore:
             raise GoalError(UPDATED_ELSEWHERE)
         return goal
 
-    def context_keys(self,goal):
+    @staticmethod
+    def context_keys(goal):
         context=ResearchContext(**{key:getattr(goal,key,None) for key in ResearchContext.model_fields})
         return {context.reuse_key(),public_opportunity(goal)[1].reuse_key()}
 
