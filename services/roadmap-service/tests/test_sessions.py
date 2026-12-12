@@ -110,6 +110,17 @@ def test_times_are_checked_and_a_task_can_be_anytime():
         assert next(r for r in sessions(state) if r['id'] == row['id'])['start_time'] == '19:00'
 
 
+def test_new_timed_tasks_cannot_start_in_the_past():
+    with client_for(Scripted([rich_draft()])) as client:
+        state = accepted(client)
+        task = {'title': 'Read the docs', 'duration_minutes': 30}
+        for day, start in [('2030-01-08', '18:00'), ('2030-01-09', '07:59')]:
+            refused = call(client, '/sessions/add', state, session={**task, 'date': day, 'start_time': start})
+            assert refused.status_code == 409 and refused.json()['code'] == 'time_passed'
+        state = save(client, '/sessions/add', state, session={**task, 'date': '2030-01-09', 'start_time': '08:00'})
+        assert any(row['title'] == task['title'] and row['start_time'] == '08:00' for row in sessions(state))
+
+
 def test_an_own_task_takes_done_when_skills_and_its_plan_milestone():
     with client_for(Scripted([rich_draft()])) as client:
         state = accepted(client)

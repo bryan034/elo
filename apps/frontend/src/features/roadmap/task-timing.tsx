@@ -67,8 +67,8 @@ export type FullScreen = { on: boolean; toggle: () => void };
 
 const Expand = ({ on }: { on: boolean }) => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{on ? <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" /> : <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />}</svg>;
 
-export function TimingBar({ fullScreen, lead, status, timer, draft, others, days, startDay, defaultTime, locked, onChange, onClose }: {
- fullScreen: FullScreen; lead: string; status?: ReactNode; timer?: ReactNode; draft: TaskDraft; others: Session[]; days: string[]; startDay: number; defaultTime: string;
+export function TimingBar({ fullScreen, lead, status, timer, draft, others, days, startDay, defaultTime, earliest, locked, onChange, onClose }: {
+ fullScreen: FullScreen; lead: string; status?: ReactNode; timer?: ReactNode; draft: TaskDraft; others: Session[]; days: string[]; startDay: number; defaultTime: string; earliest?: number;
  locked: boolean; onChange: (patch: Partial<TaskDraft>) => void; onClose: () => void;
 }) {
  const [open, setOpen] = useState<Field | null>(null);
@@ -76,8 +76,12 @@ export function TimingBar({ fullScreen, lead, status, timer, draft, others, days
  const id = useId();
  const clash = clashWith(others, draft.time, draft.minutes);
  const tooLate = !!draft.time && toMinutes(draft.time) + draft.minutes > 1440;
- const time = draft.time ?? defaultTime;
- const [hour, minute] = toClock(toMinutes(time)).split(':');
+ const first = earliest ?? 0;
+ const last = earliest === undefined ? 1439 : 1440 - draft.minutes;
+ const canSchedule = first <= last;
+ const start = (hour: string, minute = '00') => Number(hour) * 60 + Number(minute);
+ const time = draft.time ?? toClock(Math.min(last, Math.max(first, toMinutes(defaultTime))));
+ const [hour, minute] = time.split(':');
  const close = () => { setOpen(null); origin.current?.focus(); };
  const chip = (field: Field, name: string, text: string) => <button type="button" className="tm-chip" disabled={locked} aria-expanded={!locked && open === field}
   aria-controls={!locked && open === field ? id : undefined} aria-label={`${name}: ${text}. Change ${name.toLowerCase()}`} onClick={event => {
@@ -103,14 +107,18 @@ export function TimingBar({ fullScreen, lead, status, timer, draft, others, days
    {open === 'date' && <DatePicker date={draft.date} days={days} startDay={startDay} onSelect={date => { onChange({ date }); close(); }} />}
    {open === 'time' && <>
     <div className="tm-clock" role="group" aria-label="Start time">
-     <label className="tm-field">Hour<select className="rv-input" autoFocus value={hour} onChange={event => onChange({ time: `${event.target.value}:${minute}` })}>
-      {hours.map(part => <option key={part}>{part}</option>)}
+     <label className="tm-field">Hour<select className="rv-input" autoFocus disabled={!canSchedule} value={hour} onChange={event => {
+      const selected = event.target.value;
+      const chosen = Math.min(last, Math.max(first, start(selected, minute)));
+      onChange({ time: toClock(chosen) });
+     }}>
+      {hours.map(part => <option key={part} value={part} disabled={start(part) + 59 < first || start(part) > last}>{part}</option>)}
      </select></label>
-     <label className="tm-field">Minute<select className="rv-input" value={minute} onChange={event => onChange({ time: `${hour}:${event.target.value}` })}>
-      {minutes.map(part => <option key={part}>{part}</option>)}
+     <label className="tm-field">Minute<select className="rv-input" value={minute} disabled={!canSchedule || start(hour) + 59 < first || start(hour) > last} onChange={event => onChange({ time: `${hour}:${event.target.value}` })}>
+      {minutes.map(part => <option key={part} value={part} disabled={start(hour, part) < first || start(hour, part) > last}>{part}</option>)}
      </select></label>
     </div>
-    <button type="button" className="rv-opt" aria-pressed={draft.time === null} onClick={() => onChange({ time: draft.time === null ? `${hour}:${minute}` : null })}>Anytime</button>
+    <button type="button" className="rv-opt" aria-pressed={draft.time === null} disabled={!canSchedule && draft.time === null} onClick={() => onChange({ time: draft.time === null ? time : null })}>Anytime</button>
    </>}
    {open === 'minutes' ? <DurationPicker value={draft.minutes} onSelect={duration => onChange({ minutes: duration })} onDone={close} />
     : <button type="button" className="rv-link tm-done" onClick={close}>Done</button>}

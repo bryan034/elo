@@ -8,7 +8,7 @@ import { Flag } from '@/features/roadmap/day-checkpoints';
 import { NextStudyDay } from '@/features/roadmap/next-study-day';
 import { useNowMinute } from '@/features/roadmap/day-list';
 import { addDays, addMonths, clockRange, dayOfMonth, fullDate, monthKey, monthName, monthTitle, monthWeeks, shortDate, weekDates, weekStart, weekdayName } from '@/features/roadmap/roadmap-calendar';
-import { blackoutOn, clockText, daysBetween, isDone, listOrder, lockLabel, minutesOf, monthLockGroups, onDay, planSessions, shortLength, spanText, toClock, toMinutes, weekLock, weekRuns, type WeekLock } from '@/features/roadmap/roadmap-day';
+import { blackoutOn, clockText, daysBetween, earliestTaskStart, isDone, listOrder, lockLabel, minutesOf, monthLockGroups, onDay, planSessions, shortLength, spanText, toClock, toMinutes, weekLock, weekRuns, type WeekLock } from '@/features/roadmap/roadmap-day';
 import { PipPlanLock } from '@/components/ui/pip-plan-lock';
 import type { BlackoutRule, Session } from '@/features/roadmap/types';
 import { loadGoal, loadRoadmap, loadApplications, useSection } from '@/lib/api/workspace-summary';
@@ -103,7 +103,7 @@ function WeekGrid({ days, today, sessions, marks, blackouts, nowMinute, selected
     {days.map(day => { const blocked = blockedDay(blackouts, day); const isToday = day === today;
      const open = onAdd !== null && day >= today && !blocked;
      const spans = blocked ? [] : blackouts.flatMap(rule => rule.start_time && rule.end_time && blackoutOn(rule, day) ? [[toMinutes(rule.start_time), toMinutes(rule.end_time)]] : []);
-     return <div key={day} className={`cal-column${isToday ? ' is-today' : ''}${blocked ? ' is-blocked' : ''}${open ? ' is-addable' : ''}`} data-date={day} {...handlers(day, open)}>
+     return <div key={day} className={`cal-column${isToday ? ' is-today' : ''}${blocked ? ' is-blocked' : ''}${open ? ' is-addable' : ''}`} data-date={day} {...handlers(day, open, earliestTaskStart(day, today, nowMinute))}>
       {blocked && <em className="cal-blocked-label">Blocked out</em>}
       {spans.map(([start, end], index) => <div key={index} className="rv-cal-blackout" role="img" aria-label={`Blocked out ${spanText(start, end)}`} style={{ top: top(start), height: top(end) - top(start) }} />)}
       {placeTimed(timed.filter(item => item.date === day)).map(({ session: item, start, end, lane, lanes }) => { const height = Math.max((end - start) / 60 * HOUR - 3, 18);

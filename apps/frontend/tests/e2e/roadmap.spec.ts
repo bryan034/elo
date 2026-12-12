@@ -14,7 +14,7 @@ const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.
 
 for (const surface of ['Roadmap', 'Calendar']) {
  test(`${surface} adds tasks from the week grid and opens the form from the month grid`, async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2030-01-09T01:00:00Z'));
+  await page.clock.setFixedTime(new Date('2030-01-09T01:20:00Z'));
   await signIn(page);
   const plan = roadmap({ assignments: [] });
   let state = workspace({ planner: { ...initial().planner, config: plan.config, active: plan, active_review: review(plan), active_sessions: [] } });
@@ -24,6 +24,13 @@ for (const surface of ['Roadmap', 'Calendar']) {
     const body: { session: NewSession; expected_version: number; mutation_id: string } = route.request().postDataJSON();
     expect(body.expected_version).toBe(state.version);
     expect(body.mutation_id).toBeTruthy();
+    if (body.session.date === '2030-01-09') {
+     expect(body.session).toEqual({
+      title: 'Untitled task', date: '2030-01-09', start_time: null, duration_minutes: 30, skills: [], completion_criterion: '',
+     });
+     state = { ...state, version: state.version + 1 };
+     return route.fulfill({ json: state });
+    }
     expect(body.session).toMatchObject({
      date: '2030-01-10', start_time: '10:00', duration_minutes: 60, title: 'Review API tests',
      skills: ['Python'], steps: ['List missing cases'], materials: [{ name: 'API test guide', url: 'https://example.com/tests' }],
@@ -42,9 +49,33 @@ for (const surface of ['Roadmap', 'Calendar']) {
   await add.click();
   const dialog = page.getByRole('dialog', { name: 'New task' });
   await expect(dialog.getByRole('button', { name: /^Date: Wed, 9 Jan/ })).toBeVisible();
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  const submit = dialog.getByRole('button', { name: 'Add task', exact: true });
+  await expect(submit).toBeEnabled();
+  await dialog.getByRole('button', { name: /^Time:/ }).click();
+  const hour = dialog.getByRole('combobox', { name: 'Hour', exact: true });
+  const minute = dialog.getByRole('combobox', { name: 'Minute', exact: true });
+  await expect(hour.locator('option[value="08"]:disabled')).toHaveCount(1);
+  await hour.selectOption('09');
+  await expect(minute.locator('option[value="19"]:disabled')).toHaveCount(1);
+  await expect(minute.locator('option[value="20"]:enabled')).toHaveCount(1);
+  await expect(minute).toHaveValue('20');
+  const anytime = dialog.getByRole('button', { name: 'Anytime', exact: true });
+  await anytime.click();
+  await expect(anytime).toHaveAttribute('aria-pressed', 'true');
+  await submit.click();
+  await expect(dialog).toHaveCount(0);
 
   const grid = page.locator(roadmapPage ? '.rv-week-scroll' : '.cal-week-scroll');
+  const todayColumn = grid.locator('[data-date="2030-01-09"]');
+  await grid.evaluate(element => { element.scrollTop = 6 * 52; });
+  const todayBounds = await todayColumn.boundingBox();
+  if (!todayBounds) throw new Error('Today’s time column is missing');
+  await page.mouse.move(todayBounds.x + todayBounds.width / 2, todayBounds.y + 8 * 52 + 2);
+  await page.mouse.down();
+  await page.mouse.move(todayBounds.x + todayBounds.width / 2, todayBounds.y + 9 * 52 + 2, { steps: 6 });
+  await page.mouse.up();
+  await expect(dialog).toHaveCount(0);
+
   const day = grid.locator('[data-date="2030-01-10"]');
   await grid.evaluate(element => { element.scrollTop = 8 * 52; });
   const bounds = await day.boundingBox();
@@ -57,6 +88,9 @@ for (const surface of ['Roadmap', 'Calendar']) {
   await expect(day.getByText('New task')).toBeVisible();
   await page.mouse.up();
   await expect(dialog.getByRole('button', { name: /^Date: Thu, 10 Jan/ })).toBeVisible();
+  await dialog.getByRole('button', { name: /^Time:/ }).click();
+  await expect(hour.locator('option[value="08"]:enabled')).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'Done', exact: true }).click();
   await dialog.getByRole('textbox', { name: 'Task name' }).fill('Review API tests');
   const skill = dialog.getByRole('combobox', { name: 'Skills it works on' });
   await skill.fill('Python');

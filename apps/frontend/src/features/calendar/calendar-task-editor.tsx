@@ -43,11 +43,11 @@ export function useCalendarTaskEditor({ token, workspace, sessions, today, nowMi
  }
 
  const dialog = opening && opening.token === token && <CalendarTaskDialog key={token}
-  opening={opening} snapshot={snapshot} close={() => setOpening(null)} />;
+  opening={opening} snapshot={snapshot} nowMinute={nowMinute} close={() => setOpening(null)} />;
  return { startNew, canAdd, dialog };
 }
 
-function CalendarTaskDialog({ opening, snapshot, close }: { opening: Opening; snapshot: Snapshot | null; close: () => void }) {
+function CalendarTaskDialog({ opening, snapshot, nowMinute, close }: { opening: Opening; snapshot: Snapshot | null; nowMinute: number | null; close: () => void }) {
  const { token, draft: base } = opening;
  const [draft, setDraft] = useState(base);
  const [problem, setProblem] = useState('');
@@ -126,7 +126,7 @@ function CalendarTaskDialog({ opening, snapshot, close }: { opening: Opening; sn
  }
 
  return <>
-  <NewTask context={{ plan, sessions, today, catalog: skillCatalog(plan, workspace.planner), frozen }}
+  <NewTask context={{ plan, sessions, today, nowMinute, catalog: skillCatalog(plan, workspace.planner), frozen }}
    adding={{ draft, base }} confirming={confirming} editor={{ busy, problem, add, leaveNew, cancelNew: close,
     changeNew: patch => { if (!request.current) setDraft(currentDraft => ({ ...currentDraft, ...patch })); },
    }} />
