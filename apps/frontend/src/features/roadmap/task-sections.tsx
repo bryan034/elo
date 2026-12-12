@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from 'react';
 import { categoryLabels, taskMarkdown } from './task-copy';
-import { MaterialText, parseSteps, type TaskDraft } from './task-form';
+import { MaterialText, parseSteps, taskIntro, type TaskDraft } from './task-form';
 import { TaskAsk } from './task-ask';
 import { TaskQuiz } from './task-quiz';
 import type { RoadmapActions } from './day-list';
@@ -44,7 +44,7 @@ export function Prerequisites({ session, open }: { session: Session; open: (id: 
 
 export function Steps({ session }: { session: Session }) {
  const structured = session.steps?.length ? session.steps : null;
- const { intro, steps } = structured ? { intro: '', steps: [] as string[] } : parseSteps(session.description);
+ const { intro, steps } = structured ? { intro: taskIntro(session), steps: [] as string[] } : parseSteps(session.description);
  const fallback = !structured && !intro && !steps.length && session.instructions.trim() !== session.title.trim() ? session.instructions : '';
  return <section className="tm-section" aria-labelledby={`steps-${session.id}`}>
   <h3 id={`steps-${session.id}`} className="tm-lab">Steps to follow</h3>
