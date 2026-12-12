@@ -30,6 +30,7 @@ replies, which navigate without an API call. The header shows **Online** for a n
 - **Career goal and discovery chats:** the message is stored once in `sessionStorage` (`elo.pip.handoff`, two
   minutes) and the Pip chat closes: the saved-goal chat sends it, the exploration and discovery chats pre-fill
   their composer.
+- **Upgrade to Premium** opens the Premium comparison dialog from fresh and saved replies, including on the Billing page.
 
 Closing Pip ends the conversation on screen; opening Pip again starts a new one. A past chat of any kind loads from
 `GET /api/v1/career/pip/chats/{chat_id}` and continues in place; one from another screen also offers a button to its page.

@@ -205,11 +205,12 @@ def test_a_page_help_question_gets_the_fixed_guide_and_the_next_offer(monkeypatc
     payload = json.loads(request.content)
     assert str(request.url) == 'https://api.openai.com/v1/decisions'
     assert request.headers['authorization'] == 'Bearer fixture-decisions-secret'
-    assert payload['model'] == 'gpt-6-luna' and payload['prompt_cache_key'] == 'career-pip-decisions-v2'
+    assert payload['model'] == 'gpt-6-luna' and payload['prompt_cache_key'] == 'career-pip-decisions-v3'
     assert payload['input'] == [{'role': 'user', 'type': 'message', 'content': [{'type': 'input_json', 'data': {
         'latest_user_message': 'Apa yang boleh saya buat di sini?',
         'current_page': {'label': 'Calendar', 'summary': page.summary}}}]}]
-    page_question, planning_question = payload['questions']
+    page_question, planning_question, plan_question = payload['questions']
+    assert plan_question['name'] == 'plan_question'
     assert page_question['name'] == 'message_kind' and page_question['type'] == 'choice'
     assert [choice['value'] for choice in page_question['choices']] == ['page_help', 'other']
     assert planning_question['name'] == 'next_week_request' and planning_question['type'] == 'choice'
@@ -445,3 +446,57 @@ def test_the_saved_goal_and_its_confirmation_are_read_from_career_storage():
             assert goal.id not in live()
     finally:
         mongo.drop_database(name); mongo.close()
+
+
+def test_plan_overviews_are_fixed_and_only_the_free_invitation_accepts_yes(monkeypatch):
+    reply = answers('other')
+    choice = {'type': 'choice', 'name': 'plan_question', 'choice': 'free', 'confidence': 1}
+    reply['answers'].append(choice)
+    decisions, _ = decisions_client(monkeypatch, reply)
+    ai = FakeAI(PipRoute(target=None, reply='Normal reply.'))
+    with client(ai, decisions_client=decisions) as http:
+        def send(message, kind, chat_id=None):
+            choice['choice'] = kind
+            return http.post(ROUTE, json={'message': message, 'chat_id': chat_id, 'path': '/profile/billing'}, headers=AUTH).json()
+
+        free = send('What do I get for free?', 'free')
+        chat_id = free['chat']['id']
+        assert free['reply'].endswith('Would you like to find out what additional features unlock with Premium?')
+        assert 'two starter weeks' in free['reply'] and 'three Check yourself quizzes' in free['reply']
+        premium = send('Absolutely', 'affirmative', chat_id)
+        assert 'SGD 7.99' in premium['reply'] and 'unlimited' in premium['reply']
+        assert send('What comes with the paid plan?', 'premium')['reply'] == premium['reply']
+        assert send('What is included on Free?', 'free')['reply'] == free['reply']
+        comparison = send('Compare the plans', 'comparison')
+        assert comparison['reply'] == free['reply'].split('\n\n')[0] + '\n\n' + premium['reply']
+        saved = http.get(f'/api/v1/career/pip/chats/{chat_id}', headers=AUTH).json()['messages']
+        for item, turn in zip((free, premium), saved[1::2], strict=True):
+            assert item['actions'] == [] and item['offer'] is None
+            assert item['destination'] == turn['destination'] == {'kind': 'page', 'target': 'upgrade_premium',
+                'label': 'Upgrade to Premium', 'href': '/profile/billing'}
+        assert not ai.calls
+        assert send('Yes', 'affirmative', chat_id)['reply'] == 'Normal reply.'
+        assert send('Sure', 'affirmative')['reply'] == 'Normal reply.'
+
+
+def test_plan_detail_uses_current_terms_and_cannot_run_actions(monkeypatch):
+    reply = answers('other')
+    reply['answers'].append({'type': 'choice', 'name': 'plan_question', 'choice': 'detail', 'confidence': 1})
+    decisions, _ = decisions_client(monkeypatch, reply)
+    ai = FakeAI(PipRoute(target='roadmap_adviser_chat', reply='You can keep up to three CVs on Premium.',
+        actions=[{'kind': 'plan_task', 'request': 'next week'}]))
+    body = routed(ask(ai, 'How many CVs does Premium allow?', decisions=decisions, path='/roadmap'))
+    assert body['actions'] == [] and body['destination']['target'] == 'upgrade_premium'
+    assert body['reply'] == ai.output.reply
+    facts = sent_context(ai)['plan_facts']
+    assert 'up to three CVs' in facts and 'SGD 2.49' in facts and 'Singapore calendar months' in facts
+
+
+def test_routing_model_can_identify_free_and_yes_still_works_without_decisions():
+    ai = FakeAI(PipRoute(intent='free', target=None, reply='Variable copy.'))
+    with client(ai) as http:
+        free = http.post(ROUTE, json={'message': 'What is in Free?'}, headers=AUTH).json()
+        assert 'two starter weeks' in free['reply']
+        answer = http.post(ROUTE, json={'message': 'Yes!', 'chat_id': free['chat']['id']}, headers=AUTH).json()
+        assert 'SGD 7.99' in answer['reply'] and answer['destination']['target'] == 'upgrade_premium'
+        assert len(ai.calls) == 1
