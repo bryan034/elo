@@ -208,7 +208,6 @@ function RoadmapCard({ section, retry, sessions, lockedWeek }: { section: Sectio
  const span = start && target ? Math.max(1, daysBetween(start, target)) : 1;
  const marks = plan && start && target ? orderedCheckpoints(plan.milestones).map(row => ({ ...row, at: Math.min(100, Math.max(0, daysBetween(start, row.checkpoint.date) / span * 100)) })) : [];
  const nextLocked = !!checkpoint && lockedWeek(checkpoint.date) !== null;
- const visibleMarks = marks.filter(({ checkpoint }) => lockedWeek(checkpoint.date) === null && checkpoint.title.trim());
  const checkpointSummary = checkpoint && !nextLocked && checkpoint.title.trim() && <>
   <div className="ws-k" style={{ color: 'var(--ws-mint-ink)' }}>Next checkpoint {checkpoint.number} <span className="ws-pill soon">{checkpoint.days <= 0 ? 'Due' : `In ${plural(checkpoint.days, 'day')}`}</span></div>
   <h3>{checkpoint.title}</h3>
@@ -224,13 +223,16 @@ function RoadmapCard({ section, retry, sessions, lockedWeek }: { section: Sectio
     : <><h3>Plan your roadmap</h3><p className="ws-sub">Choose a target date and the hours you can give each week.</p><div className="ws-actions"><Link className="ws-mini solid" href="/roadmap">{planner.candidate ? 'Review your draft roadmap' : 'Plan your roadmap'}</Link></div></>}
    {week && weeks && start && target ? <>
     <div className="ws-cptl">
-     <div className="ws-cptl-nums">{visibleMarks.map(mark => {
+     <div className="ws-cptl-nums">{marks.map(mark => {
+      const locked = lockedWeek(mark.checkpoint.date) !== null;
       const className = mark.number === checkpoint?.number ? 'next' : '';
       const style = { left: `${mark.at}%` };
-      return <Link key={mark.number} className={className} style={style} href={checkpointHref(mark.checkpoint.date)} aria-label={`Checkpoint ${mark.number}: ${mark.checkpoint.title}, ${shortDate(mark.checkpoint.date)}`}>{mark.number}</Link>;
+      return locked
+       ? <span key={mark.number} className={className} style={style} aria-label={`Checkpoint ${mark.number}, ${shortDate(mark.checkpoint.date)}, requires Premium`}>{mark.number}</span>
+       : <Link key={mark.number} className={className} style={style} href={checkpointHref(mark.checkpoint.date)} aria-label={`Checkpoint ${mark.number}: ${mark.checkpoint.title}, ${shortDate(mark.checkpoint.date)}`}>{mark.number}</Link>;
      })}</div>
      <div className="ws-cptl-bar" role="progressbar" aria-label="Weeks into your roadmap" aria-valuemin={0} aria-valuemax={weeks} aria-valuenow={week}><i style={{ width: `${week / weeks * 100}%` }}/></div>
-     {visibleMarks.map(mark => <i key={mark.number} className={`ws-cptl-tick${mark.reached ? ' done' : ''}${mark.number === checkpoint?.number ? ' next' : ''}`} style={{ left: `${mark.at}%` }} aria-hidden="true"/>)}
+     {marks.map(mark => <i key={mark.number} className={`ws-cptl-tick${mark.reached ? ' done' : ''}${mark.number === checkpoint?.number ? ' next' : ''}`} style={{ left: `${mark.at}%` }} aria-hidden="true"/>)}
     </div>
     <div className="ws-cptl-dates"><span>{shortDate(start)}</span><span>{shortDate(target)}</span></div>
     <span className="ws-sub">Week {week} of {weeks}</span>
