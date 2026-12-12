@@ -1,5 +1,5 @@
 "use client";
-import { announceInputsChanged, skillsEvaluationPending, withSavedEvaluation, type Comparison } from '@/features/assessment/comparison';
+import { announceInputsChanged, readyToEvaluate, skillsEvaluationPending, withSavedEvaluation, type Comparison } from '@/features/assessment/comparison';
 import { EvaluationHandoff } from '@/features/assessment/evaluation-progress';
 import { skillOutcomes } from '@/lib/api/assessment';
 import {skillCardGroups, skillCards} from './skill-cards';
@@ -92,7 +92,7 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
  const otherCv = (source: { inputs?: { cv_id: string | null } | null } | null) => Boolean(source?.inputs?.cv_id && source.inputs.cv_id !== cv?.id);
  const skillLevels = otherCv(comparison.context) ? null : comparison.context?.skill_levels;
  const hasPractisedSkill = skillLevels?.some(skill => skill.level != null && (skill.practice_points ?? 0) > 0);
- const goalSkills = goal && !comparisonUnavailable ? activeGoalSkills(goal.skills) : null;
+ const goalSkills = goal && !comparisonUnavailable && !readyToEvaluate(comparison) ? activeGoalSkills(goal.skills) : null;
  const hasOverview = skills.length > 0 || hasPractisedSkill || Boolean(goalSkills?.length);
  const reviewed = cv ? cv.profile_reviewed_effective_version === cv.effective_version : false;
  const notFinished = Boolean(cv && cv.status === 'ready' && !reviewed && !firstUpload);

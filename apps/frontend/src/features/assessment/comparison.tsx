@@ -142,6 +142,7 @@ function scopedPending(comparison: Scoped, drivers: string[]) {
  if (comparison.startedHere || !comparison.current?.result) return true;
  return (comparison.current.evaluation?.reasons ?? []).some(reason => drivers.includes(reason));
 }
+export const readyToEvaluate = (comparison: Pick<Comparison, 'phase' | 'context'>) => comparison.phase === 'ready' && Boolean(comparison.context?.inputs?.cv_id);
 export const goalEvaluationPending = (comparison: Scoped) => scopedPending(comparison, GOAL_REASONS);
 export const skillsEvaluationPending = (comparison: Scoped) => scopedPending(comparison, SKILLS_REASONS);
 
