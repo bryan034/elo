@@ -23,17 +23,20 @@ beforeEach(() => { api.mockReset(); window.history.replaceState({}, '', '/roadma
 it('offers Today, Week, Month, Week overview, Progress, Backlog and Overview as tabs', async () => {
  show();
  const nav = await screen.findByRole('navigation', { name: 'Roadmap views' });
- expect(within(nav).getAllByRole('button').map(button => button.textContent)).toEqual(['Today', 'Week', 'Month', 'Week overview', 'Progress', 'Backlog', 'Overview']);
+ expect(within(nav).getAllByRole('button').map(button => button.textContent)).toEqual(['Today', 'Week', 'Month', 'Week overview', 'Progress', 'Backlog0', 'Overview']);
+ expect(within(tab('Backlog, 0 items')).getByText('0')).toBeVisible();
  expect(tab('Today')).toHaveAttribute('aria-current', 'page');
 });
 
 it('shows the backlog as its own view from the Backlog tab', async () => {
  show(withMissed());
- fireEvent.click(await screen.findByRole('button', { name: 'Backlog' }));
+ const backlogTab = await screen.findByRole('button', { name: 'Backlog, 1 item' });
+ expect(within(backlogTab).getByText('1')).toBeVisible();
+ fireEvent.click(backlogTab);
  const backlog = screen.getByRole('region', { name: 'Backlog' });
  expect(within(backlog).getByRole('heading', { name: 'Backlog · 1' })).toBeVisible();
  expect(within(backlog).getByText('Read the request docs.')).toBeVisible();
- expect(tab('Backlog')).toHaveAttribute('aria-current', 'page');
+ expect(tab('Backlog, 1 item')).toHaveAttribute('aria-current', 'page');
  expect(window.location.search).toContain('view=backlog');
 });
 
