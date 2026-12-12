@@ -25,7 +25,7 @@ import { errorText, friendlyOperationError } from '@/lib/errors';
 import { humaniseText } from '@/lib/format';
 import { PageSkeleton } from '@/components/ui/workspace-ui';
 import { failedTaskCount, ProcessingCard } from '@/components/ui/processing-card';
-import { UnretrievedDialog, useUnretrievedNotice } from '@/components/ui/unretrieved-dialog';
+import { PipNoticeDialog, useRunNotice } from '@/components/ui/unretrieved-dialog';
 import { emptyPlanFields } from './plan-fields';
 
 const outdatedMessage = {
@@ -373,26 +373,20 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   </div>
   {!showRoadmap && !!legacy && <details className="plan-explanation earlier-plan"><summary>Earlier plan without session times</summary><p className="small">This plan was made before timed roadmaps. It stays here for reference and isn’t part of your current roadmap.</p><ul>{legacy.tasks.filter(task => !task.removed).map(task => <li key={task.id}>{task.title} · {task.status.replaceAll('_', ' ')}</li>)}</ul></details>}
   </div>{helper}</div>
-  {showOutline && planner.outline_active && <OutlineNotice outline={planner.outline_active} />}
-  {!processingOnly && <WeekNotice blocks={planner.week_blocks ?? []} />}
+  <RoadmapPlannedNotice outline={showOutline ? planner.outline_active : null} blocks={planner.week_blocks ?? []} />
  </section>;
 }
 
-function OutlineNotice({ outline }: { outline: Outline }) {
- const review = outline.partial_review;
- const sections = [
-  { title: 'Left out of your roadmap', items: [...new Set(review?.omitted_items.map(item => item.title))] },
-  { title: 'Requirements not yet covered', items: [...new Set(review?.uncovered_requirement_names)] },
- ];
- const { open, dismiss } = useUnretrievedNotice(`roadmap:${outline.id}`, sections);
- return open ? <UnretrievedDialog event="your roadmap" sections={sections} onClose={dismiss} /> : null;
-}
-
-function WeekNotice({ blocks }: { blocks: NonNullable<Planner['week_blocks']> }) {
+function RoadmapPlannedNotice({ outline, blocks }: { outline: Outline | null | undefined; blocks: NonNullable<Planner['week_blocks']> }) {
+ const review = outline?.partial_review;
+ const outlineNotice = useRunNotice(outline ? `roadmap:${outline.id}` : null, !!(review?.omitted_items.length || review?.uncovered_requirement_names?.length));
  const latest = [...blocks].reverse().find(block => block.left_out?.length);
- const sections = [{ title: 'Left out of this week', items: latest?.left_out ?? [] }];
- const { open, dismiss } = useUnretrievedNotice(latest ? `week:${latest.id}:${latest.revision ?? 1}` : null, sections);
- return open ? <UnretrievedDialog event="this week's plan" sections={sections} onClose={dismiss} /> : null;
+ const weekNotice = useRunNotice(latest ? `week:${latest.id}:${latest.revision ?? 1}` : null);
+ if (!outlineNotice.open && !weekNotice.open) return null;
+ return <PipNoticeDialog title="Roadmap planned!" description="Overviews can be found in their respective tabs" onClose={() => {
+  outlineNotice.dismiss();
+  weekNotice.dismiss();
+ }} />;
 }
 
 function GenerationProgress({ tasks, reconnecting, context }: { tasks: NonNullable<Workspace['tasks']>; reconnecting: boolean; context: Context }) {
