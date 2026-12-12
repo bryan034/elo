@@ -18,7 +18,7 @@ export function BillingPage({ checkout }: { checkout: CheckoutResult }) {
 }
 
 function AccountBilling({ token, checkout }: { token: string; checkout: CheckoutResult }) {
-  const { account, refreshSession } = useProfile();
+  const { account, refreshSession, developmentToolsEnabled } = useProfile();
   const accountType = account?.account_type ?? 'free';
   const [load, setLoad] = useState<BillingLoad>({ kind: 'loading' });
   const [revision, setRevision] = useState(0);
@@ -72,8 +72,12 @@ function AccountBilling({ token, checkout }: { token: string; checkout: Checkout
       if (controller.signal.aborted) return;
       navigation.current = null;
       setOpening(null);
-      setActionError(errorText(error, 'Stripe billing could not be opened. Try again.'));
-      if (error instanceof ApiError && error.status === 409) setRevision(value => value + 1);
+      if (error instanceof ApiError && error.status === 409) {
+        setActionError(error.message);
+        setRevision(value => value + 1);
+      } else {
+        setActionError(errorText(error, 'Stripe billing could not be opened. Try again.'));
+      }
     }
   }
 
@@ -94,6 +98,7 @@ function AccountBilling({ token, checkout }: { token: string; checkout: Checkout
       {actionError && <p role="alert">{actionError}</p>}
       {view && !view.enabled && <p>Online billing is currently unavailable.</p>}
       {view?.enabled && <>
+        {developmentToolsEnabled && !actionError && plan === 'free' && view.subscription_state === 'active' && <p role="status">Your Stripe subscription is active. Choose Switch to Premium in the development banner to restore access.</p>}
         {checkout === 'complete' && plan === 'premium' && <p className="notice" role="status">Premium access is active.</p>}
         {checkout === 'cancelled' && plan === 'free' && view.subscription_state === 'none'
           && <p className="notice" role="status">You left Stripe Checkout. You can return to it below.</p>}
