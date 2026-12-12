@@ -569,6 +569,11 @@ class SessionRepeat(Contract):
     task_id:str
     title:str
     reason:str
+class SessionSkillGain(TaskSkillGain):
+    level:float|None=Field(default=None,description='The current skill level, when rated.')
+    target:float|None=Field(default=None,description='The level required for the career goal, when available.')
+    projected_level:float|None=Field(default=None,description='The level after applying this gain to the current level, or to the bottom of the scale for an unrated skill. Null for completed tasks or when skill levels are unavailable.')
+
 class SessionView(Contract):
     """One to-do row: a scheduled slot, or an anytime day, of a current task."""
     id:str
@@ -595,7 +600,7 @@ class SessionView(Contract):
     kind:Literal['study','diagnostic']='study'
     milestone_key:str|None=None
     skills:list[TaskSkill]=Field(default_factory=list)
-    skill_gains:list[TaskSkillGain]=Field(default_factory=list,description='What finishing the whole task adds to each skill, repeated on each of its sessions.')
+    skill_gains:list[SessionSkillGain]=Field(default_factory=list,description='What finishing the whole task adds to each skill, repeated on each of its sessions.')
     edited:bool=Field(default=False,description='The name or completion criterion differs from the generated wording.')
     original:SessionOriginal|None=None
     notes:NotesDocument|None=None

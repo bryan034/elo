@@ -5,11 +5,12 @@ Editable tasks stay the saved record; nothing here is stored separately.
 """
 import copy
 from datetime import date, timedelta
+from elo_shared.competence_scale import practised_level
 from elo_shared.runtime import Problem, stamp
 from elo_shared.skills import normalize
 from app.planning.capacity import Capacity, Placer, merge, to_minute, to_clock
 from app.planning.milestone_membership import mark_membership_review
-from app.planning.practice import effective_skills, known_skills, task_gains
+from app.planning.practice import effective_skills, identity, known_skills, task_gains
 from app.planning.tasks import ensure_tasks, find_task, finished_sessions, fix_slot_ids, project_assignments, requirement_ids, slot_id, validate_links
 from app.schemas.roadmap import PlannerConfig
 
@@ -41,8 +42,15 @@ def repeat_view(task,by_id):
     earlier=by_id.get(task.get('repeat_of'))
     return {'task_id':earlier['id'],'title':earlier['title'],'reason':task.get('repeat_reason') or ''} if earlier else None
 
-def session_views(plan,now):
+def session_gain(gain,levels,completed):
+    skill=levels.get(identity(gain),{})
+    level=skill.get('level')
+    projected=None if completed else practised_level(level,gain['points'])
+    return {**gain,'level':level,'target':skill.get('target'),'projected_level':projected}
+
+def session_views(plan,now,skill_levels=None):
     today=calendar(plan,now).today.isoformat()
+    levels={identity(skill):skill for skill in skill_levels or []}
     rows=[];by_id={task['id']:task for task in ensure_tasks(plan)}
     for task in ensure_tasks(plan):
         if task.get('removed'):continue
@@ -50,6 +58,7 @@ def session_views(plan,now):
         if not places and task.get('anytime_date'):places=[(None,str(task['anytime_date']),None,task['estimated_minutes'])]
         source=task.get('source_assignment') or {};original=task.get('original');rating=task.get('self_rating') or {}
         finished=finished_sessions(task);skills=effective_skills(plan,task);gains=task_gains(plan,task)
+        if skill_levels is not None:gains=[session_gain(gain,levels,task['status']=='completed') for gain in gains]
         edited=bool(original and (original['title']!=task['title'] or original['completion_outcome']!=task['completion_outcome']))
         for index,day,start,minutes in places:
             ident=slot_id(task,index);done=task['status']=='completed' or ident in finished

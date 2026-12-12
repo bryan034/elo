@@ -277,16 +277,25 @@ it('shows the three highest-coverage skills in a table and the rest behind a tog
 });
 
 it('shows importance with the sub-skill weight, and a dash when there is none', () => {
- const subs = [sub('Joins', { weight: 0.45, importance: 'essential' }), sub('Indexes', { weight: 0.15, importance: 'supporting', coverage: 0.7 })];
- show$({ expectations: overview().expectations.map(item => item.name === 'SQL' ? { ...item, importance: 'essential' as const, sub_skills: subs } : item.name === 'Python' ? { ...item, importance: 'supporting' as const } : item) });
+ const subs = [sub('Indexes', { weight: 0.15, importance: 'supporting', coverage: 0.3 }), sub('Joins', { weight: 0.45, importance: 'essential' })];
+ show$({ expectations: [
+  expectation('Python', { importance: 'supporting' }),
+  expectation('SQL', { importance: 'essential', coverage: 0.4, sub_skills: subs }),
+  expectation('Mock interviews'),
+  expectation('JavaScript', { importance: 'important', coverage: 0.2 }),
+ ] });
  const skills = screen.getByRole('region', { name: 'What you can reach by 6 Feb' });
  expect(within(skills).getByRole('columnheader', { name: 'Importance to goal' })).toBeVisible();
+ const names = () => within(skills).getAllByRole('rowheader').map(cell => cell.textContent);
+ expect(names()).toEqual(['SQL', 'JavaScript', 'Python']);
  fireEvent.click(within(skills).getByRole('button', { name: 'Show all 4 skills' }));
+ expect(names()).toEqual(['SQL', 'JavaScript', 'Python', 'Mock interviews']);
  const cell = (name: RegExp) => within(within(skills).getByRole('row', { name })).getAllByRole('cell')[0];
- expect(cell(/^JavaScript/)).toHaveTextContent('–');
+ expect(cell(/^Mock interviews/)).toHaveTextContent('–');
  expect(cell(/SQL/)).toHaveTextContent('Essential');
  expect(screen.queryByText('Joins')).toBeNull();
  fireEvent.click(within(skills).getByRole('button', { name: 'SQL, show sub-skills' }));
+ expect(names().slice(0, 3)).toEqual(['SQL', 'Joins', 'Indexes']);
  expect(cell(/Joins/)).toHaveTextContent('Essential · 45%');
  expect(within(within(skills).getByRole('row', { name: /Joins/ })).getAllByRole('cell')).toHaveLength(5);
  expect(cell(/Indexes/)).toHaveTextContent('Supporting · 15%');

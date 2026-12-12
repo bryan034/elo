@@ -70,10 +70,30 @@ def test_a_generated_task_carries_its_gains_through_publication_and_session_rows
         assert gains_of(saved(state))==expected
         row=state['planner']['active_sessions'][0]
         assert gains_of(row)==expected and [(s['name'],s['gap_id']) for s in row['skills']]==[('Python','python'),('Git',None)]
+        assert [(g['level'],g['target'],g['projected_level']) for g in row['skill_gains']]==[(4,7,4.2),(6,None,6.05)]
         assert sources.posts==[]
         sent=model.sent('WeekDraft')[0]
         assert sent['skills']==['Python','Git']
         assert sent['skill_levels']==[{'name':'Python','level':4.0,'target':7.0},{'name':'Git','level':6.0,'target':None}]
+
+def test_session_projections_handle_unrated_skills_and_cap_scores():
+    class ProjectionAssessment(Assessment):
+        async def read(self,service,path,token,params=None):
+            result=await super().read(service,path,token,params)
+            if path.endswith('/context') and result.get('skill_levels'):
+                result['skill_levels']=[{'name':'Python','canonical_skill_id':PYTHON,'level':9.95,'target':7}]
+            return result
+
+    sources=ProjectionAssessment();_,client=harness(sources,draft(assignments=[gained()]))
+    with client:
+        state=generate(client,configure(client))
+        gains=state['planner']['active_sessions'][0]['skill_gains']
+        assert [(g['level'],g['projected_level']) for g in gains]==[(9.95,10),(None,1.05)]
+        done=tick(client,state)
+        assert all(g['projected_level'] is None for g in done['planner']['active_sessions'][0]['skill_gains'])
+        sources.unavailable=True
+        unavailable=read(client)['planner']['active_sessions'][0]['skill_gains']
+        assert all(g['level'] is None and g['projected_level'] is None for g in unavailable)
 
 def test_layered_steps_drive_week_gains_and_confirmed_evidence():
     class LayeredAssessment(Assessment):

@@ -1025,7 +1025,7 @@ class TaskSkillGain {
 }
 RoadmapTaskDetails *-- TaskSkillGain
 note for RoadmapCheckpoint "Embedded in roadmap milestones; dates and names are model-generated and validated. Reached timestamps are explicit user reports."
-note for RoadmapTaskDetails "Embedded editable task fields in Roadmap workspaces and accepted snapshots. The session response includes the skill points awarded for completing its task."
+note for RoadmapTaskDetails "Embedded editable task fields in Roadmap workspaces and accepted snapshots. The session response includes the skill points for completing its task and derives score projections from live Assessment levels."
 
 class roadmap_assessments["elo_assessment.roadmap_assessments"] {
     +ClosingPlan[] plans
