@@ -72,7 +72,7 @@ describe('saved CV workspace',()=>{
   vi.mocked(cvApi.get).mockResolvedValue(cv);
   const assessment = vi.mocked(assessmentApi);
   const original = assessment.getMockImplementation();
-  assessment.mockImplementation(async (path, ...args) => path === '/context'
+  assessment.mockImplementation(async path => path === '/context'
    ? { ready: true, model_available: true, input_hash: 'inputs', inputs: { cv_id: cv.id }, skill_levels: [{ name: 'SQL', canonical_skill_id: 'language.sql', level: 1.25, assessed_level: null, practice_points: 0.25 }] }
    : { version: 1, stale: false, operation: null, ready: true, issues: [], result: { input_hash: 'inputs', inputs: { cv_id: cv.id }, job_skill_gaps: [], groups: [], priorities: [] } });
   const fetchGoal = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({...careerWorkspace, phase:'ready'}));

@@ -11,9 +11,9 @@ import { CareerApiError, importCareer, type CareerPreview, type CareerWorkspace 
 import { careerOperation } from '@/lib/api/career-operation';
 import { PENDING_EXTRACTION, forgetExtraction } from './pending-extraction';
 import { errorText } from '@/lib/errors';
-import { CareerSetupFooter } from './career-setup-footer';
+import { CareerSetupPage, CareerSetupProgress } from './career-setup-progress';
 import { useConfirm } from '@/components/ui/confirm-dialog';
-import { ProcessingCard, hasFailedTask, type ProgressTask } from '@/components/ui/processing-card';
+import { hasFailedTask, type ProgressTask } from '@/components/ui/processing-card';
 import { DISCOVERY_ROUTE } from './goal-chooser';
 import '@/styles/goal.css';
 import '@/styles/career-routes.css';
@@ -145,19 +145,9 @@ export function CareerGoal({replacing=false}:{replacing?:boolean}={}) {
   if(target==='document'){setFile(undefined);if(input.current)input.current.value='';}
  }
  if(extracting||hasFailedTask(tasks)){
-  return <section className="page on goal-overview career-briefing" aria-busy={extracting}>
-   <section className="briefing-target goal-header" aria-label="Your target role">
-    <div className="briefing-target-copy"><p className="briefing-eyebrow">Working towards</p><h1>Working out your career goal</h1></div>
-    <div className="briefing-target-actions"><button type="button" className="btn goal-header-btn" onClick={()=>changeMethod(method)}>← Career Goal</button></div>
-   </section>
-   <ProcessingCard dark title="Skills needed" tasks={tasks} estimateMinutes={5}
-    retry={{onRetry:()=>void extractGoal(),disabled:extracting}}
-    footer={<CareerSetupFooter tasks={tasks}>
-     <p>You can leave this page while Pip keeps working.</p>
-    </CareerSetupFooter>}>
-    {extractError&&<p role="alert">{extractError}</p>}
-   </ProcessingCard>
-  </section>;
+  return <CareerSetupPage busy={extracting} onBack={()=>changeMethod(method)}>
+   <CareerSetupProgress tasks={tasks} error={extractError} retry={{onRetry:extractGoal,disabled:extracting}}/>
+  </CareerSetupPage>;
  }
  return <section className="page on career-goal">
   {dialog}

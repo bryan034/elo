@@ -19,9 +19,6 @@ export function Skeleton({ label, children, className = '' }: { label: string; c
 export function SkeletonLine({ width = '100%', height = 12 }: { width?: string | number; height?: number }) {
  return <span className="skeleton-line" style={{ width, height }}/>;
 }
-export function PendingAction({ children, primary = false }: { children: ReactNode; primary?: boolean }) {
- return <button type="button" className={`btn ${primary ? 'pri' : 'ghost'}`} disabled title="Coming soon">{children}</button>;
-}
 export function FeatureNotice({ children }: { children: ReactNode }) {
  return <p className="feature-notice"><span className="pill n">Coming soon</span>{children}</p>;
 }
@@ -30,9 +27,6 @@ export function EmptyState({ icon, title, children, compact = false }: { icon: s
 }
 export function SectionTitle({ title, children }: { title: string; children?: ReactNode }) {
  return <div className="sec-h"><h2 className="k">{title}</h2>{children}</div>;
-}
-export function EmptyTable({ columns, message }: { columns: string[]; message: string }) {
- return <div className="card tablewrap"><table><thead><tr>{columns.map(c => <th key={c} scope="col">{c}</th>)}</tr></thead><tbody><tr><td colSpan={columns.length} className="table-empty">{message}</td></tr></tbody></table></div>;
 }
 export function CardSkeleton({ label, lines = 3 }: { label: string; lines?: number }) {
  return <Skeleton label={label}><SkeletonLine width="45%" height={16}/>{Array.from({ length: lines }, (_, index) => <SkeletonLine key={index} width={`${92 - index * 14}%`}/>)}</Skeleton>;

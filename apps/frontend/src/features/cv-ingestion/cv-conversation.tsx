@@ -3,16 +3,16 @@ import {useCvDraft} from './draft-state';
 import { PipAvatar, PipThinkingLabel } from '@/components/ui/pip-chat';
 import { recordPipChat } from '@/components/layout/pip-chat-events';
 import { BrandLogo } from '@/components/ui/brand-logo';
-import { useAutosize } from '@/components/ui/use-autosize';
+import { ChatInput } from '@/components/ui/chat-input';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type Dispatch, type SetStateAction } from 'react';
 import { cvApi, CvApiError } from '@/lib/api/cv';
 import type { ActiveQuestion, ConversationAction, ConversationDecision, ConversationInput, ConversationMessage, CvConversation, CvDetail, InterviewTopic } from './types';
 import { errorText } from '@/lib/errors';
 import { humaniseText, formatDate } from '@/lib/format';
 import { ChatSkeleton } from '@/components/ui/workspace-ui';
-import { ChatScrollControl } from '@/features/career/use-chat-scroll';
+import { ChatScrollControl } from '@/components/ui/use-chat-scroll';
 const RAIL_MIN = 220, RAIL_MAX = 520, RAIL_DEFAULT = 280;
 
 const statusLabel: Record<ConversationAction['status'], string> = {
@@ -94,7 +94,6 @@ export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSumma
  const onChangedRef = useRef(onChanged); onChangedRef.current = onChanged;
  const lastEvidence = useRef(`${cvId}:${detail?.version}:${detail?.extraction_version}`);
  const messageAttempts = useRef(new Map<string, {conversationId: string; body: ConversationInput}>());
- useAutosize(composer);
  const actionAttempts = useRef(new Map<string, {signature: string; body: ConversationDecision}>());
  const displayedId = useRef<string | null>(null);
  const accept = useCallback((value: CvConversation, replace = false, older = false) => {
@@ -330,7 +329,6 @@ export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSumma
   else if (!working && canType) {setQueued(false); void send(draft);}
  }, [queued, draft, working, canType, send]);
  function submit(event: FormEvent) {event.preventDefault(); sendOrQueue();}
- function keyboard(event: KeyboardEvent<HTMLTextAreaElement>) {if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {event.preventDefault(); sendOrQueue();}}
  const progress = conversation?.interview;
  const unverifiedTopics = progress?.topics?.filter(topic => topic.validation === 'unverified') ?? [];
  const question = conversation?.active_question;
@@ -417,7 +415,7 @@ export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSumma
     {unconfirmedMessage ? <button type="button" className="btn ghost sm" disabled={Boolean(busy) || unavailable || historical || resumeBlocked} onClick={() => void send(unconfirmedMessage.text, unconfirmedMessage.command, unconfirmedMessage.item_id)}>Try again</button>
     : conversation && <button type="button" className="btn ghost sm" disabled={Boolean(busy)} onClick={() => uploadedReview ? void checkSavedReview() : void refresh().then(() => setError('')).catch(cause => setError(errorText(cause, 'Could not refresh saved messages.')))}>Check saved messages</button>}
    </div>}
-   {conversation?.read_only && !historical ? <div className="cv-chat-limit"><p>This part of your conversation is full. Its messages will stay available when you continue.{conversation.next_before !== null ? ' Checking earlier messages for outstanding actions.' : unfinished && ' Finish or cancel the outstanding actions above first.'}</p><button className="btn pri" type="button" disabled={Boolean(busy) || loading || historyLoading || conversation.next_before !== null || unfinished} onClick={() => {openKey.current = crypto.randomUUID(); void open();}}>Continue in a new conversation</button></div> : !historical && <form className="cv-chat-composer" onSubmit={submit} aria-busy={Boolean(busy)}><label className="cv-visually-hidden" htmlFor={`cv-chat-input-${cvId ?? 'manual'}`}>Message Pip</label><textarea id={`cv-chat-input-${cvId ?? 'manual'}`} ref={composer} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={keyboard} placeholder="Add context, ask a question, or correct something…" rows={1} disabled={!canType} aria-invalid={overLimit} aria-describedby="cv-chat-input-help"/><div className="cv-chat-composer-footer"><p id="cv-chat-input-help" className={queued || (limit !== undefined && count > limit * 0.8) ? undefined : 'cv-visually-hidden'}>{queued ? 'Your message will send as soon as Pip finishes.' : limit !== undefined && count > limit * 0.8 ? `${count} / ${limit} characters` : 'Enter to send · Shift + Enter for a new line'}</p><button type="submit" className="btn pri" disabled={!canType || queued || !draft.trim() || overLimit} aria-label="Send message">{busy === 'message' ? 'Sending…' : queued ? 'Queued' : 'Send'}<span aria-hidden="true">↑</span></button></div></form>}
+   {conversation?.read_only && !historical ? <div className="cv-chat-limit"><p>This part of your conversation is full. Its messages will stay available when you continue.{conversation.next_before !== null ? ' Checking earlier messages for outstanding actions.' : unfinished && ' Finish or cancel the outstanding actions above first.'}</p><button className="btn pri" type="button" disabled={Boolean(busy) || loading || historyLoading || conversation.next_before !== null || unfinished} onClick={() => {openKey.current = crypto.randomUUID(); void open();}}>Continue in a new conversation</button></div> : !historical && <form className="cv-chat-composer" onSubmit={submit} aria-busy={Boolean(busy)}><label className="cv-visually-hidden" htmlFor={`cv-chat-input-${cvId ?? 'manual'}`}>Message Pip</label><ChatInput id={`cv-chat-input-${cvId ?? 'manual'}`} ref={composer} value={draft} onChange={event => setDraft(event.target.value)} placeholder="Add context, ask a question, or correct something…" rows={1} disabled={!canType} aria-invalid={overLimit} aria-describedby="cv-chat-input-help"/><div className="cv-chat-composer-footer"><p id="cv-chat-input-help" className={queued || (limit !== undefined && count > limit * 0.8) ? undefined : 'cv-visually-hidden'}>{queued ? 'Your message will send as soon as Pip finishes.' : limit !== undefined && count > limit * 0.8 ? `${count} / ${limit} characters` : 'Enter to send · Shift + Enter for a new line'}</p><button type="submit" className="btn pri" disabled={!canType || queued || !draft.trim() || overLimit} aria-label="Send message">{busy === 'message' ? 'Sending…' : queued ? 'Queued' : 'Send'}<span aria-hidden="true">↑</span></button></div></form>}
    <p className="cv-chat-footnote">{uploadedReview ? 'Sent answers save automatically. You can return to this CV from Skills Profile.' : 'Only what you share is used. Unknown details can stay unknown.'}</p>
   </div>
   <p className="cv-visually-hidden" role="status" aria-live="polite">{announcement}</p>

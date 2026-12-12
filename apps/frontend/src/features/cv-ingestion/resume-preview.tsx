@@ -33,7 +33,7 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
  const hasDraft = useCallback(() => Array.from(drafts.values()).some(draft => draft.dirty), [drafts]);
  const [initialized,setInitialized]=useState(false);
  const [policy,setPolicy]=useState<CvPolicy|null>(null),[list,setList]=useState<CvList|null>(null),[detail,setDetail]=useState<CvDetail|null>(null),[selectedCv,setSelectedCv]=useState<CvDetail|null>(null),[declarations,setDeclarations]=useState<Declarations|null>(null);
- const [policyError,setPolicyError]=useState(''),[listError,setListError]=useState(''),[detailError,setDetailError]=useState(''),[declarationError,setDeclarationError]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [policyError,setPolicyError]=useState(''),[listError,setListError]=useState(''),[detailError,setDetailError]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [viewId,setViewId]=useState<string|null>(null),[loading,setLoading]=useState(true),[detailLoading,setDetailLoading]=useState(false),[busy,setBusy]=useState(''),[file,setFile]=useState<File|null>(null),[reuploadTarget,setReuploadTarget]=useState<CvDetail|null>(null);
  const [skillsProfile,setSkillsProfile]=useState<SkillsProfile|null>(null),[skillsError,setSkillsError]=useState('');
  const [chatWorking,setChatWorking]=useState(false);
@@ -64,7 +64,11 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
  const getKey=(body:unknown)=>{const value=JSON.stringify(body);if(mutation.current?.body!==value)mutation.current={body:value,id:crypto.randomUUID()};return mutation.current!.id;};
  const getPolicy=useCallback(async()=>{try{const value=await cvApi.policy(token,lifetime.current.signal);if(!lifetime.current.signal.aborted){setPolicy(value);setPolicyError('');}}catch(cause){if(!lifetime.current.signal.aborted)setPolicyError(errorText(cause, 'Could not load upload policy.'));}},[token]);
  const getSkillsProfile=useCallback(async()=>{try{const value=await cvApi.skillsProfile(token,lifetime.current.signal);if(!lifetime.current.signal.aborted){setSkillsProfile(value);setSkillsError('');}}catch(cause){if(!lifetime.current.signal.aborted)setSkillsError(errorText(cause, 'Could not load your skills profile.'));}},[token]);
- const getDeclarations=useCallback(async()=>{try{const value=await cvApi.declarations(token,lifetime.current.signal);if(!lifetime.current.signal.aborted){setDeclarations(value);setDeclarationError('');}}catch(cause){if(!lifetime.current.signal.aborted)setDeclarationError(errorText(cause, 'Could not load manual capabilities.'));}},[token]);
+ const getDeclarations=useCallback(async()=>{
+  const {signal}=lifetime.current;
+  const value=await cvApi.declarations(token,signal);
+  if(!signal.aborted)setDeclarations(value);
+ },[token]);
  const getList=useCallback(async()=>{
   const seq=++listSequence.current,pageCount=loadedPages.current;setListRefreshing(true);setMoreLoading(false);
   try{let value=await cvApi.list(token,lifetime.current.signal);const cursors=new Set<string>();

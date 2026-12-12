@@ -38,7 +38,7 @@ const fromCv = (detail: CvDetail | null) => response((detail?.skills ?? []).map(
 }), {...Object.fromEntries((detail?.skills ?? []).filter(skill => skill.category !== 'unspecified').map(skill => [skill.name, skill.category])), ...groups});
 const view=(detail:CvDetail|null,_profile:null=null,_declarations:null=null,assessment:Evaluation|null=null,goal=ready(),skillLevels?:SkillLevel[])=>{
  const data = fromCv(detail);
- return render(<SkillsOverview token="synthetic" skills={skillCards(data)} categories={skillCardGroups(data)} assessment={assessment} comparison={noComparison} skillLevels={skillLevels} goal={goal} goalRole="Product Manager"/>);
+ return render(<SkillsOverview token="synthetic" skills={skillCards(data)} categories={skillCardGroups(data)} assessment={assessment} comparison={noComparison} skillLevels={skillLevels} goal={goal}/>);
 };
 const chip=(name:string)=>screen.getByRole('button',{name:new RegExp(`^${name},`)});
 const dialog=(name:string)=>screen.getByRole('region',{name:`Chat with Pip about ${name}`});
@@ -372,7 +372,7 @@ it('shows only the number for assumed CV ratings on the skill chip', () => {
 
 it('keeps focus in the message box when the page re-renders while the helper is open',async()=>{
  const data=fromCv(cv([skill('SQL')]));
- const page=()=><SkillsOverview token="synthetic" skills={skillCards(data)} categories={skillCardGroups(data)} assessment={null} comparison={noComparison} goal={ready()} goalRole="Product Manager"/>;
+ const page=()=><SkillsOverview token="synthetic" skills={skillCards(data)} categories={skillCardGroups(data)} assessment={null} comparison={noComparison} goal={ready()}/>;
  const {rerender}=render(page());
  fireEvent.click(chip('SQL'));
  const box=within(dialog('SQL')).getByRole('textbox',{name:'Your message'});

@@ -55,7 +55,6 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const [workspaceChanged, setWorkspaceChanged] = useState(false);
  const evaluation = useComparison(token);
  const [text, setText] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
- const [partial, setPartial] = useState(true);
  const chatRequested = useSearchParams()?.get('chat') === '1';
  const [helperOpen, setHelperOpen] = useState(chatRequested || readChatPreference() === 'open');
  const helperDismissed = useRef(isPipChatOpen() || (!chatRequested && readChatPreference() === 'closed')); const helperTakesFocus = useRef(true);
@@ -268,7 +267,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   if (!request && !message) return;
   const shown = draftRef.current || settings.config; const empty_fields = shown ? emptyPlanFields(shown, settings.runway) : [];
   if (!request && !await saveSettings()) return;
-  const value = request || { expected_version: latest.current!.version, mutation_id: crypto.randomUUID(), message, allow_partial_assessment: partial, empty_fields };
+  const value = request || { expected_version: latest.current!.version, mutation_id: crypto.randomUUID(), message, allow_partial_assessment: true, empty_fields };
   setBusy(true); setError(''); setPending(value); pendingRef.current = value; if (!request && typed === text) setText(''); sequence.current++;
   try { await roadmapApi('/messages', token, value); const changing = !!(latest.current?.planner.active || latest.current?.planner.outline_active);
    unrecorded.current = { mutationId: value.mutation_id, subject: changing ? 'changes' : 'planning', title: changing ? 'Roadmap changes' : 'Roadmap planning', sent: value.message };
@@ -280,7 +279,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  async function generate() {
   if (!premium && workspace?.planner.outline_generated) { openPremium('roadmap_outline'); return; }
   setStarting(true);
-  try { if (await saveSettings()) await change('/planner/outlines/generate', { allow_partial_assessment: partial, auto_accept: true }); } finally { if (mounted.current) setStarting(false); }
+  try { if (await saveSettings()) await change('/planner/outlines/generate', { allow_partial_assessment: true, auto_accept: true }); } finally { if (mounted.current) setStarting(false); }
 
  }
  if (!workspace) return <section className="roadmap-adviser"><h1>Roadmap</h1>{error ? <><p role="alert">{error}</p><button className="btn" onClick={() => void load()}>Retry loading</button></> : <PageSkeleton label="Loading your planner…" cards={3}/>}</section>;
@@ -328,7 +327,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const planningError = failedOutline || failedWeek || (failedFirstWeek && workspace.operation?.kind === 'week_generate')
   ? workspace.operation?.error : failedFirstWeek?.error;
  const formConfig = settings.draft || settings.config;
- const helper = helperOpen && !blocked && !misaligned && <AdviserChat workspace={workspace} emptyFields={formConfig ? emptyPlanFields(formConfig, settings.runway) : []} text={text} setText={setText} partial={partial} setPartial={setPartial} showPartial={showRoadmap} busy={busy} running={running} frozen={frozen} editing={!!(plan || planner.outline_active)} takeFocus={helperTakesFocus.current} close={closeHelper} send={message => void send(undefined, message)}
+ const helper = helperOpen && !blocked && !misaligned && <AdviserChat workspace={workspace} emptyFields={formConfig ? emptyPlanFields(formConfig, settings.runway) : []} text={text} setText={setText} busy={busy} running={running} frozen={frozen} editing={!!(plan || planner.outline_active)} takeFocus={helperTakesFocus.current} close={closeHelper} send={message => void send(undefined, message)}
 
   retry={() => void send(workspace.operation?.error?.code === 'inputs_changed' ? { ...workspace.retry_request!, expected_version: workspace.version, mutation_id: crypto.randomUUID() } : workspace.retry_request!)} />;
  const legacy = earlier || earlierDraft;

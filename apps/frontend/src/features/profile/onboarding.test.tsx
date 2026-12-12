@@ -1,4 +1,3 @@
-import React from 'react';
 import {render,screen,fireEvent,waitFor} from '@testing-library/react';
 import {beforeEach,expect,test,vi} from 'vitest';
 import {ProfileProvider} from './profile-provider';

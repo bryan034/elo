@@ -32,7 +32,7 @@ let active:CareerWorkspace,empty:CareerWorkspace,failChat=false;
 beforeEach(()=>{
  vi.resetAllMocks();Object.defineProperty(window,'matchMedia',{configurable:true,value:()=>({matches:true,addEventListener(){},removeEventListener(){}})});search.forEach((_,key)=>search.delete(key));active=initial();research=report();empty={...active,session_id:null,kind:null,phase:'empty',current:{...active.current,goal:null},research_id:null};failChat=false;
  vi.mocked(assessmentApi).mockImplementation(async path=>path==='/context'?{ready:false,model_available:true}:{version:0,stale:false,result:null,operation:null,ready:false,issues:[]});
- vi.mocked(careerApi).mockImplementation(async(path,_token,options)=>{
+ vi.mocked(careerApi).mockImplementation(async path=>{
   if(path.includes('/opportunity-research'))return research as never;
   if(path==='/workspace/jd')return active as never;
   if(path==='/workspace/summary'){
@@ -135,6 +135,18 @@ it('keeps the imported JD chat mounted when an older workspace read returns empt
  expect(screen.queryByText(/Hi, I’m Pip, your career coach/)).toBeNull();
 });
 async function chat(){mount();await screen.findByText(closing);}
+it.each(['saved', 'jd'])('opens a %s goal with a single workspace read and reads again on a new visit', async source => {
+ if (source === 'jd') search.set('source', 'jd');
+ const reads = () => vi.mocked(careerApi).mock.calls.filter(([path]) => path === '/workspace');
+ const first = mount();
+ await screen.findByText(closing);
+ expect(reads()).toHaveLength(1);
+ first.unmount();
+ mount();
+ await screen.findByText(closing);
+ expect(reads()).toHaveLength(2);
+});
+
 it('labels the career assistant as Pip and never as elo',async()=>{
  await chat();
  expect(screen.getAllByText('Pip',{selector:'.agent-message-label'}).length).toBeGreaterThan(0);

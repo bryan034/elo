@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import Image from 'next/image';
-import { SideChatChoice } from '@/components/ui/side-chat';
+import { onSideChatChange, SideChatChoice } from '@/components/ui/side-chat';
 import { PipHelperChat } from './pip-helper-chat';
 import { onPageSideChatOpened, onPipChatOpen, setPipChatOpen } from './pip-chat-events';
 import type { PipChatSummary } from '@/lib/api/career';
@@ -33,32 +33,39 @@ export function movePosition(origin: Position, dx: number, dy: number, area: Box
  return { x: clamp(origin.x + dx / width), y: clamp(origin.y + dy / height) };
 }
 const dockGap = 12;
-const openChat = '.side-chat .helper-open .adviser-conversation, .side-chat.helper-open .adviser-conversation';
-type Dock = { maxX: number } | 'no-room' | null;
+type Dock = number | 'no-room' | null;
 
 function useChatDock(area: RefObject<HTMLDivElement | null>, toggle: RefObject<HTMLButtonElement | null>): Dock {
  const [dock, setDock] = useState<Dock>(null);
  useEffect(() => {
+  let chat: Element | null = null;
   const measure = () => {
-   const chat = document.querySelector(openChat);
    const box = area.current, pip = toggle.current;
-   let next: Dock = null;
-   if (chat && box && pip) {
-    const bounds = box.getBoundingClientRect();
-    const left = chat.getBoundingClientRect().left - dockGap - pip.offsetWidth - bounds.left;
-    next = left < 0 ? 'no-room' : { maxX: Math.min(left, Math.max(0, bounds.width - pip.offsetWidth)) };
-   }
-   setDock(current => JSON.stringify(current) === JSON.stringify(next) ? current : next);
+   if (!chat || !box || !pip) { setDock(null); return; }
+   const bounds = box.getBoundingClientRect();
+   const left = chat.getBoundingClientRect().left - dockGap - pip.offsetWidth - bounds.left;
+   setDock(left < 0 ? 'no-room' : Math.min(left, Math.max(0, bounds.width - pip.offsetWidth)));
   };
-  measure();
-  const mutations = new MutationObserver(measure);
-  mutations.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
   const sizes = new ResizeObserver(measure);
   if (area.current) sizes.observe(area.current);
   if (toggle.current) sizes.observe(toggle.current);
+  const syncPanel = () => {
+   if (chat) sizes.unobserve(chat);
+   chat?.removeEventListener('animationend', measure);
+   chat = document.querySelector('.side-chat.helper-open .adviser-conversation');
+   if (chat) sizes.observe(chat);
+   chat?.addEventListener('animationend', measure);
+   measure();
+  };
+  syncPanel();
+  const unsubscribe = onSideChatChange(syncPanel);
   window.addEventListener('resize', measure);
-  document.addEventListener('animationend', measure);
-  return () => { mutations.disconnect(); sizes.disconnect(); window.removeEventListener('resize', measure); document.removeEventListener('animationend', measure); };
+  return () => {
+   unsubscribe();
+   sizes.disconnect();
+   chat?.removeEventListener('animationend', measure);
+   window.removeEventListener('resize', measure);
+  };
  }, [area, toggle]);
  return dock;
 }
@@ -88,7 +95,7 @@ export function WorkspacePip() {
  const [dragPosition, setDragPosition] = useState<Position | null>(null);
  const [hovering, setHovering] = useState(false);
  const dock = useChatDock(area, toggle);
- const dockMaxX = dock && dock !== 'no-room' ? dock.maxX : null;
+ const dockMaxX = typeof dock === 'number' ? dock : null;
  const position = dragPosition ?? preferences.position;
  const dragging = dragPosition !== null;
  const reducedMotion = useSyncExternalStore(subscribeToMotionPreference, prefersReducedMotion, serverReducedMotion);
