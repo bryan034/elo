@@ -1,6 +1,5 @@
 "use client";
 import { BrandLogo } from '@/components/ui/brand-logo';
-import { useAutosize } from '@/components/ui/use-autosize';
 import {Fragment,useEffect,useId,useRef,useState} from 'react';
 import Link from 'next/link';
 import {useProfile} from '@/features/profile/profile-provider';
@@ -11,7 +10,8 @@ import { recordPipChat } from '@/components/layout/pip-chat-events';
 import { announceInputsChanged, useComparison } from '@/features/assessment/comparison';
 import { EvaluationHandoff, evaluationHandoffPending } from '@/features/assessment/evaluation-progress';
 import {AgentActivity,AgentMarkdown,AgentReply} from './agent-message';
-import {ChatScrollControl,useChatScroll} from './use-chat-scroll';
+import { ChatLog, useChatScroll } from '@/components/ui/use-chat-scroll';
+import { CareerComposer } from './career-composer';
 import { ChatSkeleton } from '@/components/ui/workspace-ui';
 import {ChatBubble,ThinkingReply} from './chat-bubble';
 import {JD_ROUTE} from './goal-chooser';
@@ -56,11 +56,10 @@ export function CareerDiscovery(){
 function DiscoveryConversation({token}:{token:string|undefined}){
  const [introduction,setIntroduction]=useState('');
  const [view,setView]=useState<DiscoveryView>(),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0);
- const composer=useRef<HTMLTextAreaElement>(null);
- useAutosize(composer);
  const [pending,setPending]=useState(''),[failedMessage,setFailedMessage]=useState('');
  const [resuming,setResuming]=useState(false),[confirmRestart,setConfirmRestart]=useState(false),[restartError,setRestartError]=useState('');
- const {transcript,followReply,resumeFollow,showJump,jumpToLatest,scrollProps}=useChatScroll();
+ const scroll=useChatScroll();
+ const {followReply,resumeFollow}=scroll;
  const restored=useRef<{id:string;count:number;reply:string|null}|null>(null);
  const generation=useRef(0),firstLoad=useRef(true),restartTrigger=useRef<HTMLElement|null>(null);
  const sending=useRef(false),currentView=useRef<DiscoveryView|undefined>(undefined);
@@ -139,7 +138,7 @@ function DiscoveryConversation({token}:{token:string|undefined}){
   </header>
   {showResume?<ResumeCard session={session!} covered={covered} busy={busy} onContinue={()=>setResuming(false)} onRestart={askRestart}/>:<div className="discovery-layout">
    <div className="agent-workspace">
-    <div className="agent-transcript" ref={transcript} {...scrollProps} role="log" aria-label="Career agent conversation" aria-live="polite">
+    <ChatLog layout="career" label="Career agent conversation" live="polite" scroll={scroll}>
      {introduction&&<ChatBubble role="assistant"><AgentMarkdown>{introduction}</AgentMarkdown></ChatBubble>}
      {!view&&<ChatSkeleton label="Opening career discovery…"/>}
      {view&&!view.available&&<p role="alert">Discovery needs the configured AI model and web search. Saved progress remains available.</p>}
@@ -155,12 +154,9 @@ function DiscoveryConversation({token}:{token:string|undefined}){
      {session?.status==='waiting'&&!researchUnderway(session)&&<ChatBubble role="assistant"><AgentActivity label={session.limit_scope==='user'?'Waiting for the AI service to resume':`${session.provider==='compatible'?'The AI service':session.provider||'Research provider'} is rate limiting requests`} detail={`Resuming in ${seconds} seconds. You can keep chatting.`}/></ChatBubble>}
      {session?.status==='failed'&&<div role="alert" className="goal-error"><p>Research could not finish. Choose a direction again to retry.</p></div>}
      {error&&<div role="alert" className="goal-error"><p>{error}</p>{failedMessage&&<><p>Message not sent: {failedMessage}</p><button className="btn ghost sm" disabled={busy} onClick={()=>void send(failedMessage,true)}>Retry message</button></>}<button className="btn ghost sm" disabled={busy} onClick={()=>setReload(v=>v+1)}>Reload saved progress</button></div>}
-    </div>
-    <ChatScrollControl visible={showJump} onClick={jumpToLatest}/>
-    <form className="agent-composer" onSubmit={e=>{e.preventDefault();void send();}}>
-     <div className="agent-compose-row"><textarea ref={composer} rows={1} id="discovery-message" aria-label="Message Pip" maxLength={600} placeholder="Tell Pip more, or ask about a direction…" value={message} onChange={e=>setMessage(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}}/><button className="btn pri" aria-label="Send message" disabled={busy||!message.trim()||!view?.available}>↑</button></div>
-     <p className="cv-visually-hidden">Enter to send · Shift+Enter for a new line</p>
-    </form>
+    </ChatLog>
+    <CareerComposer id="discovery-message" message={message} onChange={setMessage} onSend={()=>void send()}
+     placeholder="Tell Pip more, or ask about a direction…" canSend={!busy&&!!view?.available}/>
    </div>
    <KnowledgeRail topics={topics} covered={covered} session={session??null}/>
   </div>}

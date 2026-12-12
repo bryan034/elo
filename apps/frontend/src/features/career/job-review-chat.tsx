@@ -1,9 +1,10 @@
 "use client";
+import { researchPending } from './research-pending';
 import { CareerResearchNotice } from './career-research-notice';
 import { BrandLogo } from '@/components/ui/brand-logo';
-import { useAutosize } from '@/components/ui/use-autosize';
 import {ChatBubble,ThinkingReply} from './chat-bubble';
-import {ChatScrollControl,useChatScroll} from './use-chat-scroll';
+import { ChatLog, useChatScroll } from '@/components/ui/use-chat-scroll';
+import { CareerComposer, CHAT_LIMIT } from './career-composer';
 import {useEffect,useRef,useState} from 'react';
 import {useRouter,useSearchParams} from 'next/navigation';
 import {useProfile} from '@/features/profile/profile-provider';
@@ -17,26 +18,22 @@ import { usePipHandoff } from '@/lib/pip-handoff';
 import { recordPipChat } from '@/components/layout/pip-chat-events';
 import { isPremiumRequired } from '@/lib/api/premium';
 import { isGoalLimit } from '@/lib/api/career';
-import { CareerSetupFooter } from './career-setup-footer';
+import { CareerSetupPage, CareerSetupProgress } from './career-setup-progress';
 import { FindingsClosing, GoalFindings, hasResearchFindings } from './goal-findings';
-import { ProcessingCard, hasFailedTask, type ProgressTask } from '@/components/ui/processing-card';
+import { hasFailedTask, type ProgressTask } from '@/components/ui/processing-card';
 import { useComparison } from '@/features/assessment/comparison';
 import { EvaluationHandoff, evaluationHandoffPending } from '@/features/assessment/evaluation-progress';
 import '@/styles/goal.css';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 
-const CHAT_LIMIT=600;
 type QueuedMessage={id:string;input:string;key:string;body?:string;session?:string|null};
-function researchPending(workspace:CareerWorkspace){
- return ['research_pending','researching','waiting_quota'].includes(workspace.phase);
-}
 function reportPending(research:OpportunityView){
  return research.finished===false||['pending','running'].includes(research.status)||Object.values(research.categories).some(category=>category&&['pending','running'].includes(category.status));
 }
 function responseReady(workspace:CareerWorkspace,research?:OpportunityView){
  return !!workspace.current.goal&&(['ready','research_failed'].includes(workspace.phase)&&!hasFailedTask(workspace.tasks||[]))&&!!research&&research.career_target_id===workspace.current.goal._id&&research.research_id===workspace.research_id&&research.finished!==false&&['completed','partial','failed'].includes(research.status)&&Object.values(research.categories).every(category=>category&&!['pending','running'].includes(category.status));
 }
-export function JobReviewChat(){
+export function JobReviewChat({ initialWorkspace }: { initialWorkspace?: CareerWorkspace }){
  const {confirm,dialog}=useConfirm();
  const {token}=useProfile(),session=useCareerSession(),router=useRouter(),params=useSearchParams();
  const [setupRun,setSetupRun]=useState(()=>!!session.jd||params.get('source')==='jd');
@@ -50,7 +47,8 @@ export function JobReviewChat(){
  const [workspace,setWorkspace]=useState<CareerWorkspace>(),[busy,setBusy]=useState(false),[error,setError]=useState(''),[code,setCode]=useState('');
  const workspaceRef=useRef<CareerWorkspace|undefined>(undefined);workspaceRef.current=workspace;
  const [reload,setReload]=useState(0),[pendingMessage,setPendingMessage]=useState<string|null>(null);
- const {transcript,followReply,resumeFollow,showJump,jumpToLatest,scrollProps}=useChatScroll({startFollowing:setupRun});
+ const scroll=useChatScroll({startFollowing:setupRun});
+ const {followReply,resumeFollow}=scroll;
  const [operation,setOperation]=useState<CareerOperation|null>(null);
  const [extractionSteps,setExtractionSteps]=useState<string[]>([]);
  const [failedTasks,setFailedTasks]=useState<ProgressTask[]>([]);
@@ -74,7 +72,6 @@ export function JobReviewChat(){
  const queue=useRef<QueuedMessage[]>([]),failedJobs=useRef(new Map<string,QueuedMessage>());
  const [queueRevision,setQueueRevision]=useState(0);
  const composer=useRef<HTMLTextAreaElement>(null);
- useAutosize(composer);
  const turnsRef=useRef(turns);turnsRef.current=turns;
  const sending=useRef(false);
  const [failedMessage,setFailedMessage]=useState('');
@@ -128,7 +125,13 @@ export function JobReviewChat(){
   if(!token)return;const abort=new AbortController();controller.current=abort;setBusy(true);setError('');setCode('');
   void (async()=>{try{
    const jd=source.current;
-   const value=jd?await careerOperation<CareerWorkspace>('/workspace/jd',token,{signal:abort.signal,method:'POST',headers:{'Idempotency-Key':key.current},body:JSON.stringify({text:jd.text,source_url:jd.url||null,source_kind:jd.kind})},operationProgress):await careerApi<CareerWorkspace>('/workspace',token,{signal:abort.signal});
+   const value = jd
+    ? await careerOperation<CareerWorkspace>('/workspace/jd', token, {
+       signal: abort.signal, method: 'POST', headers: { 'Idempotency-Key': key.current },
+       body: JSON.stringify({ text: jd.text, source_url: jd.url || null, source_kind: jd.kind }),
+      }, operationProgress)
+    : reload === 0 && initialWorkspace ? initialWorkspace
+    : await careerApi<CareerWorkspace>('/workspace', token, { signal: abort.signal });
    if(abort.signal.aborted)return;
    if(!workspaceRef.current&&researchPending(value)){setSetupRun(true);resumeFollow();}
    receive(value);
@@ -188,22 +191,13 @@ export function JobReviewChat(){
   else void retry();
  }
  if(processing||awaitingEvaluation){
-  return <section className="page on goal-overview career-briefing" aria-busy={!setupFailed}>
-   <section className="briefing-target goal-header" aria-label="Your target role">
-    <div className="briefing-target-copy"><p className="briefing-eyebrow">Working towards</p><h1>{goal?.role||'Working out your career goal'}</h1></div>
-    <div className="briefing-target-actions"><button type="button" className="btn goal-header-btn" onClick={()=>router.push('/career-goal')}>← Career Goal</button></div>
-   </section>
-   {awaitingEvaluation?<EvaluationHandoff dark comparison={evaluation} title="Updating your skills evaluation"
-    footer={<p>Your goal conversation will open when Pip finishes comparing your skills.</p>}/>
-   :<ProcessingCard dark title="Skills needed" tasks={tasks} estimateMinutes={5}
-    retry={{onRetry:retrySetup,disabled:busy||(!setupFailed&&hasFailedTask(tasks))}}
-    footer={<CareerSetupFooter tasks={tasks}>
-     {connectionIssue&&<p>Connection interrupted. Reconnecting to task updates…</p>}
-     <p>You can leave this page while Pip keeps working.</p>
-    </CareerSetupFooter>}>
-    {setupFailed&&error&&<p role="alert">{error}</p>}
-   </ProcessingCard>}
-  </section>;
+  return <CareerSetupPage role={goal?.role} busy={!setupFailed} onBack={()=>router.push('/career-goal')}>
+   {awaitingEvaluation
+    ? <EvaluationHandoff dark comparison={evaluation} title="Updating your skills evaluation"
+       footer={<p>Your goal conversation will open when Pip finishes comparing your skills.</p>}/>
+    : <CareerSetupProgress tasks={tasks} error={setupFailed ? error : undefined} reconnecting={connectionIssue}
+       retry={{onRetry:retrySetup,disabled:busy||(!setupFailed&&hasFailedTask(tasks))}}/>}
+  </CareerSetupPage>;
  }
  return <section className="page on career-agent-page goal-chat-screen">
   {dialog}
@@ -215,7 +209,7 @@ export function JobReviewChat(){
   <div className="agent-workspace">
    {workspace?.phase==='empty'&&<p role="status">No job description is available. Import a JD from Career Goal or explore a direction.</p>}
 
-   <div ref={transcript} className="agent-transcript" {...scrollProps} role="log" aria-label="Career agent conversation" aria-live="polite">
+   <ChatLog layout="career" label="Career agent conversation" live="polite" scroll={scroll}>
     {connectionIssue&&<p role="status" className="small">Connection interrupted. Reconnecting to task updates…</p>}
     {!ready&&<AgentProgress steps={[...extractionSteps,...(activeOperation?.activities||[]),...(workspace?.activities||[])]}/>}
     <ChatBubble role="assistant" key="initial-answer">
@@ -233,10 +227,17 @@ export function JobReviewChat(){
      ?<ChatBubble role="assistant"><AgentActivity label={waitLabel} detail={`Resuming automatically in ${secondsLeft} seconds.`}/></ChatBubble>
      :<ThinkingReply><AgentProgress steps={activeOperation?.activities||[]}/>{activeOperation?.status==='repairing'&&<p className="small">Refining the response…</p>}</ThinkingReply>:turn.failed?<p className="small">Message failed. <button type="button" className="btn ghost sm" onClick={()=>send(turn.message,turn.id)}>Retry message</button></p>:null}</div>)}
     {error&&<AgentRecovery message={error} code={code} seconds={retryAt?secondsLeft:undefined} disabled={busy||chatCooldown} onRetry={()=>{if(source.current)setReload(v=>v+1);else if(failedMessage)void send(failedMessage);else if(goal&&message.trim())void send();else if(researchReady&&!ready)setSummaryRetry(v=>v+1);else if(loadingResearch)setResearchRetry(v=>v+1);else void retry();}}/>}
-   </div>
-   <ChatScrollControl visible={showJump} onClick={jumpToLatest}/>
+   </ChatLog>
    {ready&&!refining.current&&<div className="agent-starter-prompts">{['What should I learn first?','How do I prepare for this interview?'].map(prompt=><button type="button" className="chip" key={prompt} onClick={()=>choosePrompt(prompt)}>{prompt}</button>)}</div>}
-   <form className="agent-composer" onSubmit={e=>{e.preventDefault();void send();}}>{queuedTurns.length>0&&<ul className="agent-queue" aria-label="Queued messages">{queuedTurns.map(turn=><li key={turn.id} className="agent-queued"><span className="agent-queued-text">{turn.message}</span><span className="agent-queued-note">Sends when Pip finishes</span><button type="button" className="agent-queued-remove" aria-label={`Remove queued message: ${turn.message}`} onClick={()=>removeQueued(turn.id)}>×</button></li>)}</ul>}<div className="agent-compose-row"><textarea ref={composer} rows={1} aria-label="Message Pip" placeholder="Ask a question or describe a change to your career goal…" value={message} maxLength={CHAT_LIMIT} onChange={e=>setMessage(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}}/><button className="btn pri" aria-label="Send message" disabled={!token||!message.trim()}>↑</button></div><p className="cv-visually-hidden">Enter to send · Shift+Enter for a new line</p></form>
+   <CareerComposer inputRef={composer} message={message} onChange={setMessage} onSend={()=>send()}
+    placeholder="Ask a question or describe a change to your career goal…" canSend={!!token}
+    before={queuedTurns.length>0&&<ul className="agent-queue" aria-label="Queued messages">
+     {queuedTurns.map(turn=><li key={turn.id} className="agent-queued">
+      <span className="agent-queued-text">{turn.message}</span>
+      <span className="agent-queued-note">Sends when Pip finishes</span>
+      <button type="button" className="agent-queued-remove" aria-label={`Remove queued message: ${turn.message}`} onClick={()=>removeQueued(turn.id)}>×</button>
+     </li>)}
+    </ul>}/>
    <p className="goal-chat-footnote">Your goal and research save automatically. You can return to this conversation from Career Goal.</p>
   </div>
  </section>;

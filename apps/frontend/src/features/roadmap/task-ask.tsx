@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from 'react';
+import { ChatLog } from '@/components/ui/use-chat-scroll';
 import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatPanel, SideChatReplies, SideChatThinking } from '@/components/ui/side-chat';
 import { notifyPageSideChatOpened, recordPipChat } from '@/components/layout/pip-chat-events';
 import { useProfile } from '@/features/profile/profile-provider';
@@ -56,7 +57,7 @@ export function TaskAsk({ session, actions, onClose }: { session: Session; actio
 
  return <SideChatPanel label="Ask Pip about this task" overlay onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
   <SideChatHeader context={session.title} contextIsTitle onClose={onClose} />
-  <div className="adviser-messages" ref={log} role="log" aria-label="Messages about this task" aria-live="polite">
+  <ChatLog layout="side" label="Messages about this task" live="polite" logRef={log}>
    <SideChatMessage from="pip">What would you like to know about <strong>{session.title}</strong>?</SideChatMessage>
    {turns.map((turn, index) => <SideChatMessage key={index} from={turn.role === 'pip' ? 'pip' : 'you'}>{turn.content}</SideChatMessage>)}
    {busy && <SideChatThinking />}
@@ -65,7 +66,7 @@ export function TaskAsk({ session, actions, onClose }: { session: Session; actio
     <SideChatReplies><button type="button" className="solid" onClick={() => void send(turns)}>Try again</button></SideChatReplies>
    </>}
    {!busy && suggestions.length > 0 && <SideChatReplies>{suggestions.map(question => <button key={question} type="button" onClick={() => ask(question)}>{question}</button>)}</SideChatReplies>}
-  </div>
+  </ChatLog>
   <SideChatComposer id={`ask-${session.id}`} label="Your question about this task" value={text} onChange={setText} onSend={() => ask(text)} canSend={!!text.trim() && !busy} maxLength={QUESTION_LIMIT} inputRef={input} />
  </SideChatPanel>;
 }

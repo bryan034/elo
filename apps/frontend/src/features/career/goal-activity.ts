@@ -1,4 +1,5 @@
 "use client";
+import { researchPending } from './research-pending';
 import { useEffect, useState } from 'react';
 import { careerApi, CareerApiError, type CareerWorkspace, type DiscoverySession, type WorkspaceProgress } from '@/lib/api/career';
 import type { CareerOperation } from '@/lib/api/career-operation';
@@ -10,7 +11,6 @@ type Result = 'working' | 'idle' | 'failed';
 
 const POLL_MS = 5000;
 const storageKey = (owner: string) => `elo-goal-activity:${owner}`;
-const WORKING_PHASES: CareerWorkspace['phase'][] = ['research_pending', 'researching', 'waiting_quota'];
 const rejected = new Set<string>();
 
 function read(owner: string): GoalActivity {
@@ -55,7 +55,7 @@ async function check(owner: string, token: string, pathname: string, signal: Abo
  if (extracting !== 'idle') return extracting;
  const results = await Promise.allSettled([
   careerApi<WorkspaceProgress>('/workspace/progress', token, { signal }).then((value): Result =>
-   WORKING_PHASES.includes(value.phase) ? 'working' : value.phase === 'research_failed' ? 'failed' : 'idle'),
+   researchPending(value) ? 'working' : value.phase === 'research_failed' ? 'failed' : 'idle'),
   careerApi<{ session?: DiscoverySession | null }>('/discoveries/current', token, { signal }).then(({ session }): Result =>
    session && researchUnderway(session) ? 'working' : session?.status === 'failed' ? 'failed' : 'idle'),
  ]);

@@ -9,6 +9,7 @@ import { loadRoadmap } from '@/lib/api/workspace-summary';
 import { errorText } from '@/lib/errors';
 import { formatDate } from '@/lib/format';
 import { notifyPageSideChatOpened, onPipChatShown, recordPipChat } from '@/components/layout/pip-chat-events';
+import { ChatLog } from '@/components/ui/use-chat-scroll';
 import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatPanel, SideChatReplies, SideChatStatus, SideChatThinking } from '@/components/ui/side-chat';
 import { announceInputsChanged, type Comparison } from './comparison';
 import { formatLevel, levelText, ratingExplanation } from './levels';
@@ -25,7 +26,7 @@ export type TalkSkill = {
  subSkills?: { name: string; canonicalId?: string | null }[];
 };
 type Props = {
- skill: TalkSkill | null; onClose: () => void; token?: string; goalLabel?: string; comparison: Comparison;
+ skill: TalkSkill | null; onClose: () => void; token?: string; comparison: Comparison;
 
  mode?: 'talk' | 'build'; onRoadmapChanged?: () => void;
 };
@@ -95,7 +96,7 @@ export function TalkItThrough(props: Props) {
  </SideChatPanel>;
 }
 
-function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged }: Props & { skill: TalkSkill }) {
+function Conversation({ skill, onClose, token, mode, onRoadmapChanged }: Props & { skill: TalkSkill }) {
  const [messages, setMessages] = useState<Message[]>([]), [past, setPast] = useState<Message[] | null>(token ? null : []);
  const [replies, setReplies] = useState<Reply[]>([]);
  const [draft, setDraft] = useState(''), [busy, setBusy] = useState(false);
@@ -124,7 +125,6 @@ function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged
  const remember = () => { talked.current = true; };
  useEffect(() => { if (!busy && past !== null) record(); }, [past, messages, busy]);
  useEffect(() => () => record(), []);
- const done = (): Reply[] => [{ label: 'Close', solid: true, run: onClose }];
 
  async function share(what: string, again = false) {
   if (!token || busy) return;
@@ -239,7 +239,7 @@ function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged
   if (value && !busy) void share(value);
  }
  return <>
-  <div className="adviser-messages" ref={list} role="log" aria-label="Messages with Pip">
+  <ChatLog layout="side" label="Messages with Pip" logRef={list}>
    <SideChatMessage from="pip" className="adviser-opening-turn"><div className="adviser-opening">
     <h3>{skill.level == null ? `Why isn’t ${skill.name} rated?` : `Why is ${skill.name} ${skill.estimated ? 'estimated at' : 'rated'} ${formatLevel(skill.level)} out of 10?`}</h3>
     <p>{ratingReason(skill)}{skill.target != null ? ` Target: ${formatLevel(skill.target)}.` : ''}</p>
@@ -259,7 +259,7 @@ function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged
    {!!replies.length && <SideChatReplies>{replies.map(reply => reply.href
     ? <Link key={reply.label} className={reply.solid ? 'solid' : undefined} href={reply.href}>{reply.label}</Link>
     : <button key={reply.label} type="button" className={reply.solid ? 'solid' : undefined} disabled={busy} onClick={reply.run}>{reply.label}</button>)}</SideChatReplies>}
-  </div>
+  </ChatLog>
   <SideChatComposer id={`skill-chat-${skill.key}`} label="Your message" value={draft} onChange={setDraft} onSend={send} canSend={!!draft.trim() && !busy} disabled={busy} maxLength={1800} inputRef={input} />
  </>;
 }

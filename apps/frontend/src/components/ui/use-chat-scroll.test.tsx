@@ -1,6 +1,6 @@
 import {act,fireEvent,render,screen} from '@testing-library/react';
 import {expect,it,vi} from 'vitest';
-import {ChatScrollControl,useChatScroll} from './use-chat-scroll';
+import {ChatLog,ChatScrollControl,useChatScroll} from './use-chat-scroll';
 
 it('preserves the reading position during new content and follows again only after returning to latest',()=>{
  let height=1000;
@@ -41,4 +41,30 @@ it('follows again from the next message after the reader sends while scrolled aw
  fireEvent.click(screen.getByText('send'));
  height=1300;view.rerender(<Chat text="reply"/>);
  expect(scroll).toHaveBeenLastCalledWith({top:1300,behavior:'instant'});
+});
+
+it('continues following when the next chunk arrives before the last scroll event', () => {
+ let height = 700;
+ function Chat({ text }: { text: string }) {
+  const scroll = useChatScroll();
+  return <ChatLog layout="career" label="Replies" scroll={scroll}>{text}</ChatLog>;
+ }
+ const view = render(<Chat text="First"/>);
+ const log = screen.getByRole('log');
+ Object.defineProperties(log, {
+  clientHeight: { value: 300 }, scrollHeight: { get: () => height },
+  scrollTo: { value: () => { log.scrollTop = height - 300; } },
+ });
+ view.rerender(<Chat text="First chunk"/>);
+ expect(log.scrollTop).toBe(400);
+ height = 900;
+ fireEvent.scroll(log);
+ view.rerender(<Chat text="First chunk and more"/>);
+ expect(log.scrollTop).toBe(600);
+ expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeNull();
+ log.scrollTop = 450;
+ fireEvent.scroll(log);
+ view.rerender(<Chat text="Another chunk"/>);
+ expect(log.scrollTop).toBe(450);
+ expect(screen.getByRole('button', { name: 'Jump to latest' })).toBeVisible();
 });

@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { ChatLog } from '@/components/ui/use-chat-scroll';
 import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatPanel, SideChatReplies, SideChatThinking } from '@/components/ui/side-chat';
 import { deviceTimeZone } from '@/features/profile/planning-preferences';
 import { useProfile } from '@/features/profile/profile-provider';
@@ -227,7 +228,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
 
  return <SideChatPanel id={id} label="Ask Pip for help" className="workspace-pip-chat">
   <SideChatHeader context={chat?.title ?? 'Online'} contextIsTitle={!!chat} note="Ask me about this page or anything in elo." onClose={() => onClose(true)} menu={menu} />
-  <div className="adviser-messages" ref={log} role="log" aria-label="Messages with Pip">
+  <ChatLog layout="side" label="Messages with Pip" logRef={log}>
    <SideChatMessage from="pip">{pipGreeting}</SideChatMessage>
    {entries.map(entry => entry.from === 'alert'
     ? <p key={entry.id} className="side-chat-note alert" role="alert">{entry.text}</p>
@@ -262,7 +263,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
     <button type="button" disabled={busy} onClick={() => void ask(pageQuestion)}>What can I do here?</button>
     {quickReplies.filter(option => featureFlags.jobs || option.destination.target !== 'jobs').map(option => <button key={option.label} type="button" disabled={busy} onClick={() => choose(option)}>{option.label}</button>)}
    </SideChatReplies>}
-  </div>
+  </ChatLog>
   <SideChatComposer id={composerId} label="Tell Pip what you need" value={draft} onChange={setDraft} onSend={() => void ask(draft.trim())}
    canSend={!!draft.trim() && !busy && !!token && history === 'ready'} maxLength={1000} inputRef={input} />
  </SideChatPanel>;

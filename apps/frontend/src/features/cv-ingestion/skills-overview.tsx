@@ -20,18 +20,17 @@ export const missingGoalSkills = (active: ReviewSkill[], outcomeOf: (item: Revie
  active.filter(item => !linkedProfileSkills(item, outcomeOf(item), skills).length)
   .filter((item, index, list) => list.findIndex(other => namesSkill([other], { name: item.name, canonicalId: item.canonical_skill_id })) === index);
 
-export function SkillsOverview({ token, skills, categories, assessment, comparison, skillLevels, goal, goalRole, onChanged }: {
+export function SkillsOverview({ token, skills, categories, assessment, comparison, skillLevels, goal, onChanged }: {
  token?: string; skills: Skill[]; categories: Record<string, string>; assessment?: Evaluation | null; comparison: Comparison; skillLevels?: SkillLevel[] | null;
- goal?: CurrentGoal; goalRole?: string; onChanged?: () => void;
+ goal?: CurrentGoal; onChanged?: () => void;
 }) {
  const [ratings, setRatings] = useState<SkillRatings | null>(null), [showAll, setShowAll] = useState(false), [talking, setTalking] = useState<string | null>(null);
- const [ratingVersion, setRatingVersion] = useState(0);
  useEffect(() => {
   if (!token) return;
   const abort = new AbortController();
   skillRatings(token, abort.signal).then(value => { if (!abort.signal.aborted) setRatings(value); }).catch(() => { if (!abort.signal.aborted) setRatings(null); });
   return () => abort.abort();
- }, [token, ratingVersion, comparison.current?.version]);
+ }, [token, comparison.current?.version]);
  const own = useMemo(() => new Map((ratings?.ratings ?? []).map(rating => [rating.key, rating.score])), [ratings]);
  const compared = !!assessment;
  const goalSkills = useMemo(() => goal?.goal?.skills ?? [], [goal]);
@@ -67,7 +66,7 @@ export function SkillsOverview({ token, skills, categories, assessment, comparis
   if (parent && layers.has(parent)) return [];
   const status = skillStatus(skill, assessment);
   const goalTarget = parent && parent.priority !== 'conflicting' ? parent.competence_target?.level ?? null : null;
-  const target = (goalRelevant(status.relevance) ? status.need ?? null : null) ?? goalTarget;
+  const target = goalRelevant(status.relevance) ? status.need ?? goalTarget : goalTarget;
   return [{ ...shown(skill, status), skill, status, target, parent }];
  });
  const missing = missingGoalSkills(legacy, outcomeOf, skills)
@@ -224,6 +223,6 @@ export function SkillsOverview({ token, skills, categories, assessment, comparis
     </div>}
    </section>;
   })}
-  <TalkItThrough skill={talkSkill} onClose={() => setTalking(null)} token={token} goalLabel={goalRole} comparison={comparison} onRoadmapChanged={onChanged}/>
+  <TalkItThrough skill={talkSkill} onClose={() => setTalking(null)} token={token} comparison={comparison} onRoadmapChanged={onChanged}/>
  </section>;
 }

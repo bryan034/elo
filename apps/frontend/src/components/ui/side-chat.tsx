@@ -1,11 +1,23 @@
-import { useEffect, useId, useImperativeHandle, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { PipAvatar, PipThinkingLabel } from './pip-chat';
-import { useAutosize } from './use-autosize';
+import { ChatInput } from './chat-input';
 import '@/styles/side-chat.css';
+
+const panelChange = 'elo:side-chat-panel-change';
+
+export function onSideChatChange(listener: () => void) {
+ window.addEventListener(panelChange, listener);
+ return () => window.removeEventListener(panelChange, listener);
+}
 
 export function SideChatPanel({ id, label, panelRef, overlay, className, onKeyDown, children }: {
  id?: string; label: string; panelRef?: Ref<HTMLElement>; overlay?: boolean; className?: string; onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void; children: ReactNode;
 }) {
+ useEffect(() => {
+  const notify = () => { window.dispatchEvent(new Event(panelChange)); };
+  notify();
+  return notify;
+ }, []);
  const classes = ['side-chat side-chat-dock helper-open', overlay && 'side-chat-overlay', className].filter(Boolean).join(' ');
  return <div className={classes}>
   <section id={id} ref={panelRef} className="adviser-conversation" aria-label={label} onKeyDown={onKeyDown}>{children}</section>
@@ -82,11 +94,17 @@ export function SideChatComposer({ id, label, value, onChange, onSend, canSend, 
  id: string; label: string; value: string; onChange: (value: string) => void; onSend: () => void; canSend: boolean;
  disabled?: boolean; maxLength?: number; inputRef?: Ref<HTMLTextAreaElement>;
 }) {
- const input = useRef<HTMLTextAreaElement>(null);
- useImperativeHandle(inputRef, () => input.current!, []);
- useAutosize(input);
  return <form className="adviser-composer" onSubmit={(event: FormEvent) => { event.preventDefault(); if (canSend) onSend(); }}>
-  <label htmlFor={id} className="cv-visually-hidden">{label}</label><div className="adviser-compose-box"><div className="adviser-compose-row"><textarea ref={input} id={id} rows={1} maxLength={maxLength} value={value} disabled={disabled} onChange={event => onChange(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder="Ask Pip anything" /><button type="submit" className="adviser-send" aria-label="Send message" disabled={!canSend}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg></button></div>
-   <span className="cv-visually-hidden">Enter to send · Shift+Enter for a new line</span></div>
+  <label htmlFor={id} className="cv-visually-hidden">{label}</label>
+  <div className="adviser-compose-box">
+   <div className="adviser-compose-row">
+    <ChatInput ref={inputRef} id={id} maxLength={maxLength} value={value} disabled={disabled}
+     onChange={event => onChange(event.target.value)} placeholder="Ask Pip anything"/>
+    <button type="submit" className="adviser-send" aria-label="Send message" disabled={!canSend}>
+     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
+    </button>
+   </div>
+   <span className="cv-visually-hidden">Enter to send · Shift+Enter for a new line</span>
+  </div>
  </form>;
 }
