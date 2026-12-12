@@ -615,10 +615,3 @@ it('does not shrink the travel area on career chat pages, so every page reaches 
  expect(css).toMatch(/\.workspace-pip:not\(\[data-placed\]\) \.workspace-pip-toggle \{\s*top: calc\(100% - var\(--pip-size\) - var\(--pip-rest\)\);/);
 });
 
-it('hands a planning request to Roadmap with the user’s preferences', async () => {
- vi.mocked(routePipMessage).mockResolvedValue({ ...answered('Check your preferences.'), plan_next_week: true });
- open();
- type('Plan next week around my SQL interview');
- await waitFor(() => expect(push).toHaveBeenCalledWith('/roadmap'));
- expect(JSON.parse(sessionStorage.getItem('elo.pip.handoff')!)).toMatchObject({ target: 'plan_next_week', message: 'Plan next week around my SQL interview' });
-});

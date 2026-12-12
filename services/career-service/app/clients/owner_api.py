@@ -5,7 +5,7 @@ from http import HTTPStatus
 
 WRITE_TIMEOUT_SECONDS = 15
 MAX_ERROR_BYTES = 16 * 1024
-DETAIL_LIMIT = 160
+DETAIL_LIMIT = 300
 
 
 class UpstreamRejected(Exception):

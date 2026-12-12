@@ -16,7 +16,7 @@ function Choices<T extends string>({ name, options, value, pick }: { name: strin
  </label>)}</div>;
 }
 
-export function WeekDialog({ title, close, children, fromChat }: { title: string; close: () => void; children: ReactNode; fromChat: boolean }) {
+export function WeekDialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
  const dialog = useRef<HTMLDialogElement>(null);
  const id = useId();
  useLayoutEffect(() => {
@@ -24,7 +24,7 @@ export function WeekDialog({ title, close, children, fromChat }: { title: string
   node.showModal();
   return () => node.close();
  }, []);
- return <dialog ref={dialog} className="week-dialog" data-chat={fromChat || undefined} aria-labelledby={id}
+ return <dialog ref={dialog} className="week-dialog" aria-labelledby={id}
   onCancel={event => { event.preventDefault(); close(); }} onKeyDown={event => event.stopPropagation()}>
   <div className="checkin-head">
    <img src="/brand/pip-avatar.svg" width={40} height={40} alt="" />
@@ -35,11 +35,11 @@ export function WeekDialog({ title, close, children, fromChat }: { title: string
  </dialog>;
 }
 
-export function WeekCheckin({ planThis, unfinished, focus, disabled, tokens, buyMore, submit, close, message, error }: {
+export function WeekCheckin({ planThis, unfinished, focus, disabled, tokens, buyMore, submit, close, error }: {
  planThis: boolean; unfinished: NonNullable<WeekPlanning['unfinished']>; focus?: string | null; disabled: boolean;
- tokens?: number; buyMore?: () => void; submit: (feedback: WeekFeedback) => void; close: () => void; message?: string; error?: string;
+ tokens?: number; buyMore?: () => void; submit: (feedback: WeekFeedback) => void; close: () => void; error?: string;
 }) {
- const [answers, setAnswers] = useState<WeekFeedback>({ ...EMPTY, note: message?.slice(0, 500) ?? '' });
+ const [answers, setAnswers] = useState<WeekFeedback>(EMPTY);
  const id = useId();
  const answer = (change: Partial<WeekFeedback>) => setAnswers(current => ({ ...current, ...change }));
  const upcoming = planThis ? 'this week' : 'next week';

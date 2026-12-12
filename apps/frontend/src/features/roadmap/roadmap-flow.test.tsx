@@ -604,9 +604,13 @@ it('opens Pip as a messaging thread with Pip’s turns on the left and yours on 
  fireEvent.click(within(chat).getByRole('button', { name: 'Close chat with Pip' }));
 });
 
-it('opens the helper when a saved message failed, so it can be retried', async () => {
+it('keeps the helper closed when a saved message failed, and offers the retry once opened', async () => {
  const state = workspace({ operation: { id: 'm', status: 'failed', stage: 'failed', error: { code: 'model', detail: 'The helper could not answer.' } }, retry_request: { expected_version: 0, mutation_id: 'm', message: 'Hello', allow_partial_assessment: false } });
  serve(state); render(<RoadmapPlanner />);
+ await screen.findByRole('heading', { name: 'Roadmap' });
+ expect(screen.queryByRole('textbox', { name: 'Ask for a change' })).toBeNull();
+ expect(screen.queryByRole('button', { name: 'Retry saved message' })).toBeNull();
+ await openHelper();
  expect(await screen.findByRole('button', { name: 'Retry saved message' })).toBeVisible();
 });
 
@@ -1322,26 +1326,6 @@ it('opens the chat helper through Plan settings to request edits', async () => {
  fireEvent.change(box, { target: { value: 'Move Wednesday to Thursday.' } });
  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
  await waitFor(() => expect(calls('/messages')[0][2]).toMatchObject({ message: 'Move Wednesday to Thursday.' }));
-});
-
-it('opens the next-week check-in once for a new adviser request without generating', async () => {
- asPremium();
- const state = withActive(roadmap(), { week_planning: { action: 'plan_next', week_start: '2030-01-14', available: true, plan_day: '2030-01-13', week_done: false, unfinished_count: 0 } });
- serve(state, { '/workspace': () => ({ ...state }), '/messages': ({ mutation_id }: { mutation_id: string }) => {
-  state.messages = [{ id: mutation_id + ':reply', role: 'assistant', content: 'Check your preferences.', plan_next_week: true, created_at: '2030-01-09' }];
-  return { version: 2, operation: null };
- } });
- const first = render(<RoadmapPlanner />);
- await openHelper();
- fireEvent.change(screen.getByRole('textbox', { name: 'Ask for a change' }), { target: { value: 'Plan next week around SQL' } });
- fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
- const dialog = await screen.findByRole('dialog', { name: 'Plan next week' });
- expect(within(dialog).getByRole('textbox')).toHaveValue('Plan next week around SQL');
- expect(calls('/planner/weeks/generate')).toHaveLength(0);
- first.unmount();
- render(<RoadmapPlanner />);
- await screen.findByRole('button', { name: 'Plan next week' });
- expect(screen.queryByRole('dialog', { name: 'Plan next week' })).toBeNull();
 });
 
 it('labels partial research in the settings helper while allowing a plan change', async () => {

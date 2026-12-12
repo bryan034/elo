@@ -7,6 +7,7 @@ from elo_shared.runtime import Problem, stamp
 from elo_shared.skills import normalize
 from app.planning.capacity import to_clock
 from app.planning.chat_weeks import day_label
+from app.planning.curate import ASK_FOR_DETAILS
 from app.planning.practice import known_skills
 from app.planning.sessions import add_session, calendar, day_options, locate, move_sessions, remove_task, session_views, skip_session
 from app.planning.state import planner_state
@@ -81,13 +82,26 @@ async def save_chat_plan(app,plan,account,pending):
     plan.update(updated_at=stamp(),request_hash=pending['hash'])
     return await thread(app.state.store.save_result,account['id'],plan)
 
-async def act_from_chat(app,row,account,source,actions,listed,visible=None):
+def user_task_details(action,messages):
+    if not action.title or not action.description or not action.date:
+        return False
+    supplied=[normalize(message['content']) for message in messages[-12:] if message['role']=='user']
+    for text in (action.title,action.description,action.completion_criterion):
+        if not text:continue
+        detail=normalize(text).strip(' .!?')
+        if not detail or not any(detail in message for message in supplied):return False
+    return True
+
+async def act_from_chat(app,row,account,source,actions,listed,visible=None,*,outside_access=False):
     """Apply each task action in order and save the roadmap once. A failed action changes nothing. Returns the reply to append."""
     state=planner_state(row)
     if not state['active']:return NEEDS_ROADMAP
     before=copy.deepcopy(state['active']);ensure_tasks(before);project_assignments(before)
     plan=before;pending=row['pending'];outcomes=[]
     for index,action in enumerate(actions):
+        if outside_access and action.kind=='add' and not user_task_details(action,row['messages']):
+            if ASK_FOR_DETAILS not in outcomes:outcomes.append(ASK_FOR_DETAILS)
+            continue
         mutation=uuid5(NAMESPACE_URL,f"{pending['id']}:task-action:{index}")
         identifier=str(uuid5(NAMESPACE_URL,f"{account['id']}:task:{mutation}"))
         working=copy.deepcopy(plan)

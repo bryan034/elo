@@ -6,16 +6,14 @@ from elo_shared.persona import PIP_VOICE
 from elo_shared.runtime import Problem, stamp
 from app.planning.goal_alignment import require_goal_alignment
 from app.planning.chat_tasks import act_from_chat, chat_sessions, save_chat_plan
-from app.planning.chat_weeks import replan_from_chat, roadmap_weeks
-from app.planning.curate import confirm_dates, curate_tasks
-from app.planning.visibility import active_visibility
+from app.planning.chat_weeks import NEXT_WEEK_REPLY, replan_from_chat, roadmap_weeks
+from app.planning.curate import access_detail, confirm_dates, curate_tasks, decision_input
+from app.planning.visibility import RoadmapVisibility, active_visibility
 from app.planning.capacity import SESSION_EXCEEDS_DAY, Capacity, blackout_problem, daily_minutes, normalized, session_exceeds_day
 from app.planning.outlines import activate_outline, model_outline
 from app.planning.planner_questions import INTERVIEW_ISSUES, READY, open_fields, question
 from app.planning.state import completed_sessions, planner_state, saved_config
-from app.planning.visibility import RoadmapVisibility
-from app.planning.weeks import access_end, planning
-from elo_shared.plans import account_type
+from app.planning.weeks import access_end
 from app.schemas.roadmap import ChatTurn, PlannerConfig
 
 CHAT_INSTRUCTIONS=PIP_VOICE+'''You are the chat helper beside the user's fixed roadmap planner form. The form is the confirmed record; you fill it in from the conversation. Be warm and practical and stay career-focused.
@@ -36,11 +34,13 @@ Never compute available hours or claim the schedule fits: the planner form shows
 
 When the user asks you to design study work, such as 'help me add a task to practise SQL', 'plan me something for Thursday' or 'plan tasks for the next three days', set task_curation. Put what they want you to plan in request. Resolve the dates they named (including relative days or a range) from current_date in time_zone, even if a date is in the past. Use an empty dates list when no dates were named. Leave task_actions, week_replan and revision_instruction empty. elo checks dates and available study time, designs the tasks and tells them what it could plan after your reply. Never claim you already planned them or offer to fit them in the past.
 
+If task_curation_allowed is false or accessible_ranges is supplied and a requested future date is outside those inclusive ranges, never design the task, suggest steps or fill in details. Explain which dates are available and ask for the task title, the steps they will take and the date. Once they supply these, use task_actions with kind add. Copy title, description and completion_criterion from their own words and leave missing criteria null. Never invent a task or its details. Continue to answer navigation questions and handle other actions as usual.
+
 When the user supplies the task itself, such as 'add Write three joins yesterday, done when the three tests pass', use task_actions with kind add. Manual tasks can be added on any date. Also use task_actions, one entry for each session, for remove, move, complete or skip. Leave task_curation, week_replan and revision_instruction empty. Every kind except add takes the session_id of a session in sessions; never make up an id, and when the one they mean is not there, ask which they mean. Dates are YYYY-MM-DD, resolved from current_date in time_zone. For add, title describes the study activity in at most 11 words, description preserves the task details they supplied, skills lists the goal skills it practises, completion_criterion says how they will know it is done, and duration_minutes is null unless they gave a length. For move, date is the new date: when they name none, choose a later date they have not ruled out. start_time is null unless they gave a time; elo then takes the first free time that day. remove deletes the task with all its sessions. skip is only for a missed session. Never say in reply that a task was added, moved, removed, finished or skipped: elo makes the change and tells them the result after your reply.
 
 When current_plan is present and the user asks to change it, set revision_instruction to a short, precise description of the change, and include any settings changes. This revises the outline and applies it straight away. Do not set revision_instruction when the user only asks a question. Completed sessions cannot be changed. Factual skill corrections belong in Skills Profile, so point the user there.
 
-When roadmap_weeks is present and the user asks to plan next week, replan or rebuild a whole week, such as 'replan my week 1' or 'make this week lighter', set week_replan instead of revision_instruction. Never use week_replan for changes to specific tasks or sessions; those are task_actions. week_start is the week_start from roadmap_weeks of the week they mean: week numbers count roadmap_weeks from 1, 'this week' is the week holding current_date, 'next week' is the one after it, and a named day or date is the week holding it, resolved from current_date. dates lists the dates they named, and none when they named none. instruction says in one short sentence what to change. When they say they cannot study on a day, also add that date as a once blackout in settings. elo opens a check-in for a new next week or checks whether it can revise an existing week, so never say the week is already replanned and never tell them which weeks they can replan.'''
+When roadmap_weeks is present and the user asks to plan next week, replan or rebuild a whole week, such as 'replan my week 1' or 'make this week lighter', set week_replan instead of revision_instruction. Never use week_replan for changes to specific tasks or sessions; those are task_actions. week_start is the week_start from roadmap_weeks of the week they mean: week numbers count roadmap_weeks from 1, 'this week' is the week holding current_date, 'next week' is the one after it, and a named day or date is the week holding it, resolved from current_date. dates lists the dates they named, and none when they named none. instruction says in one short sentence what to change. When they say they cannot study on a day, also add that date as a once blackout in settings. Only the Plan next week button on the Roadmap page can start planning a new next week. Never design a new week in chat. elo checks whether it can revise an existing week, so never say the week is already replanned and never tell them which weeks they can replan.'''
 
 def apply_settings(config,patch,today):
     """Merge a chat patch. An invalid patch changes nothing and returns the reason to show."""
@@ -112,6 +112,9 @@ def build_graph():
 
 PLANNER_TURN=build_graph()
 
+def save_reply(row,reply,ask=None):
+    row['messages'].append({'id':row['pending']['id']+':reply','role':'assistant','content':reply,'created_at':stamp(),'asks':[ask] if ask else []})
+
 async def chat_turn(app,row,account,evaluate,read_context):
     """One saved chat message: answer, collect settings, ask the next planner question and, with a plan present, change single tasks, revise the outline or replan one week."""
     body=row['pending']['body'];state=planner_state(row)
@@ -121,32 +124,40 @@ async def chat_turn(app,row,account,evaluate,read_context):
     config=saved_config(state,periods=source['planning_defaults']['availability_periods']);now=app.state.clock()
     completed=completed_sessions(state['active']);allow_past_start=bool(state['active'] or state['outline_active'])
     capacity=Capacity(config,now,completed)
+    visibility=active_visibility(state,account,now)
+    data=decision_input(row['messages'],body['message'],capacity.today,visibility,account)
+    verdict=await app.state.decisions.classify(data,chat=True)
+    if verdict.plan_next_week:
+        save_reply(row,NEXT_WEEK_REPLY)
+        return
     report=capacity.report(allow_past_start=allow_past_start)
     outline=state['outline_candidate'] or state['outline_active']
-    free=account_type(account)=='free'
-    visible_outline=RoadmapVisibility(state,outline,state['active'],now,free=free,access_end=access_end(account)).outline_view(outline)
+    visible_outline=RoadmapVisibility(state,outline,state['active'],now,free=visibility.free,access_end=access_end(account)).outline_view(outline)
     assistant_messages=[message for message in row['messages'] if message.get('role')=='assistant']
     last_question=next(iter(assistant_messages[-1].get('asks') or []),None) if assistant_messages else None
     asked={field for message in assistant_messages for field in message.get('asks') or []}
     interview_focus_selected=state.get('interview_focus_selected',False)
-    visible=active_visibility(state,account,now).task_visible if state['active'] else None
+    visible=visibility.task_visible if state['active'] else None
     sessions=chat_sessions(state['active'],now,visible) if state['active'] else []
     request={'current_date':capacity.today.isoformat(),'time_zone':config.time_zone,'goal':source['goal'],'planning_defaults':source['planning_defaults'],
         'settings':config.model_dump(mode='json',exclude={'reduced_periods'}),'study_hours_per_day':round(config.weekly_minutes/7/60,2) if config.weekly_minutes else None,'runway':{k:report[k] for k in ('issues','notices','calendar','study')},
         'current_plan':model_outline(visible_outline),'roadmap_weeks':roadmap_weeks(state['outline_active']) if state['outline_active'] and state['active'] else None,'messages':[{k:m[k] for k in ('id','role','content','created_at') if k in m} for m in row['messages'][-12:]],
         'history_window':'Latest 12 messages; saved settings preserve earlier choices.','planner_question':last_question,'user_message':body['message']}
+    if visibility.free:
+        request.update(task_curation_allowed=not verdict.outside_access,accessible_ranges=data['accessible_ranges'])
     if state['active']:request['sessions']=sessions
     turn=await PLANNER_TURN.ainvoke({'model':app.state.model,'request':request,'asked':asked,'interview_focus_selected':interview_focus_selected,
         'editing':bool(outline or state['active']),'before':config,'gaps_before':open_fields(config,issue_messages(report),asked,interview_focus_selected=interview_focus_selected),
         'clock':now,'today':capacity.today,'completed':completed,'allow_past_start':allow_past_start,'goal':source['goal'],'defaults':source['planning_defaults']})
     output,updated,note=turn['output'],turn['config'],turn['note'];reply=turn['reply']
-    check_in=False
-    if output.task_curation:
+    if output.task_curation and verdict.outside_access:
+        reply+='\n\n'+access_detail(data['accessible_ranges'])
+    elif output.task_curation:
         state['config']=updated.model_dump(mode='json')
         request=output.task_curation
         pending=row['pending']
         try:
-            curation=await curate_tasks(app,state,account,source,request,pending['id'])
+            curation=await curate_tasks(app,state,account,source,request,pending['id'],verdict=verdict)
             confirm_dates(state,account,source,app.state.clock(),request.dates,curation)
             outcome=curation.apply(state)
         except Problem as error:
@@ -157,23 +168,15 @@ async def chat_turn(app,row,account,evaluate,read_context):
             reply+='\n\n'+outcome['message']
     elif output.task_actions:
         state['config']=updated.model_dump(mode='json')
-        reply+='\n\n'+await act_from_chat(app,row,account,source,output.task_actions,{item['id'] for item in sessions},visible)
+        reply+='\n\n'+await act_from_chat(app,row,account,source,output.task_actions,{item['id'] for item in sessions},visible,outside_access=verdict.outside_access)
+    elif output.week_replan and state['outline_active'] and state['active'] and not note:
+        outcome,replanned=await replan_from_chat(app,row,account,read_context,output.week_replan,updated)
+        reply=reply+'\n\n'+outcome if replanned else outcome
     elif output.revision_instruction and (outline or state['active']) and not note:
         await activate_outline(app,row,account,evaluate,read_context,config=updated,instruction=output.revision_instruction,user_message=body['message'])
         state=planner_state(row)
-    elif output.week_replan and state['outline_active'] and state['active'] and not note:
-        target=planning(state,now,config,account=account)
-        requested=output.week_replan.week_start.isoformat()
-        if (target and target['action']=='plan_next' and requested==target['week_start']
-                and all(target['start_date']<=day.isoformat()<=target['end_date'] for day in output.week_replan.dates)):
-            check_in=True
-            reply='Check your preferences before I plan next week.'
-        else:
-            outcome,replanned=await replan_from_chat(app,row,account,read_context,output.week_replan,updated)
-            reply=reply+'\n\n'+outcome if replanned else outcome
     else:
         state['config']=updated.model_dump(mode='json')
         if output.week_replan and note:reply+=' I haven’t replanned the week.'
     if not turn['editing'] and turn['interview_focus_selected']:state['interview_focus_selected']=True
-    row['messages'].append({'id':row['pending']['id']+':reply','role':'assistant','content':reply,'created_at':stamp(),'asks':[turn['ask']] if turn['ask'] else []})
-    if check_in:row['messages'][-1]['plan_next_week']=True
+    save_reply(row,reply,turn['ask'])

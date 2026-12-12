@@ -4,12 +4,14 @@ import logging
 from contextlib import asynccontextmanager
 from datetime import datetime,timezone
 from uuid import uuid4,uuid5,NAMESPACE_URL
+import httpx
 from fastapi import Depends,Request
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.dev_sample import run_sample,sample_mutation
 from elo_shared.plans import account_type
 from elo_shared.runtime import application,authenticated,Problem,begin,launch,stamp,digest
+from app.clients.decisions import DecisionsClient
 from app.schemas import Message,OperationAccepted,Workspace,Plan,PlannedRoadmap
 from app.schemas.roadmap import GeneratePlan,PlannerConfig,SaveConfig
 from app.planning.capacity import Capacity,normalized
@@ -38,7 +40,8 @@ def create_app(store=None,upstream=None,model=None,clock=None):
     shared_lifespan=app.router.lifespan_context
     @asynccontextmanager
     async def lifespan(instance):
-        async with shared_lifespan(instance):
+        async with httpx.AsyncClient() as client, shared_lifespan(instance):
+            instance.state.decisions=DecisionsClient(client)
             await thread(remove_retired_settings,instance.state.store)
             yield
     app.router.lifespan_context=lifespan
@@ -100,7 +103,8 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         now=app.state.clock()
         access=active_visibility(planner_state(row),account,now)
         planner=planner_view(row,source,now,access,account,time_zone)
-        return {'version':row['version'],'messages':row['messages'],'draft':access.legacy_plan(row.get('draft')),'active':access.legacy_plan(row.get('active')),
+        messages=[{k:v for k,v in message.items() if k!='plan_next_week'} for message in row['messages']]
+        return {'version':row['version'],'messages':messages,'draft':access.legacy_plan(row.get('draft')),'active':access.legacy_plan(row.get('active')),
             'assessment':row.get('assessment'),'operation':roadmap_operation_view(row,account),'context':{**{k:v for k,v in source.items() if k not in ('evidence','legacy_assessment_inputs')},'unrated_skills':unrated_skill_count(source)},
             'stale':bool(row.get('active') and source.get('input_hash') and not assessment_matches(row['active'],source)),
             'tasks':timed_generation_tasks({**row,'planner':planner},free=access.free),

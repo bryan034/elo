@@ -83,7 +83,7 @@ Mongo --> Data
 CV --> Models
 Career --> Models
 Assessment --> Models
-Roadmap --> Models
+Roadmap --> Models : Adviser, generation and optional OpenAI Decisions checks
 Career --> Research
 Jobs --> Boards
 Profile --> Identity
