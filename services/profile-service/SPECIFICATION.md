@@ -40,7 +40,10 @@ In development, the dev tools can force the signed-in account's effective plan
 to Free or Premium. The override takes precedence during session reads and
 billing reconciliation. Stripe subscription status continues to reflect Stripe,
 and cancellation is handled through the billing portal. The override applies
-only while the Profile service runs in development.
+only while the Profile service runs in development. Opening or resuming Premium
+Checkout with no subscription or manual Premium grant clears a Free override
+so the new subscription can grant access. Switching to Free after activation
+keeps the subscription intact and blocks a duplicate purchase.
 
 ### Extra roadmap weeks
 

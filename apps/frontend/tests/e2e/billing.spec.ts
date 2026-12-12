@@ -77,6 +77,33 @@ test('opens Stripe Checkout from My profile and confirms Premium before opening 
   await expect(page.getByRole('heading', { name: 'Stripe customer portal' })).toBeVisible();
 });
 
+test('keeps the development banner usable when Free masks an active subscription', async ({ page }) => {
+  const view: BillingView = { ...freeView(), can_manage: true, subscription_state: 'active', account_type: 'premium' };
+  await signIn(page, { status: () => view, sessionPlan: () => view.account_type, checkout: () => checkoutUrl });
+  await page.route('**/api/v1/profile/auth-config', route => route.fulfill({ json: { mode: 'email', development_tools_enabled: true } }));
+  await page.route('**/api/v1/profile/dev/account-type', route => {
+    expect(route.request().method()).toBe('PUT');
+    view.account_type = route.request().postDataJSON().account_type;
+    return route.fulfill({ json: { account_type: view.account_type } });
+  });
+  const detail = 'Your Stripe subscription is active. Choose Switch to Premium in the development banner to restore access.';
+  await page.route('**/api/v1/profile/billing/checkout', route => route.fulfill({ status: 409, json: { detail } }));
+
+  await page.goto('/profile');
+  const banner = page.getByRole('region', { name: 'Development tools' });
+  await banner.getByRole('button', { name: 'Switch to Free' }).click();
+  await expect(banner.getByRole('button', { name: 'Switch to Premium' })).toBeVisible();
+  await page.getByRole('button', { name: /Plan and billing/ }).click();
+  const dialog = page.getByRole('dialog', { name: /Plan your career/ });
+  await dialog.getByRole('button', { name: 'Upgrade to Premium' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText(detail);
+  await dialog.getByRole('link', { name: 'Plan and billing' }).click();
+  await expect(page.getByRole('button', { name: 'Manage billing' })).toBeVisible();
+  await banner.getByRole('button', { name: 'Switch to Premium' }).click();
+  await expect(banner.getByRole('button', { name: 'Switch to Free' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Current plan' })).toContainText('Premium');
+});
+
 test('handles disabled billing, a cancelled checkout and an unexpected redirect', async ({ page }) => {
   const view: BillingView = { ...freeView(), enabled: false };
   await signIn(page, { status: () => view, checkout: () => 'https://elsewhere.example.test/checkout' });

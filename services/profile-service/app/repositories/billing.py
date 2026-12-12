@@ -48,6 +48,13 @@ class BillingRepository:
             return_document=ReturnDocument.AFTER,
         )
 
+    def release_free_override(self, account_id: str, session_id: str):
+        self.accounts.update_one(
+            {'id': account_id, 'dev_account_type_override': 'free', 'billing.checkout.session_id': session_id,
+             'billing.subscription_state': 'none'},
+            {'$unset': {'dev_account_type_override': ''}},
+        )
+
     def reserve_checkout(self, account_id: str, prior: CheckoutAttempt | None, attempt: CheckoutAttempt) -> bool:
         return self.accounts.update_one(
             {'id': account_id, 'email_verified': True, 'account_type': {'$ne': 'premium'},
