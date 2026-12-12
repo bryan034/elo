@@ -97,11 +97,23 @@ class BillingService:
                 return url
         raise HTTPException(503, 'Checkout didn’t open. Try again.')
 
+    @staticmethod
+    def check_premium_access(account):
+        override = dev_account_type_override(account)
+        if account_type(account) == 'premium' and override == 'free':
+            raise HTTPException(409, 'You already have Premium. Choose Switch to Premium in the development banner to restore access.')
+        if account_type(account) == 'premium' or override == 'premium':
+            raise HTTPException(409, 'You already have Premium.')
+
+    def checkout_url(self, account, session_id: str, url: str) -> str:
+        if dev_account_type_override(account) == 'free':
+            self.repository.release_free_override(account['id'], session_id)
+        return url
+
     def checkout(self, owner: str) -> str:
         for _ in range(5):
             account = self.account(owner)
-            if account_type(account) == 'premium' or dev_account_type_override(account) == 'premium':
-                raise HTTPException(409, 'You already have Premium.')
+            self.check_premium_access(account)
             billing = account.get('billing')
             if not billing:
                 customer = self.stripe.create_customer(account['id'], account['email'])
@@ -116,12 +128,13 @@ class BillingService:
             current = self.sync(customer)
             if current is None:
                 raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
+            if current['billing']['subscription_state'] == 'active' and dev_account_type_override(current) == 'free':
+                raise HTTPException(409, 'Your Stripe subscription is active. Choose Switch to Premium in the development banner to restore access.')
             if current['billing']['subscription_state'] != 'none':
                 raise HTTPException(409, 'You’re already subscribed. Open Manage billing to see your plan.')
-            if account_type(current) == 'premium' or dev_account_type_override(current) == 'premium':
-                raise HTTPException(409, 'You already have Premium.')
-            if open_url:
-                return open_url
+            self.check_premium_access(current)
+            if open_url and session_id:
+                return self.checkout_url(current, session_id, open_url)
 
             now = int(time())
             if prior and not session_id and now - prior.started_at < CHECKOUT_RETRY_WINDOW:
@@ -133,7 +146,7 @@ class BillingService:
                     continue
             session_id, url = self.stripe.create_checkout(customer, account['id'], attempt)
             if self.repository.save_checkout(account['id'], attempt.key, session_id):
-                return url
+                return self.checkout_url(current, session_id, url)
         raise HTTPException(503, 'Checkout didn’t open. Try again.')
 
     def portal(self, owner: str) -> str:

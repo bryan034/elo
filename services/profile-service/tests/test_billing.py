@@ -266,6 +266,37 @@ def test_stripe_lifecycle_reconciles_current_subscription_on_replays_and_preserv
     assert session_plan(client, headers) == 'premium'
 
 
+def test_development_free_override_keeps_manual_premium_out_of_checkout(billing):
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    accounts.update_one({'id': account}, {'$set': {'account_type': 'premium'}})
+    assert client.put(BASE + '/dev/account-type', headers=headers, json={'account_type': 'free'}).status_code == 200
+    blocked = client.post(BASE + '/billing/checkout', headers=headers)
+    assert blocked.status_code == 409
+    assert 'Switch to Premium' in blocked.json()['detail']
+    assert session_plan(client, headers) == 'free'
+    assert not stripe.requests
+
+
+@pytest.mark.parametrize('resume', [False, True])
+def test_upgrade_after_switching_back_to_free_follows_stripe(billing, resume):
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    if resume:
+        assert client.post(BASE + '/billing/checkout', headers=headers).status_code == 200
+    for plan in ('premium', 'free'):
+        assert client.put(BASE + '/dev/account-type', headers=headers, json={'account_type': plan}).status_code == 200
+        assert session_plan(client, headers) == plan
+
+    assert client.post(BASE + '/billing/checkout', headers=headers).status_code == 200
+    assert len(stripe.checkouts) == 1
+    assert session_plan(client, headers) == 'free'
+    customer = accounts.find_one({'id': account})['billing']['customer_id']
+    stripe.subscription(customer, account, 'active')
+    assert client.get(BASE + '/billing', headers=headers).json()['account_type'] == 'premium'
+    assert session_plan(client, headers) == 'premium'
+
+
 def test_development_plan_switch_takes_precedence_over_stripe(billing):
     client, stripe, accounts, mail = billing
     headers, account = register(client, mail)
@@ -281,7 +312,11 @@ def test_development_plan_switch_takes_precedence_over_stripe(billing):
     assert session_plan(client, headers) == 'free'
     status = client.get(BASE + '/billing', headers=headers).json()
     assert (status['account_type'], status['subscription_state']) == ('free', 'active')
-    assert client.post(BASE + '/billing/checkout', headers=headers).status_code == 409
+    blocked = client.post(BASE + '/billing/checkout', headers=headers)
+    assert blocked.status_code == 409
+    assert 'Switch to Premium' in blocked.json()['detail']
+    assert len(stripe.checkouts) == 1
+    assert session_plan(client, headers) == 'free'
 
     stripe.subscription(customer, account, 'canceled')
     switched = client.put(BASE + '/dev/account-type', headers=headers, json={'account_type': 'premium'})

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
+import { ApiError } from '@/lib/api/profile';
 import { billingRedirect } from '@/lib/api/billing';
 import { PREMIUM_REQUIRED_EVENT, type PremiumFeature } from '@/lib/api/premium';
 import { errorText } from '@/lib/errors';
@@ -41,7 +42,7 @@ export function PremiumDialog() {
  const premium = account?.account_type === 'premium';
  const [open, setOpen] = useState<{ feature: PremiumFeature; premium: boolean } | null>(null);
  const [opening, setOpening] = useState(false);
- const [error, setError] = useState('');
+ const [error, setError] = useState<{ message: string; conflict: boolean } | null>(null);
  const dialog = useRef<HTMLDivElement>(null);
  const close = useRef<HTMLButtonElement>(null);
  const returnTo = useRef<HTMLElement | null>(null);
@@ -51,7 +52,7 @@ export function PremiumDialog() {
    const next = feature((event as CustomEvent).detail);
    if (!next) return;
    if (document.activeElement instanceof HTMLElement && !document.activeElement.closest('.premium-dialog')) returnTo.current = document.activeElement;
-   setError('');
+   setError(null);
    setOpen({ feature: next, premium });
   };
   window.addEventListener(PREMIUM_REQUIRED_EVENT, show);
@@ -84,7 +85,7 @@ export function PremiumDialog() {
   const controller = new AbortController();
   navigation.current = controller;
   setOpening(true);
-  setError('');
+  setError(null);
   try {
    const url = await billingRedirect('checkout', token, controller.signal);
    if (!controller.signal.aborted) window.location.assign(url);
@@ -92,7 +93,11 @@ export function PremiumDialog() {
    if (controller.signal.aborted) return;
    navigation.current = null;
    setOpening(false);
-   setError(errorText(cause, 'Stripe Checkout could not be opened. Try again.'));
+   if (cause instanceof ApiError && cause.status === 409) {
+    setError({ message: cause.message, conflict: true });
+   } else {
+    setError({ message: errorText(cause, 'Stripe Checkout could not be opened. Try again.'), conflict: false });
+   }
   }
  }
 
@@ -134,13 +139,15 @@ export function PremiumDialog() {
      <Image className="premium-plan-pip" src="/brand/pip-the-sprout.svg?pose=gentle-wave#gentle-wave" alt="" width={92} height={92} unoptimized draggable={false} />
     </section>
    </div>
-   {error && <p className="premium-dialog-error" role="alert">{error}</p>}
+   {error && <p className="premium-dialog-error" role="alert">{error.message}</p>}
    <div className="premium-dialog-actions">
     <button type="button" className="premium-dialog-later" onClick={dismiss}>Not now</button>
-    <span className="premium-dialog-fine">Cancel anytime</span>
-    <button type="button" className="premium-dialog-upgrade" disabled={opening || !token} onClick={() => void upgrade()}>
-     {opening ? 'Opening Stripe…' : 'Upgrade to Premium'}<span aria-hidden="true">→</span>
-    </button>
+    {error?.conflict ? <a className="premium-dialog-upgrade" href="/profile/billing">Plan and billing<span aria-hidden="true">→</span></a> : <>
+     <span className="premium-dialog-fine">Cancel anytime</span>
+     <button type="button" className="premium-dialog-upgrade" disabled={opening || !token} onClick={() => void upgrade()}>
+      {opening ? 'Opening Stripe…' : 'Upgrade to Premium'}<span aria-hidden="true">→</span>
+     </button>
+    </>}
    </div>
   </div>
  </div>;
