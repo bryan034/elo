@@ -14,6 +14,8 @@ class GenerateWeek(Mutation):
         description='Reshape one task of the accepted week being revised; only valid with revision.')
     retry_first_week:bool=Field(default=False,exclude_if=lambda value:not value,
         description='Retry automatic publication for the saved outline after its first week failed.')
+    confirm_token:bool=Field(default=False,strict=True,exclude_if=lambda value:not value,
+        description='The user agreed to spend one week token when this Free window needs one. Without it such a window is refused with week_token_confirmation_required and nothing is spent.')
 
 class CarryChoice(Contract):
     task_id:Key
@@ -130,6 +132,7 @@ class WeekHandoff(Contract):
     other_weeks:dict
     replan_request:dict|None=None
     instruction:str|None=Field(default=None,description='What the user asked for this week in chat.')
+    milestone_progress:list[dict]=Field(default_factory=list,description="Each milestone's estimate against the minutes completed, projected to be done before this window and left in the backlog, with its checkpoints reached.")
     last_week:dict|None
     week_stats:dict|None=Field(default=None,description='How the week before this one went against the week before that: completion and reschedule rates, minutes, skill points per skill, carried-over tasks, days over the daily limit, the longest session and recent weekly history; null when it had no tasks.')
     feedback:dict|None

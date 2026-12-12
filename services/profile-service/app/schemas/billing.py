@@ -36,6 +36,9 @@ class WeekPurchase(BaseModel):
 class WeekTokenSpend(BaseModel):
     model_config = ConfigDict(extra='forbid')
     key: Annotated[str, Field(min_length=1, max_length=120, pattern=r'^[A-Za-z0-9:_-]+$')]
+    starts_on: date | None = Field(default=None, description=(
+        'First Singapore date of the window the token pays for. Access then runs seven days from the latest of '
+        'this date, today and the current access end. At most 31 days ahead.'))
 
 
 class WeekTokenReceipt(BaseModel):

@@ -14,7 +14,7 @@ from app.planning.outlines import activate_outline, model_outline
 from app.planning.planner_questions import INTERVIEW_ISSUES, READY, open_fields, question
 from app.planning.state import completed_sessions, planner_state, saved_config
 from app.planning.visibility import RoadmapVisibility
-from app.planning.weeks import access_end
+from app.planning.weeks import access_end, planning
 from elo_shared.plans import account_type
 from app.schemas.roadmap import ChatTurn, PlannerConfig
 
@@ -22,7 +22,7 @@ CHAT_INSTRUCTIONS=PIP_VOICE+'''You are the chat helper beside the user's fixed r
 
 planner_gaps lists the fields that still need a question, in form order. planner_question identifies the most recent planner question so you can interpret a short answer. The service chooses the next setup question after applying your settings patch and tells the user when to generate. In reply, acknowledge the changes and answer the user's request without asking any setup or preference follow-up questions or prompting them to generate. Ask for clarification only if you cannot interpret the current request. The start date is today unless they say otherwise. Saved planning_defaults are suggestions to offer, not facts to apply. Goal job_dates are evidence of application, interview or start dates: you may suggest a target from them but must never invent one.
 
-Return only settings the user stated or clearly agreed to, in settings; every other field is null. Days and weekdays run Monday=0 to Sunday=6. Dates are YYYY-MM-DD, resolved from current_date in time_zone. Times are 24-hour HH:MM. Budgets and durations are whole minutes. interview_date is the date of their interview. If they say they are not sure or do not know yet, set interview_date_unsure to true and leave interview_date null; setting interview_date means they are sure, so set interview_date_unsure to false then. An interview date is optional and never blocks planning: without one, planning assumes the interview is on the target date. weekly_minutes is the weekly budget: the form asks for hours a day, so hours a day × 7 × 60 gives weekly_minutes. blocks and blackouts replace the whole saved list, so include existing entries you want kept. learning_focus uses interview_practice, portfolio_work, hands_on_projects, courses_and_reading, certification, networking. learning_topics are skill names copied exactly from goal skills. learning_notes keeps anything else they say about how they like to learn. These three fields replace their saved values, so include existing entries you want kept. plan_day is the weekday on which next week is planned from this week's results; leave it null for the last day of their week.
+Return only settings the user stated or clearly agreed to, in settings; every other field is null. Days and weekdays run Monday=0 to Sunday=6. Dates are YYYY-MM-DD, resolved from current_date in time_zone. Times are 24-hour HH:MM. Budgets and durations are whole minutes. interview_date is the date of their interview. If they say they are not sure or do not know yet, set interview_date_unsure to true and leave interview_date null; setting interview_date means they are sure, so set interview_date_unsure to false then. An interview date is optional and never blocks planning: without one, planning assumes the interview is on the target date. weekly_minutes is the weekly budget: the form asks for hours a day, so hours a day × 7 × 60 gives weekly_minutes. blocks and blackouts replace the whole saved list, so include existing entries you want kept. learning_focus uses interview_practice, portfolio_work, hands_on_projects, courses_and_reading, certification, networking. learning_topics are skill names copied exactly from goal skills. learning_notes keeps anything else they say about how they like to learn. These three fields replace their saved values, so include existing entries you want kept. plan_day is the weekday on which a Premium planning window ends; leave it null for the last day of their week.
 
 interview_focus_days is the number of days before the actual or assumed interview to focus on interview prep. Save it as a whole number, 0 if they want to turn it off, or the current value if they explicitly want to keep it. If they only give a number after the interview focus question, use it for interview_focus_days.
 
@@ -40,7 +40,7 @@ When the user supplies the task itself, such as 'add Write three joins yesterday
 
 When current_plan is present and the user asks to change it, set revision_instruction to a short, precise description of the change, and include any settings changes. This revises the outline and applies it straight away. Do not set revision_instruction when the user only asks a question. Completed sessions cannot be changed. Factual skill corrections belong in Skills Profile, so point the user there.
 
-When roadmap_weeks is present and the user asks to replan or rebuild a whole week, such as 'replan my week 1' or 'make this week lighter', set week_replan instead of revision_instruction. Never use week_replan for changes to specific tasks or sessions; those are task_actions. week_start is the week_start from roadmap_weeks of the week they mean: week numbers count roadmap_weeks from 1, 'this week' is the week holding current_date, 'next week' is the one after it, and a named day or date is the week holding it, resolved from current_date. dates lists the dates they named, and none when they named none. instruction says in one short sentence what to change. When they say they cannot study on a day, also add that date as a once blackout in settings. elo checks whether they can replan that week, replans it and tells them the result after your reply, so never say the week is already replanned and never tell them which weeks they can replan.'''
+When roadmap_weeks is present and the user asks to plan next week, replan or rebuild a whole week, such as 'replan my week 1' or 'make this week lighter', set week_replan instead of revision_instruction. Never use week_replan for changes to specific tasks or sessions; those are task_actions. week_start is the week_start from roadmap_weeks of the week they mean: week numbers count roadmap_weeks from 1, 'this week' is the week holding current_date, 'next week' is the one after it, and a named day or date is the week holding it, resolved from current_date. dates lists the dates they named, and none when they named none. instruction says in one short sentence what to change. When they say they cannot study on a day, also add that date as a once blackout in settings. elo opens a check-in for a new next week or checks whether it can revise an existing week, so never say the week is already replanned and never tell them which weeks they can replan.'''
 
 def apply_settings(config,patch,today):
     """Merge a chat patch. An invalid patch changes nothing and returns the reason to show."""
@@ -140,6 +140,7 @@ async def chat_turn(app,row,account,evaluate,read_context):
         'editing':bool(outline or state['active']),'before':config,'gaps_before':open_fields(config,issue_messages(report),asked,interview_focus_selected=interview_focus_selected),
         'clock':now,'today':capacity.today,'completed':completed,'allow_past_start':allow_past_start,'goal':source['goal'],'defaults':source['planning_defaults']})
     output,updated,note=turn['output'],turn['config'],turn['note'];reply=turn['reply']
+    check_in=False
     if output.task_curation:
         state['config']=updated.model_dump(mode='json')
         request=output.task_curation
@@ -161,10 +162,18 @@ async def chat_turn(app,row,account,evaluate,read_context):
         await activate_outline(app,row,account,evaluate,read_context,config=updated,instruction=output.revision_instruction,user_message=body['message'])
         state=planner_state(row)
     elif output.week_replan and state['outline_active'] and state['active'] and not note:
-        outcome,replanned=await replan_from_chat(app,row,account,read_context,output.week_replan,updated)
-        reply=reply+'\n\n'+outcome if replanned else outcome
+        target=planning(state,now,config,account=account)
+        requested=output.week_replan.week_start.isoformat()
+        if (target and target['action']=='plan_next' and requested==target['week_start']
+                and all(target['start_date']<=day.isoformat()<=target['end_date'] for day in output.week_replan.dates)):
+            check_in=True
+            reply='Check your preferences before I plan next week.'
+        else:
+            outcome,replanned=await replan_from_chat(app,row,account,read_context,output.week_replan,updated)
+            reply=reply+'\n\n'+outcome if replanned else outcome
     else:
         state['config']=updated.model_dump(mode='json')
         if output.week_replan and note:reply+=' I haven’t replanned the week.'
     if not turn['editing'] and turn['interview_focus_selected']:state['interview_focus_selected']=True
     row['messages'].append({'id':row['pending']['id']+':reply','role':'assistant','content':reply,'created_at':stamp(),'asks':[turn['ask']] if turn['ask'] else []})
+    if check_in:row['messages'][-1]['plan_next_week']=True

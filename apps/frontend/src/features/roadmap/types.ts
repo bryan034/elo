@@ -91,7 +91,7 @@ export type LearningSession = { id: string; date: string; start_time: string; du
 export type LearningStep = { gap_id: string; name: string; status: 'confirmed_gap' | 'unknown'; state: 'not_scheduled' | 'not_started' | 'in_progress' | 'done'; priority: number; rationale: string; milestones: string[]; sessions_total: number; sessions_completed: number; sessions_missed: number; completed_minutes: number; remaining_minutes: number; next_session: LearningSession | null };
 export type WeekAllowance = { week_tokens: number; premium_acc_access: string | null; next_token_at: string; needs_token: boolean };
 export type LearningPlan = { has_roadmap: boolean; roadmap_id: string | null; skills_total: number; skills_started: number; skills_done: number; steps: LearningStep[]; week_allowance?: WeekAllowance | null };
-export type Workspace = { tasks?: ProgressTask[]; planner: Planner; version: number; messages: { id: string; role: 'user' | 'assistant'; content: string; created_at: string }[]; operation: Operation | null; active: Plan | null; draft: Plan | null; assessment: Evaluation | null; context: Context; stale: boolean; retry_request?: MessageRequest | null };
+export type Workspace = { tasks?: ProgressTask[]; planner: Planner; version: number; messages: { id: string; role: 'user' | 'assistant'; content: string; created_at: string; plan_next_week?: boolean }[]; operation: Operation | null; active: Plan | null; draft: Plan | null; assessment: Evaluation | null; context: Context; stale: boolean; retry_request?: MessageRequest | null };
 
 /** A task's notes: Word-like text with inserted checkboxes and single-choice questions. Never HTML. */
 export type NoteRun = { text: string; bold?: boolean; italic?: boolean; underline?: boolean };

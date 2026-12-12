@@ -41,7 +41,7 @@ def test_dates_outside_the_week_asked_for_change_nothing():
     with client_for(model) as client:
         before=accepted(client)
         state=chat(client,before,'Replan week 1 and move Thursday the 17th.')
-        assert state['messages'][-1]['content']=='Right now you can replan Wed 9 Jan to Tue 15 Jan (week 1). Other weeks can’t be replanned yet, so nothing changed.'
+        assert state['messages'][-1]['content']=='Right now you can replan Wed 9 Jan to Tue 15 Jan (week 1) or Wed 16 Jan to Tue 22 Jan (week 2). Other weeks can’t be replanned yet, so nothing changed.'
         assert model.schemas==['OutlineDraft','WeekDraft','ChatTurn'] and unchanged(before,state)
 
 def test_chat_offers_only_the_accessible_dates_in_a_capped_window():
@@ -82,3 +82,11 @@ def test_a_failed_week_agent_is_reported_and_changes_nothing():
         assert state['operation']['status']=='succeeded',state['operation']
         assert state['messages'][-1]['content']=='I couldn’t replan Wed 9 Jan to Tue 15 Jan (week 1). Pip couldn’t plan this week. Your accepted work is unchanged; plan the week again when you’re ready.'
         assert unchanged(before,state)
+
+def test_chat_requests_a_check_in_before_planning_an_unplanned_next_week():
+    model=Scripted([long_draft()],chats=[replan('2030-01-14')],weeks=[week_draft([assignment()])])
+    with client_for(model,sources=Sources('free')) as client:
+        before=accepted(client)
+        state=chat(client,before,'Plan next week with less work.')
+        assert state['messages'][-1]['plan_next_week'] is True
+        assert model.schemas==['OutlineDraft','WeekDraft','ChatTurn'] and unchanged(before,state)

@@ -46,7 +46,7 @@ export async function roadmapApi<T>(path: string, token: string, body?: unknown,
  if (!response.ok) {
   if (response.status === 401) window.dispatchEvent(new CustomEvent('elo:expired', { detail: token }));
   const error = new RoadmapError(typeof value.detail === 'string' ? value.detail : 'We couldn’t load your roadmap. Try again — your saved work is safe.', response.status, value.code || 'request_failed');
-  promptUpgrade(error, path === '/planner/outlines/generate' ? 'roadmap_outline' : 'roadmap');
+  if (path !== '/planner/weeks/generate' || error.code !== 'roadmap_monthly_allowance') promptUpgrade(error, path === '/planner/outlines/generate' ? 'roadmap_outline' : 'roadmap');
   throw error;
  }
  if (path === TASK_ASK_PATH) {

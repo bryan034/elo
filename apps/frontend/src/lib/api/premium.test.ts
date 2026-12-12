@@ -32,7 +32,7 @@ const allowances:[string,string,()=>Promise<unknown>][]=[
  ['career','career_monthly_allowance',()=>careerApi('/workspace/jd','token',{method:'POST',body:'{}'})],
  ['career','career_monthly_allowance',()=>importCareer('url',JSON.stringify({url:'https://example.test/job'}),'token',new AbortController().signal)],
  ['cv','cv_monthly_allowance',()=>cvApi.upload(new FormData(),'token',new AbortController().signal)],
- ['roadmap','roadmap_monthly_allowance',()=>roadmapApi('/planner/weeks/generate','token',{week_start:'2030-01-21'})],
+ ['roadmap','roadmap_monthly_allowance',()=>roadmapApi('/planner/tasks/replan','token',{task_id:'t1'})],
 ];
 it.each(allowances)('announces a used %s monthly allowance and still rejects with its status and code',async(feature,code,call)=>{
  respond({detail:'Try again next month.',code},429);const {heard,stop}=listen();
@@ -43,6 +43,12 @@ it.each(allowances)('announces a used %s monthly allowance and still rejects wit
 it.each(allowances)('does not announce premium for other %s rate limits',async(_feature,_code,call)=>{
  const {heard,stop}=listen();
  respond({detail:'Slow down.',code:'rate_limited'},429);await call().catch(()=>null);
+ expect(heard).not.toHaveBeenCalled();stop();
+});
+it('leaves a used week allowance on next-week planning to the planning check-in',async()=>{
+ respond({detail:'Try again next month.',code:'roadmap_monthly_allowance'},429);const {heard,stop}=listen();
+ const failure=await roadmapApi('/planner/weeks/generate','token',{week_start:'2030-01-21'}).catch(error=>error);
+ expect(failure).toMatchObject({status:429,code:'roadmap_monthly_allowance'});
  expect(heard).not.toHaveBeenCalled();stop();
 });
 it('treats an allowance as used once it reaches the monthly limit',()=>{

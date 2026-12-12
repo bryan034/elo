@@ -119,9 +119,13 @@ test('Free Roadmap opens a single picker from every entry and preserves planning
   const picker = page.getByRole('dialog', { name: 'Buy week tokens' });
   await expect(balance).toBeVisible();
   expect(priceReads).toEqual(0);
-  for (const opener of [balance, page.getByRole('button', { name: 'Buy an extra week' }), page.getByRole('button', { name: 'Buy a week token' })]) {
+  for (const opener of [balance, page.getByRole('button', { name: 'Buy an extra week' }), page.getByRole('button', { name: 'Plan next week' })]) {
     await opener.focus();
     await page.keyboard.press('Enter');
+    if (await opener.textContent() === 'Plan next week') {
+      await expect(page.getByRole('dialog')).toContainText('0 week tokens');
+      await page.getByRole('button', { name: 'Buy a week token' }).click();
+    }
     await expect(picker).toHaveCount(1);
     await expect(picker.getByText('Total $2.49')).toBeVisible();
     await picker.getByRole('button', { name: 'Add one week' }).click();
@@ -204,4 +208,45 @@ test('buys extra roadmap weeks through Stripe Checkout and shows the balance on 
   await expect(page.getByText(/Payment received/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Refresh balance' })).toBeEnabled();
   await expect(page.getByRole('region', { name: 'This month' }).getByText('3 week tokens')).toBeVisible();
+});
+
+for (const premium of [false, true]) test(`Pip opens the weekly check-in for ${premium ? 'Premium' : 'Free'} without generating until confirmed`, async ({ page }) => {
+  await signIn(page, { status: freeView, sessionPlan: () => premium ? 'premium' : 'free', checkout: () => checkoutUrl });
+  const requests: unknown[] = [];
+  const state = workspace({ planner: planner({
+    active: roadmap(), active_review: review(),
+    week_allowance: { week_tokens: 2, premium_acc_access: null, next_token_at: '2030-01-31T16:00:00Z', needs_token: !premium },
+    week_planning: { action: 'plan_next', week_start: '2030-01-14', available: true, plan_day: '2030-01-13', week_done: false, unfinished_count: 1 },
+  }) });
+  await page.route('**/api/v1/roadmaps/**', route => {
+    if (route.request().url().endsWith('/weeks/generate')) requests.push(route.request().postDataJSON());
+    return route.fulfill({ json: state });
+  });
+  await page.route('**/api/v1/career/pip/route', route => route.fulfill({ json: {
+    reply: 'Check your preferences.', destination: null, offer: null, actions: [], plan_next_week: true,
+    chat: { id: 'planning', kind: 'helper', title: 'Weekly planning', href: null, created_at: '2030-01-07T00:00:00Z', updated_at: '2030-01-07T00:00:00Z' },
+  } }));
+  if (!premium) await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/roadmap');
+  const trigger = page.getByRole('button', { name: 'Plan next week' });
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: 'Plan next week' });
+  await expect(dialog).toBeVisible();
+  expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBeTruthy();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await page.getByRole('button', { name: 'Open Pip' }).click();
+  const input = page.getByRole('region', { name: 'Ask Pip for help' }).getByRole('textbox');
+  await input.fill('Plan next week around SQL');
+  await input.press('Enter');
+  await expect(dialog.getByRole('textbox')).toHaveValue('Plan next week around SQL');
+  await dialog.getByRole('radio', { name: 'Too hard' }).check();
+  await dialog.getByRole('radio', { name: 'Less' }).check();
+  if (!premium) await expect(dialog).toContainText('2 week tokens');
+  expect(requests).toEqual([]);
+  await dialog.getByRole('button', { name: premium ? 'Create plan' : 'Use 1 token & plan' }).click();
+  await expect.poll(() => requests.length).toBe(1);
+  expect(requests[0]).toMatchObject({ week_start: '2030-01-14', feedback: { difficulty: 'too_hard', time_available: 'busier', note: 'Plan next week around SQL' } });
+  if (premium) expect(requests[0]).not.toHaveProperty('confirm_token');
+  else expect(requests[0]).toMatchObject({ confirm_token: true });
 });

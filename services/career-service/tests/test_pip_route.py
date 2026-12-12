@@ -108,7 +108,7 @@ def test_model_routes_to_each_kind_with_whitelisted_links(target, kind, href):
     ai = FakeAI(PipRoute(target=target, reply='Here is the right place for that.'))
     response = ask(ai, '  I need some help with my plans  ')
     assert response.status_code == 200
-    assert routed(response) == {'reply': 'Here is the right place for that.', 'offer': None, 'actions': [],
+    assert routed(response) == {'reply': 'Here is the right place for that.', 'offer': None, 'plan_next_week': False, 'actions': [],
         'destination': {'kind': kind, 'target': target, 'href': href, 'label': DESTINATIONS[PipTarget(target)].label}}
     request, operation = ai.calls[0]
     assert request.stage == operation.stage == 'pip_route' and operation.owner == OWNER
@@ -141,7 +141,7 @@ def test_provider_output_with_an_invalid_target_or_href_is_rejected_then_falls_b
 def test_model_failure_uses_the_keyword_fallback(error):
     response = ask(FakeAI(error=error), 'I want to plan my study roadmap')
     assert response.status_code == 200
-    assert routed(response) == {'reply': 'That’s on Roadmap. Use the button below to go there.', 'offer': None,
+    assert routed(response) == {'reply': 'That’s on Roadmap. Use the button below to go there.', 'offer': None, 'plan_next_week': False,
         'actions': [],
         'destination': DESTINATIONS[PipTarget.roadmap_adviser_chat].model_dump(mode='json')}
 
@@ -161,7 +161,7 @@ def test_no_match_or_null_model_target_returns_no_destination():
     for ai, reply in ((FakeAI(error=AIError('unavailable', True)), pip_route.NO_MATCH),
             (FakeAI(PipRoute(target=None, reply='You have one session left today.')), 'You have one session left today.')):
         body = routed(ask(ai, 'What is the weather like?'))
-        assert body == {'reply': reply, 'destination': None, 'offer': None, 'actions': []}
+        assert body == {'reply': reply, 'destination': None, 'offer': None, 'plan_next_week': False, 'actions': []}
 
 
 @pytest.mark.parametrize('message,target', [('Book a coffee chat with an expert', 'chats_socials'), ('I am not sure what career suits me', 'career_discovery_chat'),
@@ -205,13 +205,15 @@ def test_a_page_help_question_gets_the_fixed_guide_and_the_next_offer(monkeypatc
     payload = json.loads(request.content)
     assert str(request.url) == 'https://api.openai.com/v1/decisions'
     assert request.headers['authorization'] == 'Bearer fixture-decisions-secret'
-    assert payload['model'] == 'gpt-6-luna' and payload['prompt_cache_key'] == 'career-pip-page-help-v1'
+    assert payload['model'] == 'gpt-6-luna' and payload['prompt_cache_key'] == 'career-pip-decisions-v2'
     assert payload['input'] == [{'role': 'user', 'type': 'message', 'content': [{'type': 'input_json', 'data': {
         'latest_user_message': 'Apa yang boleh saya buat di sini?',
         'current_page': {'label': 'Calendar', 'summary': page.summary}}}]}]
-    question, = payload['questions']
-    assert question['name'] == 'message_kind' and question['type'] == 'choice'
-    assert [choice['value'] for choice in question['choices']] == ['page_help', 'other']
+    page_question, planning_question = payload['questions']
+    assert page_question['name'] == 'message_kind' and page_question['type'] == 'choice'
+    assert [choice['value'] for choice in page_question['choices']] == ['page_help', 'other']
+    assert planning_question['name'] == 'next_week_request' and planning_question['type'] == 'choice'
+    assert [choice['value'] for choice in planning_question['choices']] == ['plan_next_week', 'other']
 
 
 def test_the_home_offer_follows_live_facts(monkeypatch):
@@ -243,6 +245,41 @@ def test_the_model_intent_is_used_when_decisions_cannot_answer(monkeypatch, repl
     assert body['offer'] and body['destination'] is None
 
 
+def planning(choice, confidence=0.9, **extra):
+    base = answers('other')
+    return {'answers': [*base['answers'], {'type': 'choice', 'name': 'next_week_request', 'choice': choice,
+        'confidence': confidence, **extra}]}
+
+
+@pytest.mark.parametrize('message,path', [('Plan next week for me. I can only study on weekday evenings.', '/calendar'),
+    ('Can you set up next week? Focus on SQL and keep Sundays free.', None)])
+def test_an_explicit_next_week_request_returns_the_signal_without_calling_the_model(monkeypatch, message, path):
+    decisions, _ = decisions_client(monkeypatch, planning('plan_next_week'))
+    ai = FakeAI(PipRoute(target='roadmap_adviser_chat', reply='Unused.',
+        actions=[{'kind': 'plan_task', 'request': 'next week', 'dates': []}]))
+    services = Services()
+    body = routed(ask(ai, message, services, decisions, **({'path': path} if path else {})))
+    assert body['plan_next_week'] is True and body['destination'] is None and body['offer'] is None
+    assert body['actions'] == [] and body['reply'] == pip_route.PLAN_NEXT_WEEK_REPLY
+    assert not ai.calls
+
+
+@pytest.mark.parametrize('reply', [planning('other'), planning('plan_next_week', 0.59),
+    planning('plan_next_week', 0.9, probabilities=[{'value': 'plan_next_week', 'probability': 0.4}]),
+    answers('other'), {'answers': [*answers('other')['answers'], {'type': 'refusal', 'name': 'next_week_request'}]},
+    planning('admin')])
+def test_other_messages_and_unusable_planning_answers_keep_the_normal_route(monkeypatch, reply):
+    decisions, _ = decisions_client(monkeypatch, reply)
+    ai = FakeAI(PipRoute(target='roadmap_adviser_chat', reply='Open the Roadmap to plan.'))
+    body = routed(ask(ai, 'How do I plan next week?', decisions=decisions, path='/dashboard'))
+    assert body['plan_next_week'] is False and body['reply'] == 'Open the Roadmap to plan.' and len(ai.calls) == 1
+
+
+def test_the_signal_defaults_to_false_without_decisions():
+    body = routed(ask(FakeAI(PipRoute(target='jobs', reply='Let’s find openings.')), 'Find me jobs'))
+    assert body['plan_next_week'] is False
+
+
 @pytest.mark.parametrize('reply,reason', [(500, 'http_status'), (httpx.ReadTimeout('synthetic'), 'timeout'),
     (httpx.ConnectError('synthetic'), 'transport'), (b'not json', 'json'), (b'x' * (256 * 1024 + 1), 'oversize'),
     ({'error': {'code': 'server_error', 'message': 'synthetic'}}, 'provider_error'), (answers('admin'), 'schema'),
@@ -250,7 +287,7 @@ def test_the_model_intent_is_used_when_decisions_cannot_answer(monkeypatch, repl
 def test_decisions_failures_are_classified(monkeypatch, reply, reason):
     decisions, _ = decisions_client(monkeypatch, reply)
     with pytest.raises(DecisionsError) as error:
-        asyncio.run(decisions.asks_about_page('What is this?', 'Calendar', 'Study calendar.'))
+        asyncio.run(decisions.classify('What is this?', {'label': 'Calendar', 'summary': 'Study calendar.'}))
     assert error.value.reason == reason
 
 
@@ -365,7 +402,7 @@ def test_only_the_known_page_guide_reaches_the_prompt(monkeypatch, path, current
     page = sent_context(ai)['current_page']
     assert (page and page['target']) == current
     assert 'private-query' not in ai.calls[0][0].model_dump_json()
-    assert len(seen) == (1 if current else 0) and all(b'private-query' not in request.content for request in seen)
+    assert len(seen) == 1 and all(b'private-query' not in request.content for request in seen)
 
 
 def test_the_provider_receives_the_context_as_nested_json():

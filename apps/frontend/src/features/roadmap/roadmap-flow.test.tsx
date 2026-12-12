@@ -225,7 +225,7 @@ it('highlights the last day of the week for planning until a day is chosen', asy
  expect(within(daysGroup).getAllByRole('button').map(day => day.textContent)).toEqual(['M', 'T', 'W', 'T', 'F', 'S', 'S']);
  expect(within(daysGroup).getByRole('button', { name: 'Tuesday' })).toHaveAttribute('aria-pressed', 'true');
  expect(within(daysGroup).getAllByRole('button', { pressed: true })).toHaveLength(1);
- expect(screen.getByText(/Pip automatically plans next week on this day, or when all of the week’s tasks are done\./)).toBeVisible();
+ expect(screen.getByText(/Pip plans automatically on this day if you haven’t already. You can plan next week at any time\./)).toBeVisible();
  await new Promise(resolve => setTimeout(resolve, 350));
  expect(calls('/planner/runway')).toHaveLength(0);
  fireEvent.click(within(daysGroup).getByRole('button', { name: 'Friday' }));
@@ -234,14 +234,14 @@ it('highlights the last day of the week for planning until a day is chosen', asy
  expect(within(daysGroup).getByRole('button', { name: 'Tuesday' })).toHaveAttribute('aria-pressed', 'false');
 });
 
-it('shows next week planning as a Premium feature to Free accounts and opens Premium when it is clicked', async () => {
+it('shows custom week boundaries as a Premium feature to Free accounts and opens Premium when it is clicked', async () => {
  serve(workspace({ planner: planner({ config: config({ plan_day: null, week_start_day: 2 }) }) })); render(<RoadmapPlanner />);
  const stop = await screen.findByRole('group', { name: 'Next week planning' });
  expect(within(stop).queryByRole('group', { name: 'Planning day' })).toBeNull();
- expect(within(stop).getByText(/Choosing this day is a Premium feature\. On Free, each week runs for seven days from its first day, and you plan the next one on its last day or once you finish everything\./)).toBeVisible();
+ expect(within(stop).getByText(/Free weeks last seven days. You can plan next week at any time. Premium lets you choose when each week ends\./)).toBeVisible();
  const opened = vi.fn();
  window.addEventListener(PREMIUM_REQUIRED_EVENT, opened);
- try { fireEvent.click(within(stop).getByRole('button', { name: 'Choose the day Pip plans your next week with Premium' })); }
+ try { fireEvent.click(within(stop).getByRole('button', { name: 'Choose when your study week ends with Premium' })); }
  finally { window.removeEventListener(PREMIUM_REQUIRED_EVENT, opened); }
  expect(opened).toHaveBeenCalledTimes(1);
  expect((opened.mock.calls[0][0] as CustomEvent).detail).toEqual({ feature: 'plan' });
@@ -1322,6 +1322,26 @@ it('opens the chat helper through Plan settings to request edits', async () => {
  fireEvent.change(box, { target: { value: 'Move Wednesday to Thursday.' } });
  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
  await waitFor(() => expect(calls('/messages')[0][2]).toMatchObject({ message: 'Move Wednesday to Thursday.' }));
+});
+
+it('opens the next-week check-in once for a new adviser request without generating', async () => {
+ asPremium();
+ const state = withActive(roadmap(), { week_planning: { action: 'plan_next', week_start: '2030-01-14', available: true, plan_day: '2030-01-13', week_done: false, unfinished_count: 0 } });
+ serve(state, { '/workspace': () => ({ ...state }), '/messages': ({ mutation_id }: { mutation_id: string }) => {
+  state.messages = [{ id: mutation_id + ':reply', role: 'assistant', content: 'Check your preferences.', plan_next_week: true, created_at: '2030-01-09' }];
+  return { version: 2, operation: null };
+ } });
+ const first = render(<RoadmapPlanner />);
+ await openHelper();
+ fireEvent.change(screen.getByRole('textbox', { name: 'Ask for a change' }), { target: { value: 'Plan next week around SQL' } });
+ fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+ const dialog = await screen.findByRole('dialog', { name: 'Plan next week' });
+ expect(within(dialog).getByRole('textbox')).toHaveValue('Plan next week around SQL');
+ expect(calls('/planner/weeks/generate')).toHaveLength(0);
+ first.unmount();
+ render(<RoadmapPlanner />);
+ await screen.findByRole('button', { name: 'Plan next week' });
+ expect(screen.queryByRole('dialog', { name: 'Plan next week' })).toBeNull();
 });
 
 it('labels partial research in the settings helper while allowing a plan change', async () => {
