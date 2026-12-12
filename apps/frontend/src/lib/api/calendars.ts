@@ -10,7 +10,7 @@ export type CalendarState = { available: CalendarProvider[]; connections: Calend
 export type DiscoveredCalendar = { id: string; name: string; writable: boolean };
 export type Discovery = { ticket: string; calendars: DiscoveredCalendar[] };
 export type GoogleStart = { url: string; state: string };
-export type DiscoverRequest = { provider: 'google'; code: string; state: string } | { provider: 'apple'; email: string; password: string; edit: boolean };
+export type DiscoverRequest = { provider: 'google'; code: string; state: string } | { provider: 'apple'; url: string };
 export type ConnectRequest = { ticket: string; selected: string[]; destination: string | null };
 
 export class CalendarError extends Error { constructor(message: string, public status: number, public code: string) { super(message); } }

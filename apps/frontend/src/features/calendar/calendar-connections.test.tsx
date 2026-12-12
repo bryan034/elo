@@ -35,24 +35,62 @@ test('explains what elo reads and offers both providers before anything is conne
  mount();
  expect(await screen.findByRole('button', { name: 'Connect Google Calendar' })).toBeVisible();
  expect(screen.getByRole('button', { name: 'Connect Apple iCloud Calendar' })).toBeVisible();
- expect(screen.getByText(/appear in elo only as “Busy”/)).toBeVisible();
+ expect(screen.getByText(/shown only as “Busy”/)).toBeVisible();
+ expect(screen.getByText(/never stores your calendar account passwords/)).toBeVisible();
 });
 
-test('Apple connection explains view versus edit, then sends the chosen calendars and destination', async () => {
- serve({ 'GET /': () => idle, 'POST /discover': () => ({ ticket: 'ticket-1', calendars }), 'POST /connect': () => ({ ...linked({ provider: 'apple' }), available: ['google', 'apple'] }) });
+test('Apple connects read-only from a public share link and never asks for a password', async () => {
+ const feed = [{ id: 'feed', name: 'Family', writable: false }];
+ serve({ 'GET /': () => idle, 'POST /discover': () => ({ ticket: 'ticket-1', calendars: feed }), 'POST /connect': () => ({ ...linked({ provider: 'apple', destination: null }), available: ['google', 'apple'] }) });
  mount();
  fireEvent.click(await screen.findByRole('button', { name: 'Connect Apple iCloud Calendar' }));
- expect(screen.getByText(/never the event titles or details/)).toBeVisible();
- expect(screen.getByText(/elo doesn’t edit any other event/)).toBeVisible();
- expect(screen.getByRole('radio', { name: /View busy times/ })).toBeChecked();
- fireEvent.click(screen.getByRole('radio', { name: /View and add study sessions/ }));
- fireEvent.change(screen.getByLabelText('Apple ID email'), { target: { value: 'person@example.com' } });
- fireEvent.change(screen.getByLabelText('App-specific password'), { target: { value: 'abcd-efgh-ijkl-mnop' } });
- fireEvent.click(screen.getByRole('button', { name: 'Find my calendars' }));
- await screen.findByRole('group', { name: 'Calendars to check for busy time' });
- expect(posts('/discover')[0].body).toEqual({ provider: 'apple', email: 'person@example.com', password: 'abcd-efgh-ijkl-mnop', edit: true });
- expect(screen.getByText(/create a new calendar in Apple iCloud Calendar first/)).toBeVisible();
+ const form = screen.getByRole('form', { name: 'Connect Apple iCloud Calendar' });
+ expect(within(form).queryByRole('radio')).not.toBeInTheDocument();
+ expect(form.querySelector('input[type=password]')).toBeNull();
+ expect(within(form).getByText(/Anyone with the link can view that calendar/)).toBeVisible();
+ expect(within(form).getByRole('button', { name: 'Connect' })).toBeDisabled();
+ fireEvent.change(within(form).getByLabelText('iCloud calendar link'), { target: { value: ' webcal://p42-caldav.icloud.com/published/2/synthetic ' } });
+ fireEvent.click(within(form).getByRole('button', { name: 'Connect' }));
+ expect(await screen.findByText('Apple iCloud Calendar connected.')).toBeVisible();
+ expect(posts('/discover')[0].body).toEqual({ provider: 'apple', url: 'webcal://p42-caldav.icloud.com/published/2/synthetic' });
+ expect(posts('/connect')[0].body).toEqual({ ticket: 'ticket-1', selected: ['feed'], destination: null });
+});
 
+test('a rejected Apple link keeps the form open with the reason', async () => {
+ serve({ 'GET /': () => idle });
+ mount();
+ fireEvent.click(await screen.findByRole('button', { name: 'Connect Apple iCloud Calendar' }));
+ fireEvent.change(screen.getByLabelText('iCloud calendar link'), { target: { value: 'https://example.invalid/calendar' } });
+ fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+ expect(await screen.findByRole('alert')).toBeVisible();
+ expect(screen.getByLabelText('iCloud calendar link')).toHaveValue('https://example.invalid/calendar');
+ expect(posts('/connect')).toHaveLength(0);
+});
+
+async function grantGoogle(edit: boolean) {
+ const frame = document.body.appendChild(document.createElement('iframe'));
+ const popup = frame.contentWindow!;
+ vi.spyOn(window, 'open').mockReturnValue(popup);
+ serve({ 'GET /': () => idle, 'POST /google': () => ({ url: 'https://accounts.google.com/o/oauth2/v2/auth?client_id=x', state: 'state-1' }), 'POST /discover': () => ({ ticket: 'ticket-g', calendars }), 'POST /connect': () => linked() });
+ mount();
+ fireEvent.click(await screen.findByRole('button', { name: 'Connect Google Calendar' }));
+ expect(screen.getByText(/never sees or stores your Google password/)).toBeVisible();
+ expect(screen.getByRole('radio', { name: /Read only/ })).toBeChecked();
+ if (edit) fireEvent.click(screen.getByRole('radio', { name: /Read and add study sessions/ }));
+ fireEvent.click(screen.getByRole('button', { name: 'Continue to Google' }));
+ await waitFor(() => expect(posts('/google')[0].body).toEqual({ edit }));
+ const granted = { type: 'elo-calendar-oauth', code: 'auth-code', state: 'state-1', error: '' };
+ await waitFor(() => {
+  act(() => { window.dispatchEvent(new MessageEvent('message', { data: granted, origin: window.location.origin, source: popup })); });
+  expect(posts('/discover')).toHaveLength(1);
+ });
+ await screen.findByRole('group', { name: 'Calendars to check for busy time' });
+ frame.remove();
+}
+
+test('Google edit access sends the chosen calendars and one writable destination', async () => {
+ await grantGoogle(true);
+ expect(screen.getByText(/create a new calendar in Google Calendar/)).toBeVisible();
  expect(screen.getByRole('button', { name: 'Connect' })).toBeDisabled();
  fireEvent.click(screen.getByRole('checkbox', { name: 'Work' }));
  fireEvent.click(screen.getByRole('checkbox', { name: 'Birthdays' }));
@@ -64,23 +102,17 @@ test('Apple connection explains view versus edit, then sends the chosen calendar
  fireEvent.click(screen.getByRole('checkbox', { name: 'Work' }));
  fireEvent.change(destination, { target: { value: 'a' } });
  fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
- expect(await screen.findByText('Apple iCloud Calendar connected.')).toBeVisible();
- expect(posts('/connect')[0].body).toEqual({ ticket: 'ticket-1', selected: ['b', 'a'], destination: 'a' });
+ expect(await screen.findByText('Google Calendar connected.')).toBeVisible();
+ expect(posts('/connect')[0].body).toEqual({ ticket: 'ticket-g', selected: ['b', 'a'], destination: 'a' });
 });
 
-test('a view-only connection never sends a destination', async () => {
- serve({ 'GET /': () => idle, 'POST /discover': () => ({ ticket: 't', calendars }), 'POST /connect': () => linked() });
- mount();
- fireEvent.click(await screen.findByRole('button', { name: 'Connect Apple iCloud Calendar' }));
- fireEvent.change(screen.getByLabelText('Apple ID email'), { target: { value: 'person@example.com' } });
- fireEvent.change(screen.getByLabelText('App-specific password'), { target: { value: 'abcd-efgh-ijkl-mnop' } });
- fireEvent.click(screen.getByRole('button', { name: 'Find my calendars' }));
- await screen.findByRole('group', { name: 'Calendars to check for busy time' });
+test('a read-only connection never sends a destination', async () => {
+ await grantGoogle(false);
  expect(screen.queryByLabelText('Add elo sessions to')).not.toBeInTheDocument();
  fireEvent.click(screen.getByRole('checkbox', { name: 'Work' }));
  fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
  await waitFor(() => expect(posts('/connect')).toHaveLength(1));
- expect(posts('/connect')[0].body).toEqual({ ticket: 't', selected: ['a'], destination: null });
+ expect(posts('/connect')[0].body).toEqual({ ticket: 'ticket-g', selected: ['a'], destination: null });
 });
 
 test('Google opens its window in the click, and only trusts a same-origin message from that window with the right state', async () => {
@@ -108,6 +140,16 @@ test('Google opens its window in the click, and only trusts a same-origin messag
  await screen.findByRole('group', { name: 'Calendars to check for busy time' });
  expect(posts('/discover')[0].body).toEqual({ provider: 'google', code: 'auth-code', state: 'state-1' });
  frame.remove();
+});
+
+test('both providers stay listed while one is being connected', async () => {
+ serve({ 'GET /': () => idle });
+ mount();
+ fireEvent.click(await screen.findByRole('button', { name: 'Connect Google Calendar' }));
+ fireEvent.click(screen.getByRole('button', { name: 'Connect Apple iCloud Calendar' }));
+ expect(screen.getByRole('form', { name: 'Connect Apple iCloud Calendar' })).toBeVisible();
+ expect(screen.queryByRole('form', { name: 'Connect Google Calendar' })).not.toBeInTheDocument();
+ expect(screen.getByRole('button', { name: 'Connect Google Calendar' })).toBeEnabled();
 });
 
 test('a blocked Google window is explained and nothing is requested', async () => {

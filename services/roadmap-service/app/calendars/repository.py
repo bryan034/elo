@@ -9,6 +9,8 @@ from cryptography.fernet import Fernet, InvalidToken
 from elo_shared.runtime import MemoryStore, Problem, Store, digest
 from starlette.concurrency import run_in_threadpool as thread
 
+from app.clients.icloud import FEED
+
 
 def cipher():
     try:
@@ -54,6 +56,13 @@ class Calendars:
             return []
         return [row['_id'] for row in self.records.rows.find(
             {'$or': [{'google': {'$exists': True}}, {'apple': {'$exists': True}}]}, {'_id': 1})]
+
+    def remove_apple_passwords(self):
+        if isinstance(self.records, MemoryStore) or self.records.rows is None:
+            return
+        # Apple links made before share-link feeds held CalDAV calendars and an encrypted Apple password.
+        self.records.rows.update_many({'apple': {'$exists': True}, 'apple.selected.id': {'$ne': FEED}},
+                                      {'$unset': {'apple': ''}, '$inc': {'version': 1}})
 
     def claim(self, owner, ids):
         for _ in range(4):
