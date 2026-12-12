@@ -72,8 +72,8 @@ def register_calendars(app):
                     verifier, edit = await thread(app.state.calendars.consume, owner, 'oauth', body.state)
                     credentials = {'refresh_token': await exchange(client, body.code.get_secret_value(), verifier)}
                 else:
-                    edit = body.edit
-                    credentials = {'email': body.email, 'password': body.password.get_secret_value()}
+                    edit = False
+                    credentials = {'url': body.url.get_secret_value()}
                 found = await provider_client(client, name, credentials).calendars()
                 choices = {secrets.token_urlsafe(16): {'id': item['id'], 'name': item['name'][:200],
                     'writable': edit and item['writable']} for item in found}

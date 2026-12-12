@@ -3,7 +3,7 @@ from datetime import timedelta
 
 import pytest
 from cryptography.fernet import Fernet
-from elo_shared.runtime import MemoryStore
+from elo_shared.runtime import MemoryStore, Store
 
 from app.calendars.repository import Calendars
 from app.clients.icloud import ICloudError
@@ -13,7 +13,7 @@ from test_editable_tasks import definition, request
 from test_planner_flow import H, Scripted, Sources, accepted, client_for
 
 PATH = '/api/v1/roadmaps/calendars'
-APPLE = {'provider': 'apple', 'email': 'calendar@example.invalid', 'password': 'test-test-test-test', 'edit': False}
+APPLE = {'provider': 'apple', 'url': 'webcal://p42-caldav.icloud.com/published/2/synthetic-share-token-0123'}
 
 
 class Calendar:
@@ -46,7 +46,7 @@ class Calendar:
 def provider(monkeypatch):
     fake = Calendar()
     monkeypatch.setenv('ROADMAP_CALENDAR_KEY', Fernet.generate_key().decode())
-    monkeypatch.setattr('app.calendars.sync.ICloud', lambda email, password: fake)
+    monkeypatch.setattr('app.calendars.sync.ICloud', lambda link: fake)
     return fake
 
 
@@ -56,8 +56,27 @@ def post(client, path, **body):
     return result.json()
 
 
+@pytest.fixture
+def google(monkeypatch, provider):
+    monkeypatch.setenv('GOOGLE_CLIENT_ID', 'test')
+    monkeypatch.setenv('ROADMAP_GOOGLE_CLIENT_SECRET', 'synthetic-secret')
+    monkeypatch.setenv('ROADMAP_GOOGLE_REDIRECT_URI', 'https://example.invalid/calendar-oauth.html')
+
+    async def exchange(_client, code, verifier):
+        assert len(verifier) >= 43 and code == 'synthetic'
+        return 'synthetic-refresh'
+
+    monkeypatch.setattr('app.calendars.routes.exchange', exchange)
+    monkeypatch.setattr('app.calendars.sync.GoogleCalendar', lambda client, token: provider)
+    return provider
+
+
 def connect(client, edit=False):
-    choices = post(client, 'discover', **{**APPLE, 'edit': edit})
+    if edit:
+        consent = post(client, 'google', edit=True)
+        choices = post(client, 'discover', provider='google', code='synthetic', state=consent['state'])
+    else:
+        choices = post(client, 'discover', **APPLE)
     key = choices['calendars'][0]['id']
     return post(client, 'connect', ticket=choices['ticket'], selected=[key], destination=key if edit else None)
 
@@ -66,7 +85,10 @@ def test_discovery_is_private_single_use_and_view_access_cannot_publish(provider
     sources = Sources()
     with client_for(None, sources) as client:
         assert client.get(PATH).status_code == 401
-        assert client.post(PATH + '/discover', headers=H, json={**APPLE, 'password': 'primary'}).status_code == 422
+        for link in ('https://example.invalid/published/2/synthetic-share-token-0123', 'calendar@example.invalid'):
+            assert client.post(PATH + '/discover', headers=H, json={**APPLE, 'url': link}).status_code == 422
+        legacy = {**APPLE, 'email': 'calendar@example.invalid', 'password': 'test-test-test-test', 'edit': True}
+        assert client.post(PATH + '/discover', headers=H, json=legacy).status_code == 422
         choice = post(client, 'discover', **APPLE)
         key = choice['calendars'][0]['id']
         assert key != 'abc' and not choice['calendars'][0]['writable']
@@ -78,8 +100,8 @@ def test_discovery_is_private_single_use_and_view_access_cannot_publish(provider
         assert client.post(PATH + '/connect', headers=H, json=body).status_code == 409
         status = connect(client)
         assert status['connections'][0]['destination'] is None
-        assert APPLE['password'] not in str(client.app.state.calendars.records.load(OWNER))
-        assert APPLE['email'] not in str(status)
+        assert 'synthetic-share-token' not in str(client.app.state.calendars.records.load(OWNER))
+        assert 'synthetic-share-token' not in str(status)
         assert not provider.writes
         sources.owner = 'another'
         assert client.get(PATH, headers=H).json()['connections'] == []
@@ -102,7 +124,8 @@ def test_connected_time_blocks_manual_task_even_after_refresh_failure(provider):
         assert request(client, 'add', state, task=item).status_code == 200
 
 
-def test_mirror_idempotent_external_move_reconciliation_and_removal(provider):
+def test_mirror_idempotent_external_move_reconciliation_and_removal(google):
+    provider = google
     with client_for(None) as client:
         store = client.app.state.store
         row = store.load(OWNER)
@@ -171,18 +194,8 @@ def test_unplaceable_session_returns_when_an_external_event_clears(provider):
         assert refreshed['planner']['active']['editable_tasks'][0]['schedule'][0]['start_time'] == '09:00'
 
 
-def test_google_consent_is_bound_to_account_and_expires_after_one_exchange(monkeypatch, provider):
+def test_google_consent_is_bound_to_account_and_expires_after_one_exchange(google):
     sources = Sources()
-    monkeypatch.setenv('GOOGLE_CLIENT_ID', 'test')
-    monkeypatch.setenv('ROADMAP_GOOGLE_CLIENT_SECRET', 'synthetic-secret')
-    monkeypatch.setenv('ROADMAP_GOOGLE_REDIRECT_URI', 'https://example.invalid/calendar-oauth.html')
-
-    async def exchange(_client, code, verifier):
-        assert len(verifier) >= 43 and code == 'synthetic'
-        return 'synthetic-refresh'
-
-    monkeypatch.setattr('app.calendars.routes.exchange', exchange)
-    monkeypatch.setattr('app.calendars.sync.GoogleCalendar', lambda client, token: provider)
     with client_for(None, sources) as client:
         consent = post(client, 'google', edit=False)
         assert 'synthetic-secret' not in str(consent)
@@ -205,3 +218,17 @@ def test_generation_refreshes_new_busy_intervals_before_placing_sessions(provide
         assert client.get(PATH, headers=H).json()['busy']
         assert state['planner']['active_sessions']
         assert state['planner']['active_sessions'][0]['start_time'] == '19:30'
+
+
+def test_startup_removes_apple_links_that_held_an_apple_password():
+    class Rows:
+        def update_many(self, query, change):
+            self.call = (query, change)
+
+    repo = Calendars(MemoryStore())
+    repo.remove_apple_passwords()
+    repo.records = Store()
+    repo.records.rows = rows = Rows()
+    repo.remove_apple_passwords()
+    assert rows.call == ({'apple': {'$exists': True}, 'apple.selected.id': {'$ne': 'feed'}},
+                         {'$unset': {'apple': ''}, '$inc': {'version': 1}})

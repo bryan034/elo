@@ -1,9 +1,9 @@
-import re
 from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr, field_validator
 
+from app.clients.icloud import ICloudError, feed_url
 from app.schemas.base import Contract
 
 Provider = Literal['google', 'apple']
@@ -27,16 +27,15 @@ class GoogleDiscovery(Contract):
 
 class AppleDiscovery(Contract):
     provider: Literal['apple']
-    email: str = Field(min_length=3, max_length=320, pattern=r'^[^\s:@]+@[^\s@]+$')
-    password: SecretStr
-    edit: bool
+    url: SecretStr = Field(min_length=1, max_length=2048)
 
-    @field_validator('password')
+    @field_validator('url')
     @classmethod
-    def app_password(cls, password):
-        if not re.fullmatch(r'[a-zA-Z]{4}(-[a-zA-Z]{4}){3}', password.get_secret_value()):
-            raise ValueError('Use an app-specific password.')
-        return password
+    def share_link(cls, url):
+        try:
+            return SecretStr(feed_url(url.get_secret_value()))
+        except ICloudError:
+            raise ValueError('Use an iCloud public calendar link.') from None
 
 
 class CalendarOption(Contract):

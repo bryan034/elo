@@ -49,6 +49,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
             instance.state.decisions=DecisionsClient(client)
             await thread(remove_retired_settings,instance.state.store)
             instance.state.calendars=Calendars(instance.state.store)
+            await thread(instance.state.calendars.remove_apple_passwords)
             instance.state.calendar_http=client
             refresh=asyncio.create_task(background_sync(instance))
             try:

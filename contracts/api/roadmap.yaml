@@ -5931,31 +5931,20 @@
             "const": "apple",
             "title": "Provider"
           },
-          "email": {
+          "url": {
             "type": "string",
-            "maxLength": 320,
-            "minLength": 3,
-            "pattern": "^[^\\s:@]+@[^\\s@]+$",
-            "title": "Email"
-          },
-          "password": {
-            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1,
             "format": "password",
-            "title": "Password",
+            "title": "Url",
             "writeOnly": true
-          },
-          "edit": {
-            "type": "boolean",
-            "title": "Edit"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "provider",
-          "email",
-          "password",
-          "edit"
+          "url"
         ],
         "title": "AppleDiscovery"
       },
