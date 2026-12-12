@@ -35,7 +35,7 @@ it('shows goal facts as plain chips, separate from the real actions',()=>{
  overview();
  const meta=screen.getByRole('region',{name:'Your target role'}).querySelector('.ws-meta')!;
  expect(within(meta as HTMLElement).queryByRole('button')).toBeNull();
- expect(meta).toHaveTextContent('Example');expect(meta).toHaveTextContent('Singapore');
+ expect(meta).toHaveTextContent('Example');expect(meta).not.toHaveTextContent('Singapore');
 });
 it('shows each skill’s level against the role target from the saved comparison and filters by it',async()=>{
  vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({version:0,ready:true,model_available:true,input_hash:'h',operation:null,stale:false,result:{input_hash:'h',groups:[],job_skill_gaps:[{ref:'job:sql',match_status:'supported',demonstrated_score:9,required_score:8,competence_score:10,score_explanation:'elo estimates level 9/10 from your evidence; this role targets 8/10. Your CV review rated this skill 9/10, so elo kept that level.'},{ref:'job:team',match_status:'confirmed_shortfall',demonstrated_score:2,required_score:6,competence_score:3.3}]}}))));

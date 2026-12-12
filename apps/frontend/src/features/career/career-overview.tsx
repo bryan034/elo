@@ -284,7 +284,6 @@ function PriorityRing({skills}:{skills:ReviewSkill[]}){
   <div className="ws-ring-legend">{slices.map(slice=><span key={slice.label}><i style={{background:slice.color}} aria-hidden="true"/><b>{slice.count}</b>{slice.label}</span>)}</div>
  </div>;
 }
-const dateKinds:Record<string,string>={application_deadline:'Apply by',interview:'Interview',job_start:'Starts'};
 const tabs:{view:GoalView;href:string;label:string}[]=[{view:'skills',href:'/career-goal',label:'Skills needed'},{view:'interview',href:'/career-goal/interview',label:'Interview preparation'},{view:'role',href:'/career-goal/role',label:'About the role'}];
 export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=onReload,view='skills'}:{workspace:CareerWorkspace;loadError?:string;onReload:()=>void;onDeleted?:()=>void;view?:GoalView}){
  const {confirm,dialog}=useConfirm();
@@ -319,9 +318,6 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
  const facts=[
   goal.company,
   goal.employment_type&&goal.employment_type!=='unknown'?sentence(goal.employment_type.replaceAll('_',' ')):null,
-  goal.location,
-  goal.target_type==='career_exploration'?'Career exploration':null,
-  ...(goal.job_dates??[]).filter(item=>item.date||item.text).map(item=>`${dateKinds[item.kind]??sentence(item.kind.replaceAll('_',' '))} ${item.date?formatDayMonthYear(item.date):item.text}`),
  ].filter((fact):fact is string=>Boolean(fact));
  const planner=roadmap.state.status==='ready'?roadmap.state.data.planner:null;
  const jobStart=goal.job_dates?.find(item=>item.kind==='job_start'&&item.date)?.date,roadmapEnd=planner?.config.target_date;
@@ -360,7 +356,7 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
     <div className="ws-eyebrow">Working towards</div>
     <h1>{goal.role}</h1>
     {(facts.length>0||lateRoadmap)&&<ul className="ws-meta">{facts.map(fact=><li key={fact} className="ws-chip">{fact}</li>)}{lateRoadmap&&<li><Link className="ws-chip warn" href="/roadmap">Your roadmap ends {formatDayMonthYear(lateRoadmap)}. Match the dates</Link></li>}</ul>}
-    <div className="ws-actions"><Link className="ws-btn ghost" href="/career-goal/chat?refine=1">Refine goal</Link><button type="button" className="ws-btn ghost" onClick={()=>{if(goalLimited){openPremium('career');return;}session.chooseJD(null);router.push('/career-goal?new=1');}}>Set a new goal</button><button type="button" className="ws-btn ghost" disabled={deleting} onClick={()=>void removeGoal()}>Delete goal</button></div>
+    <div className="ws-actions"><Link className="ws-btn ghost primary" href="/career-goal/chat?refine=1">Refine goal</Link><button type="button" className="ws-btn ghost" onClick={()=>{if(goalLimited){openPremium('career');return;}session.chooseJD(null);router.push('/career-goal?new=1');}}>Set a new goal</button><button type="button" className="ws-btn ghost quiet" disabled={deleting} onClick={()=>void removeGoal()}>Delete goal</button></div>
    </div>
    {showSkills&&<PriorityRing skills={goal.skills}/>}
   </section>
