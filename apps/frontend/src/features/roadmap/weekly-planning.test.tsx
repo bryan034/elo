@@ -24,7 +24,7 @@ beforeEach(()=>{api.mockReset();profile.account={id:'owner'};window.history.repl
 it('creates and displays the active tasks without an outline timeline or acceptance step',async()=>{
  serve(workspace());render(<RoadmapPlanner/>);fireEvent.click(await screen.findByRole('button',{name:'Create roadmap'}));
  await screen.findByRole('navigation',{name:'Roadmap views'});
- expect(screen.queryByRole('dialog',{name:'Pip missed out these fields!'})).toBeNull();
+ expect(screen.queryByRole('dialog',{name:'Roadmap planned!'})).toBeNull();
  expect(api.mock.calls.find(c=>c[0]==='/planner/outlines/generate')?.[2]).toMatchObject({auto_accept:true});
  expect(api.mock.calls.some(c=>c[0].endsWith('/accept'))).toBe(false);
  expect(screen.queryByRole('region',{name:'Review roadmap preview'})).toBeNull();
@@ -37,7 +37,7 @@ it('creates and displays the active tasks without an outline timeline or accepta
  }
  expect(api.mock.calls.some(c=>/months|roll-forward|planner\/generate$/.test(c[0]))).toBe(false);
 });
-it('lists omissions and uncovered requirement names once per generated outline',async()=>{
+it('confirms a partially planned roadmap once per generated outline',async()=>{
  const generated = { ...outline(), id: 'partial-outline', partial_review: {
   omitted_items: [{ kind: 'brief_item', id: 'task', title: 'Practise code review', reason: 'Unknown closing-plan step' }],
   uncovered_requirements: ['job:sql'],
@@ -47,21 +47,22 @@ it('lists omissions and uncovered requirement names once per generated outline',
  serve(workspace(),generated);
  const { unmount } = render(<RoadmapPlanner/>);
  fireEvent.click(await screen.findByRole('button',{name:'Create roadmap'}));
- const dialog = within(await screen.findByRole('dialog',{name:'Pip missed out these fields!'}));
- expect(dialog.getAllByRole('listitem').map(item=>item.textContent)).toEqual(['Practise code review','SQL']);
+ const dialog = within(await screen.findByRole('dialog',{name:'Roadmap planned!'}));
+ expect(dialog.getByText('Overviews can be found in their respective tabs')).toBeVisible();
+ expect(dialog.queryAllByRole('listitem')).toHaveLength(0);
  fireEvent.click(dialog.getByRole('button',{name:'Got it'}));
- expect(screen.queryByRole('dialog',{name:'Pip missed out these fields!'})).toBeNull();
+ expect(screen.queryByRole('dialog',{name:'Roadmap planned!'})).toBeNull();
  unmount();
  render(<RoadmapPlanner/>);
  await screen.findByRole('navigation',{name:'Roadmap views'});
- expect(screen.queryByRole('dialog',{name:'Pip missed out these fields!'})).toBeNull();
+ expect(screen.queryByRole('dialog',{name:'Roadmap planned!'})).toBeNull();
 });
-it('does not reopen the omissions notice after a reload or a later outline revision of the same generation',async()=>{
+it('does not reopen the planning confirmation after a reload or a later outline revision of the same generation',async()=>{
  const generated = { ...outline(), id: 'reloaded-outline', partial_review: { omitted_items: [], uncovered_requirements: ['job:sql'], uncovered_requirement_names: ['SQL'] } };
  const plan=roadmap();
  serve(workspace({planner:planner({active:plan,active_review:review(plan),outline_active:generated,weeks:generated.weeks})}));
  const { unmount } = render(<RoadmapPlanner/>);
- expect(await screen.findByRole('dialog',{name:'Pip missed out these fields!'})).toBeVisible();
+ expect(await screen.findByRole('dialog',{name:'Roadmap planned!'})).toBeVisible();
  unmount();
  const revised = { ...generated, revision: 2 };
  serve(workspace({planner:planner({active:plan,active_review:review(plan),outline_active:revised,weeks:revised.weeks})}));
@@ -69,7 +70,7 @@ it('does not reopen the omissions notice after a reload or a later outline revis
  await screen.findByRole('navigation',{name:'Roadmap views'});
  await waitFor(()=>expect(api.mock.calls.some(c=>c[0].startsWith('/workspace'))).toBe(true));
  await new Promise(resolve=>setTimeout(resolve,50));
- expect(screen.queryByRole('dialog',{name:'Pip missed out these fields!'})).toBeNull();
+ expect(screen.queryByRole('dialog',{name:'Roadmap planned!'})).toBeNull();
 });
 it('returns from settings to tasks after updating the roadmap',async()=>{
  const plan=roadmap();serve(workspace({planner:planner({active:{...plan,id:'old'},active_review:review(plan),outline_active:outline()})}));
@@ -210,13 +211,16 @@ it('lets a premium account generate another roadmap',async()=>{
  fireEvent.click(await screen.findByRole('button',{name:'Create roadmap'}));
  await waitFor(()=>expect(api.mock.calls.some(c=>c[0]==='/planner/outlines/generate')).toBe(true));
 });
-it('lists the tasks a planned week left out in a popup once',async()=>{
+it.each([false, true])('shows one confirmation for a partial week (outline also partial: %s)',async(partialOutline)=>{
  localStorage.clear();
  const p=roadmap();
  const state=workspace({planner:planner({active:p,active_review:review(p),outline_active:outline(),week_blocks:[{id:'block',week_start:'2030-01-07',task_ids:[],revision:1,left_out:['Stray work']}],week_planning:{action:null,week_start:null,available:false,plan_day:'2030-01-13',week_done:false,unfinished_count:0}})});
+ const generated = { ...outline(), id: 'partial-outline-and-week', partial_review: { omitted_items: [], uncovered_requirements: ['job:sql'], uncovered_requirement_names: ['SQL'] } };
+ if (partialOutline) state.planner.outline_active = generated;
  serve(state);const view=render(<RoadmapPlanner/>);
- const dialog=await screen.findByRole('dialog');
- expect(dialog).toHaveTextContent('Left out of this week');expect(dialog).toHaveTextContent('Stray work');
+ const dialog=await screen.findByRole('dialog',{name:'Roadmap planned!'});
+ expect(dialog).toHaveAccessibleDescription('Overviews can be found in their respective tabs');
+ expect(within(dialog).queryByRole('list')).toBeNull();
  fireEvent.click(within(dialog).getByRole('button',{name:'Got it'}));
  expect(screen.queryByRole('dialog')).toBeNull();
  view.unmount();serve(state);render(<RoadmapPlanner/>);
