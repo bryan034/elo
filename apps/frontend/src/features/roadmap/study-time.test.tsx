@@ -12,7 +12,6 @@ vi.mock('@/lib/api/assessment', async original => ({ ...await original<typeof im
 vi.mock('@/lib/api/workspace-summary', async original => ({ ...await original<typeof import('@/lib/api/workspace-summary')>(), loadSkills: vi.fn(async () => ({ total: 0, experiences: 0, groups: [] })) }));
 vi.mock('@/features/profile/planning-preferences', async importOriginal => ({ ...await importOriginal<typeof import('@/features/profile/planning-preferences')>(), deviceTimeZone: () => 'Asia/Singapore' }));
 
-const shortRunway = () => runway({ study: { preferred_minutes: 690, backup_extra_minutes: 120, usable_minutes: 690, shortfall_minutes: 60 } });
 const overview = (): PlanOverview => ({
  target_date: '2030-01-27', summary: '', achievable_by_target: [], beyond_deadline: [], readiness: 0.72, interview_date: null, milestones: [], expectations: [], syllabus: [],
  time: { budget_minutes_per_week: 1470, budget_minutes_per_day: 210, recommended_minutes_per_day: 290, needed_minutes: 600, available_minutes: 480, blocked_minutes: 0, shortfall_minutes: 120, extra_minutes_per_week: 560, recommended_minutes_per_week: 2030, short_gap_names: [], recommendation: null },

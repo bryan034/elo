@@ -391,7 +391,6 @@ html{ scroll-padding-top: var(--top-offset); }
 .skills-hero-copy{ min-width: 0; flex: 1; }
 .skills-hero .ptitle{ margin-bottom: 14px; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; }
 .skills-hero .skills-home-intro{ font-size: 16px; line-height: 1.6; max-width: 60ch; }
-.path-mark{ width: clamp(150px, 16vw, 240px); height: auto; flex-shrink: 0; }
 .skills-summary-heading{ flex-wrap: wrap; justify-content: flex-start; }
 .skills-summary-heading h2{ font-size: clamp(26px, 3vw, 38px); letter-spacing: -.04em; }
 .skills-summary-heading .pill{ margin-left: auto; }
@@ -412,7 +411,6 @@ html{ scroll-padding-top: var(--top-offset); }
 
 .career-briefing{ max-width: none; }
 .briefing-target{ position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px 32px; padding: clamp(28px, 4vw, 56px); border-radius: 28px; background: var(--fill); }
-.briefing-target .path-mark{ grid-column: 2; grid-row: 1 / span 2; align-self: center; }
 .briefing-target-copy{ grid-column: 1; }
 .briefing-target .briefing-eyebrow{ font-size: 15px; font-weight: 500; }
 .briefing-target h1{ font-size: clamp(40px, 5.4vw, 80px); letter-spacing: -.05em; line-height: 1.04; }
@@ -423,7 +421,6 @@ html{ scroll-padding-top: var(--top-offset); }
 .briefing-assessment{ border-radius: 20px; }
 .goal-return{ margin-bottom: 16px; }
 @media (max-width: 820px) {
-  .path-mark{ display: none; }
   .briefing-target{ grid-template-columns: minmax(0, 1fr); }
   .app > main{ padding: 24px 16px 48px; }
 }
