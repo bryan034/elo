@@ -2,7 +2,7 @@ import hmac
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from threading import Barrier, Event, Lock
 from time import time
 from urllib.parse import parse_qs, urlsplit
@@ -13,10 +13,12 @@ from fastapi.testclient import TestClient
 from pymongo import MongoClient
 from stripe import APIConnectionError, HTTPClient, StripeClient
 
+from app import premium_trial
 from app.clients.stripe_billing import StripeBilling
 from app.core.billing import stripe_settings
 from app.domain.billing import extended_access
 from app.main import create_app
+from app.repositories.billing import BillingRepository, TrialRepository
 
 BASE = '/api/v1/profile'
 API_KEY = 'sk_test_synthetic'
@@ -24,6 +26,7 @@ SECRET = 'whsec_synthetic'
 PRICE = 'price_premium'
 WEEK_PRICE = 'price_week'
 ORIGIN = 'http://127.0.0.1:8080'
+PERIOD_END = int(datetime(2030, 1, 5, tzinfo=timezone.utc).timestamp())
 SETTINGS = {'STRIPE_SECRET_KEY': API_KEY, 'STRIPE_WEBHOOK_SECRET': SECRET,
             'STRIPE_PREMIUM_PRICE_ID': PRICE, 'STRIPE_APP_ORIGIN': ORIGIN, 'STRIPE_WEEK_PRICE_ID': WEEK_PRICE}
 
@@ -47,7 +50,7 @@ class StripeAPI(HTTPClient):
 
     def request(self, method, url, headers, post_data=None, **kwargs):
         path = urlsplit(url).path
-        fields = {key: value[0] for key, value in parse_qs(post_data or urlsplit(url).query).items()}
+        fields = {key: value[0] for key, value in parse_qs(post_data or urlsplit(url).query, keep_blank_values=True).items()}
         key = headers.get('Idempotency-Key')
         after = None
         assert headers['Authorization'] == 'Bearer ' + API_KEY
@@ -78,6 +81,14 @@ class StripeAPI(HTTPClient):
                 result = {'object': 'list', 'url': path, 'has_more': False,
                           'data': self.subscriptions.get(fields['customer'], [])}
                 after, self.after_list = self.after_list, None
+            elif path.startswith('/v1/subscriptions/'):
+                assert method == 'post'
+                result = next(item for items in self.subscriptions.values() for item in items
+                              if item['id'] == path.split('/')[-1])
+                if 'cancel_at_period_end' in fields:
+                    result['cancel_at_period_end'] = fields['cancel_at_period_end'] == 'true'
+                if 'cancel_at' in fields:
+                    result['cancel_at'] = int(fields['cancel_at']) if fields['cancel_at'] else None
             elif path == '/v1/billing_portal/sessions':
                 result = {'id': 'bps_synthetic', 'object': 'billing_portal.session',
                           'url': 'https://billing.stripe.com/p/session/synthetic'}
@@ -92,7 +103,10 @@ class StripeAPI(HTTPClient):
         self.subscriptions[customer] = [{
             'id': 'sub_synthetic', 'object': 'subscription', 'customer': customer, 'status': status,
             'metadata': {'elo_account_id': account, 'elo_premium_price_id': tagged_price},
-            'items': {'object': 'list', 'data': [{'object': 'subscription_item', 'price': {'id': price, 'object': 'price'}}]},
+            'cancel_at_period_end': False, 'cancel_at': None,
+            'items': {'object': 'list', 'data': [{'object': 'subscription_item', 'quantity': 1,
+                      'current_period_end': PERIOD_END, 'price': {'id': price, 'object': 'price', 'unit_amount': 799,
+                                                                  'currency': 'sgd', 'recurring': {'interval': 'month'}}}]},
         }]
 
 
@@ -189,7 +203,7 @@ def test_billing_without_configuration_preserves_existing_session_plans(billing,
         response = disabled.get(BASE + '/billing', headers=headers)
         assert response.json() == {'enabled': False, 'account_type': 'premium', 'subscription_state': 'none', 'can_manage': False,
                                    'week_tokens': 0, 'premium_acc_access': None,
-                                   'week_price': None}
+                                   'week_price': None, 'subscription': None}
         assert disabled.post(BASE + '/billing/checkout', headers=headers).status_code == 503
     assert stripe.requests == []
 
@@ -264,6 +278,39 @@ def test_stripe_lifecycle_reconciles_current_subscription_on_replays_and_preserv
     accounts.update_one({'id': account}, {'$set': {'account_type': 'premium'}})
     assert deliver(client, 'customer.subscription.deleted', customer).status_code == 200
     assert session_plan(client, headers) == 'premium'
+
+
+def test_cancelling_keeps_premium_until_the_period_ends_and_can_be_resumed(billing):
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    assert client.post(BASE + '/billing/cancel', headers=headers).status_code == 409
+    assert client.post(BASE + '/billing/checkout', headers=headers).status_code == 200
+    customer = accounts.find_one({'id': account})['billing']['customer_id']
+    stripe.subscription(customer, account, 'active')
+    renewing = {'unit_amount': 799, 'currency': 'sgd', 'interval': 'month', 'period_end': '2030-01-05T00:00:00Z',
+                'cancel_at_period_end': False}
+    assert client.get(BASE + '/billing', headers=headers).json()['subscription'] == renewing
+
+    cancelled = client.post(BASE + '/billing/cancel', headers=headers).json()
+    assert cancelled['subscription'] == {**renewing, 'cancel_at_period_end': True}
+    assert cancelled['account_type'] == session_plan(client, headers) == 'premium'
+    assert client.post(BASE + '/billing/cancel', headers=headers).status_code == 200
+
+    assert client.post(BASE + '/billing/resume', headers=headers).json()['subscription'] == renewing
+    updates = [fields for method, path, fields, _ in stripe.requests if path == '/v1/subscriptions/sub_synthetic']
+    assert updates == [{'cancel_at_period_end': 'true'}, {'cancel_at_period_end': 'false'}]
+
+
+def test_resume_clears_a_dated_cancellation_made_in_the_portal(billing):
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    assert client.post(BASE + '/billing/checkout', headers=headers).status_code == 200
+    customer = accounts.find_one({'id': account})['billing']['customer_id']
+    stripe.subscription(customer, account, 'active')
+    stripe.subscriptions[customer][0]['cancel_at'] = PERIOD_END
+    assert client.get(BASE + '/billing', headers=headers).json()['subscription']['cancel_at_period_end'] is True
+    assert client.post(BASE + '/billing/resume', headers=headers).json()['subscription']['cancel_at_period_end'] is False
+    assert stripe.subscriptions[customer][0]['cancel_at'] is None
 
 
 def test_development_free_override_keeps_manual_premium_out_of_checkout(billing):
@@ -660,7 +707,7 @@ def test_spending_week_tokens_is_idempotent_by_key_and_needs_a_balance(billing):
 
 def clock(monkeypatch, *parts):
     at = datetime(*parts, tzinfo=timezone.utc)
-    for module in ('app.repositories.billing', 'app.api.v1.week_tokens'):
+    for module in ('app.repositories.billing', 'app.api.v1.week_tokens', 'app.domain.billing', 'app.domain.subscriptions'):
         monkeypatch.setattr(module + '.now', lambda: at)
 
 
@@ -779,3 +826,78 @@ def test_replaying_a_spend_recorded_without_an_access_date_grants_no_access(bill
     created(accounts, account, 2026, 3, 1)
     assert spend(client, headers, 'old').json() == {'spent': True, 'week_tokens': 1, 'premium_acc_access': '2026-03-10'}
     assert access(client, headers) == (1, None)
+
+
+def test_trial_expires_at_singapore_midnight_without_creating_a_subscription(billing, monkeypatch):
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    other, _ = register(client, mail)
+    created(accounts, account, 2026, 1, 15)
+    trials = TrialRepository(accounts)
+    clock(monkeypatch, 2026, 3, 2, 15, 59)
+    through = date(2026, 3, 2)
+    assert trials.grant(account, through)
+    assert session_plan(client, headers) == 'premium'
+    assert session_plan(client, other) == 'free'
+    view = client.get(BASE + '/billing', headers=headers).json()
+    assert view['account_type'] == 'premium' and view['subscription_state'] == 'none'
+    assert view['week_tokens'] == 0 and view['premium_acc_access'] is None
+    assert client.post(BASE + '/billing/checkout', headers=headers).status_code == 409
+    assert client.post(BASE + '/billing/weeks', headers=headers, json={'quantity': 1}).status_code == 409
+    assert not stripe.customers and not stripe.checkouts
+    clock(monkeypatch, 2026, 3, 2, 16)
+    assert session_plan(client, headers) == 'free'
+    assert access(client, headers) == (1, None)
+    with pytest.raises(ValueError):
+        trials.grant(account, through)
+    assert client.post(BASE + '/billing/checkout', headers=headers).status_code == 200
+    assert not trials.grant(account, date(2026, 3, 5))
+
+
+def test_operator_looks_up_verified_accounts_and_revokes_only_matching_trial(billing, monkeypatch):
+    client, _, accounts, mail = billing
+    headers, account = register(client, mail)
+    trials = TrialRepository(accounts)
+    clock(monkeypatch, 2026, 3, 2)
+    email = accounts.find_one({'id': account})['email']
+    through = date(2026, 3, 5)
+    accounts.update_one({'id': account}, {'$set': {'email_verified': False}})
+    assert not list(trials.lookup(email)) and not trials.grant(account, through)
+    accounts.update_one({'id': account}, {'$set': {'email_verified': True}})
+    assert list(trials.lookup(email)) == [{'id': account, 'provider': 'email'}]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(lambda _: trials.grant(account, through), range(2))) == [False, True]
+    BillingRepository(accounts).link_customer(account, 'cus_racing', False)
+    assert 'billing' not in accounts.find_one({'id': account})
+    assert not trials.revoke(account, date(2026, 3, 4))
+    assert session_plan(client, headers) == 'premium'
+    assert trials.revoke(account, through)
+    assert session_plan(client, headers) == 'free'
+    accounts.update_one({'id': account}, {'$set': {'account_type': 'premium'}})
+    assert not trials.grant(account, through)
+
+
+def test_trial_cli_with_payments_disabled(billing, monkeypatch, capsys):
+    client, _, accounts, mail = billing
+    headers, account = register(client, mail)
+    email = accounts.find_one({'id': account})['email']
+    monkeypatch.setattr(premium_trial, 'getpass', lambda _: email)
+    clock(monkeypatch, 2026, 3, 2)
+    for name in SETTINGS:
+        monkeypatch.delenv(name)
+
+    def run(*args):
+        monkeypatch.setattr('sys.argv', ['premium_trial', *args])
+        premium_trial.main()
+        output = capsys.readouterr().out
+        assert email not in output
+        return output
+
+    with TestClient(create_app(mailer=mail)) as disabled:
+        assert account in run('lookup')
+        run('grant', account, '--through', '2026-03-15')
+        assert 'trial through 2026-03-15' in run('lookup')
+        view = disabled.get(BASE + '/billing', headers=headers).json()
+        assert view['enabled'] is False and view['account_type'] == 'premium'
+        run('revoke', account, '--through', '2026-03-15')
+        assert session_plan(disabled, headers) == 'free'

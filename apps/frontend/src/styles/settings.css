@@ -1,9 +1,17 @@
-.settings-home{max-width:850px}
-.settings-home>h1{margin-bottom:24px}
-.settings-group{display:grid;grid-template-columns:minmax(0,240px) minmax(0,1fr);gap:20px 40px;padding:28px 0;border-top:1px solid var(--line)}
-.settings-group:last-of-type{border-bottom:1px solid var(--line)}
-.settings-group h2{margin:0 0 6px;font-size:17px;letter-spacing:-.025em}
-.settings-group-copy p{max-width:36ch;font-size:13px;line-height:1.6;color:var(--slate)}
+.settings-home{max-width:1040px}
+.page.on.settings-home{display:grid;gap:16px}
+.settings-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.settings-head h1{margin:0}
+.settings-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px}
+.settings-card{display:grid;align-content:start;gap:16px;min-width:0;padding:22px}
+.settings-home h2{margin:0 0 6px;font-size:17px;letter-spacing:-.025em}
+.settings-card-copy p{margin:0;font-size:13px;line-height:1.6;color:var(--slate)}
+.settings-tour{display:flex;align-items:center;flex-wrap:wrap;gap:16px;padding:18px 22px;border:1px solid var(--mint-line);border-radius:20px;background:var(--mint-mist)}
+.settings-tour .settings-card-copy{flex:1;min-width:200px}
+.plan-banner{flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:18px;padding:26px 28px;border-radius:20px}
+.plan-banner>div{display:grid;gap:8px;min-width:0}
+.plan-banner .profile-plan-action{margin:0;min-width:240px}
+.profile-plan.plan-banner::before{animation-duration:48s}
 .theme-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;min-width:0;margin:0;padding:0;border:0}
 .theme-option{position:relative;display:grid;align-content:start;gap:4px;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--white);cursor:pointer;transition:border-color .15s,box-shadow .15s}
 .theme-option:hover{border-color:var(--field-line)}
@@ -19,6 +27,6 @@
 .theme-preview i{display:block;height:7px;border-radius:99px;background:var(--preview-ink);opacity:.8}
 .theme-preview i:nth-child(2){width:72%;opacity:.35}
 .theme-preview i:nth-child(3){width:46%;height:14px;border-radius:5px;background:var(--preview-mint);opacity:1}
-@media(max-width:700px){.settings-group{grid-template-columns:minmax(0,1fr);gap:16px}}
-@media(max-width:480px){.theme-options{gap:10px}.theme-option{padding:9px}.theme-preview{padding:8px 9px 8px 36px}.theme-preview::before{width:25px}.theme-preview::after{left:7px;top:8px;width:11px;height:11px}.theme-option-hint{display:none}.settings-home .cal-sync{min-width:0;padding:12px}.cal-sync-flow{min-width:0}}
+@media(max-width:480px){.theme-options{gap:10px}.theme-option{padding:9px}.theme-preview{padding:8px 9px 8px 36px}.theme-preview::before{width:25px}.theme-preview::after{left:7px;top:8px;width:11px;height:11px}.theme-option-hint{display:none}.settings-home .cal-sync{min-width:0;padding:12px}.settings-card{padding:16px}.plan-banner .profile-plan-action{width:100%;min-width:0}.cal-sync-flow{min-width:0}}
 @media(prefers-reduced-motion:reduce){.theme-option{transition:none}}
+.settings-card .cal-sync{margin:0;padding:0;border:0;background:transparent}

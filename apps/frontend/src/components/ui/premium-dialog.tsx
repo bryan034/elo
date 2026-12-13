@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from 'react';
-import Image from 'next/image';
 import { ApiError } from '@/lib/api/profile';
 import { billingRedirect } from '@/lib/api/billing';
 import { PREMIUM_REQUIRED_EVENT, type PremiumFeature } from '@/lib/api/premium';
 import { errorText } from '@/lib/errors';
+import { Cross, PremiumPlans } from '@/components/ui/premium-plans';
 import { BuyWeekDialog } from '@/features/profile/buy-week-dialog';
 import { useProfile } from '@/features/profile/profile-provider';
 
@@ -17,26 +17,9 @@ const TRIGGER: Record<Exclude<PremiumFeature, 'roadmap'>, string> = {
  plan: 'elo Premium',
 };
 
-const ROWS: { feature: PremiumFeature; area: string; free: string; premium: string }[] = [
- { feature: 'network', area: 'Expert networking', free: 'No expert discovery', premium: 'Connect and message experts' },
- { feature: 'career', area: 'Career goal', free: '1 goal a month', premium: 'Switch goals anytime' },
- { feature: 'cv', area: 'Skills Profile', free: '1 CV upload a month', premium: '3 CVs, re-upload anytime' },
- { feature: 'roadmap', area: 'Roadmap', free: '1 week token a month', premium: 'Plan every week now' },
- { feature: 'roadmap_outline', area: 'Generate', free: '1 roadmap', premium: 'Regenerate anytime' },
- { feature: 'quiz', area: 'Check yourself', free: '3 quizzes a month', premium: 'Unlimited Check yourself quizzes' },
-];
-
 function feature(value: unknown): PremiumFeature | null {
  const detail = value && typeof value === 'object' && 'feature' in value ? value.feature : null;
  return detail === 'career' || detail === 'cv' || detail === 'roadmap' || detail === 'roadmap_outline' || detail === 'quiz' || detail === 'network' || detail === 'plan' ? detail : null;
-}
-
-function Cross() {
- return <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2L2 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>;
-}
-
-function Tick() {
- return <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2l2.3 2.3 4.7-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 
 export function PremiumDialog() {
@@ -125,22 +108,7 @@ export function PremiumDialog() {
    </p>
    <h2 id="premium-dialog-title">Plan your career <em>without the waiting.</em></h2>
    <p id="premium-dialog-description" className="premium-dialog-sub">Change direction whenever you need to.</p>
-   <div className="premium-plans">
-    <section className="premium-plan premium-plan-free" aria-label="Free">
-     <header><span>Free</span><span className="premium-plan-current">Your plan</span></header>
-     <ul>{ROWS.map(row => <li key={row.feature} className={row.feature === open.feature ? 'hit' : undefined}>
-      <span className="premium-mark no"><Cross /></span><span><b>{row.free}</b><small>{row.area}</small></span>
-     </li>)}</ul>
-    </section>
-    <section className="premium-plan premium-plan-premium" aria-label="Premium">
-     <header><span>Premium</span><span className="premium-plan-badge">Unlock</span></header>
-     <ul>{ROWS.map(row => <li key={row.feature} className={row.feature === open.feature ? 'hit' : undefined}>
-      <span className="premium-mark yes"><Tick /></span><span><b>{row.premium}</b><small>{row.area}</small></span>
-     </li>)}</ul>
-     <p className="premium-plan-all"><span className="premium-mark"><Tick /></span>Plus everything in Free</p>
-     <Image className="premium-plan-pip" src="/brand/pip-the-sprout.svg?pose=gentle-wave#gentle-wave" alt="" width={92} height={92} unoptimized draggable={false} />
-    </section>
-   </div>
+   <PremiumPlans highlight={open.feature} />
    {error && <p className="premium-dialog-error" role="alert">{error.message}</p>}
    <div className="premium-dialog-actions">
     <button type="button" className="premium-dialog-later" onClick={dismiss}>Not now</button>

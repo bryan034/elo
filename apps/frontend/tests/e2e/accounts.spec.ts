@@ -47,8 +47,11 @@ test('P09–P16 Google entry, OTP verification, initial setup, reload and logout
  await page.getByRole('button',{name:'Continue',exact:true}).click();
  await page.getByRole('button',{name:'No applicable previous education'}).click();
  await page.getByRole('button',{name:'Enter elo',exact:true}).click();
- await expect(page).toHaveURL(/\/getting-started$/);
+ await expect(page).toHaveURL(/\/career-goal$/);
  expect(completed).toBe(1);
+ await expect(page.getByRole('dialog',{name:'Hi, I’m Pip.'})).toBeVisible();
+ await page.getByRole('button',{name:'Skip tour'}).click();
+ await expect(page).toHaveURL(/\/dashboard$/);
  await page.getByRole('button',{name:'Menu',exact:true}).click();
  await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
  await page.getByRole('button',{name:'Sign out',exact:true}).click();
@@ -101,4 +104,29 @@ test('email-only registration accepts a non-Gmail address and verifies OTP witho
  await page.getByRole('button',{name:'Verify email',exact:true}).click();
  await expect(page).toHaveURL(/\/onboarding$/);
  expect(googleRequests).toBe(0);
+});
+
+test('signing in with an unused email moves to create account with the email filled in', async ({page}) => {
+ let attempts=0; const intents:string[]=[];
+ await page.route('**/api/v1/profile**',route=>{
+  const path=new URL(route.request().url()).pathname;
+  if(path.endsWith('/auth-config'))return route.fulfill({json:{mode:'email',google_enabled:false}});
+  if(path.endsWith('/auth/attempts')){intents.push(route.request().postDataJSON().intent);return route.fulfill({json:{nonce:'synthetic-nonce-'+(++attempts)}});}
+  if(path.endsWith('/auth/attempts/cancel'))return route.fulfill({json:{ok:true}});
+  if(path.endsWith('/auth/complete'))return route.fulfill({status:404,json:{detail:'No account was found for this email address.'}});
+  return route.fulfill({json:[]});
+ });
+ await page.goto('/login');
+ await page.getByRole('textbox',{name:'Email address'}).fill('unused@example.test');
+ await page.getByLabel('Password',{exact:true}).fill('Synthetic passphrase 2026!');
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await expect(page).toHaveURL(/\/register$/);
+ await expect(page.getByRole('textbox',{name:'Email address'})).toHaveValue('unused@example.test');
+ await expect(page.getByText('You’re new here.')).toBeVisible();
+ await expect(page.getByLabel('Password',{exact:true})).toBeFocused();
+ await expect(page.getByLabel('Password',{exact:true})).toHaveValue('');
+ await page.getByLabel('Password',{exact:true}).fill('Synthetic passphrase 2026!');
+ await expect(page.getByRole('button',{name:'Create account',exact:true})).toBeEnabled();
+ expect(intents.at(-1)).toBe('register');
+ await page.screenshot({path:'test-results/handoff.png',fullPage:true});
 });

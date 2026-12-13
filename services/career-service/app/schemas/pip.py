@@ -37,7 +37,6 @@ class PipTarget(StrEnum):
     career_discovery_chat = 'career_discovery_chat'
     roadmap_adviser_chat = 'roadmap_adviser_chat'
     job_description = 'job_description'
-    getting_started = 'getting_started'
     profile_edit = 'profile_edit'
     buy_week = 'buy_week'
     roadmap_settings = 'roadmap_settings'
@@ -77,7 +76,6 @@ DESTINATIONS = {target: PipDestination(kind=kind, target=target, href=href, labe
     (PipTarget.career_discovery_chat, 'chat', '/career-goal/discovery', 'Career discovery chat'),
     (PipTarget.roadmap_adviser_chat, 'page', '/roadmap', 'Roadmap'),
     (PipTarget.job_description, 'page', '/career-goal/job-description', 'Job description'),
-    (PipTarget.getting_started, 'page', '/getting-started', 'Getting started'),
     (PipTarget.profile_edit, 'page', '/profile/edit', 'Edit profile'),
     (PipTarget.buy_week, 'page', '/profile/buy-week', 'Buy a roadmap week'),
     (PipTarget.roadmap_settings, 'page', '/settings/roadmap', 'Roadmap settings'),

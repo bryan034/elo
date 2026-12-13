@@ -6,7 +6,7 @@ assessments and roadmaps can use their saved information. P01–P16 are availabl
 ## Premium billing
 
 The session reports `account_type` as `premium` for an active Stripe Premium
-subscription or an existing manual grant. Career, CV and Roadmap use that value
+subscription, a [complimentary trial](../../docs/production.md#complimentary-premium-trials) or a manual grant. Career, CV and Roadmap use that value
 for plan limits. Configure Stripe to enable the upgrade and billing portal in
 **My profile → Plan and billing**. See the [Stripe setup guide](../../docs/setup.md#stripe-premium-billing).
 
@@ -16,6 +16,8 @@ for plan limits. Configure Stripe to enable the upgrade and billing portal in
 | `POST /api/v1/profile/billing/checkout` | Open or resume Stripe Checkout for the configured recurring Premium Price. |
 | `POST /api/v1/profile/billing/weeks` | Open Stripe Checkout for 1–24 extra roadmap weeks at the configured one-time Price. Free accounts only. |
 | `POST /api/v1/profile/billing/portal` | Open the caller's Stripe customer portal for payment methods, invoices and cancellation. |
+| `POST /api/v1/profile/billing/cancel` | Cancel the caller's active subscription at the end of the paid period. |
+| `POST /api/v1/profile/billing/resume` | Keep a subscription that is scheduled to cancel. |
 | `POST /api/v1/profile/billing/webhook` | Verify the `Stripe-Signature` header and reconcile the linked account. |
 
 Checkout and portal requests use the caller's verified session and take no body.
@@ -116,7 +118,7 @@ supply inputs; they do not generate a roadmap.
 Browser access uses server-derived HttpOnly session cookies through the gateway,
 with matching public tab markers and custom headers for CSRF protection. Production
 cookies require HTTPS. Non-browser and internal clients retain explicit bearers. Email accounts sign in with email
-and password (8–128 characters for registration and password reset). The current local configuration disables Google sign-in. New registrations
+and password (registration and password reset need 8–128 characters, a capital letter and a special character; sign-in accepts existing passwords). The current local configuration disables Google sign-in. New registrations
 accept any valid email address and require an emailed OTP before an account is created.
 Pending details live in the expiring verification attempt; resume that attempt or
 start registration again. When a password account receives repeated failed

@@ -114,7 +114,6 @@ expert_application: become an expert, verify a work email or check the applicati
 expert_inbox: hosts manage requests, public listing and availability. Anyone can apply and host on any plan.
 network_premium: show the Premium dialog for locked expert discovery, saving or member outreach.
 calendar: their study calendar.
-getting_started: the first steps for setting up elo.
 profile: their account details.
 profile_edit: change their profile and background details.
 settings: app settings.

@@ -1,6 +1,6 @@
 """Fixed guides for every workspace page Pip can sit on, and the next task Pip offers on each from live facts."""
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import date
 from urllib.parse import urlsplit
 from app.schemas.pip import DESTINATIONS, PipAction, PipDestination, PipOffer, PipTarget
@@ -263,12 +263,6 @@ def reviews_next(facts):
     return study_task(facts) or 'check_progress'
 
 
-def getting_started_next(facts):
-    if facts.has_goal is False:
-        return 'paste_jd'
-    return setup_task(facts) or 'go_home'
-
-
 PAGES = {page.id: page for page in (
     Page(PipTarget.calendar, ('/calendar',),
         'Study calendar: roadmap sessions by day, week or month, target date and milestones, .ics export.',
@@ -422,7 +416,7 @@ PAGES = {page.id: page for page in (
         (Suggestion('edit_profile', 'Edit your education and work details', 'take you to edit your profile', PipTarget.profile_edit),
          Suggestion('billing', 'See your plan, or upgrade to Premium at SGD 7.99 a month', 'take you to Plan and billing',
                     PipTarget.billing),
-         Suggestion('buy_week', 'Buy an extra roadmap week for SGD 2.49 on the free plan', 'take you to buy an extra week',
+         Suggestion('buy_week', 'Buy an extra roadmap week for SGD 1.99 on the free plan', 'take you to buy an extra week',
                     PipTarget.buy_week),
          Suggestion('password', 'Change your password with an emailed code', 'help you change your password', PipTarget.profile),
          SET_GOAL, ADD_CV, REVIEW_CV),
@@ -442,7 +436,7 @@ PAGES = {page.id: page for page in (
         'This is Plan and billing. It shows your current plan; Premium is SGD 7.99 a month and payments go through Stripe.',
         (Suggestion('upgrade', 'Continue to Stripe Checkout to upgrade to Premium', 'help you upgrade', PipTarget.billing),
          Suggestion('manage', 'Choose Manage billing if you already subscribe', 'help you manage your billing', PipTarget.billing),
-         Suggestion('buy_week', 'Buy a single extra roadmap week for SGD 2.49 instead', 'take you to buy an extra week',
+         Suggestion('buy_week', 'Buy a single extra roadmap week for SGD 1.99 instead', 'take you to buy an extra week',
                     PipTarget.buy_week),
          Suggestion('open_roadmap', 'Go to your Roadmap', 'take you to your Roadmap', PipTarget.roadmap),
          Suggestion('back_to_profile', 'Go back to your profile', 'take you back to your profile', PipTarget.profile),
@@ -450,7 +444,7 @@ PAGES = {page.id: page for page in (
         billing_next),
     Page(PipTarget.buy_week, ('/profile/buy-week',),
         'Buy a roadmap week: one-time purchase of extra weeks for free plan accounts.',
-        'This is where free plan members buy extra roadmap weeks, SGD 2.49 each as a one-time payment. Premium already includes every week.',
+        'This is where free plan members buy extra roadmap weeks, SGD 1.99 each as a one-time payment. Premium already includes every week.',
         (Suggestion('choose_weeks', 'Choose how many weeks you want, then pay through Stripe', 'help you choose how many weeks',
                     PipTarget.buy_week),
          Suggestion('billing', 'Compare with Premium at SGD 7.99 a month', 'take you to Plan and billing', PipTarget.billing),
@@ -483,12 +477,6 @@ PAGES = {page.id: page for page in (
                     href=roadmap_progress),
          GENERATE_ROADMAP, OPEN_TODAY, REPLAN),
         reviews_next),
-    Page(PipTarget.getting_started, ('/getting-started',),
-        'Getting started: optional first steps to set a career goal and add a CV.',
-        'This is Getting started. It walks you through two optional steps: picking a role to aim for and adding your CV.',
-        (PASTE_JD, EXPLORE, replace(ADD_CV, listed=True), replace(REVIEW_CV, listed=True),
-         Suggestion('go_home', 'Skip for now and go to Home', 'take you to Home', PipTarget.dashboard)),
-        getting_started_next),
 )}
 
 

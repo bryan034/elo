@@ -31,3 +31,5 @@ The Profile button defaults to two tokens. Roadmap and direct links, including
 cancellation returns, open at one token.
 
 On the profile, **Plan and billing** opens the Premium upgrade dialog for Free accounts and the billing page for Premium accounts.
+
+The billing page shows the next billing date and price, and cancels or resumes the subscription. Card details and invoices stay in the Stripe portal. Premium without a subscription shows neither a date nor a cancel action.

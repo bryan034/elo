@@ -7,7 +7,7 @@ from app.schemas.pip import DESTINATIONS, PipRouteView, PipTarget
 
 WORKSPACE_PATHS = ('/dashboard', '/calendar', '/career-goal', '/career-goal/chat', '/career-goal/discovery', '/career-goal/interview',
     '/career-goal/role', '/career-goal/job-description', '/cv', '/roadmap', '/jobs', '/chats-socials', '/chats-socials/apply', '/profile', '/profile/edit',
-    '/profile/billing', '/profile/buy-week', '/settings', '/settings/roadmap', '/reviews', '/getting-started')
+    '/profile/billing', '/profile/buy-week', '/settings', '/settings/roadmap', '/reviews')
 
 EMPTY = PipFacts(today=date(2026, 3, 2), has_goal=False, has_cv=False, cv_review_needed=False, unrated_skills=0,
     has_roadmap=False, open_sessions_today=0, missed_sessions=0, open_applications=0, is_premium=False)

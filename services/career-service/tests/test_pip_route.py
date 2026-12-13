@@ -31,7 +31,7 @@ WHITELIST = {'/dashboard', '/career-goal', '/career-goal/interview', '/career-go
     '/chats-socials?tab=discover', '/chats-socials?tab=connections', '/chats-socials?tab=messages',
     '/chats-socials?tab=coffee', '/chats-socials?tab=saved', '/chats-socials/apply', '/chats-socials?tab=expert',
     '/calendar', '/profile', '/settings', '/profile/billing', '/career-goal/chat', '/career-goal/discovery',
-    '/career-goal/job-description', '/getting-started', '/profile/edit', '/profile/buy-week', '/settings/roadmap', '/reviews'}
+    '/career-goal/job-description', '/profile/edit', '/profile/buy-week', '/settings/roadmap', '/reviews'}
 
 
 def profile(request):
@@ -491,7 +491,7 @@ def test_plan_detail_uses_current_terms_and_cannot_run_actions(monkeypatch):
     assert body['actions'] == [] and body['destination']['target'] == 'upgrade_premium'
     assert body['reply'] == ai.output.reply
     facts = sent_context(ai)['plan_facts']
-    assert 'up to three CVs' in facts and 'SGD 2.49' in facts and 'Singapore calendar months' in facts
+    assert 'up to three CVs' in facts and 'SGD 1.99' in facts and 'Singapore calendar months' in facts
 
 
 def test_routing_model_can_identify_free_and_yes_still_works_without_decisions():

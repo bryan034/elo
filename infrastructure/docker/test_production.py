@@ -1,0 +1,72 @@
+import json
+import os
+import subprocess
+import unittest
+from pathlib import Path
+
+from check_production import check
+
+DOCKER = Path(__file__).resolve().parent
+
+
+def render(override, **settings):
+    env = {name: os.environ[name] for name in ('HOME', 'PATH')}
+    for user in ('MONGO_ROOT', 'PROFILE_DB', 'CAREER_DB', 'CV_DB', 'ASSESSMENT_DB', 'ROADMAP_DB', 'JOBS_DB', 'SOCIALS_DB'):
+        env[user + '_PASSWORD'] = 'synthetic-password-only-' + user
+    env.update(ELO_DOMAIN='app.example.org', OTP_HASH_SECRET='0' * 64, SMTP_USERNAME='synthetic',
+               SMTP_PASSWORD='synthetic', SMTP_FROM='sender@example.org', AUTH_MODE='google',
+               GOOGLE_CLIENT_ID='synthetic.apps.googleusercontent.com')
+    result = subprocess.run(
+        ['docker', 'compose', '--env-file', '.env.example', '-f', 'compose.yaml', '-f', f'compose.{override}.yaml',
+         'config', '--format', 'json'], cwd=DOCKER, env={**env, **settings}, capture_output=True, check=True)
+    return json.loads(result.stdout)
+
+
+class ProductionTest(unittest.TestCase):
+    def test_isolated_stack_with_only_http_and_https_exposed(self):
+        model = render('production')
+        self.assertEqual(list(check(model)), [])
+        services = model['services']
+        self.assertEqual({n for n, s in services.items() if s.get('ports')}, {'edge'})
+        self.assertEqual({port['published'] for port in services['edge']['ports']}, {'80', '443'})
+        self.assertEqual(set(services['edge']['networks']), {'ingress'})
+        self.assertEqual(set(services['gateway']['networks']), {'ingress', 'web', 'backend'})
+        self.assertTrue(model['networks']['database']['internal'])
+        self.assertEqual(services['frontend']['build']['target'], 'production')
+        self.assertEqual(services['roadmap-service']['environment']['ROADMAP_GOOGLE_REDIRECT_URI'],
+                         'https://app.example.org/calendar-oauth.html')
+        for name, service in services.items():
+            if name.endswith('-init'):
+                self.assertEqual(service['image'], services['mongodb']['image'])
+                self.assertEqual(service['restart'], 'no')
+            else:
+                self.assertEqual(service['restart'], 'unless-stopped')
+        dev = render('dev')
+        self.assertNotEqual(dev['volumes']['profile_data']['name'], model['volumes']['profile_data']['name'])
+        self.assertEqual(dev['services']['gateway']['ports'][0]['host_ip'], '127.0.0.1')
+        self.assertEqual(dev['services']['frontend']['build']['target'], 'development')
+        self.assertNotIn('edge', dev['services'])
+
+    def test_rejects_unsafe_or_incomplete_settings_without_echoing_values(self):
+        for key, value in [('ELO_DOMAIN', 'http://localhost'), ('GOOGLE_CLIENT_ID', ''),
+                           ('AUTH_MODE', 'local_test'), ('SMTP_SECURITY', 'plain'), ('OTP_HASH_SECRET', 'weak'),
+                           ('STRIPE_SECRET_KEY', 'sk_test_synthetic'), ('STRIPE_WEEK_PRICE_ID', 'price_orphan'),
+                           ('PROFILE_DB_PASSWORD', 'synthetic-password-only-CV_DB'),
+                           ('ROADMAP_GOOGLE_CLIENT_SECRET', 'synthetic-secret')]:
+            with self.subTest(key=key):
+                errors = list(check(render('production', **{key: value})))
+                self.assertTrue(errors)
+                if value:
+                    self.assertNotIn(value, ' '.join(errors))
+
+    def test_billing_origin_must_match_the_front_door(self):
+        settings = dict(STRIPE_SECRET_KEY='sk_live_synthetic', STRIPE_WEBHOOK_SECRET='whsec_synthetic',
+                        STRIPE_PREMIUM_PRICE_ID='price_month', STRIPE_WEEK_PRICE_ID='price_week',
+                        STRIPE_APP_ORIGIN='https://app.example.org')
+        self.assertEqual(list(check(render('production', **settings))), [])
+        settings['STRIPE_APP_ORIGIN'] = 'https://other.example.org'
+        self.assertTrue(list(check(render('production', **settings))))
+
+
+if __name__ == '__main__':
+    unittest.main()

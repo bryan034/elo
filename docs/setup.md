@@ -1,5 +1,7 @@
 # Run elo locally
 
+For a separate public server, see [first production deployment](production.md), including [complimentary Premium trials](production.md#complimentary-premium-trials).
+
 Use Docker Desktop, Node.js 24 and Python 3.12. The active local stack contains
 NGINX, the Next.js frontend, Profile, saved CV ingestion/review, Career goal/research, Assessment, Roadmap, Jobs and MongoDB. Dashboard and Review remain placeholders. See the [API overview](api/README.md) and individual service
 READMEs for feature details.
@@ -85,7 +87,7 @@ exposes a loopback port; the API and MongoDB stay private.
 
 ## Local email/password sign-in and real Gmail delivery
 
-Registration and password reset accept 8–128-character passwords.
+Registration and password reset need 8–128-character passwords with at least one capital letter and one special character.
 Only the app's outgoing sender mailbox needs SMTP configuration. A newly created
 email address used to register as a user needs no SMTP setup; it just receives the
 verification code. If you created a new Gmail mailbox for the app to send from,
@@ -201,7 +203,9 @@ Use your configured gateway port in the last command.
 1. In Stripe, create an elo Premium product with a positive, fixed recurring
    Price of SGD 7.99 monthly. Enable card payments for Checkout. To sell extra
    roadmap weeks to Free accounts, also create a product with a one-time Price
-   of SGD 2.49 for one extra roadmap week.
+   of SGD 1.99 for one extra roadmap week. When changing the amount, create
+   a new one-time Price and update `STRIPE_WEEK_PRICE_ID`. Changing the default
+   Price in Stripe alone leaves Elo using its previously configured ID.
 2. Enable the Stripe customer portal. Allow payment method updates, invoice
    history and cancellation. Keep subscription and quantity changes disabled
    for the single Premium plan. [Configure the Stripe customer portal](https://docs.stripe.com/customer-management/configure-portal)
@@ -244,6 +248,10 @@ Use your configured gateway port in the last command.
 7. Use the same test card to subscribe to **Premium** and confirm that the plan
    changes. Open **Manage billing**, cancel the subscription, and verify that
    Free access returns when cancellation takes effect. [Stripe test payment methods](https://docs.stripe.com/testing)
+
+To match elo on Stripe's hosted pages, set **Settings → Branding** in the sandbox
+and again in live mode: brand colour `#111827`, accent colour `#116149`, the elo
+icon and logo, and a product image for the Premium product.
 
 For production, use the live API key, live Prices and public HTTPS
 origin. In Stripe Workbench create a snapshot webhook for events from your

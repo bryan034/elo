@@ -18,8 +18,9 @@ cloud "Live employer job boards\nGreenhouse / Lever / Ashby" as Boards
 cloud "Google sign-in (optional)\nSMTP email provider" as Identity
 cloud "Stripe\nCheckout and customer portal" as Stripe
 
-node "Docker Compose — elo-profile" {
-  node "NGINX gateway\n127.0.0.1:${GATEWAY_PORT:-8080}\nJoins web and backend networks" as Gateway
+node "Docker Compose — elo-profile (local) or elo-production" {
+  node "Caddy (production only)\nPublic IPv4 TCP 80 and 443" as Edge
+  node "NGINX gateway\nLocal only 127.0.0.1:${GATEWAY_PORT:-8080}\nJoins web and backend networks" as Gateway
   package "web network" {
     node "Next.js frontend\nReact / TypeScript\nPage routes and assets" as Web
   }
@@ -34,7 +35,7 @@ node "Docker Compose — elo-profile" {
     node "Dashboard\n/api/v1/dashboard\nStateless progress aggregation" as Dashboard
   }
   package "database network — internal: true" {
-    node "MongoDB 8.2" as Mongo {
+    node "MongoDB 8.2 local / 8.0 production" as Mongo {
       database "elo_profile\nProfile-owned" as ProfileDB
       database "elo_ingestion\nCV-owned" as CVDB
       database "elo_career\nCareer-owned" as CareerDB
@@ -48,9 +49,11 @@ node "Docker Compose — elo-profile" {
   artifact "profile_data\nPersistent MongoDB files" as Data
 }
 
-Browser --> Gateway : Pages, assets and /api/v1 requests
+Browser --> Gateway : Local HTTP
+Browser --> Edge : Production HTTPS
+Edge --> Gateway : Private ingress
 Browser --> Stripe : Hosted Checkout and customer portal
-Stripe --> Gateway : Signed billing webhooks
+Stripe --> Edge : Signed production billing webhooks
 Gateway --> Web : Non-API routes
 Gateway --> Profile : /api/v1/profile
 Gateway --> CV : /api/v1/cv

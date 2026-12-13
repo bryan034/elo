@@ -540,7 +540,7 @@ export function SettingsPanel({ processing = false, workspace, settings, evaluat
 
   {!processing && <>
   <div className="road-intro"><h2>Your plan</h2><p className="small">Tap any highlighted part to change it.</p></div>
-  <ol className="plan-road">
+  <ol className="plan-road" data-tour="roadmap-settings">
    {stops.map((stop, index) => {
     const state = index === reached ? 'current' : index < reached ? 'passed' : 'ahead';
     return <li key={stop.name} className={`road-stop ${state}${stop.filled ? ' filled' : ''}${stop.flag ? ' flagged' : ''}`} aria-current={index === reached ? 'step' : undefined}>

@@ -83,7 +83,8 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
    <WorkspaceLink href={home} className="brand" aria-label={`elo: back to ${pageTitle(home)}`} onClick={goHome}><BrandLogo/></WorkspaceLink>
    <nav className="nav" aria-label="Main navigation"><NavLinks pathname={pathname} items={nav} activity={goalActivity}/></nav>
    <nav className="nav nav-more" aria-label="More"><NavLinks pathname={pathname} items={more}/><PipChats onOpen={() => setMenuOpen(false)}/></nav>
-   <div className="side-bottom">{featureFlags.settings && <WorkspaceLink href="/settings" className={`profile-link ${isActive('/settings') ? 'on' : ''}`} aria-current={isActive('/settings') ? 'page' : undefined}>Settings</WorkspaceLink>}    <WorkspaceLink href="/profile" className="me" aria-current={isActive('/profile') ? 'page' : undefined} aria-label={account?.name ? `Open profile for ${account.name}` : 'Open your profile'}>
+   <div className="side-bottom">{featureFlags.settings && <nav className="nav nav-settings" aria-label="Settings"><WorkspaceLink href="/settings" className={isActive('/settings') ? 'on' : ''} aria-current={isActive('/settings') ? 'page' : undefined}><Icon name="settings"/>Settings</WorkspaceLink></nav>}
+    <WorkspaceLink href="/profile" className="me" aria-current={isActive('/profile') ? 'page' : undefined} aria-label={account?.name ? `Open profile for ${account.name}` : 'Open your profile'}>
      <div className="avatar" aria-hidden="true"><Icon name="user"/></div>
      <div><strong>{account?.name || 'Your workspace'}</strong><div className="small">{detail}</div></div>
     </WorkspaceLink>

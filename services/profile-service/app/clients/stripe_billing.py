@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from threading import Lock
 from time import monotonic
 from urllib.parse import urlsplit
@@ -7,7 +8,7 @@ from stripe import RequestsClient, SignatureVerificationError, StripeClient, Str
 
 from app.core.billing import StripeSettings
 from app.domain.billing import CheckoutAttempt, PendingWeekCheckout, SubscriptionState, WeekCheckout
-from app.schemas.billing import WeekPrice
+from app.schemas.billing import SubscriptionSummary, WeekPrice
 
 ACCOUNT_METADATA = 'elo_account_id'
 PRICE_METADATA = 'elo_premium_price_id'
@@ -52,6 +53,24 @@ def hosted_url(url, host: str) -> str:
         except ValueError:
             pass
     raise BillingProviderError('Payments aren’t available right now. Try again in a few minutes.')
+
+
+def cancellation_scheduled(subscription) -> bool:
+    return bool(getattr(subscription, 'cancel_at_period_end', False) or getattr(subscription, 'cancel_at', None))
+
+
+def summary(subscription) -> SubscriptionSummary | None:
+    item = subscription['items'].data[0].to_dict()
+    price = item.get('price') or {}
+    amount, currency = price.get('unit_amount'), price.get('currency')
+    interval = (price.get('recurring') or {}).get('interval')
+    end = getattr(subscription, 'cancel_at', None) or item.get('current_period_end')
+    if not (isinstance(amount, int) and isinstance(currency, str) and isinstance(end, int)
+            and interval in {'day', 'week', 'month', 'year'}):
+        return None
+    return SubscriptionSummary(unit_amount=amount * item.get('quantity', 1), currency=currency.lower(),
+                               interval=interval, period_end=datetime.fromtimestamp(end, timezone.utc),
+                               cancel_at_period_end=cancellation_scheduled(subscription))
 
 
 class StripeBilling:
@@ -149,16 +168,36 @@ class StripeBilling:
         })
         return hosted_url(session.url, 'billing.stripe.com')
 
-    def subscription_state(self, customer: str, account_id: str) -> SubscriptionState:
+    def owned_subscriptions(self, customer: str, account_id: str):
         subscriptions = self.client.v1.subscriptions.list({'customer': customer, 'limit': 100})
-        state: SubscriptionState = 'none'
         for sub in subscriptions.auto_paging_iter():
             metadata = sub.metadata.to_dict()
             price = metadata.get(PRICE_METADATA)
             if (sub.customer != customer or metadata.get(ACCOUNT_METADATA) != account_id or not price
                     or sub.status in TERMINAL_SUBSCRIPTIONS):
                 continue
-            if sub.status == 'active' and any(item.price.id == price for item in sub['items'].data):
+            yield sub, sub.status == 'active' and any(item.price.id == price for item in sub['items'].data)
+
+    def active_subscriptions(self, customer: str, account_id: str) -> list:
+        return [sub for sub, active in self.owned_subscriptions(customer, account_id) if active]
+
+    def subscription_summary(self, customer: str, account_id: str) -> SubscriptionSummary | None:
+        active = sorted(self.active_subscriptions(customer, account_id), key=cancellation_scheduled)
+        return summary(active[0]) if active else None
+
+    def set_cancellation(self, subscription, cancel: bool) -> None:
+        if cancel:
+            change = {'cancel_at_period_end': True}
+        elif getattr(subscription, 'cancel_at_period_end', False):
+            change = {'cancel_at_period_end': False}
+        else:
+            change = {'cancel_at': ''}
+        self.client.v1.subscriptions.update(subscription.id, change)
+
+    def subscription_state(self, customer: str, account_id: str) -> SubscriptionState:
+        state: SubscriptionState = 'none'
+        for sub, active in self.owned_subscriptions(customer, account_id):
+            if active:
                 return 'active'
             if sub.status == 'incomplete':
                 if state == 'none':

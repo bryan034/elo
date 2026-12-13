@@ -12,7 +12,7 @@ PLAN_REPLIES = {'free': FREE_REPLY, 'premium': PREMIUM, 'comparison': FREE + '\n
 PLAN_FACTS = (
     f'{FREE} {PREMIUM} Premium includes everything in Free. Monthly limits follow Singapore calendar months. '
     'Deleting a CV or goal does not restore the monthly allowance. The second starter week opens after publishing the first. '
-    'One token extends access by seven days. Free members can buy extra weeks for SGD 2.49 each. '
+    'One token extends access by seven days. Free members can buy extra weeks for SGD 1.99 each. '
     'Manage Stripe subscriptions, payment methods, invoices and cancellation under My profile → Plan and billing.'
 )
 

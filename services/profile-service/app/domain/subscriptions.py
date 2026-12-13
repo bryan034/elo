@@ -6,10 +6,11 @@ from fastapi import HTTPException
 from stripe import StripeError
 
 from elo_shared.plans import account_type
-from app.clients.stripe_billing import BillingProviderError, StripeBilling
+from app.core.security import now
+from app.clients.stripe_billing import BillingProviderError, StripeBilling, cancellation_scheduled
 from app.domain.billing import (
     MAX_PENDING_WEEK_CHECKOUTS, CheckoutAttempt, PendingWeekCheckout, dev_account_type_override,
-    effective_account_type, premium_acc_access, week_token_balance,
+    effective_account_type, premium_acc_access, trial_active, week_token_balance,
 )
 from app.repositories.billing import BillingRepository, WeekTokenRepository
 from app.schemas.billing import BillingView
@@ -71,10 +72,12 @@ class BillingService:
                 raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
             billing = account['billing']
         account = WeekTokenRepository(self.repository.accounts).grant_monthly(account, self.stripe.settings.livemode)
+        subscription = (self.stripe.subscription_summary(billing['customer_id'], account['id'])
+                        if billing.get('subscription_state') == 'active' else None)
         return BillingView(enabled=True, account_type=effective_account_type(account, self.stripe.settings.livemode),
                            subscription_state=billing.get('subscription_state', 'none'), can_manage=bool(billing),
                            week_tokens=week_token_balance(account), premium_acc_access=premium_acc_access(account),
-                           week_price=self.stripe.week_price())
+                           week_price=self.stripe.week_price(), subscription=subscription)
 
     def buy_weeks(self, owner: str, quantity: int) -> str:
         price_id = self.stripe.settings.week_price_id
@@ -102,7 +105,7 @@ class BillingService:
         override = dev_account_type_override(account)
         if account_type(account) == 'premium' and override == 'free':
             raise HTTPException(409, 'You already have Premium. Choose Switch to Premium in the development banner to restore access.')
-        if account_type(account) == 'premium' or override == 'premium':
+        if account_type(account) == 'premium' or override == 'premium' or trial_active(account, now()):
             raise HTTPException(409, 'You already have Premium.')
 
     def checkout_url(self, account, session_id: str, url: str) -> str:
@@ -148,6 +151,17 @@ class BillingService:
             if self.repository.save_checkout(account['id'], attempt.key, session_id):
                 return self.checkout_url(current, session_id, url)
         raise HTTPException(503, 'Checkout didn’t open. Try again.')
+
+    def set_cancellation(self, owner: str, cancel: bool) -> BillingView:
+        account = self.account(owner)
+        billing = account.get('billing')
+        active = (self.stripe.active_subscriptions(billing['customer_id'], account['id']) if billing else [])
+        if not active:
+            raise HTTPException(409, 'You don’t have an active subscription.')
+        for subscription in active:
+            if cancellation_scheduled(subscription) is not cancel:
+                self.stripe.set_cancellation(subscription, cancel)
+        return self.status(owner)
 
     def portal(self, owner: str) -> str:
         billing = self.account(owner).get('billing')

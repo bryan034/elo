@@ -8,6 +8,7 @@ class users["elo_profile.accounts (logical users)"] {
     +String email
     +String auth_provider
     +String account_type? [manual grant]
+    +String premium_trial_through? [inclusive Singapore date]
     +StripeBilling billing?
     +WeekTokens week_tokens? [extra roadmap weeks]
     +String premium_acc_access? [exclusive end date, Singapore YYYY-MM-DD]

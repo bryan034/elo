@@ -4,6 +4,12 @@ P01–P16 and C07 account declaration endpoints are implemented. Jira acceptance
 truth. The [README](README.md) lists available endpoints, and the
 [OpenAPI contract](../../contracts/api/profile.yaml) defines request/response fields.
 
+## Complimentary Premium
+
+The Profile container's [operator command](../../docs/production.md#complimentary-premium-trials) looks up verified accounts by email and grants access by UUID. It stores an inclusive Singapore date in `accounts.premium_trial_through`. A grant requires a verified Free account without a Stripe customer or current trial. A conditional update prevents conflicting grants or linking a Stripe customer during a trial. Early revocation requires the matching last day.
+
+Profile computes access on each session and billing read. An active trial blocks both types of checkout and the monthly Free week grant. Expiry requires no scheduled job and leaves manual entitlements, billing state, saved work and bought weeks intact.
+
 ## Premium subscriptions
 
 Stripe owns recurring billing. Profile owns the subscription state that Elo uses
@@ -27,6 +33,11 @@ first, and only a newer read than the one saved can overwrite it, so a slower
 read never replaces a newer update. A repeat or delayed webhook reads
 current Stripe state again. Stripe can retry after a temporary failure. The
 Checkout return URL shows progress and sends the user back to Plan and billing.
+
+The billing view reports an active subscription's price, interval, period end and
+whether it is scheduled to cancel, read from Stripe. `POST /billing/cancel` and
+`/billing/resume` change that schedule and return the updated view; both answer
+409 without an active subscription.
 
 An `active` subscription grants Premium. When a customer schedules cancellation
 at the end of a period, Premium continues while Stripe reports `active`. When
@@ -278,7 +289,7 @@ spending (today, if the account has no date). With no balance the route returns
   authentication mode, captured password hash, delivery state and an atomic guess
   counter. Codes expire after ten minutes with TTL cleanup and explicit expiry
   checks, allow five guesses, and cannot be used before successful delivery.
-  `/auth/reset-password` validates an 8–128-character password and atomically replaces
+  `/auth/reset-password` validates the new-password rules and atomically replaces
   the captured password hash with Argon2id plus `password_changed_at`. Concurrent
   reset proofs have one winner; older proofs become unusable. Credential-bound
   sessions and access attempts reject old passwords after reset, including retries.
@@ -298,10 +309,10 @@ spending (today, if the account has no date). With no balance the route returns
   fails startup; errors never enable local fallback. Query/header/browser mode flags
   cannot change the backend mode. Mode changes require fresh explicit sign-in.
 - New email accounts require normalized, case-insensitive email and an 8–128
-  character password. Passwords are not trimmed. Argon2id stores only hashes (19 MiB,
+  character password with at least one capital letter and one special character (neither letter, digit nor space); sign-in does not apply these two rules. Passwords are not trimmed. Argon2id stores only hashes (19 MiB,
   two iterations, one lane). Per the user-requested sign-in update, an unknown
-  email returns 404 with a clear missing-account message and a frontend link to
-  `/register`; an incorrect password for an existing account returns 401.
+  email returns 404 and the frontend moves to `/register` with the email filled
+  in; an incorrect password for an existing account returns 401.
   Unknown addresses still perform the dummy password check before the response.
   Within a 15-minute window, ten failed password checks block that source for that
   account. One hundred failed checks block the source across accounts. Ten failures

@@ -9,7 +9,7 @@ let purchase: { body: unknown; code: number };
 const assign = vi.fn();
 
 beforeEach(() => {
-  status = { code: 200, body: { enabled: true, account_type: 'free', subscription_state: 'none', can_manage: false, week_tokens: 0, premium_acc_access: null, week_price: { unit_amount: 249, currency: 'sgd' } } };
+  status = { code: 200, body: { enabled: true, account_type: 'free', subscription_state: 'none', can_manage: false, week_tokens: 0, premium_acc_access: null, subscription: null, week_price: { unit_amount: 199, currency: 'sgd' } } };
   purchase = { code: 200, body: { url: checkoutUrl } };
   assign.mockReset();
   vi.stubGlobal('location', { ...window.location, assign });
@@ -49,11 +49,11 @@ test('keeps purchasing unavailable when billing status fails', async () => {
 
 test('shows the returned price and total, then opens Stripe Checkout', async () => {
   const dialog = await open();
-  expect(await dialog.findByText('$2.49 per week')).toBeInTheDocument();
+  expect(await dialog.findByText('$1.99 per week')).toBeInTheDocument();
   expect(dialog.getByText('Each token adds 7 days of full task details when used')).toBeInTheDocument();
-  expect(dialog.getByText('Total $4.98')).toBeInTheDocument();
+  expect(dialog.getByText('Total $3.98')).toBeInTheDocument();
   fireEvent.click(dialog.getByRole('button', { name: 'Add one week', hidden: true }));
-  expect(dialog.getByText('Total $7.47')).toBeInTheDocument();
+  expect(dialog.getByText('Total $5.97')).toBeInTheDocument();
   fireEvent.click(dialog.getByRole('button', { name: 'Buy 3 weeks', hidden: true }));
   expect(dialog.getByRole('button', { name: 'Opening Stripe…', hidden: true })).toBeDisabled();
   await waitFor(() => expect(assign).toHaveBeenCalledWith(checkoutUrl));
@@ -64,7 +64,7 @@ test('shows the returned price and total, then opens Stripe Checkout', async () 
 test('a Roadmap purchase starts at one and ignores rapid repeat clicks', async () => {
   render(<React.StrictMode><BuyWeekDialog initiallyOpen token="synthetic-session" onDismiss={vi.fn()} /></React.StrictMode>);
   const dialog = within(screen.getByRole('dialog', { hidden: true }));
-  await dialog.findByText('Total $2.49');
+  await dialog.findByText('Total $1.99');
   expect(dialog.getByRole('button', { name: 'Remove one week', hidden: true })).toBeDisabled();
   const buy = dialog.getByRole('button', { name: 'Buy 1 week', hidden: true });
   fireEvent.click(buy);
@@ -84,7 +84,7 @@ test('a returned price cannot start checkout when billing is disabled', async ()
 
 test('a dismissed pending checkout cannot redirect the member later', async () => {
   const dialog = await open();
-  await dialog.findByText('$2.49 per week');
+  await dialog.findByText('$1.99 per week');
   let finish!: (response: Response) => void;
   const pending = new Promise<Response>(resolve => { finish = resolve; });
   vi.mocked(fetch).mockImplementationOnce(() => pending);
@@ -100,7 +100,7 @@ test('a dismissed pending checkout cannot redirect the member later', async () =
 test('shows an inline error when checkout cannot start', async () => {
   purchase = { code: 429, body: { detail: 'Too many checkout attempts. Try again shortly.' } };
   const dialog = await open();
-  await dialog.findByText('$2.49 per week');
+  await dialog.findByText('$1.99 per week');
   fireEvent.click(dialog.getByRole('button', { name: 'Buy 2 weeks', hidden: true }));
   expect(await dialog.findByRole('alert', { hidden: true })).toHaveTextContent('Too many checkout attempts');
   expect(assign).not.toHaveBeenCalled();
@@ -112,5 +112,5 @@ test('tells Premium accounts every week is included', async () => {
   const dialog = await open();
   expect(await dialog.findByText('Premium already includes every week')).toBeInTheDocument();
   expect(dialog.getByRole('button', { name: 'Buy 2 weeks', hidden: true })).toBeDisabled();
-  expect(dialog.queryByText('Total $4.98')).not.toBeInTheDocument();
+  expect(dialog.queryByText('Total $3.98')).not.toBeInTheDocument();
 });

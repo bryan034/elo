@@ -107,7 +107,7 @@ function RoadmapTimeline({ planner, today, sessions, lockedWeek }: { planner: No
 }
 
 function NextStep({ step }: { step: Step }) {
- return <div className="ws-hero-next"><div className="ws-next">
+ return <div className="ws-hero-next" data-tour="home-next"><div className="ws-next">
   <div className="ws-next-top"><span>{step.label}</span><span className="when">{step.when}</span></div>
   <h2>{step.title}</h2>
   {step.chips.length > 0 && <div className="ws-chips">{step.chips.map(chip => <span key={chip} className="ws-chip sm">{chip}</span>)}</div>}
@@ -140,7 +140,7 @@ function TodayCard({ section, retry, sessions, workspace, reload, show }: { sect
  }
  const next = day?.next;
  const nextLine = next ? <span className="ws-sub">Next: <b>{next.title}</b>, {shortDate(next.date)}{next.startTime ? `, ${next.startTime}` : ''}</span> : null;
- return <article className="ws-card" aria-labelledby="home-today-title">
+ return <article className="ws-card" aria-labelledby="home-today-title" data-tour="home-today">
   <div className="ws-k"><span id="home-today-title">Today{today ? ` · ${shortDate(today)}` : ''}</span>{planner?.active && <Link href={backlogHref}>Open roadmap</Link>}</div>
   {section.status === 'loading' && <CardSkeleton label="Loading today’s tasks…"/>}
   {section.status === 'error' && <Unavailable message={section.message} retry={retry} label="roadmap"/>}
