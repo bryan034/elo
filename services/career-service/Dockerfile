@@ -17,7 +17,7 @@ RUN python -c "import tiktoken; tiktoken.get_encoding('o200k_harmony')" \
 COPY packages/elo-shared /shared
 COPY services/career-service/app ./app
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install --no-deps /shared . && pip check \
+    chmod -R a+rX /shared ./app && pip install --no-deps /shared . && pip check \
     && useradd --uid 10001 --create-home service \
     && install -d -m 0700 -o service -g service /var/lib/elo-model-budget
 USER service

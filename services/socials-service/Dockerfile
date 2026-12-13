@@ -8,7 +8,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 COPY packages/elo-shared /shared
 COPY services/socials-service/app ./app
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install --no-deps /shared . && pip check && useradd --uid 10001 --create-home service
+    chmod -R a+rX /shared ./app && pip install --no-deps /shared . && pip check && useradd --uid 10001 --create-home service
 USER service
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
