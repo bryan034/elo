@@ -29,7 +29,7 @@ ROUTE = '/api/v1/career/pip/route'
 AUTH = {'Authorization': 'Bearer synthetic'}
 WHITELIST = {'/dashboard', '/career-goal', '/career-goal/interview', '/career-goal/role', '/cv', '/roadmap', '/jobs', '/chats-socials',
     '/calendar', '/profile', '/settings', '/profile/billing', '/career-goal/chat', '/career-goal/discovery',
-    '/career-goal/job-description', '/getting-started', '/profile/edit', '/profile/buy-week', '/settings/roadmap', '/reviews'}
+    '/career-goal/job-description', '/profile/edit', '/profile/buy-week', '/settings/roadmap', '/reviews'}
 
 
 def profile(request):

@@ -23,9 +23,9 @@ test('P13 uses canonical completion, guards deep links and distinguishes profile
  await expect(page).toHaveURL(/\/onboarding$/);
  complete=true;
  await page.reload();
- await expect(page).toHaveURL(/\/getting-started$/);
+ await expect(page).toHaveURL(/\/career-goal$/);
  await page.goto('/onboarding');
- await expect(page).toHaveURL(/\/getting-started$/);
+ await expect(page).toHaveURL(/\/career-goal$/);
  await page.goto('/dashboard');
  await expect(page).toHaveURL(/\/dashboard$/);
  await expect(page.getByRole('heading',{name:/Welcome back/})).toBeVisible();

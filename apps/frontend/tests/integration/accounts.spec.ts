@@ -91,10 +91,10 @@ test('P13/P14 partial setup stays guarded and another tab observes completion',a
  await other.evaluate(value=>sessionStorage.setItem('elo.session',value!),stored);
  await other.goto('/onboarding');await expect(other.getByRole('button',{name:'Enter elo'})).toBeEnabled();
  await page.bringToFront();await expect(page.getByRole('button',{name:'Enter elo'})).toBeEnabled();
- await page.getByRole('button',{name:'Enter elo'}).click();await expect(page).toHaveURL(/\/getting-started$/);
- await other.bringToFront();await expect(other).toHaveURL(/\/getting-started$/);
- await other.goto('/onboarding');await expect(other).toHaveURL(/\/getting-started$/);
- await other.getByRole('link',{name:'Go to Home',exact:true}).click();
+ await page.getByRole('button',{name:'Enter elo'}).click();await expect(page).toHaveURL(/\/career-goal$/);
+ await other.bringToFront();await expect(other).toHaveURL(/\/career-goal$/);
+ await other.goto('/onboarding');await expect(other).toHaveURL(/\/career-goal$/);
+ await other.getByRole('navigation').getByRole('link',{name:'Home',exact:true}).click();
  await expect(other).toHaveURL(/\/dashboard$/);
  const saved=await(await api.get('/api/v1/profile')).json();expect(saved.onboarding_complete).toBe(true);
  expect(saved.weekly_hours).toBeNull();expect(saved.application_date).toBeNull();
