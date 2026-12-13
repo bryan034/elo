@@ -515,12 +515,18 @@ button.profile-tile-billing{border:0;text-align:left;font:inherit;cursor:pointer
 .billing-card{padding:22px 24px;display:grid;gap:12px}
 .billing-card h2{font-size:17px;letter-spacing:-.025em}
 .billing-card .billing-row p{max-width:52ch;margin-top:6px;font-size:13px;line-height:1.6;color:var(--slate)}
-.billing-benefits{margin:0}
-.billing-benefits div{display:grid;grid-template-columns:140px minmax(0,1fr);gap:8px;border-top:1px solid var(--line);padding:10px 0;font-size:13px}
-.billing-benefits dt{font-weight:600}
-.billing-benefits dd{margin:0;color:var(--mute)}
+.billing-offer{margin-top:12px}
+.billing-stack .billing-offer h2{margin:0 0 10px;font-size:clamp(30px,4vw,40px);line-height:1.06;letter-spacing:-.055em;font-weight:500}
+.billing-offer h2 em{display:inline-block;font-style:normal;background:linear-gradient(transparent 62%,var(--mint) 62% 92%,transparent 92%)}
+.billing-stack .billing-offer-sub{color:var(--slate);font-size:15px}
+.billing-offer .premium-plans{margin-bottom:40px}
+.billing-stack .premium-plan-all{margin-top:16px}
+.premium-plans-subscribed{grid-template-columns:minmax(0,1fr);margin-top:0}
+.premium-plans-subscribed .premium-plan-premium{margin-left:0}
+.premium-plans-subscribed ul{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px}
+@media(max-width:640px){.premium-plans-subscribed ul{grid-template-columns:minmax(0,1fr)}}
+@container workspace (max-width:640px){.billing-offer .premium-plans,.premium-plans-subscribed ul{grid-template-columns:minmax(0,1fr)}.billing-offer .premium-plan-free{border-right:1px solid var(--line);border-bottom:0;border-radius:20px 20px 0 0}.billing-offer .premium-plan-premium{margin:-8px 0 0}}
 .billing-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-@media(max-width:480px){.billing-benefits div{grid-template-columns:1fr;gap:2px}}
 .cancel-plan-dialog{position:fixed;inset:0;margin:auto;width:calc(100% - 32px);max-width:440px;max-height:calc(100% - 32px);border:0;padding:28px;overflow:auto}
 .cancel-plan-dialog::backdrop{background:color-mix(in srgb,var(--hero) 55%,transparent)}
 .cancel-plan-dialog h2{margin:0 0 10px;font-size:26px}
