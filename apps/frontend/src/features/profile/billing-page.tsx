@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { PremiumPlans } from '@/components/ui/premium-plans';
 import {
   billingDate, billingRedirect, billingStatus, changeCancellation, formatPrice, type BillingAction, type BillingView,
 } from '@/lib/api/billing';
@@ -12,13 +13,6 @@ import { BuyWeekDialog } from './buy-week-dialog';
 import { CancelPlanDialog } from './cancel-plan-dialog';
 import { useProfile } from './profile-provider';
 
-const benefits = [
-  ['Career goal', 'Switch goals anytime'],
-  ['Skills Profile', '3 CVs, re-upload anytime'],
-  ['Roadmap', 'Plan every week now'],
-  ['Generate', 'Regenerate anytime'],
-  ['Check yourself', 'Unlimited quizzes'],
-];
 const intervals = { day: 'a day', week: 'a week', month: 'a month', year: 'a year' };
 
 type CheckoutResult = 'complete' | 'cancelled' | undefined;
@@ -201,11 +195,13 @@ function AccountBilling({ token, checkout }: { token: string; checkout: Checkout
           </div>
         </div>}
       </section>
-      {view?.enabled && (plan === 'premium' || upgradable) && <section className="card billing-card" aria-labelledby="billing-benefits-title">
-        <h2 id="billing-benefits-title">{plan === 'premium' ? 'Included in Premium' : 'What Premium adds'}</h2>
-        <dl className="billing-benefits">{benefits.map(([area, detail]) => <div key={area}><dt>{area}</dt><dd>{detail}</dd></div>)}</dl>
-        {upgradable && <p className="small">Review the price and billing interval in Stripe Checkout.</p>}
+      {view?.enabled && upgradable && <section className="billing-offer" aria-labelledby="billing-offer-title">
+        <h2 id="billing-offer-title">Plan your career <em>without the waiting.</em></h2>
+        <p className="billing-offer-sub">Change direction whenever you need to.</p>
+        <PremiumPlans />
+        <p className="small">Review the price and billing interval in Stripe Checkout.</p>
       </section>}
+      {view?.enabled && plan === 'premium' && <PremiumPlans subscribed />}
       {upgradable && <section className="card billing-card" aria-labelledby="billing-weeks-title">
         <div className="billing-row">
           <div><h2 id="billing-weeks-title">Extra roadmap weeks</h2><p>Buy week tokens with a one-time payment, without subscribing.</p></div>

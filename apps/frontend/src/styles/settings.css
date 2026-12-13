@@ -11,6 +11,7 @@
 .plan-banner{flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:18px;padding:26px 28px;border-radius:20px}
 .plan-banner>div{display:grid;gap:8px;min-width:0}
 .plan-banner .profile-plan-action{margin:0;min-width:240px}
+.profile-plan.plan-banner::before{animation-duration:48s}
 .theme-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;min-width:0;margin:0;padding:0;border:0}
 .theme-option{position:relative;display:grid;align-content:start;gap:4px;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--white);cursor:pointer;transition:border-color .15s,box-shadow .15s}
 .theme-option:hover{border-color:var(--field-line)}
