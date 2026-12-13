@@ -1,0 +1,79 @@
+"""Validate a production Compose model from stdin without printing configuration."""
+import base64
+import json
+import re
+import sys
+from urllib.parse import urlsplit
+
+
+def check(model):
+    services = model['services']
+    if model['name'] != 'elo-production':
+        yield 'Use the isolated elo-production Compose project.'
+    for name, service in services.items():
+        env = service.get('environment', {})
+        if name != 'edge' and service.get('ports'):
+            yield f'Remove public ports from {name}.'
+        if name.endswith('-service') and env.get('APP_ENV') != 'production':
+            yield f'Use production mode in {name}.'
+        if env.get('ELO_SYNTHETIC_TEST_FIXTURES') or '--reload' in (service.get('command') or []):
+            yield f'Remove the test or development override from {name}.'
+
+    domain = services['edge']['environment']['ELO_DOMAIN']
+    if (not re.fullmatch(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}', domain)
+            or domain.endswith(('.test', '.example', '.localhost', '.invalid'))):
+        yield 'Set ELO_DOMAIN to a public DNS name without a scheme, port or path.'
+    profile = services['profile-service']['environment']
+    if profile['AUTH_MODE'] not in ('email', 'google'):
+        yield 'Choose email or google for AUTH_MODE.'
+    if len(profile['OTP_HASH_SECRET']) < 32:
+        yield 'Generate a dedicated OTP_HASH_SECRET.'
+    if (profile['SMTP_SECURITY'] not in ('starttls', 'ssl') or profile['SMTP_FROM'].endswith('.test')
+            or profile['SMTP_HOST'] in ('localhost', '127.0.0.1')):
+        yield 'Use an external encrypted SMTP service and a verified sender.'
+
+    roadmap = services['roadmap-service']['environment']
+    client_id = profile['GOOGLE_CLIENT_ID']
+    if profile['AUTH_MODE'] == 'google' or roadmap['ROADMAP_GOOGLE_CLIENT_SECRET']:
+        if not client_id.endswith('.apps.googleusercontent.com'):
+            yield 'Set the Google web client ID.'
+    if services['frontend']['build']['args']['NEXT_PUBLIC_GOOGLE_CLIENT_ID'] != client_id:
+        yield 'Match the Google client ID in Profile and the frontend build.'
+    key = roadmap['ROADMAP_CALENDAR_KEY']
+    if key or roadmap['ROADMAP_GOOGLE_CLIENT_SECRET']:
+        try:
+            valid = len(base64.b64decode(key, altchars=b'-_', validate=True)) == 32
+        except ValueError:
+            valid = False
+        if not valid:
+            yield 'Provide a dedicated Fernet key for calendar connections.'
+
+    stripe = profile['STRIPE_SECRET_KEY']
+    if any(value for name, value in profile.items() if name.startswith('STRIPE_')):
+        if not stripe.startswith(('sk_live_', 'rk_live_')):
+            yield 'Use a live Stripe secret key or leave all Stripe settings blank.'
+        if not (profile['STRIPE_WEBHOOK_SECRET'].startswith('whsec_')
+                and profile['STRIPE_PREMIUM_PRICE_ID'].startswith('price_')
+                and profile['STRIPE_APP_ORIGIN'] == 'https://' + domain):
+            yield 'Set the live webhook secret, recurring Price ID and matching HTTPS origin.'
+        week = profile['STRIPE_WEEK_PRICE_ID']
+        if week and (not week.startswith('price_') or week == profile['STRIPE_PREMIUM_PRICE_ID']):
+            yield 'Use a distinct one-time Stripe Price ID for roadmap weeks.'
+
+    passwords = [services['mongodb']['environment']['MONGO_INITDB_ROOT_PASSWORD']]
+    for service in services.values():
+        uri = service.get('environment', {}).get('MONGODB_URI')
+        if uri:
+            passwords.append(urlsplit(uri).password or '')
+    if len(set(passwords)) != len(passwords) or any(len(p) < 24 for p in passwords):
+        yield 'Generate a separate strong URI-safe password for each MongoDB user.'
+
+
+if __name__ == '__main__':
+    try:
+        errors = list(check(json.load(sys.stdin)))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        sys.exit('Invalid Compose model. Check the selected files and required variables.')
+    if errors:
+        sys.exit('\n'.join(errors))
+    print('Production configuration checks passed. Verify provider access separately.')

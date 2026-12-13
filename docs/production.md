@@ -1,0 +1,134 @@
+# Elo’s first production deployment
+
+Use a separate Ubuntu host and a fresh database for the first release. Keep the Mac on its current development project, local credentials, database and hot reload. Nothing in this guide requires copying local accounts, CVs or private configuration to the server.
+
+| | Development on the Mac | Production on the server |
+|---|---|---|
+| Compose project | `elo-profile` with `compose.dev.yaml` | `elo-production` with `compose.production.yaml` |
+| Entry point | `http://127.0.0.1:8080` by default | One public HTTPS hostname, Caddy → NGINX |
+| Storage | Existing local volume, MongoDB 8.2 | New private MongoDB 8.0 volume and persistent TLS storage |
+| Payments | Stripe sandbox and CLI listener | Disabled until live keys, Prices and signed webhook are ready |
+
+This is a single-server setup. Host outages affect both the app and database. It has no automatic failover or off-host backup job. The [MongoDB lifecycle table](https://www.mongodb.com/legal/support-policy/lifecycles) lists 8.0 support through October 2029. Never mount an existing 8.2 volume into 8.0. Atlas is a separate future deployment option.
+
+## 1. Prepare an empty server
+
+Keep the server order separate from going public. Confirm the agreed total with taxes and extras, backup choice and cost review date before paying. A stopped instance still incurs charges. Enable Vultr two-factor authentication and store recovery codes privately.
+
+- Select Singapore Shared CPU `vc2-4c-8gb`, Ubuntu 24.04 LTS x64, one instance, limited user login and public IPv4 only. Set the hostname and label to `elo-beta-sg`.
+- Attach your public Ed25519 key and a [Vultr firewall group](https://docs.vultr.com/products/network/firewall-groups) with just TCP 22 from the administrator’s current public IPv4 followed by `/32`. Check the address again if the network changes. Leave 80 and 443 closed and DNS unchanged at this stage.
+- In Vultr View Console, run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`. Wait if the console is unavailable. On the Mac run `ssh -o IdentitiesOnly=yes -i "$HOME/elo_vultr" linuxuser@SERVER_IP` using the instance IPv4. Compare the SHA256 fingerprint **before** accepting. The server fingerprint differs from your personal key fingerprint.
+- Confirm the login, then leave the machine empty until installation is agreed. Give each administrator a separate key and login. Never share a private key, passphrase or recovery codes.
+
+## 2. Configure the server after installation is approved
+
+Apply Ubuntu security updates, reboot if needed and install [Docker Engine and the Compose plugin](https://docs.docker.com/engine/install/ubuntu/). Use a current Compose release supporting `!reset`. Confirm `uname -r`, `docker compose version` and `docker run --rm mongo:8.0 mongod --version` work on this host. Use a supported Ubuntu kernel if MongoDB refuses to start. Do not bypass its compatibility check. The commands below assume Docker access on this dedicated server.
+
+Put the reviewed release in a clean checkout, including the production files. Run the following from its root. On a **new host only**, create the private settings file once. Keep a recovery copy in a password manager. Avoid shell history, terminal recordings and shared logs.
+
+```sh
+umask 077
+test -e infrastructure/docker/.env || cp infrastructure/docker/.env.example infrastructure/docker/.env
+chmod 600 infrastructure/docker/.env
+```
+
+Edit that file privately on the server. Keep the development file on your Mac as it is. Use the public [variable template](../infrastructure/docker/.env.example) for the full list. Single-quote literal values containing dollar signs. Leave the template’s model references expandable.
+
+| Settings | Production value |
+|---|---|
+| `APP_ENV`, `ELO_DOMAIN` | `production` and a domain you control, e.g. `app.example.org`. Replace this example everywhere. Use just the hostname, with no port or slash. The override removes the local gateway port. |
+| `AUTH_MODE`, `GOOGLE_CLIENT_ID` | `google` for Google plus email, or `email` for email alone. Never use `local_test`. See below. |
+| `OTP_HASH_SECRET` | Generate once with `openssl rand -hex 32`. Keep it stable across deployments. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | Use a provider-authorised sender and authenticated STARTTLS on 587 or SSL on 465 as instructed by that provider. Replace the example sender. Check outbound access from Vultr, SPF, DKIM, DMARC, OTP delivery and password resets. Gmail requires an app password. Email is required even with Google sign-in. |
+| `MONGO_ROOT_PASSWORD` and `{PROFILE,CAREER,CV,ASSESSMENT,ROADMAP,JOBS,SOCIALS}_DB_PASSWORD` | Run `openssl rand -hex 24` separately for each of the eight passwords. Preserve them after initialisation. Editing them later does not rotate existing users. |
+| `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `AI_ENABLED` | Use a separate production project/key and a tested model or preset. Enable Career AI for launch. Verify strict JSON schema and reasoning support for each enabled model. Leave service overrides blank if using the shared key. Keep all `*_LLM_ALLOW_HTTP` false. |
+| `CAREER_RESEARCH_API_KEY`, `CAREER_RESEARCH_MODEL` | Supply a direct OpenAI project key and an accessible web-search model for research and Opportunity Intelligence. Check [model routing and optional Decisions keys](setup.md#career-model-and-search-configuration). OpenRouter credentials do not authorise direct OpenAI calls. Keep CV Decisions off unless tested. Set provider budgets and alerts. |
+| `SOCIALS_OPERATOR_ACCOUNT_IDS` | Leave blank unless running the pilot. Use only verified production account IDs for approved operators. |
+| Calendar and Stripe | Leave their optional secrets blank until configured below. |
+
+### Google sign-in and optional Calendar
+
+1. Create a separate production project in [Google Auth Platform](https://console.cloud.google.com/auth/overview). Set branding, support email, authorised domain, home page and privacy policy. Choose the audience, add testers during testing and publish for external users when ready. Check [verification requirements](https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification) for requested scopes.
+2. Create a [Web application OAuth client](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid). Register the exact JavaScript origin `https://app.example.org`. Elo uses a Google Identity Services JavaScript callback for sign-in. It needs only the public client ID. Assign it to `GOOGLE_CLIENT_ID` and set `AUTH_MODE=google`. Rebuild the frontend whenever the ID changes and recreate Profile. The frontend and Profile must agree on the ID. Keep localhost on the development client.
+3. **Calendar is optional.** To enable it, enable Google Calendar API in the same project. Add `https://app.example.org/calendar-oauth.html` as an authorised redirect URI. Production derives `ROADMAP_GOOGLE_REDIRECT_URI` from `ELO_DOMAIN`. Set `ROADMAP_GOOGLE_CLIENT_SECRET` on the server and generate a separate `ROADMAP_CALENDAR_KEY` using the [Calendar setup instructions](setup.md#optional-calendar-sync). Keep it stable for encrypted tokens. Elo requests `calendar.calendarlist.readonly` and either `calendar.events.readonly` or `calendar.events`. Verify consent, reconnect and disconnect with a test calendar.
+
+### Stripe live payments
+
+Start with all five `STRIPE_*` entries empty for an unpaid beta. This keeps checkout disabled and permits complimentary trials. Rehearse payments in a [separate sandbox](setup.md#stripe-premium-billing). Never reuse the sandbox database or CLI signing secret for live billing.
+
+1. Complete [Stripe activation and go-live checks](https://docs.stripe.com/get-started/checklist/go-live). Enable card payments. Create a live fixed recurring SGD 7.99 monthly Premium Price and optionally a live one-time SGD 1.99 roadmap week Price, matching the current product plan. Confirm the amount and currency before enabling payments.
+2. In the live [customer portal](https://docs.stripe.com/customer-management/configure-portal), enable payment method updates, invoice history and cancellation. Keep plan switching and quantity changes disabled.
+3. In Workbench, register a [snapshot webhook](https://docs.stripe.com/webhooks) for your own account at `https://app.example.org/api/v1/profile/billing/webhook`. It needs a reachable HTTPS site. Select all nine events below.
+
+```text
+checkout.session.completed
+checkout.session.async_payment_succeeded
+customer.subscription.created
+customer.subscription.updated
+customer.subscription.deleted
+customer.subscription.paused
+customer.subscription.resumed
+invoice.paid
+invoice.payment_failed
+```
+
+4. Set `STRIPE_SECRET_KEY` to the live server key, `STRIPE_WEBHOOK_SECRET` to this endpoint’s signing secret, `STRIPE_PREMIUM_PRICE_ID` to the recurring Price ID and `STRIPE_APP_ORIGIN` to `https://app.example.org`. Set `STRIPE_WEEK_PRICE_ID` only if selling weeks. Recheck and redeploy. Confirm successful signed deliveries, plan reconciliation, cancellation and week credit before inviting paying users. Never use test cards in live mode. Real payments require explicit authorisation.
+
+## 3. Validate and start
+
+Define this helper in the server shell from the repository root. Always use both files and the dedicated project. Do not include development, fixture or test overrides. Run in a clean shell without exported development settings.
+
+```sh
+elo_prod() {
+  docker compose --project-name elo-production --env-file infrastructure/docker/.env \
+    -f infrastructure/docker/compose.yaml -f infrastructure/docker/compose.production.yaml "$@"
+}
+elo_prod config --format json | python3 infrastructure/docker/check_production.py
+```
+
+Keep the pipe intact. Rendered Compose configuration contains credentials. The checker prints only findings and checks configuration structure. Verify provider access separately. Fix any failure before proceeding.
+
+```sh
+elo_prod --parallel 2 build
+elo_prod up -d --wait --wait-timeout 180 mongodb
+elo_prod up -d --wait --wait-timeout 180 --no-build
+elo_prod ps --all
+```
+
+Confirm the four database initialisers exit with code 0, long-running containers stay up and services with health checks become healthy. The API probes check listening sockets. The gateway checks Profile configuration. Verify private startup with `elo_prod exec gateway wget -qO- http://127.0.0.1/api/v1/profile/auth-config`. Confirm development tools are disabled. Caddy needs public DNS and web ports for a public certificate.
+
+**Public launch is a separate step.** Once approved, the DNS owner should point the chosen hostname’s A record at the server IPv4. Leave AAAA absent for this IPv4-only host. Use direct DNS without another proxy. Allow inbound TCP 80 and 443 for the public site on the Vultr firewall. Keep SSH restricted and all other ports private. Caddy acquires and renews HTTPS certificates. Only Caddy publishes container ports. Check [Docker firewall behaviour](https://docs.docker.com/engine/network/packet-filtering-firewalls/) before changing the host firewall.
+
+```sh
+curl -I http://app.example.org/
+curl -fsSI https://app.example.org/
+curl -fsS https://app.example.org/api/v1/profile/auth-config
+curl -sS -o /dev/null -w '%{http_code}\n' https://app.example.org/internal/v1/profile
+curl -sS -o /dev/null -w '%{http_code}\n' https://app.example.org/api/v1/profile/billing
+```
+
+Expect HTTPS redirection, a valid TLS response, the intended auth mode with `development_tools_enabled=false`, then 404 and 401. Test a new account, OTP, Google sign-in, reload, sign-out, password reset and a synthetic CV → goal → evaluation → roadmap journey. Check actual model access, costs, memory, disk, latency and restart recovery under expected concurrency. Review user-facing privacy, retention, support, refund and cancellation information before collecting real data.
+
+## Complimentary Premium trials
+
+Use the server shell with the `elo_prod` helper above. Users first create and verify their accounts. Run the lookup and enter the email at its hidden prompt. If there are multiple results, match the login provider. Select the returned UUID and an inclusive last day in Singapore.
+
+```sh
+elo_prod exec profile-service python -m app.premium_trial lookup
+elo_prod exec profile-service python -m app.premium_trial grant ACCOUNT_UUID --through YYYY-MM-DD
+```
+
+Run lookup again to check the date. The user can refresh **My profile → Plan and billing** to see Premium. Tell them the end date separately. No card, Stripe subscription, automatic renewal or charge is created. Access expires at the next Singapore midnight after the last day. Saved work remains. To end the trial early, supply the same date.
+
+```sh
+elo_prod exec profile-service python -m app.premium_trial revoke ACCOUNT_UUID --through YYYY-MM-DD
+```
+
+Grants are limited to verified Free accounts with no linked Stripe customer or active trial. Even an abandoned checkout can create a Stripe link. This protects open checkouts and paying users. A Stripe `trialing` subscription does not confer Elo Premium. Do not use the synthetic fixture, development switch or bought-week field for production trials.
+
+## Ongoing operations
+
+- Before launch, arrange encrypted off-host database backups, protect the keys separately and restore a sample into an isolated environment. Include all service databases, original uploads, indexes and matching credentials. Record the backup interval, retention, recovery owner and acceptable data loss. A host snapshot alone does not verify database recovery.
+- Monitor HTTPS, certificate expiry, auth and payment failures, webhook retries, provider cost, disk and memory. Keep logs private. Check backup restore and restart recovery after updates. Review the Vultr bill on the agreed date.
+- For updates, keep the last working release and a verified backup. Re-run the check, build and start commands, then `elo_prod restart gateway` so NGINX resolves recreated services and the trusted edge again. Reload changed Caddy configuration with `elo_prod exec edge caddy reload --config /etc/caddy/Caddyfile`. Repeat the public checks.
+- If launch fails, close public web access, retain the database and certificate volumes, revert to the last compatible release, rebuild and verify. Review schema compatibility before rolling back. Never use `down -v` on production.

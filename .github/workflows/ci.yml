@@ -282,6 +282,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Check isolated production and development Compose settings
+        if: matrix.shard == 1
+        run: python infrastructure/docker/test_production.py
       - name: Build integration images while installing browser dependencies
         run: |
           docker compose --env-file /dev/null -p ci-profile -f infrastructure/docker/compose.yaml -f infrastructure/docker/compose.test.yaml build &

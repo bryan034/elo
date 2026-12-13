@@ -4,6 +4,12 @@ P01–P16 and C07 account declaration endpoints are implemented. Jira acceptance
 truth. The [README](README.md) lists available endpoints, and the
 [OpenAPI contract](../../contracts/api/profile.yaml) defines request/response fields.
 
+## Complimentary Premium
+
+The Profile container's [operator command](../../docs/production.md#complimentary-premium-trials) looks up verified accounts by email and grants access by UUID. It stores an inclusive Singapore date in `accounts.premium_trial_through`. A grant requires a verified Free account without a Stripe customer or current trial. A conditional update prevents conflicting grants or linking a Stripe customer during a trial. Early revocation requires the matching last day.
+
+Profile computes access on each session and billing read. An active trial blocks both types of checkout and the monthly Free week grant. Expiry requires no scheduled job and leaves manual entitlements, billing state, saved work and bought weeks intact.
+
 ## Premium subscriptions
 
 Stripe owns recurring billing. Profile owns the subscription state that Elo uses

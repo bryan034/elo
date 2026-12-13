@@ -1,0 +1,109 @@
+name: elo-production
+
+x-running: &running
+  restart: unless-stopped
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-api: &api
+  <<: *running
+  environment:
+    APP_ENV: production
+  healthcheck:
+    test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 3).close()"]
+    interval: 30s
+    timeout: 5s
+    start_period: 60s
+    retries: 3
+
+services:
+  edge:
+    <<: *running
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    environment:
+      ELO_DOMAIN: ${ELO_DOMAIN:?Set ELO_DOMAIN to the public hostname}
+    ports: ["0.0.0.0:80:80", "0.0.0.0:443:443"]
+    networks: [ingress]
+    volumes:
+      - ../gateway/Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - caddy_config:/config
+
+  gateway:
+    <<: *running
+    ports: !reset []
+    networks: [ingress]
+    depends_on:
+      edge:
+        condition: service_started
+    volumes:
+      - ../gateway/production.conf:/etc/nginx/elo/production.conf:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/api/v1/profile/auth-config"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+
+  frontend:
+    <<: *running
+    build:
+      target: production
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1))"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
+
+  profile-service:
+    <<: *api
+    environment:
+      APP_ENV: production
+      OTP_HASH_SECRET: ${OTP_HASH_SECRET:?Set OTP_HASH_SECRET}
+      SMTP_HOST: ${SMTP_HOST:?Set SMTP_HOST}
+      SMTP_FROM: ${SMTP_FROM:?Set SMTP_FROM}
+      SMTP_USERNAME: ${SMTP_USERNAME:?Set SMTP_USERNAME}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?Set SMTP_PASSWORD}
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+  career-service: *api
+  cv-service:
+    <<: *api
+    environment:
+      APP_ENV: production
+      CV_LLM_ALLOW_HTTP: "false"
+  assessment-service:
+    <<: *api
+    environment:
+      APP_ENV: production
+      ASSESSMENT_LLM_ALLOW_HTTP: "false"
+  roadmap-service:
+    <<: *api
+    environment:
+      APP_ENV: production
+      ROADMAP_LLM_ALLOW_HTTP: "false"
+      ROADMAP_GOOGLE_REDIRECT_URI: https://${ELO_DOMAIN:?Set ELO_DOMAIN}/calendar-oauth.html
+  dashboard-service: *api
+  jobs-service: *api
+  socials-service: *api
+  mongodb:
+    <<: *running
+    image: &mongo mongo:8.0@sha256:a41c17abd625b1417858c7c316906cf295f219a8d2fa19340b96be04b3233908
+  mongodb-career-init:
+    image: *mongo
+  mongodb-planning-init:
+    image: *mongo
+  mongodb-jobs-init:
+    image: *mongo
+  mongodb-socials-init:
+    image: *mongo
+
+networks:
+  ingress: {}
+
+volumes:
+  certificates: {}
+  caddy_config: {}

@@ -6,7 +6,7 @@ assessments and roadmaps can use their saved information. P01–P16 are availabl
 ## Premium billing
 
 The session reports `account_type` as `premium` for an active Stripe Premium
-subscription or an existing manual grant. Career, CV and Roadmap use that value
+subscription, a [complimentary trial](../../docs/production.md#complimentary-premium-trials) or a manual grant. Career, CV and Roadmap use that value
 for plan limits. Configure Stripe to enable the upgrade and billing portal in
 **My profile → Plan and billing**. See the [Stripe setup guide](../../docs/setup.md#stripe-premium-billing).
 
