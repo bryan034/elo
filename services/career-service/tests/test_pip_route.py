@@ -489,7 +489,7 @@ def test_plan_detail_uses_current_terms_and_cannot_run_actions(monkeypatch):
     assert body['actions'] == [] and body['destination']['target'] == 'upgrade_premium'
     assert body['reply'] == ai.output.reply
     facts = sent_context(ai)['plan_facts']
-    assert 'up to three CVs' in facts and 'SGD 2.49' in facts and 'Singapore calendar months' in facts
+    assert 'up to three CVs' in facts and 'SGD 1.99' in facts and 'Singapore calendar months' in facts
 
 
 def test_routing_model_can_identify_free_and_yes_still_works_without_decisions():
