@@ -21,7 +21,7 @@ provider. Skills Profile (`/cv`) and Search Jobs (`/jobs`) remain separate desti
 `WorkspacePip` shows a draggable Pip on every workspace page (arrow keys move it; a drag never opens it).
 It can be placed anywhere in the viewport, including every corner; on career chat pages its unmoved default rests above the composer instead of shrinking the travel area.
 Clicking Pip opens a side chat (`PipHelperChat`) that asks "What do you need help with?" and offers quick
-replies, which navigate without an API call. The header shows **Online** for a new chat, then the chat's title once Pip answers. A typed message goes to `POST /api/v1/career/pip/route`, with the
+replies. Career goal, roadmap, skills and job shortcuts navigate directly. Expert questions use the same routing API as typed messages. The header shows **Online** for a new chat, then the chat's title once Pip answers. A typed message goes to `POST /api/v1/career/pip/route`, with the
 `chat_id` on follow-ups; Pip's reply is shown with a button for the returned page or chat.
 
 - **Roadmap:** **Open Roadmap** (also for **Plan my roadmap**) goes to `/roadmap` and keeps the side chat and its
@@ -30,6 +30,10 @@ replies, which navigate without an API call. The header shows **Online** for a n
 - **Career goal and discovery chats:** the message is stored once in `sessionStorage` (`elo.pip.handoff`, two
   minutes) and the Pip chat closes: the saved-goal chat sends it, the exploration and discovery chats pre-fill
   their composer.
+- **Network with an Expert** links to individual tabs, including when Pip opens on the same page. The browser
+  checks Socials for current recommendations and application status. Profile and Message buttons open the
+  selected expert and close Pip. No message or request is sent. Pip omits networking query parameters
+  from the page context. Saved chats keep the general destination and refresh the most recent match on open.
 - **Upgrade to Premium** opens the Premium comparison dialog from fresh and saved replies, including on the Billing page.
 
 Closing Pip ends the conversation on screen; opening Pip again starts a new one. A past chat of any kind loads from

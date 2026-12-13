@@ -6,7 +6,7 @@ from app.domain.pip_pages import PAGES, PipFacts, help_reply, offer_for, page_fo
 from app.schemas.pip import DESTINATIONS, PipRouteView, PipTarget
 
 WORKSPACE_PATHS = ('/dashboard', '/calendar', '/career-goal', '/career-goal/chat', '/career-goal/discovery', '/career-goal/interview',
-    '/career-goal/role', '/career-goal/job-description', '/cv', '/roadmap', '/jobs', '/chats-socials', '/profile', '/profile/edit',
+    '/career-goal/role', '/career-goal/job-description', '/cv', '/roadmap', '/jobs', '/chats-socials', '/chats-socials/apply', '/profile', '/profile/edit',
     '/profile/billing', '/profile/buy-week', '/settings', '/settings/roadmap', '/reviews', '/getting-started')
 
 EMPTY = PipFacts(today=date(2026, 3, 2), has_goal=False, has_cv=False, cv_review_needed=False, unrated_skills=0,

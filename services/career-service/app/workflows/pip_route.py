@@ -7,6 +7,7 @@ from app.ai.contracts import AIInput, Message
 from app.ai.errors import AIError
 from app.ai.routing import chat_models
 from app.clients.decisions import DecisionsError, DecisionsVerdict
+from app.domain.pip_network import NETWORK_REPLIES, network_guide, network_reply, network_target
 from app.domain.pip_pages import PAGES, PipFacts, help_reply, offer_for
 from app.domain.pip_plans import PLAN_FACTS, plan_reply
 from app.schemas.pip import DESTINATIONS, PipRouteView, PipTarget
@@ -24,12 +25,12 @@ KEYWORDS = tuple((target, re.compile(r'\b(?:' + '|'.join(words) + r')\b')) for t
     (PipTarget.calendar, ('calendar',)),
     (PipTarget.interview_preparation, ('interviews?', 'interviewing')),
     (PipTarget.about_the_role, ('salary', 'pay', 'benefits', 'culture', 'about the role', 'what the role involves')),
-    (PipTarget.chats_socials, ('coffee chats?', 'experts?', 'mentors?', 'mentorship', 'networking', 'socials?')),
     (PipTarget.jobs, ('jobs?', 'openings?', 'vacanc(?:y|ies)', 'hiring', 'apply', 'applications?', 'listings?')),
     (PipTarget.skills_profile, ('cv', 'resume', 'résumé', 'skills?', 'skill gaps?', 'skills profile')),
     (PipTarget.roadmap_adviser_chat, ('roadmap', 'study', 'studying', 'study plan', r'(?:re)?schedule', r're-?plan(?:ning)?', 'learn', 'learning')),
     (PipTarget.career_discovery_chat, ('explore', 'exploring', 'directions?', 'not sure what', 'which career', 'unsure')),
     (PipTarget.career_goal_chat, ('career goal', 'goals?', 'career')),
+    (PipTarget.chats_socials, ('coffee chats?', 'experts?', 'mentors?', 'mentorship', 'networking', 'socials?')),
     (PipTarget.settings, ('settings',)),
     (PipTarget.profile, ('profile', 'account', 'email', 'password')),
     (PipTarget.dashboard, ('dashboard', 'progress', 'overview', 'home')),
@@ -43,11 +44,15 @@ def elsewhere(target, page):
     return DESTINATIONS[target]
 
 
-def keyword_route(message, page=None):
+def keyword_route(message, page=None, facts=PipFacts()):
+    if target := network_target(message, page):
+        return network_reply(target, facts)
     text = message.casefold()
     target = next((target for target, pattern in KEYWORDS if pattern.search(text)), None)
     if target is None:
         return PipRouteView(reply=NO_MATCH, destination=None)
+    if target in NETWORK_REPLIES:
+        return network_reply(target, facts)
     destination = elsewhere(target, page)
     label = DESTINATIONS[target].label
     if destination is None:
@@ -64,7 +69,9 @@ def page_guide(page):
 
 
 async def classify(request, message, page):
-    """None when the Decisions API could not answer."""
+    """Skip classification for explicit networking shortcuts and fixed guides."""
+    if network_guide(message, page) or network_target(message, page):
+        return None
     try:
         return await request.app.state.decisions.classify(message,
             {'label': DESTINATIONS[page.id].label, 'summary': page.summary} if page else None)
@@ -112,6 +119,10 @@ async def route(request, account, message, *, page=None, verdict=None, facts=Pip
         destination = elsewhere(PipTarget.roadmap, page)
         reply = PLAN_NEXT_WEEK_REPLY if destination else PLAN_NEXT_WEEK_ON_ROADMAP_REPLY
         return PipRouteView(reply=reply, destination=destination), None, [], None
+    if network_guide(message, page):
+        return guide(page, facts)
+    if target := network_target(message, page):
+        return network_reply(target, facts), DESTINATIONS[target].label, [], None
     question_kind = verdict.plan_question if verdict else None
     if message.casefold().strip(' .!') in {'yes', 'yes please', 'yes, please', 'sure', 'yep'}:
         question_kind = 'affirmative'
@@ -120,6 +131,9 @@ async def route(request, account, message, *, page=None, verdict=None, facts=Pip
     page_help = None if verdict is None else verdict.page_help
     chosen = await model_route(request, account, message, page, live, facts, history)
     intent = getattr(chosen, 'intent', None)
+    target = getattr(chosen, 'target', None)
+    if target in NETWORK_REPLIES:
+        return network_reply(target, facts), DESTINATIONS[target].label, [], None
     if question_kind == 'detail' or intent == 'detail':
         if chosen is None:
             return plan_answer(PLAN_FACTS)
@@ -136,9 +150,8 @@ async def route(request, account, message, *, page=None, verdict=None, facts=Pip
     if page is not None and page_help and not requested:
         return guide(page, facts)
     title = getattr(chosen, 'title', None)
-    target = getattr(chosen, 'target', None)
     if chosen is None or (target is not None and target not in DESTINATIONS):
-        return keyword_route(message, page), title, [], None
+        return keyword_route(message, page, facts), title, [], None
     if target == PipTarget.upgrade_premium:
         return plan_answer(chosen.reply)
     if page is not None and page.id == PipTarget.roadmap and target == PipTarget.roadmap_adviser_chat and not requested:

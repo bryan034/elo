@@ -11,14 +11,14 @@ const request: ChatBooking = {
  meeting_url: null, credits: 1, prep_done: false, notes: '', member_name: 'Synthetic Member',
 };
 
-async function signIn(page: Page) {
+async function signIn(page: Page, plan?: 'free' | 'premium') {
  await page.addInitScript(() => {
   localStorage.setItem('elo.access-epoch', '1');
   sessionStorage.setItem('elo.session', JSON.stringify({ marker: 'synthetic-token', epoch: '1' }));
  });
  await page.route('**/api/v1/profile/**', route => {
   const path = new URL(route.request().url()).pathname;
-  if (path.endsWith('/auth/session')) return route.fulfill({ json: { id: 'synthetic', name: 'Synthetic Member', provider: 'local_test' } });
+  if (path.endsWith('/auth/session')) return route.fulfill({ json: { id: 'synthetic', name: 'Synthetic Member', provider: 'local_test', account_type: plan } });
   return route.fulfill({ json: { mode: 'local_test' } });
  });
  await page.route('**/api/v1/profile', route => route.fulfill({ json: { version: 1, onboarding_complete: true, education: {} } }));
@@ -593,4 +593,33 @@ test('a Free expert can edit their listing and publish weekly times from the mob
  await page.getByRole('button', { name: 'Save availability' }).click();
  await expect(page.getByText('Wednesdays · 7:30 pm SGT')).toBeVisible();
  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('Pip uses current matches locally and lets a member open Messages on the same page', async ({ page }) => {
+ await signIn(page, 'premium');
+ const at = '2030-01-09T09:15:00Z';
+ const chat = { id: 'pip-network', kind: 'helper', title: 'Discover experts', href: null, created_at: at, updated_at: at };
+ const matches = { ...network, access: 'enabled', credits: 0, experts: [{ ...expert, name: 'Casey Analyst', skills: [skills[0]] }],
+  goal_role: 'Junior Data Analyst', goal_available: true, expert_inbox: false, expert_application_status: 'none',
+  recommendations: [{ expert_id: expert.id, role_match: true, field_match: true, matched_skills: [skills[0]] }], recommendation: null, bookings: [] };
+ await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: matches }));
+ await page.route('**/api/v1/socials/expert-application/status', route => route.fulfill({ json: { status: 'none' } }));
+ await page.route('**/api/v1/career/pip/route', route => {
+  expect(route.request().postDataJSON()).toEqual({ path: '/chats-socials', message: 'Who should I talk to?', chat_id: null, time_zone: expect.any(String) });
+  const destination = { kind: 'page', target: 'expert_matches', href: '/chats-socials?tab=discover', label: 'Discover experts' };
+  return route.fulfill({ json: { chat, reply: 'Browse the directory.', offer: null, actions: [], destination } });
+ });
+ await page.goto('/chats-socials?tab=saved');
+ await page.getByRole('button', { name: 'Open Pip' }).click();
+ const panel = page.getByRole('region', { name: 'Ask Pip for help' });
+ await panel.getByRole('button', { name: 'Who should I talk to?' }).click();
+ await expect(panel).toContainText('Junior Data Analyst');
+ await expect(panel).toContainText('Casey can discuss SQL.');
+ await expect(panel.getByRole('button', { name: 'View Casey’s profile' })).toBeVisible();
+ await expect(panel.getByRole('button', { name: 'Where are my messages?' })).toBeVisible();
+ await panel.getByRole('button', { name: 'Message Casey' }).click();
+ await expect(panel).toBeHidden();
+ await expect(page).toHaveURL(/chats-socials\?tab=messages&to=analyst$/);
+ await expect(page.getByRole('heading', { name: 'Say hello to Casey' })).toBeVisible();
+ await expect(page.getByRole('textbox', { name: 'Write a message' })).toBeEmpty();
 });

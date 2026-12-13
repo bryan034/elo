@@ -216,9 +216,15 @@ def jobs_next(facts):
 
 
 def socials_next(facts):
+    if facts.is_premium is False:
+        return 'network_premium'
     if facts.has_goal is False:
         return 'set_goal'
-    return 'interview'
+    return 'matches'
+
+
+def application_next(facts):
+    return 'back_to_network'
 
 
 def profile_next(facts):
@@ -390,15 +396,26 @@ PAGES = {page.id: page for page in (
          SET_GOAL, ADD_CV, REVIEW_CV),
         jobs_next),
     Page(PipTarget.chats_socials, ('/chats-socials',),
-        'Chats & Socials: invite-only pilot for booking coffee chats with experts using chat credits.',
-        'This is Chats & Socials, where invited pilot members book coffee chats with people already doing the job.',
-        (Suggestion('request', 'Request a 30 or 60 minute chat using your credits', 'help you request a chat', PipTarget.chats_socials),
-         Suggestion('follow_up', 'Keep private prep and notes on confirmed chats', 'help you prepare for a chat',
-                    PipTarget.chats_socials),
-         Suggestion('interview', 'Read interview research for your target role', 'take you to Interview preparation',
-                    PipTarget.interview_preparation),
+        'Network with an Expert offers Premium discovery, private messaging and coffee chats. Anyone can apply to host.',
+        'Network with an Expert helps you meet people who work in your target role. Discovery and outreach require Premium.',
+        (Suggestion('matches', 'Find experts matched to your career goal', 'show you recommended experts', PipTarget.expert_matches),
+         Suggestion('saved', 'Bookmark profiles and find them in Saved', 'open Saved', PipTarget.expert_saved),
+         Suggestion('connections', 'Send or withdraw a connection request', 'open My connections', PipTarget.expert_connections),
+         Suggestion('messages', 'Send an introduction and chat once connected', 'open Messages', PipTarget.expert_messages),
+         Suggestion('coffee', 'Request a coffee chat for one credit per 30 minutes', 'open Coffee chats', PipTarget.expert_coffee),
+         Suggestion('apply', 'Apply to be an expert on any plan', 'show you how to apply', PipTarget.expert_application),
+         Suggestion('network_premium', 'Upgrade to Premium', 'show you the Premium plan', PipTarget.network_premium, listed=False),
          SET_GOAL),
         socials_next),
+    Page(PipTarget.expert_application, ('/chats-socials/apply',),
+        'Apply to be an expert, verify work email and check the elo team’s decision. Open to Free and Premium members.',
+        'Use this page to apply to be an expert or check your progress. You keep your existing account and plan.',
+        (Suggestion('details', 'Add your role, experience, bio and up to four skills', 'show you the form', PipTarget.expert_application),
+         Suggestion('verify', 'Verify your work email with the six-digit code', 'help you verify', PipTarget.expert_application),
+         Suggestion('submit', 'Review the public preview and submit for team review', 'show you the preview', PipTarget.expert_application),
+         Suggestion('status', 'Check your status or revise an application after feedback', 'check your status', PipTarget.expert_application),
+         Suggestion('back_to_network', 'Return to Network with an Expert', 'take you back to networking', PipTarget.chats_socials, listed=False)),
+        application_next),
     Page(PipTarget.profile, ('/profile',),
         'Profile: background, plan and monthly usage, with links to edit, billing, buying weeks and password change.',
         'This is your Profile. It shows your background and your plan, including this month’s usage if you’re on the free plan.',

@@ -26,7 +26,7 @@ services/cv-service/         CV extraction and clarification
 services/career-service/     Career goals, JD interpretation and public research
 services/assessment-service/ Private versioned skill comparisons
 services/jobs-service/       Singapore job search and application tracking
-services/socials-service/    Invite-only expert coffee chats and pilot credits
+services/socials-service/    Premium expert networking, private messages, host applications and coffee chats
 services/roadmap-service/    Study settings, validated LLM roadmaps, timed sessions, adviser chat and progress
 services/dashboard-service/ Stateless progress aggregation
 services/review-service/    Pace reviews and scheduling
