@@ -5,7 +5,7 @@ import type { BillingView } from '../../src/lib/api/billing';
 const checkoutUrl = 'https://checkout.stripe.com/c/pay/cs_test_synthetic';
 const portalUrl = 'https://billing.stripe.com/p/session/synthetic';
 const weekCheckoutUrl = 'https://checkout.stripe.com/c/pay/cs_test_synthetic_weeks';
-const freeView = (): BillingView => ({ enabled: true, account_type: 'free', subscription_state: 'none', can_manage: false, week_tokens: 0, premium_acc_access: null, week_price: { unit_amount: 199, currency: 'sgd' } });
+const freeView = (): BillingView => ({ enabled: true, account_type: 'free', subscription_state: 'none', can_manage: false, week_tokens: 0, premium_acc_access: null, week_price: { unit_amount: 199, currency: 'sgd' }, subscription: null });
 
 async function signIn(page: Page, handlers: { status: () => BillingView; sessionPlan?: () => BillingView['account_type']; checkout: () => string; weeks?: (quantity: number) => string }) {
   await page.addInitScript(() => {
@@ -102,6 +102,36 @@ test('keeps the development banner usable when Free masks an active subscription
   await banner.getByRole('button', { name: 'Switch to Premium' }).click();
   await expect(banner.getByRole('button', { name: 'Switch to Free' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Current plan' })).toContainText('Premium');
+});
+
+test('cancels Premium at the period end, keeps access and resumes from Settings billing', async ({ page }) => {
+  const view: BillingView = { ...freeView(), account_type: 'premium', subscription_state: 'active', can_manage: true,
+    subscription: { unit_amount: 799, currency: 'sgd', interval: 'month', period_end: '2030-01-05T00:00:00Z', cancel_at_period_end: false } };
+  await signIn(page, { status: () => view, sessionPlan: () => 'premium', checkout: () => checkoutUrl });
+  await page.route('**/api/v1/profile/billing/{cancel,resume}', route => {
+    expect(route.request().method()).toBe('POST');
+    view.subscription = { ...view.subscription!, cancel_at_period_end: route.request().url().endsWith('/cancel') };
+    return route.fulfill({ json: view });
+  });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/settings');
+  await expect(page.getByText('Next bill: $7.99 on 5 Jan 2030')).toBeVisible();
+  await page.getByRole('link', { name: 'Manage billing' }).click();
+  const plan = page.getByRole('region', { name: 'Current plan' });
+  await expect(plan.getByText('Next billing date')).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel plan' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Cancel Premium?' });
+  await expect(dialog).toContainText('until 5 Jan 2030');
+  await dialog.getByRole('button', { name: 'Keep Premium' }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: 'Cancel plan' }).click();
+  await dialog.getByRole('button', { name: 'Cancel plan' }).click();
+  await expect(plan.getByText('Cancels 5 Jan 2030')).toBeVisible();
+  await expect(plan.getByText('Premium access until')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await plan.getByRole('button', { name: 'Resume plan' }).click();
+  await expect(plan.getByText('Active', { exact: true })).toBeVisible();
 });
 
 test('handles disabled billing, a cancelled checkout and an unexpected redirect', async ({ page }) => {

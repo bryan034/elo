@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -14,6 +14,14 @@ class WeekPrice(BaseModel):
     currency: str
 
 
+class SubscriptionSummary(BaseModel):
+    unit_amount: int
+    currency: str
+    interval: Literal['day', 'week', 'month', 'year']
+    period_end: datetime
+    cancel_at_period_end: bool
+
+
 class BillingView(BaseModel):
     enabled: bool
     account_type: AccountType
@@ -22,6 +30,7 @@ class BillingView(BaseModel):
     week_tokens: int
     premium_acc_access: date | None
     week_price: WeekPrice | None
+    subscription: SubscriptionSummary | None
 
 
 class BillingRedirect(BaseModel):

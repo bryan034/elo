@@ -1309,6 +1309,88 @@
         ]
       }
     },
+    "/api/v1/profile/billing/cancel": {
+      "post": {
+        "tags": [
+          "Premium billing"
+        ],
+        "summary": "Billing Cancel",
+        "operationId": "billing_cancel_api_v1_profile_billing_cancel_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A verified account session is required."
+          },
+          "429": {
+            "description": "Too many billing requests. Wait before retrying."
+          },
+          "503": {
+            "description": "Stripe billing or account storage is unavailable."
+          },
+          "409": {
+            "description": "This account has no active subscription."
+          },
+          "413": {
+            "description": "Billing request exceeds 4 KiB."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/profile/billing/resume": {
+      "post": {
+        "tags": [
+          "Premium billing"
+        ],
+        "summary": "Billing Resume",
+        "operationId": "billing_resume_api_v1_profile_billing_resume_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A verified account session is required."
+          },
+          "429": {
+            "description": "Too many billing requests. Wait before retrying."
+          },
+          "503": {
+            "description": "Stripe billing or account storage is unavailable."
+          },
+          "409": {
+            "description": "This account has no active subscription."
+          },
+          "413": {
+            "description": "Billing request exceeds 4 KiB."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/profile/billing/webhook": {
       "post": {
         "tags": [
@@ -2215,6 +2297,16 @@
                 "type": "null"
               }
             ]
+          },
+          "subscription": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubscriptionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -2225,7 +2317,8 @@
           "can_manage",
           "week_tokens",
           "premium_acc_access",
-          "week_price"
+          "week_price",
+          "subscription"
         ],
         "title": "BillingView"
       },
@@ -4418,6 +4511,46 @@
           "mutation_id"
         ],
         "title": "SkillsProfileWrite"
+      },
+      "SubscriptionSummary": {
+        "properties": {
+          "unit_amount": {
+            "type": "integer",
+            "title": "Unit Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "interval": {
+            "type": "string",
+            "enum": [
+              "day",
+              "week",
+              "month",
+              "year"
+            ],
+            "title": "Interval"
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Period End"
+          },
+          "cancel_at_period_end": {
+            "type": "boolean",
+            "title": "Cancel At Period End"
+          }
+        },
+        "type": "object",
+        "required": [
+          "unit_amount",
+          "currency",
+          "interval",
+          "period_end",
+          "cancel_at_period_end"
+        ],
+        "title": "SubscriptionSummary"
       },
       "ValidationError": {
         "properties": {

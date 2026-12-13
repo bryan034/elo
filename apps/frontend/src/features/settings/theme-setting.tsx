@@ -10,8 +10,8 @@ const options: { id: Theme; label: string; hint: string }[] = [
 export function ThemeSetting() {
  const theme = useSyncExternalStore(subscribeTheme, currentTheme, () => 'light' as Theme);
  const name = useId();
- return <section className="settings-group" aria-labelledby={`${name}-title`}>
-  <div className="settings-group-copy">
+ return <section className="card settings-card" aria-labelledby={`${name}-title`}>
+  <div className="settings-card-copy">
    <h2 id={`${name}-title`}>Theme</h2>
    <p>Applies across elo and is remembered on this browser.</p>
   </div>

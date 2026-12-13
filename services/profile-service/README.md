@@ -16,6 +16,8 @@ for plan limits. Configure Stripe to enable the upgrade and billing portal in
 | `POST /api/v1/profile/billing/checkout` | Open or resume Stripe Checkout for the configured recurring Premium Price. |
 | `POST /api/v1/profile/billing/weeks` | Open Stripe Checkout for 1–24 extra roadmap weeks at the configured one-time Price. Free accounts only. |
 | `POST /api/v1/profile/billing/portal` | Open the caller's Stripe customer portal for payment methods, invoices and cancellation. |
+| `POST /api/v1/profile/billing/cancel` | Cancel the caller's active subscription at the end of the paid period. |
+| `POST /api/v1/profile/billing/resume` | Keep a subscription that is scheduled to cancel. |
 | `POST /api/v1/profile/billing/webhook` | Verify the `Stripe-Signature` header and reconcile the linked account. |
 
 Checkout and portal requests use the caller's verified session and take no body.

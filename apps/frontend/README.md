@@ -29,7 +29,7 @@ the Inter OFL licence; no runtime font request is needed. The browser tab icon u
 | `/chats-socials` | Coffee chats, skill and field filters, bookings and the expert inbox |
 | `/chats-socials/apply` | Save an expert application, verify work email, review, submit and check status from Chats & Socials or My profile |
 | `/calendar` | Day, week and month views, connected busy times and incremental session downloads |
-| `/settings` | Calendar connections, browser theme and a **Give me a tour** replay of [Pip's tour](#pips-tour), accessible from Profile |
+| `/settings` | Plan card (Free: upgrade, monthly usage and Buy a week; Premium: next bill and Manage billing), calendar connections, browser theme and a **Give me a tour** replay of [Pip's tour](#pips-tour), accessible from Profile |
 | `/career`, `/reviews` | Matching placeholders for existing reserved routes |
 | `/login`, `/register` | P09–P16 account screens: email/password, optional Google and email-code verification |
 

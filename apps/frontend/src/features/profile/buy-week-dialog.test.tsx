@@ -9,7 +9,7 @@ let purchase: { body: unknown; code: number };
 const assign = vi.fn();
 
 beforeEach(() => {
-  status = { code: 200, body: { enabled: true, account_type: 'free', subscription_state: 'none', can_manage: false, week_tokens: 0, premium_acc_access: null, week_price: { unit_amount: 199, currency: 'sgd' } } };
+  status = { code: 200, body: { enabled: true, account_type: 'free', subscription_state: 'none', can_manage: false, week_tokens: 0, premium_acc_access: null, subscription: null, week_price: { unit_amount: 199, currency: 'sgd' } } };
   purchase = { code: 200, body: { url: checkoutUrl } };
   assign.mockReset();
   vi.stubGlobal('location', { ...window.location, assign });

@@ -32,7 +32,7 @@ def billing_status(request: Request, account: Annotated[dict, Depends(current_ac
     if billing is None:
         return BillingView(enabled=False, account_type=account['account_type'], subscription_state='none', can_manage=False,
                            week_tokens=week_token_balance(account), premium_acc_access=premium_acc_access(account),
-                           week_price=None)
+                           week_price=None, subscription=None)
     return billing.status(account['owner'])
 
 
@@ -55,6 +55,22 @@ def billing_weeks(purchase: WeekPurchase, owner: Annotated[str, Depends(current_
 def billing_portal(owner: Annotated[str, Depends(current_owner)],
                    billing: Annotated[BillingService, Depends(enabled_billing)]):
     return BillingRedirect(url=billing.portal(owner))
+
+
+CANCELLATION_RESPONSES = {**SIGNED_IN, 409: {'description': 'This account has no active subscription.'},
+                          413: {'description': 'Billing request exceeds 4 KiB.'}}
+
+
+@router.post('/cancel', response_model=BillingView, responses=CANCELLATION_RESPONSES)
+def billing_cancel(owner: Annotated[str, Depends(current_owner)],
+                   billing: Annotated[BillingService, Depends(enabled_billing)]):
+    return billing.set_cancellation(owner, True)
+
+
+@router.post('/resume', response_model=BillingView, responses=CANCELLATION_RESPONSES)
+def billing_resume(owner: Annotated[str, Depends(current_owner)],
+                   billing: Annotated[BillingService, Depends(enabled_billing)]):
+    return billing.set_cancellation(owner, False)
 
 
 @router.post('/webhook', response_model=Done, responses={

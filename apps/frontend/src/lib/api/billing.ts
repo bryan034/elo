@@ -3,6 +3,13 @@ import { isAccessEnd, isWeekTokenBalance } from './week-access';
 
 export type BillingAction = 'checkout' | 'portal';
 export type WeekPrice = { unit_amount: number; currency: string };
+export type Subscription = {
+  unit_amount: number;
+  currency: string;
+  interval: 'day' | 'week' | 'month' | 'year';
+  period_end: string;
+  cancel_at_period_end: boolean;
+};
 export type BillingView = {
   enabled: boolean;
   account_type: 'free' | 'premium';
@@ -11,6 +18,7 @@ export type BillingView = {
   week_tokens: number;
   premium_acc_access: string | null;
   week_price: WeekPrice | null;
+  subscription: Subscription | null;
 };
 
 export const MAX_WEEKS = 24;
@@ -25,8 +33,21 @@ function weekPrice(value: unknown): WeekPrice | null | undefined {
   return undefined;
 }
 
-export async function billingStatus(token: string, signal: AbortSignal): Promise<BillingView> {
-  const view = await profileApi<unknown>('/billing', { signal }, token);
+function subscription(value: unknown): Subscription | null | undefined {
+  if (value === null) return null;
+  if (!value || typeof value !== 'object') return undefined;
+  const price = weekPrice(value);
+  if (price && 'interval' in value && (value.interval === 'day' || value.interval === 'week'
+        || value.interval === 'month' || value.interval === 'year')
+      && 'period_end' in value && typeof value.period_end === 'string' && !Number.isNaN(Date.parse(value.period_end))
+      && 'cancel_at_period_end' in value && typeof value.cancel_at_period_end === 'boolean') {
+    return { ...price, interval: value.interval, period_end: value.period_end,
+      cancel_at_period_end: value.cancel_at_period_end };
+  }
+  return undefined;
+}
+
+function billingView(view: unknown): BillingView {
   if (view && typeof view === 'object' && 'enabled' in view && typeof view.enabled === 'boolean'
       && 'can_manage' in view && typeof view.can_manage === 'boolean'
       && 'account_type' in view && (view.account_type === 'free' || view.account_type === 'premium')
@@ -34,15 +55,24 @@ export async function billingStatus(token: string, signal: AbortSignal): Promise
         || view.subscription_state === 'incomplete' || view.subscription_state === 'payment_required')
       && 'week_tokens' in view && isWeekTokenBalance(view.week_tokens)
       && 'premium_acc_access' in view && isAccessEnd(view.premium_acc_access)
-      && 'week_price' in view) {
+      && 'week_price' in view && 'subscription' in view) {
     const price = weekPrice(view.week_price);
-    if (price !== undefined) {
+    const current = subscription(view.subscription);
+    if (price !== undefined && current !== undefined) {
       return { enabled: view.enabled, can_manage: view.can_manage, account_type: view.account_type,
         subscription_state: view.subscription_state, week_tokens: view.week_tokens,
-        premium_acc_access: view.premium_acc_access, week_price: price };
+        premium_acc_access: view.premium_acc_access, week_price: price, subscription: current };
     }
   }
   throw new Error('Billing status could not be read. Try again.');
+}
+
+export async function billingStatus(token: string, signal: AbortSignal): Promise<BillingView> {
+  return billingView(await profileApi<unknown>('/billing', { signal }, token));
+}
+
+export async function changeCancellation(action: 'cancel' | 'resume', token: string, signal: AbortSignal): Promise<BillingView> {
+  return billingView(await profileApi<unknown>(`/billing/${action}`, { method: 'POST', signal }, token));
 }
 
 function stripeUrl(result: unknown, origin: string): string {
@@ -68,4 +98,9 @@ export async function buyWeeks(quantity: number, token: string, signal: AbortSig
 
 export function formatPrice(amount: number, currency: string): string {
   return new Intl.NumberFormat('en-SG', { style: 'currency', currency: currency.toUpperCase() }).format(amount / 100);
+}
+
+export function billingDate(value: string): string {
+  return new Intl.DateTimeFormat('en-SG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Singapore' })
+    .format(new Date(value));
 }

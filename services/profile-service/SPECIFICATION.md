@@ -34,6 +34,11 @@ read never replaces a newer update. A repeat or delayed webhook reads
 current Stripe state again. Stripe can retry after a temporary failure. The
 Checkout return URL shows progress and sends the user back to Plan and billing.
 
+The billing view reports an active subscription's price, interval, period end and
+whether it is scheduled to cancel, read from Stripe. `POST /billing/cancel` and
+`/billing/resume` change that schedule and return the updated view; both answer
+409 without an active subscription.
+
 An `active` subscription grants Premium. When a customer schedules cancellation
 at the end of a period, Premium continues while Stripe reports `active`. When
 Stripe reports an incomplete, past-due, unpaid, paused or ended subscription,
