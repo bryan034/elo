@@ -6,10 +6,11 @@ from fastapi import HTTPException
 from stripe import StripeError
 
 from elo_shared.plans import account_type
+from app.core.security import now
 from app.clients.stripe_billing import BillingProviderError, StripeBilling
 from app.domain.billing import (
     MAX_PENDING_WEEK_CHECKOUTS, CheckoutAttempt, PendingWeekCheckout, dev_account_type_override,
-    effective_account_type, premium_acc_access, week_token_balance,
+    effective_account_type, premium_acc_access, trial_active, week_token_balance,
 )
 from app.repositories.billing import BillingRepository, WeekTokenRepository
 from app.schemas.billing import BillingView
@@ -102,7 +103,7 @@ class BillingService:
         override = dev_account_type_override(account)
         if account_type(account) == 'premium' and override == 'free':
             raise HTTPException(409, 'You already have Premium. Choose Switch to Premium in the development banner to restore access.')
-        if account_type(account) == 'premium' or override == 'premium':
+        if account_type(account) == 'premium' or override == 'premium' or trial_active(account, now()):
             raise HTTPException(409, 'You already have Premium.')
 
     def checkout_url(self, account, session_id: str, url: str) -> str:

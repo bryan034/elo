@@ -5,7 +5,7 @@ import type { BillingView } from '../../src/lib/api/billing';
 const checkoutUrl = 'https://checkout.stripe.com/c/pay/cs_test_synthetic';
 const portalUrl = 'https://billing.stripe.com/p/session/synthetic';
 const weekCheckoutUrl = 'https://checkout.stripe.com/c/pay/cs_test_synthetic_weeks';
-const freeView = (): BillingView => ({ enabled: true, account_type: 'free', subscription_state: 'none', can_manage: false, week_tokens: 0, premium_acc_access: null, week_price: { unit_amount: 249, currency: 'sgd' } });
+const freeView = (): BillingView => ({ enabled: true, account_type: 'free', subscription_state: 'none', can_manage: false, week_tokens: 0, premium_acc_access: null, week_price: { unit_amount: 199, currency: 'sgd' } });
 
 async function signIn(page: Page, handlers: { status: () => BillingView; sessionPlan?: () => BillingView['account_type']; checkout: () => string; weeks?: (quantity: number) => string }) {
   await page.addInitScript(() => {
@@ -154,7 +154,7 @@ test('Free Roadmap opens a single picker from every entry and preserves planning
       await page.getByRole('button', { name: 'Buy a week token' }).click();
     }
     await expect(picker).toHaveCount(1);
-    await expect(picker.getByText('Total $2.49')).toBeVisible();
+    await expect(picker.getByText('Total $1.99')).toBeVisible();
     await picker.getByRole('button', { name: 'Add one week' }).click();
     await page.keyboard.press('Escape');
     await expect(picker).toBeHidden();
@@ -163,11 +163,11 @@ test('Free Roadmap opens a single picker from every entry and preserves planning
   expect(orders).toEqual([]);
   await page.setViewportSize({ width: 390, height: 844 });
   await balance.click();
-  await expect(picker.getByText('Total $2.49')).toBeVisible();
+  await expect(picker.getByText('Total $1.99')).toBeVisible();
   expect(await picker.evaluate(element => element.scrollWidth <= element.clientWidth)).toBeTruthy();
   await picker.getByRole('button', { name: 'Buy 1 week' }).click();
   await page.getByRole('link', { name: 'Cancel checkout' }).click();
-  await expect(picker.getByText('Total $2.49')).toBeVisible();
+  await expect(picker.getByText('Total $1.99')).toBeVisible();
   await picker.getByRole('link', { name: 'Back to Roadmap' }).click();
   await expect(balance).toBeVisible();
   expect(orders).toEqual([1]);
@@ -223,10 +223,10 @@ test('buys extra roadmap weeks through Stripe Checkout and shows the balance on 
   await page.goto('/profile');
   await page.getByRole('button', { name: '+ Buy a week' }).click();
   const popup = page.getByRole('dialog', { name: 'Buy week tokens' });
-  await expect(popup.getByText('$2.49 per week')).toBeVisible();
-  await expect(popup.getByText('Total $4.98')).toBeVisible();
+  await expect(popup.getByText('$1.99 per week')).toBeVisible();
+  await expect(popup.getByText('Total $3.98')).toBeVisible();
   await popup.getByRole('button', { name: 'Add one week' }).click();
-  await expect(popup.getByText('Total $7.47')).toBeVisible();
+  await expect(popup.getByText('Total $5.97')).toBeVisible();
   await popup.getByRole('button', { name: 'Buy 3 weeks' }).click();
   await expect(page).toHaveURL(weekCheckoutUrl);
   expect(bought).toBe(3);

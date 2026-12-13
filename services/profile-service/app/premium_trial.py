@@ -1,0 +1,50 @@
+"""Manage complimentary Premium from the Profile container."""
+import argparse
+import os
+from datetime import date
+from getpass import getpass
+from uuid import UUID
+
+from pymongo import MongoClient
+from pymongo.errors import PyMongoError
+
+from app.core.mail import normalize_email
+from app.repositories.billing import TrialRepository
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest='action', required=True)
+    commands.add_parser('lookup', help='Show verified IDs and providers for a privately entered email.')
+    for action in ('grant', 'revoke'):
+        command = commands.add_parser(action)
+        command.add_argument('account_id', type=UUID)
+        command.add_argument('--through', required=True, type=date.fromisoformat, help='Last day in Singapore (YYYY-MM-DD)')
+    args = parser.parse_args()
+    try:
+        with MongoClient(os.environ['MONGODB_URI'], serverSelectionTimeoutMS=5000) as client:
+            trials = TrialRepository(client[os.environ['MONGODB_DATABASE']].accounts)
+            if args.action == 'lookup':
+                matches = list(trials.lookup(normalize_email(getpass('Verified email (hidden): ').strip())))
+                if not matches:
+                    parser.error('No verified account found.')
+                for account in matches:
+                    print(account['id'], account['provider'], 'trial through', account.get('premium_trial_through', 'none'))
+                return
+            account_id = str(args.account_id)
+            if args.action == 'grant':
+                if not trials.grant(account_id, args.through):
+                    parser.error('Requires a verified Free account with no Stripe link or active trial.')
+                print(f'{account_id} has Premium through {args.through} (Singapore).')
+            else:
+                if not trials.revoke(account_id, args.through):
+                    parser.error('No matching trial. Check the ID and last day.')
+                print(f'Removed the trial for {account_id}.')
+    except ValueError as exc:
+        parser.error(str(exc))
+    except PyMongoError:
+        parser.error('Profile storage unavailable. Check trial status before retrying.')
+
+
+if __name__ == '__main__':
+    main()

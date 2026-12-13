@@ -13,6 +13,36 @@ from app.domain.billing import (
 MAX_WEEK_RECEIPTS = 200
 
 
+def no_active_trial(at):
+    return {'$or': [{'premium_trial_through': {'$exists': False}},
+                    {'premium_trial_through': {'$lt': singapore_date(at).isoformat()}}]}
+
+
+class TrialRepository:
+    def __init__(self, accounts):
+        self.accounts = accounts
+
+    def lookup(self, email: str):
+        return self.accounts.find({'email': email, 'email_verified': True},
+                                  {'_id': 0, 'id': 1, 'provider': 1, 'premium_trial_through': 1})
+
+    def grant(self, account_id: str, through: date) -> bool:
+        at = now()
+        if through < singapore_date(at):
+            raise ValueError('Choose today or a later date in Singapore.')
+        return self.accounts.update_one(
+            {'id': account_id, 'email_verified': True, 'account_type': {'$ne': 'premium'},
+             'billing': {'$exists': False}, **no_active_trial(at)},
+            {'$set': {'premium_trial_through': through.isoformat()}},
+        ).modified_count == 1
+
+    def revoke(self, account_id: str, through: date) -> bool:
+        return self.accounts.update_one(
+            {'id': account_id, 'email_verified': True, 'premium_trial_through': through.isoformat()},
+            {'$unset': {'premium_trial_through': ''}},
+        ).modified_count == 1
+
+
 class BillingRepository:
     def __init__(self, accounts):
         self.accounts = accounts
@@ -28,7 +58,7 @@ class BillingRepository:
 
     def link_customer(self, account_id: str, customer: str, livemode: bool):
         self.accounts.update_one({'id': account_id, 'email_verified': True, 'account_type': {'$ne': 'premium'},
-                                  'billing.customer_id': {'$exists': False}},
+                                  'billing.customer_id': {'$exists': False}, **no_active_trial(now())},
                                  {'$set': {'billing': {'customer_id': customer, 'livemode': livemode,
                                                        'subscription_state': 'none', 'revision': 0}}})
 
@@ -97,7 +127,8 @@ class WeekTokenRepository:
         query = {'id': account['id'], 'email_verified': True}
         month = singapore_month(at)
         return self.accounts.find_one_and_update(
-            {**query, 'week_tokens.monthly_grant': {'$not': {'$gte': month}}},
+            {**query, 'premium_trial_through': account.get('premium_trial_through'),
+             'week_tokens.monthly_grant': {'$not': {'$gte': month}}},
             {'$inc': {'week_tokens.balance': 1}, '$set': {'week_tokens.monthly_grant': month}},
             return_document=ReturnDocument.AFTER,
         ) or self.accounts.find_one(query)

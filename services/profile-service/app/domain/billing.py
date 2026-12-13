@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Literal
 from zoneinfo import ZoneInfo
 
+from app.core.security import now
 from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.plans import AccountType, account_type, singapore_month
 
@@ -26,10 +27,17 @@ def dev_account_type_override(account: dict) -> AccountType | None:
     return None
 
 
-def effective_account_type(account: dict, livemode: bool | None) -> AccountType:
+def trial_active(account: dict, at: datetime) -> bool:
+    through = account.get('premium_trial_through')
+    return bool(through and date.fromisoformat(through) >= singapore_date(at))
+
+
+def effective_account_type(account: dict, livemode: bool | None, at: datetime | None = None) -> AccountType:
     override = dev_account_type_override(account)
     if override is not None:
         return override
+    if trial_active(account, at or now()):
+        return 'premium'
     billing = account.get('billing', {})
     if billing.get('subscription_state') == 'active' and (livemode is None or billing.get('livemode') is livemode):
         return 'premium'
@@ -63,7 +71,7 @@ def monthly_grant_due(account: dict, livemode: bool | None, at: datetime) -> boo
     tokens = account.get('week_tokens')
     granted = tokens.get('monthly_grant', '') if isinstance(tokens, dict) else ''
     return (granted < month and created is not None and singapore_month(created.replace(tzinfo=timezone.utc)) < month
-            and effective_account_type(account, livemode) == 'free')
+            and effective_account_type(account, livemode, at) == 'free')
 
 
 def singapore_date(at: datetime) -> date:
