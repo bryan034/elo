@@ -104,7 +104,6 @@ reviews: progress reviews, which are not available yet.
 jobs: search for job openings in Singapore or track applications.
 chats_socials: book a coffee chat with an expert.
 calendar: their study calendar.
-getting_started: the first steps for setting up elo.
 profile: their account details.
 profile_edit: change their profile and background details.
 settings: app settings.

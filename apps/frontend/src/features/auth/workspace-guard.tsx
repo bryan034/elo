@@ -28,7 +28,7 @@ export function WorkspaceGuard({ children, inShell = false }: { children: ReactN
   if(preview&&!allowedPreview){router.replace(profile.onboarding_complete?'/profile':'/onboarding');return;}
   if(allowedPreview)return;
   if(!profile.onboarding_complete&&!setup)router.replace('/onboarding');
-  if(profile.onboarding_complete&&setup)router.replace('/getting-started');
+  if(profile.onboarding_complete&&setup)router.replace('/career-goal');
  }, [loading,account,token,profile,setup,preview,allowedPreview,configError,loadError,locked,router]);
  const unavailable=configError||loadError;
  if(loading||!account||!token||!profile||unavailable||(preview&&!allowedPreview)||(!profile.onboarding_complete&&!setup)||(profile.onboarding_complete&&setup))

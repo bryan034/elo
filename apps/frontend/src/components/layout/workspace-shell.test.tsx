@@ -54,7 +54,7 @@ it('sends the logo to the top page of the current section', () => {
  render(<WorkspaceShell><p>Page</p></WorkspaceShell>);
  for (const logo of screen.getAllByRole('link', { name: 'elo: back to Career Goal' })) expect(logo).toHaveAttribute('href', '/career-goal');
  expect(sectionHome('/profile/edit')).toBe('/profile');
- expect(sectionHome('/getting-started')).toBe('/dashboard');
+ expect(sectionHome('/unknown')).toBe('/dashboard');
 });
 
 it('clears an in-page view such as a CV review when the logo is pressed on its section page', () => {
