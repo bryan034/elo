@@ -1,5 +1,8 @@
 import type { CSSProperties, ReactNode } from 'react';
 const paths: Record<string, ReactNode> = {
+ cap: <path d="M2 8.5 12 4l10 4.5L12 13zM6 11v5l6 3 6-3v-5M22 9v7"/>,
+ crown: <path d="m3 6 5 4 4-6 4 6 5-4-2.5 11H5.5zM6 20h12"/>,
+ arrow: <path d="M4 12h16m-6-6 6 6-6 6"/>,
  search: <><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></>,
  link: <><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/></>,
  home: <path d="M3 11l9-7 9 7v9H14v-6h-4v6H3z" />,

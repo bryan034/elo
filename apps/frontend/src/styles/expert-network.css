@@ -1,0 +1,75 @@
+.socials-header h1 {
+ font-size: clamp(32px, 3.2vw, 48px);
+ font-weight: 500;
+ letter-spacing: -.055em;
+ line-height: 1.12;
+ margin: 0;
+}
+.network-upgrade {
+ width: min(900px, 100%);
+ margin: 6px auto 0;
+ text-align: center;
+}
+.network-offer {
+ overflow: hidden;
+ background: var(--white);
+ border: 1px solid var(--haze);
+ border-radius: 24px;
+ box-shadow: 0 2px 4px color-mix(in srgb, var(--ink) 3%, transparent);
+}
+.network-cover {
+ width: 100%;
+ aspect-ratio: 4.06;
+ background: var(--ready-bg) url('/network/singapore.webp') 50% var(--scene, 0%) / 112% 305% no-repeat;
+}
+.network-offer-body {
+ display: flex;
+ flex-direction: column;
+ align-items: center;
+ padding: 0 24px 46px;
+}
+.network-lock {
+ display: grid;
+ place-items: center;
+ width: 68px;
+ height: 68px;
+ margin: -34px 0 22px;
+ border-radius: 50%;
+ background: var(--fill);
+ color: var(--mint);
+ box-shadow: 0 0 0 5px var(--white);
+}
+.network-lock svg { width: 29px; height: 29px; }
+.network-plan {
+ display: inline-flex;
+ align-items: center;
+ gap: 7px;
+ border-radius: 99px;
+ background: var(--mint-mist);
+ color: var(--forest-ink);
+ padding: 5px 12px;
+ font-size: 13px;
+ font-weight: 600;
+}
+.network-plan svg { width: 16px; height: 16px; }
+.network-offer h2 {
+ margin: 15px 0;
+ max-width: 19ch;
+ text-wrap: balance;
+ font-size: clamp(29px, 3.15vw, 46px);
+ font-weight: 500;
+ line-height: 1.09;
+ letter-spacing: -.055em;
+}
+.network-offer p { max-width: 480px; margin: 0; font-size: 16px; color: var(--slate); line-height: 1.6; }
+.network-offer .btn { margin-top: 26px; padding: 15px 24px; gap: 18px; font-size: 15px; }
+.network-offer-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; margin: 24px auto 0; gap: 12px 20px; font-size: 14px; color: var(--slate); }
+a.network-apply { gap: 9px; white-space: nowrap; }
+@container socials-page (max-width: 600px) {
+ .network-offer-body { padding: 0 17px 26px; }
+ .network-lock { width: 50px; height: 50px; margin: -25px 0 16px; }
+ .network-lock svg { width: 23px; height: 23px; }
+ .network-offer p { font-size: 14px; }
+ .network-offer .btn { padding: 12px 16px; }
+ .network-offer-foot { max-width: 280px; }
+}

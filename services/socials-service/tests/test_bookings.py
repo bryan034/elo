@@ -24,12 +24,16 @@ DIRECTORY_ID = 'developer'
 class Sessions:
     goal_available = True
 
+    def __init__(self):
+        self.premium = {OWNER, OTHER, OPERATOR}
+
     async def account(self, token):
         account_id = token.removeprefix('Bearer ')
         names = {OWNER: 'Lee', OTHER: 'Tan', EXPERT: 'Rao', OPERATOR: 'Ng'}
         if account_id not in names:
             raise Problem('You’ve been signed out. Sign in again to continue.', 401, 'session')
-        return {'id': account_id, 'name': names[account_id], 'token': token}
+        return {'id': account_id, 'name': names[account_id], 'token': token,
+                'account_type': 'premium' if account_id in self.premium else 'free'}
 
     async def read(self, service, path, token):
         assert (service, path) == ('career', '/api/v1/career/goals/current')
@@ -115,15 +119,19 @@ def test_member_and_expert_flow_privacy_and_reports(stack):
     client, _, _, upstream = stack
     expert(client)
     offer = slot(client)
+    upstream.premium.remove(OWNER)
     assert workspace(client) == {'access': 'locked', 'credits': 0, 'experts': [], 'recommendation': None,
                                  'bookings': [], 'expert_inbox': False, 'expert_application_status': 'none'}
-    assert call(client, 'GET', f'/experts/{DIRECTORY_ID}/slots').status_code == 403
+    assert call(client, 'GET', f'/experts/{DIRECTORY_ID}/slots').status_code == 402
     assert call(client, 'GET', '/operator/reports').status_code == 403
     assert call(client, 'GET', '/expert/requests').status_code == 403
-    assert call(client, 'POST', '/bookings', body=request_body(offer)).status_code == 403
+    assert call(client, 'POST', '/bookings', body=request_body(offer)).status_code == 402
     grant_id = key()
     assert grant(client, credits=2, mutation_id=grant_id)['credits'] == 2
     assert grant(client, credits=2, mutation_id=grant_id)['credits'] == 2
+    assert workspace(client)['experts'] == []
+    assert call(client, 'POST', '/bookings', body=request_body(offer)).json()['code'] == 'premium_required'
+    upstream.premium.add(OWNER)
     assert workspace(client)['recommendation'] == {'expert_id': DIRECTORY_ID, 'role': 'Developer', 'matched_skills': []}
     upstream.goal_available = False
     current = workspace(client)
@@ -164,6 +172,9 @@ def test_member_and_expert_flow_privacy_and_reports(stack):
     assert ok(decide(client, booking, 'accept', command))['notes'] == ''
 
     grant(client, enabled=False, credits=0)
+    assert workspace(client)['access'] == 'locked'
+    assert call(client, 'GET', f'/experts/{DIRECTORY_ID}/slots').status_code == 403
+    upstream.premium.remove(OWNER)
     assert workspace(client)['bookings'][0]['status'] == 'accepted'
     report_path = f'/bookings/{booking["id"]}/reports'
     report = {'mutation_id': key(), 'reason': 'Please review this chat.'}
@@ -175,6 +186,21 @@ def test_member_and_expert_flow_privacy_and_reports(stack):
     assert {row['id'] for row in ok(call(client, 'GET', '/operator/reports', OPERATOR))} == {
         receipt['id'], expert_receipt['id'],
     }
+
+
+def test_premium_does_not_require_a_pilot_grant_or_issue_credits(stack):
+    client, _, database, upstream = stack
+    expert(client)
+    offer = slot(client)
+    access = workspace(client)
+    assert (access['access'], access['credits'], access['experts'][0]['id']) == ('enabled', 0, DIRECTORY_ID)
+    assert ok(call(client, 'GET', f'/experts/{DIRECTORY_ID}/slots')) == [offer]
+    assert call(client, 'POST', '/bookings', body=request_body(offer)).json()['code'] == 'insufficient_credits'
+    assert database.wallets.count_documents({}) == 0
+    upstream.premium.remove(OWNER)
+    locked = workspace(client)
+    assert (locked['access'], locked['recommendation'], locked['experts']) == ('locked', None, [])
+    assert call(client, 'GET', f'/experts/{DIRECTORY_ID}/slots').json()['code'] == 'premium_required'
 
 
 def test_daily_schedules_prevent_overlaps_and_preserve_publish_replays(stack):

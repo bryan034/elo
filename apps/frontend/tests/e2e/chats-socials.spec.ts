@@ -29,7 +29,25 @@ const skills = [
  { id: 'tool.power_bi', name: 'Power BI' }, { id: 'tool.tableau', name: 'Tableau' }, { id: 'language.java', name: 'Java' },
 ];
 
-test('an applicant without a booking invite can resume, verify, submit, revise and reach the inbox', async ({ page }) => {
+test('the Free network page opens the existing plan comparison and keeps the directory private', async ({ page }) => {
+ await signIn(page);
+ await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
+  access: 'locked', credits: 5, experts: [], bookings: [], recommendation: null, expert_inbox: false, expert_application_status: 'none',
+ } }));
+ await page.goto('/chats-socials');
+ await expect(page.getByRole('link', { name: 'Network with an Expert' })).toHaveAttribute('aria-current', 'page');
+ await expect(page.getByRole('heading', { name: 'Network with an Expert' })).toBeVisible();
+ await expect(page.getByRole('heading', { name: 'Browse experts' })).toHaveCount(0);
+ const upgrade = page.getByRole('button', { name: 'Upgrade to Premium' });
+ await upgrade.click();
+ const popup = page.getByRole('dialog');
+ await expect(popup.getByText('Expert networking is Premium')).toBeVisible();
+ await expect(popup.getByRole('button', { name: 'Upgrade to Premium' })).toBeEnabled();
+ await page.keyboard.press('Escape');
+ await expect(upgrade).toBeFocused();
+});
+
+test('a Free applicant can resume, verify, submit, revise and reach the inbox', async ({ page }) => {
  await signIn(page);
  await page.setViewportSize({ width: 390, height: 844 });
  const path = '/api/v1/socials/expert-application';
@@ -81,8 +99,8 @@ test('an applicant without a booking invite can resume, verify, submit, revise a
 
  await page.goto('/chats-socials');
  await expect(page.getByRole('heading', { name: 'Your chats' })).toHaveCount(0);
- await expect(page.getByRole('heading', { name: 'Chat bookings are invite-only' })).toBeVisible();
- await page.getByRole('link', { name: 'Apply to be an expert' }).click();
+ await expect(page.getByText('Premium members only')).toBeVisible();
+ await page.getByRole('link', { name: 'Become an expert' }).click();
  await expect(page.getByLabel('Full name')).toHaveValue('Synthetic Member');
  await page.getByLabel('Organisation').fill('Synthetic Studio');
  await page.getByLabel('Job title').fill('Analyst');
@@ -302,7 +320,7 @@ test('shows an assigned expert inbox while the member directory is locked', asyn
   return route.fulfill({ json: booking });
  });
  await page.goto('/chats-socials');
- await expect(page.getByRole('heading', { name: 'Chat bookings are invite-only' })).toBeVisible();
+ await expect(page.getByText('Premium members only')).toBeVisible();
  await expect(page.getByRole('heading', { name: 'Browse experts' })).toHaveCount(0);
  const inbox = page.getByRole('region', { name: 'Expert inbox' });
  await expect(inbox.getByText(request.question)).toBeVisible();

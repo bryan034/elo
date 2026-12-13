@@ -1,7 +1,7 @@
 # Socials service
 
-Chats & Socials lets onboarded members apply to host coffee chats. Invited
-members can book experts. Socials owns applications, review, listings,
+Network with an Expert lets onboarded members apply to host coffee chats.
+Premium members can discover experts and use credits for bookings. Socials owns applications, review, listings,
 availability, bookings, pilot credits, prep, notes and reports. Profile
 verifies sessions and work email. Career supplies the current goal for matching.
 
@@ -35,7 +35,7 @@ All routes below are under `/api/v1/socials`.
 - `GET /operator/expert-applications` lists up to 100 pending applications.
 - `GET /operator/expert-applications/{account_id}` returns the private review details.
 - `POST /operator/expert-applications/{account_id}/decision` approves or declines the reviewed version.
-- `PUT /operator/members/{member_id}/access` changes access and grants pilot credits.
+- `PUT /operator/members/{member_id}/access` controls the operator hold and grants chat credits.
 - `PUT /operator/experts/{expert_id}` creates or updates a curated expert.
 - `POST /operator/experts/{expert_id}/slots` publishes an appointment window.
 - `GET /operator/reports` returns up to 100 recent reports for review.

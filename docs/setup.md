@@ -645,11 +645,11 @@ Then rebuild with your usual Compose command. The `mongodb-jobs-init` job adds t
 
 To change employers, edit [`sources.json`](../services/jobs-service/app/sources.json) and rebuild `jobs-service`.
 
-## Chats & Socials pilot
+## Network with an Expert
 
 Set `SOCIALS_DB_PASSWORD` in `infrastructure/docker/.env` before starting or rebuilding the stack. Generate a separate value with `openssl rand -hex 24`. The `mongodb-socials-init` job creates the scoped `elo_socials` user on both new and existing MongoDB volumes.
 
-Set `SOCIALS_OPERATOR_ACCOUNT_IDS` to the comma-separated IDs of verified, onboarded Profile accounts that operate the pilot, then recreate `socials-service`. The operator API publishes real expert profiles and availability, enrolls pilot members, and lists reports. An empty operator list leaves operator actions unavailable. See the [Socials service guide](../services/socials-service/README.md) for the operator workflow.
+Set `SOCIALS_OPERATOR_ACCOUNT_IDS` to the comma-separated IDs of verified, onboarded Profile accounts that operate the pilot, then recreate `socials-service`. The operator API publishes real expert profiles and availability, grants coffee-chat credits, and lists reports. An empty operator list leaves operator actions unavailable. See the [Socials service guide](../services/socials-service/README.md) for the operator workflow.
 
 ## Optional calendar sync
 

@@ -144,6 +144,7 @@ def test_locked_applicant_verified_submission_and_public_listing(pilot):
     assert_private(approved)
     assert ok(call(client, 'GET', REVIEWS, OPERATOR)) == []
     assert ok(call(client, 'GET', APPLY + '/status')) == {'status': 'approved'}
+    client.app.state.upstream.premium.remove(OWNER)
     host = workspace(client)
     assert (host['access'], host['credits'], host['expert_inbox'], host['expert_application_status']) == (
         'locked', 0, True, 'approved')
@@ -163,6 +164,7 @@ def test_locked_applicant_verified_submission_and_public_listing(pilot):
     path = f'/experts/{listing["id"]}/slots'
     offer = ok(call(client, 'POST', '/operator' + path, OPERATOR, slot_body()))
     grant(client)
+    client.app.state.upstream.premium.add(OWNER)
     assert workspace(client)['experts'] == []
     assert call(client, 'GET', path).status_code == 403
     booking = {**request_body(offer), 'expert_id': listing['id']}

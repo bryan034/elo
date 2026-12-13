@@ -2,7 +2,7 @@
 
 `WorkspaceShell` provides a persistent left sidebar on desktop and a Menu button
 that expands the same navigation above content on mobile. Links follow the journey:
-Home, Career Goal, Skills Profile, Roadmap and Search Jobs (hidden while the `jobs` feature flag is off). Chats & Socials and
+Home, Career Goal, Skills Profile, Roadmap and Search Jobs (hidden while the `jobs` feature flag is off). Network with an Expert and
 Calendar follow in a second **More** navigation, followed by **Pip chats** (marked with Pip’s avatar): a disclosure that
 lists past chats (`GET /api/v1/career/pip/chats`, newest first), grouped by day, in a window that fills the sidebar down to the profile card, with loading, empty
 and retry states. Besides the mascot’s chats it lists the skill rating and practice, roadmap, career goal, goal

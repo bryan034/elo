@@ -8,7 +8,7 @@
 | Assessment | G01–G07 | Immutable Evaluations in `skill_gap_analyses`, comparison checkpoints, skill points from completed Roadmap tasks, and closing plans in `roadmap_assessments` |
 | Roadmap | R01-R09; E01-E07; T01-T06; A02-A04 | Study settings, consumed planning-input snapshots, milestones, timed sessions, progress history, self-reported outcomes, and proposed and applied revisions |
 | Jobs | No Jira stories yet | Live public Singapore listings from employer boards; private self-reported application snapshots, including user-supplied job links that Jobs never fetches |
-| Socials | Chats & Socials pilot | Expert applications, operator review, approved and curated listings, skill matching, bookable windows, credits, booking decisions, private follow-up and reports |
+| Socials | Network with an Expert | Expert applications, operator review, approved and curated listings, skill matching, bookable windows, credits, booking decisions, private follow-up and reports |
 | Dashboard | D01-D06 | No persistent domain records; aggregate responses |
 | Review | A01 orchestration; S01-S06 | Planned only: review state, pace analysis, schedules and approval preferences; no ASGI application, Compose service or gateway route |
 
@@ -32,7 +32,7 @@
 - Planned Career -> Profile: versioned background/planning inputs; manual additions use the Profile declaration API, while CV-specific corrections use CV.
 - Jobs -> Profile: validate the account/session and completed onboarding; `sort=recommended` additionally reads manual declarations.
 - Jobs -> Career/CV: for `sort=recommended` only, read the current goal and selected CV skills to rank live results. Other search orders do not make these reads.
-- Socials -> Profile: validate the account/session and completed onboarding. Private work-email code requests use Profile’s SMTP and rate limits. Socials owns the private application, proof timestamp and approval. Any onboarded account can apply. Booking access, credits and operator permissions stay independent.
+- Socials -> Profile: validate the account/session and completed onboarding. Private work-email code requests use Profile’s SMTP and rate limits. Socials owns the private application, proof timestamp and approval. Any onboarded account can apply. Profile supplies the effective Premium plan for discovery and new bookings. Credits and operator permissions stay independent.
 - Socials -> Career: read the current goal’s canonical skill IDs, role and field for member-facing expert recommendations. No goal or contact details are shared with experts. The browser reads confirmed chats from Socials to show follow-up in Roadmap.
 - Planned Roadmap -> Review: verify the current automatic-application policy.
 - Dashboard -> Profile/Roadmap/Assessment: session/background validation and passive owner-scoped progress/assessment snapshots, with bounded version rechecks; no cross-service database access. The home dashboard instead uses browser calls to the domain APIs; it does not consume this aggregation API.

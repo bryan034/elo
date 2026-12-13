@@ -51,7 +51,7 @@ function ApplicationResult({ saved, refresh }: { saved: ExpertApplication; refre
    : inactive ? 'Your profile is hidden from the directory. You can still manage existing requests.'
    : 'Your expert inbox is ready. Members can request a chat once the elo team publishes your available times.'}</p>
   <div className="expert-buttons">
-   <Link className="btn pri" href={waiting ? '/chats-socials' : '/chats-socials#expert-inbox'}>{waiting ? 'Back to Chats & Socials' : 'Open expert inbox'}</Link>
+   <Link className="btn pri" href={waiting ? '/chats-socials' : '/chats-socials#expert-inbox'}>{waiting ? 'Back to networking' : 'Open expert inbox'}</Link>
    {waiting && <button type="button" className="btn ghost" onClick={refresh}>Check status</button>}
   </div>
  </section>;
@@ -198,7 +198,7 @@ function ExpertEditor({ initial, name, employment, token, refresh }: Applicant &
 function ApplicationLoader(props: Applicant) {
  const { state, retry } = useSection(loadExpertApplication, props.token);
  return <div className="page on expert-page">
-  <Link className="expert-back" href="/chats-socials"><Icon name="chevronLeft"/>Chats &amp; Socials</Link>
+  <Link className="expert-back" href="/chats-socials"><Icon name="chevronLeft"/>Network with an Expert</Link>
   {state.status === 'loading' && <PageSkeleton label="Loading expert application"/>}
   {state.status === 'error' && <div className="card socials-panel"><p role="alert">{state.message}</p><button className="btn ghost" onClick={retry}>Try again</button></div>}
   {state.status === 'ready' && <ExpertEditor {...props} initial={state.data} refresh={retry} key={`${state.data.status}:${state.data.version}`}/>}

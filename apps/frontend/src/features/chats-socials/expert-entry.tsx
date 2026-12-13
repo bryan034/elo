@@ -22,6 +22,11 @@ export function hasExpertListing(status: ApplicationStatus) {
  return status === 'approved' || status === 'listed' || status === 'inactive';
 }
 
+export function ApplyLink({ status }: { status: ApplicationStatus }) {
+ if (hasExpertListing(status)) return null;
+ return <Link className="btn ghost network-apply" href={apply}><Icon name="cap"/>{status === 'none' ? 'Become an expert' : entries[status].action}</Link>;
+}
+
 export function ExpertInvitation({ status }: { status: ApplicationStatus }) {
  if (hasExpertListing(status)) return null;
  const entry = entries[status];
@@ -29,7 +34,7 @@ export function ExpertInvitation({ status }: { status: ApplicationStatus }) {
   <span className="socials-cup" aria-hidden="true"><Icon name="chat"/></span>
   <div>
    <h2 id="host-heading">{entry.title}</h2>
-   <p>{entry.note}{status === 'none' && ' You can apply with this account, even without a booking invite.'}</p>
+   <p>{entry.note}{status === 'none' && ' You can apply on any plan.'}</p>
   </div>
   <Link className="btn pri" href={apply}>{entry.action}<span aria-hidden="true">→</span></Link>
  </section>;

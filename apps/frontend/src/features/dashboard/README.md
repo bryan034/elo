@@ -9,4 +9,4 @@ Home reads saved data from other services through their APIs and only presents i
 - **Derived figures** (`home-data.ts`): today's tasks, the week's progress and the next checkpoint come from the roadmap's sessions. Missed sessions are the ones Roadmap marks as missed; the week is behind while any remain, ahead when a later session is already done, and otherwise on target. Nothing is stored separately.
 - Not implemented: reminders when applications open. Daily, weekly and monthly progress views (`/api/v1/dashboard`) are not used by the frontend.
 
-`lib/api/workspace-summary.ts` holds the read-only loaders, shared with Search Jobs, Chats & Socials and Calendar & Events. Daily, weekly and monthly progress views are not implemented.
+`lib/api/workspace-summary.ts` holds the read-only loaders, shared with Search Jobs, Network with an Expert and Calendar & Events. Daily, weekly and monthly progress views are not implemented.

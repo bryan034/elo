@@ -1,4 +1,4 @@
-# Chats & Socials pilot
+# Network with an Expert
 
 ## Pilot setup
 
@@ -20,14 +20,24 @@ onboarding. Send API calls through the gateway under `/api/v1/socials`.
    advertised duration defines the exclusive window for that expert.
    Times sit on the minute and fit within one Singapore day. Keep the UUID
    on retries so the same window is returned.
-3. Invite a member with `PUT /operator/members/{member_id}/access`. Supply
+3. Grant coffee-chat credits with `PUT /operator/members/{member_id}/access`. Supply
    a fresh UUID as `mutation_id`, set `enabled: true`, and set `credits`
    to the grant amount. Credits are additive. Retry the same grant with the
    same UUID. Use a separate mutation with `enabled: false` and
-   `credits: 0` to revoke directory and booking access.
+   `credits: 0` to pause access even for a Premium member. The operator
+   response describes the wallet setting only. It never grants Premium.
 4. Assign an operator to check `GET /operator/reports`. Each entry identifies
    the booking, reporter account, reason, and submission time. Follow up with
    the people involved through your existing support process.
+
+## Access
+
+Socials checks the effective plan in Profile on every authenticated request.
+Premium members can browse without an invitation. A new wallet starts with zero
+credits. An explicit operator hold still takes precedence. A Free member sees
+a locked workspace without directory or recommendation data. Premium-only
+actions return HTTP 402 with `premium_required`. Existing bookings, follow-up,
+reports, applications and hosting remain accessible after a downgrade.
 
 ## Apply with the existing account
 

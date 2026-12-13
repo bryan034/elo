@@ -831,6 +831,16 @@
                 }
               }
             }
+          },
+          "402": {
+            "description": "Premium required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
           }
         }
       }
@@ -922,6 +932,16 @@
           },
           "503": {
             "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Premium required",
             "content": {
               "application/json": {
                 "schema": {

@@ -4,6 +4,7 @@ from copy import deepcopy
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from elo_shared.plans import PREMIUM_REQUIRED, account_type
 from elo_shared.runtime import Problem, digest
 from pymongo.errors import DuplicateKeyError
 
@@ -121,9 +122,22 @@ class Socials:
         return Expert(id=expert['_id'], open_slots=open_slots, skills=skills, verified=expert.get('verified', False),
                       years_experience=expert.get('years_experience'), **fields)
 
-    def workspace(self, account_id, goal: dict):
-        wallet = self.wallets.find_one({'_id': account_id}) or new_wallet(account_id)
-        enabled = wallet['enabled']
+    def network_enabled(self, account):
+        return account_type(account) == 'premium' and not self.wallets.find_one(
+            {'_id': account['id'], 'enabled': False}, {'_id': 1},
+        )
+
+    def require_network(self, account):
+        if account_type(account) != 'premium':
+            raise Problem('Expert networking is available with Premium.', 402, PREMIUM_REQUIRED)
+        if not self.network_enabled(account):
+            raise Problem('Your networking access is paused. Contact the elo team.', 403, 'access_required')
+
+    def workspace(self, account, goal: dict):
+        account_id = account['id']
+        current = self.wallets.find_one({'_id': account_id})
+        enabled = account_type(account) == 'premium' and (current is None or current['enabled'])
+        wallet = current or new_wallet(account_id)
         visible = {'active': True, 'account_id': {'$ne': account_id}}
         experts = list(self.experts.find(visible).sort([('field', 1), ('name', 1)])) if enabled else []
         counts = Counter(expert_id for expert_id, _ in self.schedules.open_slots(expert['_id'] for expert in experts))
@@ -169,24 +183,24 @@ class Socials:
         *_, expert_id, shared = max(matches)
         return Recommendation(expert_id=expert_id, role=role.strip(), matched_skills=[SKILLS[key] for key in shared])
 
-    def slots(self, account_id, expert_id):
-        if self.access(account_id).access != 'enabled':
-            raise Problem('Chats & Socials access is required.', 403, 'access_required')
-        self.expert(expert_id, member_id=account_id)
+    def slots(self, account, expert_id):
+        self.require_network(account)
+        self.expert(expert_id, member_id=account['id'])
         return [view_slot(slot) for slot in order_by_time(slot for _, slot in self.schedules.open_slots([expert_id]))]
 
     def request_chat(self, account, command):
+        self.require_network(account)
         account_id = account['id']
         for _ in range(RETRIES):
             previous = self.wallets.find_one({'_id': account_id})
             if previous is None:
-                raise Problem('Chats & Socials access is required.', 403, 'access_required')
+                raise Problem('You need more chat credits for this duration.', 409, 'insufficient_credits')
             updated = deepcopy(previous)
             key, payload, existing = mutation_key(updated, 'request', command)
             if existing is not None:
                 return booking_view(self.finish_submission(account_id, existing['booking_id']))
             if not updated['enabled']:
-                raise Problem('Chats & Socials access is required.', 403, 'access_required')
+                raise Problem('Your networking access is paused. Contact the elo team.', 403, 'access_required')
             credits = command.duration_minutes // 30
             if updated['credits'] < credits:
                 raise Problem('You need more chat credits for this duration.', 409, 'insufficient_credits')

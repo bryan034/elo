@@ -8,6 +8,7 @@ import { loadExpertInbox, loadSocials, type ChatBooking, type Expert } from '@/l
 import { useSection } from '@/lib/api/workspace-summary';
 import { BookingDetails, ExpertBooking, ReportChat } from './chat-booking';
 import { chatStatus } from './chat-controls';
+import { NetworkUpgrade } from './network-upgrade';
 import { ExpertInvitation } from './expert-entry';
 import { ExpertIdentity } from './expert-identity';
 import { ChatRequest } from './chat-request';
@@ -38,7 +39,7 @@ function ExpertInbox({ token, report, approved, inactive }: { token: string; app
  </section>;
 }
 
-function SocialsPage({ token }: { token: string }) {
+function SocialsPage({ token, premium }: { token: string; premium: boolean }) {
  const workspace = useSection(loadSocials, token);
  const [field, setField] = useState('');
  const [skill, setSkill] = useState('');
@@ -62,14 +63,14 @@ function SocialsPage({ token }: { token: string }) {
 
  return <div className="page on socials-page">
   <header className="socials-header">
-   <div><h1>Chats &amp; Socials</h1><p>Book a coffee chat with someone already doing the job you want.</p></div>
+   <div><h1>Network with an Expert</h1></div>
    {data?.access === 'enabled' && <div className="socials-credits"><Icon name="chat"/><div><strong>{data.credits}</strong><span>{data.credits === 1 ? 'Chat credit' : 'Chat credits'}</span></div></div>}
   </header>
   <div className="socials-list">
    {notice && <p className="socials-notice" role="status">{notice}</p>}
-   {workspace.state.status === 'loading' && <PageSkeleton label="Loading Chats & Socials"/>}
+   {workspace.state.status === 'loading' && <PageSkeleton label="Loading expert network"/>}
    {workspace.state.status === 'error' && <div className="card socials-panel"><p role="alert">{workspace.state.message}</p><button type="button" className="btn ghost sm" onClick={workspace.retry}>Try again</button></div>}
-   {data?.access === 'locked' && <section className="card socials-panel"><h2>Chat bookings are invite-only</h2><p className="small">Bookings are available to members invited to the pilot.</p></section>}
+   {data?.access === 'locked' && <NetworkUpgrade status={data.expert_application_status} paused={premium}/>}
    {data?.access === 'enabled' && <>
     {data.credits === 0 && <p className="socials-notice">You have no chat credits available.</p>}
     {recommended && recommendation && <section className="socials-recommended" aria-labelledby="socials-recommended">
@@ -95,7 +96,7 @@ function SocialsPage({ token }: { token: string }) {
      : <p className="small">Your chat requests will appear here.</p>}
    </section>}
    {data?.expert_inbox && <ExpertInbox token={token} approved={data.expert_application_status === 'approved'} inactive={data.expert_application_status === 'inactive'} report={setReport}/>}
-   {data && <ExpertInvitation status={data.expert_application_status}/>}
+   {data?.access === 'enabled' && <ExpertInvitation status={data.expert_application_status}/>}
   </div>
   {expert && data && <ChatRequest expert={expert} token={token} credits={data.credits} onClose={() => setExpert(null)} onSaved={booking => {
    setExpert(null);
@@ -108,5 +109,5 @@ function SocialsPage({ token }: { token: string }) {
 
 export function ChatsSocials() {
  const { account, token } = useProfile();
- return account && token ? <SocialsPage key={`${account.id}:${token}`} token={token}/> : null;
+ return account && token ? <SocialsPage key={`${account.id}:${token}:${account.account_type}`} token={token} premium={account.account_type === 'premium'}/> : null;
 }

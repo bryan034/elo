@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 PREFIX = '/api/v1/socials'
 APPLICATION = f'{PREFIX}/expert-application'
 REVIEWS = f'{PREFIX}/operator/expert-applications'
+NETWORK_ERRORS = {402: {'model': ErrorView, 'description': 'Premium required'}}
 EMAIL_ERRORS = {429: {'model': ErrorView, 'description': 'Too Many Requests'}}
 Account = Annotated[dict, Depends(authenticated)]
 
@@ -43,7 +44,7 @@ Store = Annotated[Socials, Depends(get_socials)]
 
 def operator(request: Request, account: Account):
     if account['id'] not in request.app.state.operators:
-        raise Problem('A Chats & Socials operator account is required.', 403, 'operator_required')
+        raise Problem('An elo operator account is required.', 403, 'operator_required')
 
 
 async def recovery(store: Socials, stop: asyncio.Event):
@@ -125,8 +126,7 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
     @app.get(f'{PREFIX}/workspace', response_model=Workspace)
     async def workspace(request: Request, account: Account, socials: Store):
         goal = {}
-        access = await run_in_threadpool(socials.access, account['id'])
-        if access.access == 'enabled':
+        if await run_in_threadpool(socials.network_enabled, account):
             try:
                 current = await asyncio.wait_for(
                     request.app.state.upstream.read('career', '/api/v1/career/goals/current', account['token']),
@@ -140,7 +140,7 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
                     raise
             except TimeoutError:
                 pass
-        return await run_in_threadpool(socials.workspace, account['id'], goal)
+        return await run_in_threadpool(socials.workspace, account, goal)
 
     @app.get(f'{APPLICATION}/status', response_model=ApplicationSummary)
     def expert_application_status(account: Account, socials: Store):
@@ -168,11 +168,11 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
     def submit_application(command: SubmitApplication, account: Account, socials: Store):
         return socials.applications.submit(account['id'], command)
 
-    @app.get(f'{PREFIX}/experts/{{expert_id}}/slots', response_model=list[Slot])
+    @app.get(f'{PREFIX}/experts/{{expert_id}}/slots', response_model=list[Slot], responses=NETWORK_ERRORS)
     def list_slots(expert_id: Identifier, account: Account, socials: Store):
-        return socials.slots(account['id'], expert_id)
+        return socials.slots(account, expert_id)
 
-    @app.post(f'{PREFIX}/bookings', response_model=Booking)
+    @app.post(f'{PREFIX}/bookings', response_model=Booking, responses=NETWORK_ERRORS)
     def request_chat(command: RequestChat, account: Account, socials: Store):
         return socials.request_chat(account, command)
 

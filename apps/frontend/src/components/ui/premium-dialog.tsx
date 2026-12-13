@@ -13,10 +13,12 @@ const TRIGGER: Record<Exclude<PremiumFeature, 'roadmap'>, string> = {
  cv: 'Re-uploading a CV is Premium',
  roadmap_outline: 'Generating another roadmap is Premium',
  quiz: 'You’ve used this month’s free quizzes',
+ network: 'Expert networking is Premium',
  plan: 'elo Premium',
 };
 
 const ROWS: { feature: PremiumFeature; area: string; free: string; premium: string }[] = [
+ { feature: 'network', area: 'Expert networking', free: 'No expert discovery', premium: 'Connect and message experts' },
  { feature: 'career', area: 'Career goal', free: '1 goal a month', premium: 'Switch goals anytime' },
  { feature: 'cv', area: 'Skills Profile', free: '1 CV upload a month', premium: '3 CVs, re-upload anytime' },
  { feature: 'roadmap', area: 'Roadmap', free: '1 week token a month', premium: 'Plan every week now' },
@@ -26,7 +28,7 @@ const ROWS: { feature: PremiumFeature; area: string; free: string; premium: stri
 
 function feature(value: unknown): PremiumFeature | null {
  const detail = value && typeof value === 'object' && 'feature' in value ? value.feature : null;
- return detail === 'career' || detail === 'cv' || detail === 'roadmap' || detail === 'roadmap_outline' || detail === 'quiz' || detail === 'plan' ? detail : null;
+ return detail === 'career' || detail === 'cv' || detail === 'roadmap' || detail === 'roadmap_outline' || detail === 'quiz' || detail === 'network' || detail === 'plan' ? detail : null;
 }
 
 function Cross() {
