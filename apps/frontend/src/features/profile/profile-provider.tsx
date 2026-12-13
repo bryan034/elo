@@ -239,7 +239,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
  }, [reload]);
  const completeAccess = useCallback(async (input: Credentials) => {
   const access = attempt.current;
-  if (!access) throw new Error('Start a new access attempt.');
+  if (!access) throw new ApiError('Start a new access attempt.', 409);
   const result = await profileApi<Account | Verification>('/auth/complete', { method: 'POST', body: JSON.stringify({ flow_id: access.flow_id, attempt_id: access.attempt_id, session_token: access.marker, ...input }) });
   if (attempt.current !== access || localStorage.getItem(EPOCH) !== access.epoch) return false;
   if ('verification_required' in result) { setVerification(result); return false; }

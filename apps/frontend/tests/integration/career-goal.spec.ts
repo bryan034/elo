@@ -7,7 +7,7 @@ test('Career previews validate real sessions, read a document and discard source
  await fillCurrentEmployment(page);
  await page.getByRole('button',{name:'No applicable previous education'}).click();
  await page.getByRole('button',{name:'Enter elo',exact:true}).click();
- await expect(page).toHaveURL(/\/getting-started$/);
+ await expect(page).toHaveURL(/\/career-goal$/);
  await page.getByRole('button', {name:'Skip tour'}).click();
  await expect(page).toHaveURL(/\/dashboard$/);
  await page.getByRole('navigation').getByRole('link',{name:'Career Goal',exact:true}).click();

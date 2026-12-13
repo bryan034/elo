@@ -1,6 +1,6 @@
 """Fixed guides for every workspace page Pip can sit on, and the next task Pip offers on each from live facts."""
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import date
 from urllib.parse import urlsplit
 from app.schemas.pip import DESTINATIONS, PipAction, PipDestination, PipOffer, PipTarget
@@ -257,12 +257,6 @@ def reviews_next(facts):
     return study_task(facts) or 'check_progress'
 
 
-def getting_started_next(facts):
-    if facts.has_goal is False:
-        return 'paste_jd'
-    return setup_task(facts) or 'go_home'
-
-
 PAGES = {page.id: page for page in (
     Page(PipTarget.calendar, ('/calendar',),
         'Study calendar: roadmap sessions by day, week or month, target date and milestones, .ics export.',
@@ -466,12 +460,6 @@ PAGES = {page.id: page for page in (
                     href=roadmap_progress),
          GENERATE_ROADMAP, OPEN_TODAY, REPLAN),
         reviews_next),
-    Page(PipTarget.getting_started, ('/getting-started',),
-        'Getting started: optional first steps to set a career goal and add a CV.',
-        'This is Getting started. It walks you through two optional steps: picking a role to aim for and adding your CV.',
-        (PASTE_JD, EXPLORE, replace(ADD_CV, listed=True), replace(REVIEW_CV, listed=True),
-         Suggestion('go_home', 'Skip for now and go to Home', 'take you to Home', PipTarget.dashboard)),
-        getting_started_next),
 )}
 
 

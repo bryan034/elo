@@ -79,7 +79,7 @@ it.each([
  ['settings', 'Skip tour', '/settings'],
  ['settings', 'Escape', '/settings'],
 ])('ends a %s tour with %s and routes to %s', (source, action, destination) => {
- route.path = '/getting-started';
+ route.path = '/career-goal';
  if (source === 'first-run') markTourPending('synthetic');
  render(app);
  if (source === 'settings') press('Give me a tour');
@@ -92,7 +92,7 @@ it.each([
 });
 
 it('starts a pending tour for the matching account and finishes on the career goal', () => {
- route.path = '/getting-started';
+ route.path = '/career-goal';
  markTourPending('synthetic');
  render(app);
  script.forEach(([, next]) => press(next));
