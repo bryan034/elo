@@ -18,10 +18,10 @@ test('requests an emailed code, retains inputs on failure, and finishes without 
  await screen.findByLabelText('Reset code');
  fireEvent.change(screen.getByLabelText('Reset code'),{target:{value:'123456'}});
  expect(screen.getByLabelText('New password')).toHaveAttribute('minlength','8');
- fireEvent.change(screen.getByLabelText('New password'),{target:{value:'Reset123'}});
+ fireEvent.change(screen.getByLabelText('New password'),{target:{value:'Reset123!'}});
  fireEvent.click(screen.getByRole('button',{name:'Reset password'}));
  expect(await screen.findByRole('alert')).toHaveTextContent('Reset code incorrect or expired.');
- expect(screen.getByLabelText('New password')).toHaveValue('Reset123');
+ expect(screen.getByLabelText('New password')).toHaveValue('Reset123!');
  fail = false;
  fireEvent.click(screen.getByRole('button',{name:'Reset password'}));
  await waitFor(()=>expect(screen.getByRole('status')).toHaveTextContent('Your password has been reset.'));

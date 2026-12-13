@@ -4,6 +4,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { profileApi } from '@/lib/api/profile';
 import { AccessFrame } from './access-screen';
 import { errorText } from '@/lib/errors';
+import { meetsPasswordRules, PasswordRules } from './password-rules';
 
 export function PasswordRecovery() {
  const [email, setEmail] = useState('');
@@ -38,8 +39,8 @@ export function PasswordRecovery() {
  {!challenge ? <><label htmlFor="reset-email">Email address</label><input id="reset-email" type="email" autoComplete="email" maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} required disabled={busy}/></> : <>
  <label htmlFor="reset-code">Reset code</label><input id="reset-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/[^0-9]/g, ''))} required disabled={busy}/>
  <label htmlFor="reset-password">New password</label><input id="reset-password" type="password" autoComplete="new-password" minLength={8} maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} required disabled={busy}/>
- <p className="small">Use 8–128 characters. A long, unique passphrase works well.</p></>}
- <button className="btn pri" disabled={busy}>{busy ? 'Please wait…' : challenge ? 'Reset password' : 'Send reset code'}</button>
+ <p className="small">Your password needs:</p><PasswordRules password={password}/></>}
+ <button className="btn pri" disabled={busy || (!!challenge && !meetsPasswordRules(password))}>{busy ? 'Please wait…' : challenge ? 'Reset password' : 'Send reset code'}</button>
  </form>}
  {error && <p className="error" role="alert">{error}</p>}
  {challenge && <button className="btn ghost" disabled={busy} onClick={()=>{setChallenge('');setCode('');setPassword('');setMessage('');setError('');}}>Request another code or change email</button>}

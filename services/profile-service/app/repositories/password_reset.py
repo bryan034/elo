@@ -3,7 +3,7 @@ from datetime import timedelta
 from secrets import compare_digest, randbelow, token_urlsafe
 from fastapi import HTTPException
 from pymongo import ReturnDocument
-from app.core.passwords import hasher
+from app.core.passwords import PASSWORD_RULES, hasher, meets_password_rules
 from app.core.security import digest, keyed, now
 
 
@@ -39,6 +39,8 @@ class PasswordResetRepository:
                 'message': 'If an email/password account exists for this address, we sent a password reset code.'}
 
     def complete(self, data, settings):
+        if not meets_password_rules(data.password):
+            raise HTTPException(422, PASSWORD_RULES)
         record = self.resets.find_one_and_update(
             {'_id': digest(data.challenge_id), 'auth_mode': settings.mode, 'delivered': True,
              'expires_at': {'$gt': now()}, 'attempts': {'$lt': 5}},
