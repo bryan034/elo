@@ -253,7 +253,7 @@ export function SkillsNeeded({skills,categories,outcomes,profileLevels,skillLeve
  const groups=groupSkills(ordered,row=>row.skill.name,categories).sort((a,b)=>Number(a.name===OTHER_SKILLS)-Number(b.name===OTHER_SKILLS)||best(a.items)-best(b.items));
  const hasComparison=rows.some(row=>row.outcome||row.level!=null);
  const groupPoints=new Map(groupSkills(rows,row=>row.skill.name,categories).map(group=>[group.name,group.items.reduce((sum,row)=>sum+(row.outcome?.importance_points??row.skill.importance_points??0),0)]));
- return <section id="priorities" className="ws-panel" aria-labelledby="priorities-title">
+ return <section id="priorities" className="ws-panel" aria-labelledby="priorities-title" data-tour="skills-needed">
   <h2 id="priorities-title">Skills needed</h2>
   <p className="ws-lead">Where you stand on each skill for this role. The tick marks the level the role needs. Open a skill and chat with <b>Pip</b> to update your level or get a task that raises it.</p>
   {skills.length>0&&<>

@@ -29,7 +29,7 @@ the Inter OFL licence; no runtime font request is needed. The browser tab icon u
 | `/chats-socials` | Coffee chats, skill and field filters, bookings and the expert inbox |
 | `/chats-socials/apply` | Save an expert application, verify work email, review, submit and check status from Chats & Socials or My profile |
 | `/calendar` | Day, week and month views, connected busy times and incremental session downloads |
-| `/settings` | Calendar connections and browser theme, accessible from Profile |
+| `/settings` | Calendar connections, browser theme and a **Give me a tour** replay of [Pip's tour](#pips-tour), accessible from Profile |
 | `/career`, `/reviews` | Matching placeholders for existing reserved routes |
 | `/login`, `/register` | P09–P16 account screens: email/password, optional Google and email-code verification |
 
@@ -50,6 +50,10 @@ The JD chat automatically retries interrupted progress/research reads and tempor
 gateway failures with bounded backoff, without resubmitting model tasks. Saved
 results and the completion summary update in place when connectivity recovers;
 terminal model or authentication errors still require the existing recovery flow.
+
+## Pip's tour
+
+A seven-step walkthrough of Career Goal, Skills Profile, Evaluation, Roadmap, Home and Pip chats. It starts once, right after a new account finishes onboarding, and can be replayed from `/settings`. See the [tour README](src/features/tour/README.md).
 
 ## Profile and authentication
 

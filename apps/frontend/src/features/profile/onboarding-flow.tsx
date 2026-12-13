@@ -9,6 +9,7 @@ import { SchoolBrowser, suggestedCountry } from './school-browser';
 import { editorFrom, graduationYear, type EducationEditor } from './education-fields';
 import { educationQuestions, statuses, studyYearLabel, type EducationDraft, type OccupationalStatus, type Profile, type SchoolCategory } from './types';
 import { errorText } from '@/lib/errors';
+import { markTourPending } from '@/features/tour/tour-storage';
 
 type Step = 'status' | 'previous' | 'employer' | 'role' | 'industry' | 'pathway' | 'school' | 'graduation' | 'course' | 'year' | 'review';
 const labels: Record<Step, string> = { status: 'Your starting point', previous: 'Your work history', industry: 'Your industry', employer: 'Your workplace', role: 'Your role', pathway: 'Education path', school: 'Your school', graduation: 'Graduation year', course: 'Your course', year: 'Study year', review: 'Ready to begin' };
@@ -31,7 +32,7 @@ function resumeStep(profile: Profile): Step {
 }
 
 export function OnboardingFlow({ preview = false }: { preview?: boolean }) {
-  const { profile, token, categories, setProfile, signOut } = useProfile();
+  const { account, profile, token, categories, setProfile, signOut } = useProfile();
   const router = useRouter();
   const initial = preview ? { ...profile!, occupational_status: null, school_category: null, no_previous_education: false, education: {}, previously_employed: null, employment: { employer: null, role: null, industry: null } } : profile!;
   const reviewRequired = !preview && !!profile?.education_review_required &&
@@ -104,6 +105,7 @@ export function OnboardingFlow({ preview = false }: { preview?: boolean }) {
         ...(finish ? { headers: { 'Idempotency-Key': pending.current.key } } : {}),
       }, token);
       if (!alive.current || !setProfile(saved)) return;
+      if (finish && account) markTourPending(account.id);
       latest.current = saved; pending.current = null;
       setSaveNote('Progress saved to your account.');
       if (!finish) go(next);
@@ -112,7 +114,7 @@ export function OnboardingFlow({ preview = false }: { preview?: boolean }) {
       if (finish && (!(e instanceof ApiError) || e.status >= 500)) {
         try { const saved = await profileApi<Profile>('', {}, token);
           if (!alive.current) return;
-          if (saved.onboarding_complete && setProfile(saved)) return;
+          if (saved.onboarding_complete && setProfile(saved)) { if (account) markTourPending(account.id); return; }
         } catch {}
       }
       if (!alive.current) return;

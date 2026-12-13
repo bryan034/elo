@@ -72,7 +72,7 @@ export function PipChats({ onOpen }: { onOpen: () => void }) {
  }
 
  return <div className="pip-chats">
-  <button type="button" className="pip-chats-toggle" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => writeOpen(!open)}>
+  <button type="button" className="pip-chats-toggle" data-tour="pip-chats" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => writeOpen(!open)}>
    <PipAvatar />
    Pip chats
    <Icon name="chevron" />

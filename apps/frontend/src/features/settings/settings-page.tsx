@@ -9,15 +9,21 @@ import { errorText } from '@/lib/errors';
 import { featureFlags } from '@/lib/feature-flags';
 import { CalendarConnections } from '@/features/calendar/calendar-connections';
 import { ThemeSetting } from './theme-setting';
+import { useTour } from '@/features/tour/tour-provider';
 import '@/styles/roadmap.css';
 import '@/styles/settings.css';
 
 export function SettingsPage() {
+ const { startTour } = useTour();
  return <section className="page on settings-home"><h1>Settings</h1>
   <ThemeSetting />
   <section className="settings-group">
    <div className="settings-group-copy"><h2>Calendar sync</h2><p>Keep your study blocks and choose where to add new sessions.</p></div>
    <CalendarConnections heading={false} />
+  </section>
+  <section className="settings-group">
+   <div className="settings-group-copy"><h2>Take Pip’s tour</h2><p>See how elo turns a career goal into a weekly plan.</p></div>
+   <div><button type="button" className="btn ghost" onClick={() => startTour('settings')}>Give me a tour</button></div>
   </section>
   {featureFlags.settings && featureFlags.roadmapSettings && <Link className="review-card settings-destination" href="/settings/roadmap"><h2>Roadmap</h2><p>Set your planning week, session limits and unfinished-work preferences.</p></Link>}</section>;
 }
