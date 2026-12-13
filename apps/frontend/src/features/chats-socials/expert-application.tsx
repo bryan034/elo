@@ -51,7 +51,7 @@ function ApplicationResult({ saved, refresh }: { saved: ExpertApplication; refre
    : inactive ? 'Your profile is hidden from the directory. You can still manage existing requests.'
    : 'Your expert inbox is ready. Members can request a chat once the elo team publishes your available times.'}</p>
   <div className="expert-buttons">
-   <Link className="btn pri" href={waiting ? '/chats-socials' : '/chats-socials#expert-inbox'}>{waiting ? 'Back to networking' : 'Open expert inbox'}</Link>
+   <Link className="btn pri" href={waiting ? '/chats-socials' : '/chats-socials?tab=expert#expert-inbox'}>{waiting ? 'Back to networking' : 'Open expert inbox'}</Link>
    {waiting && <button type="button" className="btn ghost" onClick={refresh}>Check status</button>}
   </div>
  </section>;

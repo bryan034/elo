@@ -17,7 +17,8 @@ from starlette.concurrency import run_in_threadpool
 from app.bookings import Socials
 from app.schemas import (
     Access, AccessUpdate, ApplicationDecision, ApplicationMutation, ApplicationQueueItem, ApplicationSummary,
-    ApplicationView, Booking, DecideApplication, DecideChat, Expert, ExpertUpdate, FollowUp, Identifier, Report,
+    ApplicationView, Booking, Bookmark, ChangeConnection, Connection, DecideApplication, DecideChat,
+    DecideConnection, Expert, ExpertUpdate, FollowUp, Identifier, IncomingConnection, Report,
     ReportCreate, ReportReceipt, RequestChat, ReviewApplication, SaveApplication, Slot, SlotCreate,
     SubmitApplication, VerifyEmail, Workspace,
 )
@@ -167,6 +168,20 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
     @app.post(f'{APPLICATION}/submit', response_model=ApplicationView)
     def submit_application(command: SubmitApplication, account: Account, socials: Store):
         return socials.applications.submit(account['id'], command)
+
+    @app.put(f'{PREFIX}/experts/{{expert_id}}/saved', response_model=Bookmark, responses=NETWORK_ERRORS)
+    def save_expert(expert_id: Identifier, command: Bookmark, account: Account, socials: Store):
+        socials.network_expert(account, expert_id)
+        return socials.network.save(account['id'], expert_id, command.saved)
+
+    @app.post(f'{PREFIX}/experts/{{expert_id}}/connection', response_model=Connection, responses=NETWORK_ERRORS)
+    def change_connection(expert_id: Identifier, command: ChangeConnection, account: Account, socials: Store):
+        expert = socials.network_expert(account, expert_id)
+        return socials.network.change(account, expert, command)
+
+    @app.post(f'{PREFIX}/connections/{{connection_id}}/decision', response_model=IncomingConnection)
+    def decide_connection(connection_id: UUID, command: DecideConnection, account: Account, socials: Store):
+        return socials.network.decide(account['id'], connection_id, command)
 
     @app.get(f'{PREFIX}/experts/{{expert_id}}/slots', response_model=list[Slot], responses=NETWORK_ERRORS)
     def list_slots(expert_id: Identifier, account: Account, socials: Store):

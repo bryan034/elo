@@ -121,16 +121,6 @@
  .expert-layout.is-review .expert-preview { grid-row: 1; }
  .expert-preview { padding: 18px; position: static; }
 }
-@media (max-width: 820px) {
- .app:has(.expert-page):has(.workspace-tabbar:not([hidden])) .workspace-pip:not([data-placed]) {
-  --pip-size: 52px;
-  --pip-edge: max(8px, env(safe-area-inset-right));
-  --pip-bottom: calc(7px + env(safe-area-inset-bottom));
- }
- .app:has(.expert-page):has(.workspace-pip:not([data-placed])) .workspace-tabbar:not([hidden]) {
-  padding-right: calc(64px + env(safe-area-inset-right));
- }
-}
 @container expert-page (max-width: 550px) {
  .expert-inputs { grid-template-columns: minmax(0, 1fr); }
  .expert-steps { width: 100%; justify-content: space-between; gap: 6px; }

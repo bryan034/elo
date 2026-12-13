@@ -124,7 +124,25 @@ class Booking(Contract):
     member_name: str
 
 
+class Bookmark(Contract):
+    saved: bool = Field(strict=True)
+
+
+class Connection(Contract):
+    id: UUID
+    expert_id: Identifier
+    version: Version
+    status: Literal['pending', 'connected', 'withdrawn', 'declined']
+
+
+class IncomingConnection(Connection):
+    member_name: ShortText
+
+
 class Workspace(Contract):
+    saved_expert_ids: list[Identifier]
+    connections: list[Connection]
+    incoming: list[IncomingConnection]
     access: Literal['locked', 'enabled']
     credits: int
     experts: list[Expert]
@@ -136,6 +154,16 @@ class Workspace(Contract):
 
 class Mutation(Contract):
     mutation_id: UUID
+
+
+class ChangeConnection(Mutation):
+    action: Literal['request', 'withdraw']
+    expected_version: Annotated[int, Field(strict=True, ge=0)]
+
+
+class DecideConnection(Mutation):
+    decision: Literal['accept', 'decline']
+    expected_version: Annotated[int, Field(strict=True, ge=1)]
 
 
 class ApplicationDetails(ExpertProfile):

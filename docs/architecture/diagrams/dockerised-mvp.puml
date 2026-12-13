@@ -41,7 +41,7 @@ node "Docker Compose — elo-profile" {
       database "elo_assessment\nAssessment-owned" as AssessmentDB
       database "elo_roadmap\nRoadmap-owned" as RoadmapDB
       database "elo_jobs\nJobs-owned application snapshots" as JobsDB
-      database "elo_socials\nApplications, listings, schedules, wallets and reports" as SocialsDB
+      database "elo_socials\nApplications, listings, bookmarks, connections, schedules, wallets and reports" as SocialsDB
     }
     node "One-shot database initialisers\nmongodb-career-init\nmongodb-planning-init\nmongodb-jobs-init\nmongodb-socials-init" as Init
   }

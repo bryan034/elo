@@ -5,7 +5,7 @@ import { Icon } from '@/components/ui/icon';
 import { loadExpertStatus, type ApplicationStatus } from '@/lib/api/socials';
 import { useSection } from '@/lib/api/workspace-summary';
 
-const inbox = '/chats-socials#expert-inbox';
+const inbox = '/chats-socials?tab=expert#expert-inbox';
 const apply = '/chats-socials/apply';
 
 const entries = {
@@ -25,19 +25,6 @@ export function hasExpertListing(status: ApplicationStatus) {
 export function ApplyLink({ status }: { status: ApplicationStatus }) {
  if (hasExpertListing(status)) return null;
  return <Link className="btn ghost network-apply" href={apply}><Icon name="cap"/>{status === 'none' ? 'Become an expert' : entries[status].action}</Link>;
-}
-
-export function ExpertInvitation({ status }: { status: ApplicationStatus }) {
- if (hasExpertListing(status)) return null;
- const entry = entries[status];
- return <section className="socials-invitation" aria-labelledby="host-heading">
-  <span className="socials-cup" aria-hidden="true"><Icon name="chat"/></span>
-  <div>
-   <h2 id="host-heading">{entry.title}</h2>
-   <p>{entry.note}{status === 'none' && ' You can apply on any plan.'}</p>
-  </div>
-  <Link className="btn pri" href={apply}>{entry.action}<span aria-hidden="true">→</span></Link>
- </section>;
 }
 
 export function ExpertTile({ token }: { token: string }) {

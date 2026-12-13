@@ -18,7 +18,10 @@ All routes below are under `/api/v1/socials`.
 
 ## Member and expert workspace
 
-- `GET /workspace` returns access, credits, expert recommendations and own bookings.
+- `GET /workspace` returns access, credits, recommendations, private bookmarks, connections, inbound requests and own bookings.
+- `PUT /experts/{expert_id}/saved` sets a private bookmark for the signed-in member.
+- `POST /experts/{expert_id}/connection` requests a connection or withdraws a pending request.
+- `POST /connections/{connection_id}/decision` lets the assigned expert accept or decline.
 - `GET /experts/{expert_id}/slots` returns bookable times and durations.
 - `POST /bookings` requests a chat and reserves one credit per 30 minutes.
 - `GET /expert/requests` lists the signed-in expert's pending and accepted bookings.

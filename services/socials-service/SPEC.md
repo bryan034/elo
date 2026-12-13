@@ -115,6 +115,22 @@ listing. If the second write fails, retry the deactivation. Reactivating a
 listing does not restore its old number. Private detail reads also discard
 any stale number for an inactive listing.
 
+## Discovery and connections
+
+The directory supports search by name, role, organisation, field or skill.
+Field and skill filters also include recommended profiles. A bookmark is
+private to its Premium member. Each member and listing pair has one
+connection, independent of bookmarks and coffee chat credits. Members send a
+request with expected version zero, or the current version after withdrawal.
+A pending request can be withdrawn by its sender, accepted by its active host
+or declined by its assigned host. Declining prevents repeat requests.
+
+The server derives the sender's display name and both account IDs from the
+session and listing. Hosts receive a connection ID and display name. They
+never receive bookmarks, member account IDs or career goals. Version checks
+reject stale decisions. Replaying the last mutation returns its current
+result. Inactive listings and self listings are absent from the member view.
+
 ## Expert matching
 
 Members cannot browse their own listings, retrieve their own slots or book

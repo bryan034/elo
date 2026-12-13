@@ -23,7 +23,12 @@ export type ChatBooking = {
  status: ChatStatus; question: string; meeting_url: string | null; credits: number; prep_done: boolean; notes: string; member_name: string;
 };
 type Recommendation = { expert_id: string; role: string; matched_skills: ChatSkill[] };
+export type Connection = {
+ id: string; version: number; expert_id: string; status: 'pending' | 'connected' | 'withdrawn' | 'declined';
+};
+export type IncomingConnection = Connection & { member_name: string };
 export type SocialsWorkspace = {
+ saved_expert_ids: string[]; connections: Connection[]; incoming: IncomingConnection[];
  access: 'enabled' | 'locked'; credits: number; experts: Expert[]; recommendation: Recommendation | null;
  bookings: ChatBooking[]; expert_inbox: boolean; expert_application_status: ApplicationStatus;
 };
@@ -76,7 +81,12 @@ const isBooking = (value: unknown): value is ChatBooking => isObject(value) && t
  && isStatus(value.status) && typeof value.question === 'string' && (value.meeting_url === null || isLink(value.meeting_url))
  && isCount(value.credits) && typeof value.prep_done === 'boolean' && typeof value.notes === 'string' && typeof value.member_name === 'string';
 const isRecommendation = (value: unknown): value is Recommendation => isObject(value) && typeof value.expert_id === 'string' && typeof value.role === 'string' && isList(value.matched_skills, isSkill);
-const isWorkspace = (value: unknown): value is SocialsWorkspace => isObject(value) && (value.access === 'enabled' || value.access === 'locked')
+const isConnection = (value: unknown): value is Connection => isObject(value) && isText(value.id) && isText(value.expert_id)
+ && isCount(value.version) && isText(value.status) && ['pending', 'connected', 'withdrawn', 'declined'].includes(value.status);
+const isIncoming = (value: unknown): value is IncomingConnection => isConnection(value) && 'member_name' in value && isText(value.member_name);
+const isWorkspace = (value: unknown): value is SocialsWorkspace => isObject(value)
+ && isList(value.saved_expert_ids, isText) && isList(value.connections, isConnection) && isList(value.incoming, isIncoming)
+ && (value.access === 'enabled' || value.access === 'locked')
  && isCount(value.credits) && isList(value.experts, isExpert) && (value.recommendation === null || isRecommendation(value.recommendation))
  && isList(value.bookings, isBooking) && typeof value.expert_inbox === 'boolean' && isApplicationStatus(value.expert_application_status);
 const isReport = (value: unknown): value is { id: string } => isObject(value) && typeof value.id === 'string';
@@ -120,6 +130,16 @@ export const loadChatSlots = (token: string, expertId: string, signal?: AbortSig
 export const loadExpertInbox = (token: string, signal?: AbortSignal) => request('/expert/requests', token, isBookingList, { signal });
 export const loadChatAgenda = (token: string, signal?: AbortSignal) => request('/agenda', token, isBookingList, { signal });
 export const requestChat = (token: string, body: Mutation<RequestChat>) => request('/bookings', token, isBooking, { method: 'POST', body: JSON.stringify(body) });
+const expertPath = (id: string) => `/experts/${encodeURIComponent(id)}`;
+const isBookmark = (value: unknown): value is { saved: boolean } => isObject(value) && typeof value.saved === 'boolean';
+export const saveExpert = (token: string, id: string, saved: boolean) =>
+ request(`${expertPath(id)}/saved`, token, isBookmark, { method: 'PUT', body: JSON.stringify({ saved }) });
+export type ConnectionChange = { action: 'request' | 'withdraw'; expected_version: number };
+export const changeConnection = (token: string, id: string, body: Mutation<ConnectionChange>) =>
+ request(`${expertPath(id)}/connection`, token, isConnection, { method: 'POST', body: JSON.stringify(body) });
+export type ConnectionDecision = { decision: 'accept' | 'decline'; expected_version: number };
+export const decideConnection = (token: string, id: string, body: Mutation<ConnectionDecision>) =>
+ request(`/connections/${encodeURIComponent(id)}/decision`, token, isIncoming, { method: 'POST', body: JSON.stringify(body) });
 const bookingPath = (id: string) => `/bookings/${encodeURIComponent(id)}`;
 export const decideChat = (token: string, id: string, body: Mutation<DecideChat>) => request(`${bookingPath(id)}/decision`, token, isBooking, { method: 'POST', body: JSON.stringify(body) });
 export const reportChat = (token: string, id: string, body: Mutation<{ reason: string }>) => request(`${bookingPath(id)}/reports`, token, isReport, { method: 'POST', body: JSON.stringify(body) });

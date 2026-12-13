@@ -9,6 +9,7 @@ from elo_shared.runtime import Problem, digest
 from pymongo.errors import DuplicateKeyError
 
 from app.applications import Applications
+from app.network import Network
 from app.schedules import RETRIES, Schedules, busy, save_revision, view_slot
 from app.schemas import CAREER_ROLE_LIMIT, SKILLS, Access, Booking, Expert, ExpertProfile, Recommendation, Report, ReportReceipt
 
@@ -61,6 +62,7 @@ def order_by_time(bookings):
 
 class Socials:
     def __init__(self, database):
+        self.network = Network(database)
         self.wallets = database.wallets
         self.experts = database.experts
         self.applications = Applications(database)
@@ -68,6 +70,7 @@ class Socials:
         self.reports = database.reports
 
     def ensure_indexes(self):
+        self.network.ensure_indexes()
         self.wallets.create_index('bookings.id')
         self.wallets.create_index('bookings.expert_account_id')
         self.wallets.create_index('bookings.status')
@@ -143,13 +146,15 @@ class Socials:
         counts = Counter(expert_id for expert_id, _ in self.schedules.open_slots(expert['_id'] for expert in experts))
         recommendation = self.recommend(experts, counts, goal)
         status = self.applications.read(account_id, summary=True)
+        host = status in ('approved', 'listed', 'inactive')
         return {
+            **self.network.summary(account_id, [expert['_id'] for expert in experts], host),
             'access': 'enabled' if enabled else 'locked',
             'credits': wallet['credits'],
             'experts': [self.expert_view(expert, counts[expert['_id']]) for expert in experts],
             'recommendation': recommendation,
             'bookings': [booking_view(booking) for booking in reversed(wallet['bookings'])],
-            'expert_inbox': status in ('approved', 'listed', 'inactive'),
+            'expert_inbox': host,
             'expert_application_status': status,
         }
 
@@ -182,6 +187,13 @@ class Socials:
             return None
         *_, expert_id, shared = max(matches)
         return Recommendation(expert_id=expert_id, role=role.strip(), matched_skills=[SKILLS[key] for key in shared])
+
+    def network_expert(self, account, expert_id):
+        self.require_network(account)
+        expert = self.expert(expert_id)
+        if expert['account_id'] == account['id']:
+            raise Problem('Choose another expert.', 403, 'self_connection')
+        return expert
 
     def slots(self, account, expert_id):
         self.require_network(account)

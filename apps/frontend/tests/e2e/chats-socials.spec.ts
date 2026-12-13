@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { ChatBooking, ChatSlot, Expert, ExpertApplication, SocialsWorkspace } from '../../src/lib/api/socials';
 import { workspace } from '../fixtures/roadmap-workspace';
 
+const network = { saved_expert_ids: [], connections: [], incoming: [] };
 const expert: Expert = { id: 'analyst', name: 'Synthetic Analyst', role: 'Data Analyst', field: 'Data', organisation: 'Synthetic Studio', linkedin_url: null, open_slots: 1, skills: [], verified: false, years_experience: null };
 const slot: ChatSlot = { id: 'd06ecfbd-0405-4445-b6f9-8c6d0dd7b3d4', version: 1, starts_at: '2030-01-08T11:00:00Z', durations: [30, 60] };
 const request: ChatBooking = {
@@ -32,12 +33,13 @@ const skills = [
 test('the Free network page opens the existing plan comparison and keeps the directory private', async ({ page }) => {
  await signIn(page);
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
-  access: 'locked', credits: 5, experts: [], bookings: [], recommendation: null, expert_inbox: false, expert_application_status: 'none',
+  ...network, access: 'locked', credits: 5, experts: [], bookings: [], recommendation: null, expert_inbox: false, expert_application_status: 'none',
  } }));
  await page.goto('/chats-socials');
  await expect(page.getByRole('link', { name: 'Network with an Expert' })).toHaveAttribute('aria-current', 'page');
  await expect(page.getByRole('heading', { name: 'Network with an Expert' })).toBeVisible();
- await expect(page.getByRole('heading', { name: 'Browse experts' })).toHaveCount(0);
+ await expect(page.getByRole('searchbox', { name: 'Search experts' })).toHaveCount(0);
+ await expect(page.getByRole('heading', { name: 'All experts' })).toHaveCount(0);
  const upgrade = page.getByRole('button', { name: 'Upgrade to Premium' });
  await upgrade.click();
  const popup = page.getByRole('dialog');
@@ -55,7 +57,7 @@ test('a Free applicant can resume, verify, submit, revise and reach the inbox', 
  const verificationIds: string[] = [];
  let sent = 0;
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
-  access: 'locked', credits: 0, experts: [], recommendation: null, bookings: [], expert_inbox: state.status === 'approved', expert_application_status: state.status,
+  ...network, access: 'locked', credits: 0, experts: [], recommendation: null, bookings: [], expert_inbox: state.status === 'approved', expert_application_status: state.status,
  } }));
  await page.route('**/api/v1/socials/expert/requests', route => route.fulfill({ json: [] }));
  await page.route('**/api/v1/socials/expert-application**', route => {
@@ -171,7 +173,7 @@ test('clearing a private phone number survives Back and Save and exit while a co
    expires_at: new Date(Date.now() + 600_000).toISOString() },
  };
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
-  access: 'locked', credits: 0, experts: [], recommendation: null, bookings: [], expert_inbox: false, expert_application_status: 'draft',
+  ...network, access: 'locked', credits: 0, experts: [], recommendation: null, bookings: [], expert_inbox: false, expert_application_status: 'draft',
  } }));
  await page.route('**/api/v1/socials/expert-application', route => {
   if (route.request().method() === 'PUT') {
@@ -241,20 +243,26 @@ test('members can filter by skill and field without duplicating the recommended 
   { ...expert, id: 'designer', field: 'Design', role: 'Designer', name: 'Synthetic Designer', open_slots: 0, skills: [skills[3]] },
  ];
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
-  access: 'enabled', credits: 2, bookings: [], expert_inbox: false, expert_application_status: 'none',
+  ...network, access: 'enabled', credits: 2, bookings: [], expert_inbox: false, expert_application_status: 'none',
   experts: colleagues, recommendation: { expert_id: expert.id, role: 'Data analyst', matched_skills: [skills[0], skills[2]] },
  } }));
  await page.goto('/chats-socials');
  await expect(page.getByText('Synthetic can discuss SQL and Power BI.')).toBeVisible();
  await expect(page.getByText('Work email verified')).toHaveCount(1);
+ await page.getByRole('button', { name: 'Filters' }).click();
  await page.getByRole('combobox', { name: 'Skill' }).selectOption('language.sql');
+ await page.getByRole('button', { name: 'Show results' }).click();
  await expect(page.getByRole('heading', { name: 'Synthetic Analyst' })).toHaveCount(1);
  await expect(page.getByRole('heading', { name: 'Synthetic Designer' })).toHaveCount(0);
+ await page.getByRole('button', { name: 'Filters (1)' }).click();
  await page.getByRole('combobox', { name: 'Field' }).selectOption('Design');
+ await page.getByRole('button', { name: 'Show results' }).click();
  await expect(page.getByText('No experts match those filters.')).toBeVisible();
  await page.getByRole('button', { name: 'Clear filters' }).click();
- await expect(page.getByText('No upcoming times')).toBeVisible();
- await expect(page.getByRole('region', { name: 'Browse experts' }).getByRole('button', { name: 'Request a chat' })).toBeDisabled();
+ await page.getByRole('region', { name: 'More experts' }).getByRole('link', { name: 'View profile' }).click();
+ const profile = page.getByRole('dialog', { name: 'Expert profile' });
+ await expect(profile.getByText('No upcoming times')).toBeVisible();
+ await expect(profile.getByRole('button', { name: 'Request a chat' })).toBeDisabled();
 });
 
 test('requests a chat once after a lost response and opens its confirmed follow-up in Roadmap', async ({ page }, testInfo) => {
@@ -263,7 +271,7 @@ test('requests a chat once after a lost response and opens its confirmed follow-
  const mutationIds: string[] = [];
  await page.route('**/api/v1/socials/workspace', route => {
   const state: SocialsWorkspace = {
-   access: 'enabled', credits: booking ? 0 : 1, experts: [{ ...expert, open_slots: booking ? 0 : 1 }],
+   ...network, access: 'enabled', credits: booking ? 0 : 1, experts: [{ ...expert, open_slots: booking ? 0 : 1 }],
    recommendation: { expert_id: expert.id, role: expert.role, matched_skills: [] }, bookings: booking ? [booking] : [], expert_inbox: false, expert_application_status: 'none',
   };
   return route.fulfill({ json: state });
@@ -283,6 +291,7 @@ test('requests a chat once after a lost response and opens its confirmed follow-
  await expect(page.getByRole('heading', { name: 'Recommended for you' })).toBeVisible();
  await page.screenshot({ path: testInfo.outputPath('chats-socials.png'), fullPage: true });
  await page.setViewportSize({ width: 390, height: 844 });
+ await page.getByRole('link', { name: 'Coffee chats' }).click();
  await page.getByRole('button', { name: 'Request a chat', exact: true }).click();
  const drawer = page.getByRole('dialog', { name: `Request a chat with ${expert.name}` });
  await expect(drawer.getByRole('radio', { name: /1 hour/ })).toBeDisabled();
@@ -311,7 +320,7 @@ test('shows an assigned expert inbox while the member directory is locked', asyn
  await signIn(page);
  let booking: ChatBooking = request;
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
-  access: 'locked', credits: 0, experts: [], recommendation: null, bookings: [], expert_inbox: true, expert_application_status: 'listed',
+  ...network, access: 'locked', credits: 0, experts: [], recommendation: null, bookings: [], expert_inbox: true, expert_application_status: 'listed',
  } }));
  await page.route('**/api/v1/socials/expert/requests', route => route.fulfill({ json: [booking] }));
  await page.route('**/api/v1/socials/bookings/*/decision', route => {
@@ -320,12 +329,60 @@ test('shows an assigned expert inbox while the member directory is locked', asyn
   return route.fulfill({ json: booking });
  });
  await page.goto('/chats-socials');
+ await expect(page.getByRole('heading', { name: 'Expert inbox' })).toBeVisible();
+ await page.getByRole('link', { name: 'Discover', exact: true }).click();
  await expect(page.getByText('Premium members only')).toBeVisible();
- await expect(page.getByRole('heading', { name: 'Browse experts' })).toHaveCount(0);
+ await page.getByRole('link', { name: 'Expert inbox' }).click();
+ await expect(page.getByRole('searchbox', { name: 'Search experts' })).toHaveCount(0);
+ await expect(page.getByRole('heading', { name: 'All experts' })).toHaveCount(0);
  const inbox = page.getByRole('region', { name: 'Expert inbox' });
  await expect(inbox.getByText(request.question)).toBeVisible();
  await inbox.getByRole('textbox', { name: 'Meeting link' }).fill('https://meet.example.test/synthetic');
  await inbox.getByRole('button', { name: 'Accept' }).click();
  await expect(inbox.getByText('Confirmed', { exact: true })).toBeVisible();
  await expect(inbox.getByRole('link', { name: 'Open meeting link' })).toHaveAttribute('href', 'https://meet.example.test/synthetic');
+});
+
+test('a member can search for a profile, bookmark it and withdraw a request after reload', async ({ page }) => {
+ await signIn(page);
+ const state: SocialsWorkspace = {
+  ...network, experts: [expert], access: 'enabled', credits: 0, recommendation: null,
+  expert_inbox: false, bookings: [], expert_application_status: 'none',
+ };
+ await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: state }));
+ await page.route('**/api/v1/socials/experts/analyst/saved', route => {
+  expect(route.request().method()).toBe('PUT');
+  const { saved } = route.request().postDataJSON();
+  state.saved_expert_ids = saved ? [expert.id] : [];
+  return route.fulfill({ json: { saved } });
+ });
+ await page.route('**/api/v1/socials/experts/analyst/connection', route => {
+  const body = route.request().postDataJSON();
+  expect(body.mutation_id).toBeTruthy();
+  expect(body.expected_version).toBe(state.connections[0]?.version ?? 0);
+  expect(body.action).toBe(state.connections.length ? 'withdraw' : 'request');
+  state.connections = [{ id: 'connection', expert_id: expert.id, status: body.action === 'request' ? 'pending' : 'withdrawn', version: body.expected_version + 1 }];
+  return route.fulfill({ json: state.connections[0] });
+ });
+ await page.goto('/chats-socials');
+ const search = page.getByRole('searchbox', { name: 'Search experts' });
+ await search.fill('No such profile');
+ await expect(page.getByText('No experts match those filters.')).toBeVisible();
+ await search.fill('sTuDio');
+ await page.getByRole('button', { name: 'Save Synthetic Analyst' }).click();
+ await page.getByRole('link', { name: 'Saved', exact: true }).click();
+ await page.getByRole('link', { name: 'View profile' }).click();
+ const dialog = page.getByRole('dialog');
+ await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+ await expect(dialog.getByRole('button', { name: 'Withdraw request' })).toBeVisible();
+ await page.keyboard.press('Escape');
+ await page.getByRole('link', { name: 'My connections' }).click();
+ await expect(page.getByRole('heading', { name: 'Sent requests' })).toBeVisible();
+ await page.reload();
+ await expect(page.getByRole('heading', { name: 'Sent requests' })).toBeVisible();
+ await page.getByRole('button', { name: 'Withdraw request' }).click();
+ await expect(page.getByRole('heading', { name: 'Sent requests' })).toHaveCount(0);
+ await page.getByRole('link', { name: 'Saved', exact: true }).click();
+ await page.getByRole('button', { name: 'Remove Synthetic Analyst from saved' }).click();
+ await expect(page.getByRole('link', { name: 'View profile' })).toHaveCount(0);
 });
