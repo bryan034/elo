@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from app.core.security import now
 from tests.test_accounts import setup, register, begin, complete, BASE, PASSWORD, pytestmark
 
-NEW_PASSWORD = 'Reset123'
+NEW_PASSWORD = 'Reset123!'
 
 
 def request_reset(client, repo, email):
@@ -41,6 +41,7 @@ def test_reset_expiry_guess_limit_validation_and_unknown_email(setup):
         send.assert_not_called()
     proof = request_reset(client, repo, account['email'])
     assert client.post(BASE+'/auth/reset-password', json={**proof, 'password': 'short'}).status_code == 422
+    assert client.post(BASE+'/auth/reset-password', json={**proof, 'password': 'reset1234'}).status_code == 422
     wrong = '000000' if proof['code'] != '000000' else '111111'
     for _ in range(5):
         assert client.post(BASE+'/auth/reset-password', json={**proof, 'code': wrong}).status_code == 400
