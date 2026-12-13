@@ -53,7 +53,7 @@ terminal model or authentication errors still require the existing recovery flow
 
 ## Pip's tour
 
-A seven-step walkthrough of Career Goal, Skills Profile, Evaluation, Roadmap, Home and Pip chats. It starts once, right after a new account finishes onboarding, and can be replayed from `/settings`. See the [tour README](src/features/tour/README.md).
+A walkthrough of up to seven steps covering Career Goal, Skills Profile, Evaluation, Roadmap, Home and Pip chats, leaving out those already completed. It starts once, right after a new account finishes onboarding, and can be replayed from `/settings`. See the [tour README](src/features/tour/README.md).
 
 ## Profile and authentication
 

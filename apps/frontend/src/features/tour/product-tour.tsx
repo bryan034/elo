@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import Image from 'next/image';
-import { tourSteps, type TourStep } from './tour-steps';
+import type { TourStep } from './tour-steps';
 import '@/styles/tour.css';
 
 type Box = { top: number; left: number; width: number; height: number };
@@ -89,8 +89,8 @@ function Example({ kind }: { kind: NonNullable<TourStep['example']> }) {
  </div>;
 }
 
-export function ProductTour({ step, onBack, onNext, onSkip }: { step: number; onBack: () => void; onNext: () => void; onSkip: () => void }) {
- const { anchors, pose, title, body, next, example } = tourSteps[step];
+export function ProductTour({ steps, index, onBack, onNext, onSkip }: { steps: TourStep[]; index: number; onBack: () => void; onNext: () => void; onSkip: () => void }) {
+ const { id, anchors, pose, title, body, next, example } = steps[index];
  const titleId = useId(), bodyId = useId();
  const dialog = useRef<HTMLDialogElement>(null);
  const card = useRef<HTMLDivElement>(null);
@@ -101,11 +101,11 @@ export function ProductTour({ step, onBack, onNext, onSkip }: { step: number; on
  useEffect(() => {
   if (dialog.current && !dialog.current.open) dialog.current.showModal();
   heading.current?.focus({ preventScroll: true });
- }, [step]);
+ }, [id]);
 
  useLayoutEffect(() => {
   setLayout(anchor && card.current ? place(anchor, { width: card.current.offsetWidth, height: card.current.offsetHeight }) : null);
- }, [anchor, step]);
+ }, [anchor, id]);
 
  const position: CSSProperties | undefined = layout?.position && { position: 'fixed', margin: 0, ...layout.position };
 
@@ -116,13 +116,13 @@ export function ProductTour({ step, onBack, onNext, onSkip }: { step: number; on
   {layout && <div className="tour-spot" style={layout.spot} aria-hidden="true"/>}
   <div ref={card} className={`tour-card${layout?.sheetOnTop ? ' is-top' : ''}`} style={position}>
    <Image className="tour-pip" src={`/brand/pip-the-sprout.svg?pose=${pose}#${pose}`} alt="" width={88} height={88} unoptimized draggable={false}/>
-   <p className="tour-eyebrow">Step {step + 1} of {tourSteps.length}</p>
-   <div className="tour-progress" aria-hidden="true">{tourSteps.map((item, index) => <i key={item.title} className={index <= step ? 'on' : undefined}/>)}</div>
+   <p className="tour-eyebrow">Step {index + 1} of {steps.length}</p>
+   <div className="tour-progress" aria-hidden="true">{steps.map((item, position) => <i key={item.id} className={position <= index ? 'on' : undefined}/>)}</div>
    <h2 id={titleId} ref={heading} tabIndex={-1}>{title}</h2>
    <p id={bodyId}>{body}</p>
    {example && <Example kind={example}/>}
    <div className="tour-actions">
-    {step > 0 && <button type="button" className="btn ghost sm" onClick={onBack}>Back</button>}
+    {index > 0 && <button type="button" className="btn ghost sm" onClick={onBack}>Back</button>}
     <button type="button" className="btn pri sm" onClick={onNext}>{next}</button>
     <button type="button" className="tour-skip" onClick={onSkip}>Skip tour</button>
    </div>

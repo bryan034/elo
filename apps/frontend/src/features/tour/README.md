@@ -1,6 +1,6 @@
 # Pip's tour
 
-A seven-step guided walkthrough. Step copy, routes, mascot poses and highlight targets are in `tour-steps.ts`; the state and navigation are in `tour-provider.tsx`; the coach card is `product-tour.tsx`, styled by `src/styles/tour.css`. It calls no API of its own.
+A guided walkthrough of up to seven steps. Step copy, routes, mascot poses and highlight targets are in `tour-steps.ts`; the state and navigation are in `tour-provider.tsx`; the coach card is `product-tour.tsx`, styled by `src/styles/tour.css`.
 
 ## When it starts
 
@@ -8,6 +8,19 @@ A seven-step guided walkthrough. Step copy, routes, mascot poses and highlight t
 - **Replay:** **Give me a tour** on `/settings`.
 
 Finishing a first-run tour opens `/career-goal`; skipping it (button or Escape) opens `/dashboard`. A tour started from Settings returns to `/settings` either way.
+
+## Skipped steps
+
+Steps the account has already completed are left out, and "Step N of M" counts only the steps shown. The checks are in `tour-completion.ts` and are read-only:
+
+| Step | Left out when |
+|---|---|
+| Career Goal | a career goal is saved |
+| Skills Profile | it lists at least one skill |
+| Evaluation | a current saved Evaluation exists, or a saved one is being updated |
+| Roadmap | a roadmap is active |
+
+The introduction, Home and Pip chats steps always show. The checks run only while a tour is on its introduction; leaving it fixes the list of steps. A check that is still loading or has failed keeps its step.
 
 ## Highlights
 
