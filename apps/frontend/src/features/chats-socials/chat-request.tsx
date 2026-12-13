@@ -25,7 +25,7 @@ export function ChatRequest({ expert, token, credits, onClose, onSaved }: {
    event.preventDefault();
    if (!selected || !adult || credits < cost) return;
    void command.run({ expert_id: expert.id, slot_id: selected.id, slot_version: selected.version, duration_minutes: duration, question: question.trim(), adult_attested: true }, onSaved, cause => {
-    if (cause instanceof SocialsError && cause.status === 409) { setSlotId(''); slots.retry(); }
+    if (cause instanceof SocialsError && (cause.status === 409 || cause.code === 'invalid_slot')) { setSlotId(''); slots.retry(); }
    });
   }}>
    <fieldset disabled={command.busy}>

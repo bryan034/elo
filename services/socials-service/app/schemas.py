@@ -14,6 +14,7 @@ BookingStatus = Literal['submitting', 'requested', 'accepted', 'declined', 'expi
 Version = Annotated[int, Field(ge=1)]
 CAREER_ROLE_LIMIT = 160
 ApplicationStatus = Literal['none', 'draft', 'submitted', 'approved', 'declined', 'listed', 'inactive']
+Bio = Annotated[str, StringConstraints(strip_whitespace=True, max_length=260)]
 Experience = Annotated[int, Field(strict=True, ge=0, le=100)]
 WorkEmail = Annotated[str, StringConstraints(strip_whitespace=True, max_length=254, pattern=r'^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$')]
 Mobile = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r'^\+[1-9][0-9]{6,14}$')]
@@ -62,6 +63,8 @@ SKILLS = {item['id']: ChatSkill(id=item['id'], name=item['names'][0]) for item i
 
 
 class Expert(ExpertProfile):
+    bio: Bio
+    accepting: bool
     id: Identifier
     open_slots: int
     skills: list[ChatSkill]
@@ -154,6 +157,7 @@ class IncomingConnection(Connection):
 
 
 class Workspace(Suggestions):
+    operator: bool
     saved_expert_ids: list[Identifier]
     connections: list[Connection]
     incoming: list[IncomingConnection]
@@ -219,11 +223,8 @@ class ReadReceipt(Contract):
     updated: int
 
 
-class ApplicationDetails(ExpertProfile):
-    years_experience: Experience
+class DiscussionSkills(Contract):
     skill_ids: Annotated[list[str], Field(max_length=4)]
-    work_email: WorkEmail | None = None
-    mobile: Mobile | None = None
 
     @field_validator('skill_ids')
     @classmethod
@@ -231,6 +232,48 @@ class ApplicationDetails(ExpertProfile):
         if len(set(values)) != len(values) or any(value not in SKILLS for value in values):
             raise ValueError('Choose distinct skills from the list.')
         return values
+
+
+class WeeklyTime(Contract):
+    weekday: Annotated[int, Field(strict=True, ge=0, le=6)]
+    time: Annotated[str, StringConstraints(pattern=r'^(?:[01]\d|2[0-3]):(?:00|30)$')]
+
+    @field_validator('time')
+    @classmethod
+    def same_day(cls, value):
+        if value == '23:30':
+            raise ValueError('Choose a time that ends before midnight.')
+        return value
+
+
+class HostListing(Contract):
+    expert: Expert
+    active: bool
+    version: Annotated[int, Field(ge=0)]
+    weekly: WeeklyTime | None
+    skills: list[ChatSkill]
+
+
+class ListingMutation(Mutation):
+    expected_version: Annotated[int, Field(strict=True, ge=0)]
+
+
+class EditListing(ListingMutation, DiscussionSkills):
+    bio: Bio
+    years_experience: Experience
+
+
+class Availability(ListingMutation):
+    accepting: bool = Field(strict=True)
+    weekly: WeeklyTime | None
+
+
+class ApplicationDetails(ExpertProfile, DiscussionSkills):
+    years_experience: Experience
+    bio: Bio = ''
+    qualification: Annotated[str, StringConstraints(strip_whitespace=True, max_length=160)] = ''
+    work_email: WorkEmail | None = None
+    mobile: Mobile | None = None
 
     @field_validator('work_email', mode='before')
     @classmethod
@@ -297,6 +340,7 @@ class ApplicationQueueItem(Contract):
 
 
 class ReviewApplication(Contract):
+    skills: list[ChatSkill]
     account_id: Identifier
     version: Version
     status: Literal['submitted', 'approved', 'declined']

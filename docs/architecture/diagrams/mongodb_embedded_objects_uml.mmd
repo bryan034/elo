@@ -9,6 +9,8 @@ class ExpertDetails {
     +Integer years_experience
     +String linkedin_url?
     +String[] skill_ids
+    +String bio?
+    +String qualification?
     +String work_email?
     +String mobile?
 }
@@ -23,10 +25,16 @@ class ExpertAction {
     +String payload [digest]
     +String operator_id? [decisions only]
 }
+class WeeklyTime {
+    +Integer weekday
+    +String time
+}
+SocialsExpert *-- WeeklyTime : weekly
+SocialsExpert *-- ExpertAction : settings_change
 SocialsApplication *-- ExpertDetails : details
 SocialsApplication *-- EmailChallenge : challenge
 SocialsApplication *-- ExpertAction : last_action or decision
-note for ExpertDetails "Only public listing fields and canonical skill IDs are copied on approval. Work email and optional phone remain private."
+note for ExpertDetails "Only public listing fields and canonical skill IDs are copied on approval. Work email, qualifications and optional phone remain private."
 class StripeBilling {
     +String customer_id
     +Boolean livemode

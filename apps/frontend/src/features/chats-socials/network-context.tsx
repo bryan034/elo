@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { Expert, SocialsWorkspace } from '@/lib/api/socials';
 
-export type NetworkTab = 'discover' | 'connections' | 'messages' | 'coffee' | 'saved' | 'expert';
+export type NetworkTab = 'discover' | 'connections' | 'messages' | 'coffee' | 'saved' | 'expert' | 'review';
 
 export function networkPath(tab: NetworkTab, expertId?: string) {
  const params = new URLSearchParams();

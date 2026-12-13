@@ -8,7 +8,7 @@
 | Assessment | G01–G07 | Immutable Evaluations in `skill_gap_analyses`, comparison checkpoints, skill points from completed Roadmap tasks, and closing plans in `roadmap_assessments` |
 | Roadmap | R01-R09; E01-E07; T01-T06; A02-A04 | Study settings, consumed planning-input snapshots, milestones, timed sessions, progress history, self-reported outcomes, and proposed and applied revisions |
 | Jobs | No Jira stories yet | Live public Singapore listings from employer boards; private self-reported application snapshots, including user-supplied job links that Jobs never fetches |
-| Socials | Network with an Expert | Expert applications, operator review, approved and curated listings, bookmarks, member connections, private messaging, skill matching, bookable windows, credits, booking decisions, private follow-up and reports |
+| Socials | Network with an Expert | Expert applications, operator review, approved and curated listings, bookmarks, member connections, private messaging, career matching, weekly availability, bookable windows, credits, booking decisions, private follow-up and reports |
 | Dashboard | D01-D06 | No persistent domain records; aggregate responses |
 | Review | A01 orchestration; S01-S06 | Planned only: review state, pace analysis, schedules and approval preferences; no ASGI application, Compose service or gateway route |
 

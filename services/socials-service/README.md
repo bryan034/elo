@@ -30,6 +30,12 @@ All routes below are under `/api/v1/socials`.
 - `POST /bookings/{booking_id}/decision` accepts a pending request with an HTTPS meeting link or declines it and returns the held credits.
 - `POST /bookings/{booking_id}/reports` records a participant's report.
 
+## Expert inbox
+
+- `GET /expert/listing` reads the assigned expert's listing, skills, weekly time and version.
+- `PUT /expert/listing` edits their public bio, experience and discussion skills.
+- `PUT /expert/availability` pauses or resumes requests and sets an optional weekly coffee chat in Singapore time.
+
 ## Private messages
 
 - `GET /conversations` lists the viewer’s conversations, latest messages and unread flags.
@@ -43,6 +49,8 @@ All routes below are under `/api/v1/socials`.
 - `PATCH /bookings/{booking_id}/follow-up` updates the member's private prep and notes.
 
 ## Pilot operations
+
+Configured operators can open **Review applications** in Network with an Expert. Applicants can follow their review and revise a decline from **My profile**.
 
 - `GET /operator/expert-applications` lists up to 100 pending applications.
 - `GET /operator/expert-applications/{account_id}` returns the private review details.

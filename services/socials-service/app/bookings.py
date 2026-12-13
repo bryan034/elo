@@ -9,11 +9,12 @@ from elo_shared.runtime import Problem, digest
 from pymongo.errors import DuplicateKeyError
 
 from app.applications import Applications
+from app.listings import Listings, expert_view, require_accepting
 from app.matching import match_experts
 from app.messages import Messages
 from app.network import Network
 from app.schedules import RETRIES, Schedules, busy, save_revision, view_slot
-from app.schemas import SKILLS, Access, Booking, Expert, ExpertProfile, Report, ReportReceipt
+from app.schemas import Access, Booking, Report, ReportReceipt
 
 logger = logging.getLogger(__name__)
 UNPUBLISHED = ('submitting', 'slot_unavailable')
@@ -69,7 +70,8 @@ class Socials:
         self.wallets = database.wallets
         self.experts = database.experts
         self.applications = Applications(database)
-        self.schedules = Schedules(database.schedules)
+        self.schedules = Schedules(database.schedules, self.experts)
+        self.listings = Listings(self.experts, self.schedules)
         self.reports = database.reports
 
     def ensure_indexes(self):
@@ -87,7 +89,7 @@ class Socials:
 
     def put_expert(self, expert_id, command):
         expert = self.applications.put_expert(expert_id, command)
-        return self.expert_view(expert, len(self.schedules.open_slots([expert_id])))
+        return expert_view(expert, len(self.schedules.open_slots([expert])))
 
     def expert(self, expert_id, *, active=True, member_id=None):
         criteria = {'_id': expert_id}
@@ -122,13 +124,6 @@ class Socials:
                 return Access(access='enabled' if wallet['enabled'] else 'locked', credits=wallet['credits'])
         raise busy()
 
-    @staticmethod
-    def expert_view(expert, open_slots):
-        fields = {key: expert[key] for key in ExpertProfile.model_fields}
-        skills = [SKILLS[key] for key in expert.get('skill_ids', []) if key in SKILLS]
-        return Expert(id=expert['_id'], open_slots=open_slots, skills=skills, verified=expert.get('verified', False),
-                      years_experience=expert.get('years_experience'), **fields)
-
     def network_enabled(self, account):
         return account_type(account) == 'premium' and not self.wallets.find_one(
             {'_id': account['id'], 'enabled': False}, {'_id': 1},
@@ -145,17 +140,17 @@ class Socials:
         current = self.wallets.find_one({'_id': account_id})
         enabled = account_type(account) == 'premium' and (current is None or current['enabled'])
         wallet = current or new_wallet(account_id)
-        visible = {'active': True, 'account_id': {'$ne': account_id}}
-        experts = list(self.experts.find(visible).sort([('field', 1), ('name', 1)])) if enabled else []
-        counts = Counter(expert_id for expert_id, _ in self.schedules.open_slots(expert['_id'] for expert in experts))
-        suggestions = match_experts(experts, counts, goal if enabled else None)
+        experts = self.listings.directory(account_id, self.network) if enabled else []
+        counts = Counter(expert_id for expert_id, _ in self.schedules.open_slots(experts))
+        eligible = [expert for expert in experts if expert.get('accepting', True)]
+        suggestions = match_experts(eligible, counts, goal if enabled else None)
         status = self.applications.read(account_id, summary=True)
         host = status in ('approved', 'listed', 'inactive')
         return {
             **self.network.summary(account_id, [expert['_id'] for expert in experts], host),
             'access': 'enabled' if enabled else 'locked',
             'credits': wallet['credits'],
-            'experts': [self.expert_view(expert, counts[expert['_id']]) for expert in experts],
+            'experts': [expert_view(expert, counts[expert['_id']]) for expert in experts],
             **suggestions.model_dump(),
             'bookings': [booking_view(booking) for booking in reversed(wallet['bookings'])],
             'expert_inbox': host,
@@ -177,8 +172,8 @@ class Socials:
 
     def slots(self, account, expert_id):
         self.require_network(account)
-        self.expert(expert_id, member_id=account['id'])
-        return [view_slot(slot) for slot in order_by_time(slot for _, slot in self.schedules.open_slots([expert_id]))]
+        expert = self.expert(expert_id, member_id=account['id'])
+        return [view_slot(slot) for slot in order_by_time(slot for _, slot in self.schedules.open_slots([expert]))]
 
     def request_chat(self, account, command):
         self.require_network(account)
@@ -197,7 +192,8 @@ class Socials:
             if updated['credits'] < credits:
                 raise Problem('You need more chat credits for this duration.', 409, 'insufficient_credits')
             expert = self.expert(command.expert_id, member_id=account_id)
-            schedule, slot = self.schedules.find(str(command.slot_id))
+            require_accepting(expert)
+            schedule, slot = self.schedules.resolve(expert, command.slot_id)
             if schedule is None or schedule['expert_id'] != expert['_id'] or command.duration_minutes not in slot['durations']:
                 raise Problem('Choose a time and duration offered by this expert.', 422, 'invalid_slot')
             if slot['version'] != command.slot_version or slot['closed'] or slot['held_by'] is not None:
@@ -232,7 +228,7 @@ class Socials:
 
     def assigned(self, account_id):
         if self.experts.find_one({'account_id': account_id}, {'_id': 1}) is None:
-            raise Problem('A Chats & Socials expert account is required.', 403, 'expert_required')
+            raise Problem('An expert account is required.', 403, 'expert_required')
         return [
             booking_view(booking, for_expert=True)
             for booking in order_by_time(

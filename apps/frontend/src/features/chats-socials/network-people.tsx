@@ -42,6 +42,7 @@ function Bookmark({ expert }: { expert: Expert }) {
    setBusy(false);
   }
  }
+ if (!expert.accepting && !saved) return null;
  return <>
   <button type="button" className="network-bookmark" disabled={busy} onClick={toggle}
    aria-pressed={saved} aria-label={saved ? `Remove ${expert.name} from saved` : `Save ${expert.name}`}>
@@ -121,7 +122,9 @@ export function ExpertCard({ expert, reason, profile = false }: { expert: Expert
     <p className="small">{years === null ? expert.field : `${years === 0 ? 'Under 1 year' : years === 1 ? '1 year' : years + ' years'} of experience`}</p>
    </div>
    <Tags expert={expert}/>
+   {expert.bio && <p className="network-bio">{expert.bio}</p>}
    {reason && <p className="network-reason">{reason}</p>}
+   {!expert.accepting && <p className="small">Not taking new requests</p>}
    <div className="network-actions">
     <Connect expert={expert} withdraw={profile}/>
     <MessageLink expert={expert}/>

@@ -3,6 +3,7 @@ from uuid import uuid4
 from elo_shared.runtime import Problem, digest
 from pymongo.errors import DuplicateKeyError
 
+from app.listings import require_accepting
 from app.schedules import RETRIES, busy, save_revision
 from app.schemas import Connection, IncomingConnection
 
@@ -63,6 +64,8 @@ class Network:
         return {'saved': saved}
 
     def change(self, account, expert, command):
+        if command.action == 'request':
+            require_accepting(expert)
         pair = {'member_id': account['id'], 'expert_id': expert['_id']}
         for _ in range(RETRIES):
             previous = self.connections.find_one(pair)

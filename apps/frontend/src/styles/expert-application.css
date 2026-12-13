@@ -48,7 +48,23 @@
 .expert-preview { position: sticky; top: 22px; background: var(--mint-mist); gap: 14px; padding: 22px; overflow-wrap: anywhere; }
 .expert-preview h2 { font-size: 18px; font-weight: 600; }
 .expert-preview > p { margin: 0; font-size: 13px; }
-.expert-preview .socials-expert { box-shadow: none; }
+.expert-preview .network-card { box-shadow: none; }
+.expert-body textarea {
+ width: 100%;
+ min-width: 0;
+ resize: vertical;
+ color: var(--ink);
+ background: var(--white);
+ font: inherit;
+ font-weight: 400;
+ line-height: 1.5;
+ padding: 10px 12px;
+ border: 1px solid var(--field-line);
+ border-radius: 10px;
+}
+.expert-expand.text-link { border: 0; padding: 0; background: transparent; color: var(--forest); font-size: 13px; margin-top: 12px; }
+.expert-page .expert-steps .done span { color: var(--ink); }
+.network-card .network-bio { margin: 0; font-size: 14px; line-height: 1.55; color: var(--slate); white-space: pre-wrap; }
 .expert-inputs { display: grid; grid-template-columns: repeat(2,minmax(0, 1fr)); gap: 16px; }
 .expert-body label:not(.expert-attestation) { display: grid; gap: 7px; color: var(--ink); font-size: 14px; font-weight: 500; }
 .expert-body input:not([type=checkbox]) {

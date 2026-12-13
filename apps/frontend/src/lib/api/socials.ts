@@ -5,6 +5,7 @@ export type ChatStatus = 'submitting' | 'requested' | 'accepted' | 'declined' | 
 export type ChatSkill = { id: string; name: string };
 export type ApplicationStatus = 'none' | 'draft' | 'submitted' | 'approved' | 'declined' | 'listed' | 'inactive';
 export type ExpertDetails = {
+ bio: string; qualification: string;
  name: string; role: string; field: string; organisation: string; years_experience: number;
  linkedin_url: string | null; skill_ids: string[]; work_email: string | null; mobile: string | null;
 };
@@ -14,6 +15,7 @@ export type ExpertApplication = {
  challenge: WorkEmailChallenge | null; reason: string | null; skills: ChatSkill[];
 };
 export type Expert = {
+ bio: string; accepting: boolean;
  skills: ChatSkill[]; verified: boolean; years_experience: number | null;
  id: string; name: string; role: string; field: string; organisation: string; linkedin_url: string | null; open_slots: number;
 };
@@ -29,6 +31,7 @@ export type Connection = {
 };
 export type IncomingConnection = Connection & { member_name: string };
 export type SocialsWorkspace = {
+ operator: boolean;
  goal_role: string | null; goal_available: boolean; recommendations: ExpertMatch[];
  saved_expert_ids: string[]; connections: Connection[]; incoming: IncomingConnection[];
  access: 'enabled' | 'locked'; credits: number; experts: Expert[]; recommendation: Recommendation | null;
@@ -59,10 +62,11 @@ export const isList = <T>(value: unknown, check: (item: unknown) => item is T): 
 const isApplicationStatus = (value: unknown): value is ApplicationStatus => value === 'none' || value === 'draft'
  || value === 'submitted' || value === 'approved' || value === 'declined' || value === 'listed' || value === 'inactive';
 const isApplicationSummary = (value: unknown): value is { status: ApplicationStatus } => isObject(value) && isApplicationStatus(value.status);
-const isSkill = (value: unknown): value is ChatSkill => isObject(value) && typeof value.id === 'string' && typeof value.name === 'string';
+export const isSkill = (value: unknown): value is ChatSkill => isObject(value) && typeof value.id === 'string' && typeof value.name === 'string';
 export const isText = (value: unknown): value is string => typeof value === 'string';
 const isExperience = (value: unknown): value is number => isCount(value) && value <= 100;
-const isDetails = (value: unknown): value is ExpertDetails => isObject(value) && isText(value.name) && isText(value.role)
+export const isDetails = (value: unknown): value is ExpertDetails => isObject(value) && isText(value.bio) && isText(value.qualification)
+ && isText(value.name) && isText(value.role)
  && isText(value.field) && isText(value.organisation) && isExperience(value.years_experience)
  && (value.linkedin_url === null || isLink(value.linkedin_url)) && isList(value.skill_ids, isText) && value.skill_ids.length <= 4
  && (value.work_email === null || isText(value.work_email)) && (value.mobile === null || isText(value.mobile));
@@ -72,7 +76,8 @@ const isApplication = (value: unknown): value is ExpertApplication => isObject(v
  && isCount(value.version) && (value.details === null ? !['draft', 'declined', 'submitted'].includes(value.status) : isDetails(value.details))
  && typeof value.email_verified === 'boolean' && (value.challenge === null || isChallenge(value.challenge))
  && (value.reason === null || isText(value.reason)) && isList(value.skills, isSkill);
-const isExpert = (value: unknown): value is Expert => isObject(value) && typeof value.id === 'string' && typeof value.name === 'string'
+export const isExpert = (value: unknown): value is Expert => isObject(value) && isText(value.bio) && typeof value.accepting === 'boolean'
+ && typeof value.id === 'string' && typeof value.name === 'string'
  && typeof value.role === 'string' && typeof value.field === 'string' && typeof value.organisation === 'string'
  && (value.linkedin_url === null || isLink(value.linkedin_url)) && isCount(value.open_slots)
  && isList(value.skills, isSkill) && typeof value.verified === 'boolean' && (value.years_experience === null || isExperience(value.years_experience));
@@ -88,7 +93,7 @@ const isMatch = (value: unknown): value is ExpertMatch => isObject(value) && isT
 const isConnection = (value: unknown): value is Connection => isObject(value) && isText(value.id) && isText(value.expert_id)
  && isCount(value.version) && isText(value.status) && ['pending', 'connected', 'withdrawn', 'declined'].includes(value.status);
 const isIncoming = (value: unknown): value is IncomingConnection => isConnection(value) && 'member_name' in value && isText(value.member_name);
-const isWorkspace = (value: unknown): value is SocialsWorkspace => isObject(value)
+const isWorkspace = (value: unknown): value is SocialsWorkspace => isObject(value) && typeof value.operator === 'boolean'
  && (value.goal_role === null || isText(value.goal_role)) && typeof value.goal_available === 'boolean'
  && isList(value.recommendations, isMatch) && value.recommendations.length <= 3
  && isList(value.saved_expert_ids, isText) && isList(value.connections, isConnection) && isList(value.incoming, isIncoming)

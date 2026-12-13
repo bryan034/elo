@@ -57,9 +57,10 @@ and receives a fresh version after its first save. Refresh on a stale write.
 1. Read `GET /expert-application`. Use the supplied registry of skill IDs
    and names. Save `details` with `PUT /expert-application`. Public fields
    are name, role, field, organisation, years of experience, optional LinkedIn
-   profile and zero to four distinct skills. Private fields are work email
-   and an optional international mobile number for backup chat contact.
-   Both can be omitted on the first step. The regular Profile is unchanged.
+   profile, optional bio and zero to four distinct skills. Private fields
+   are work email, optional qualifications and an optional international
+   mobile number for backup chat contact. All private fields can be omitted
+   on the first step. The regular Profile is unchanged.
 2. Save the work email and request `POST /expert-application/work-email/code`.
    Profile validates the employer address, checks personal-mail domains and
    controls delivery, expiry and rate limits. Send the returned `challenge_id`
@@ -74,7 +75,9 @@ and receives a fresh version after its first save. Refresh on a stale write.
 
 ## Operator review
 
-Use the same operator permissions as the rest of the pilot. The queue
+The workspace sets `operator` for configured team accounts. The Review
+applications tab and all review reads and writes use the same operator
+permissions as the rest of the pilot. The queue
 `GET /operator/expert-applications` shows up to 100 oldest submissions first,
 excluding the operator's own application. It includes no private contact
 fields. Read `GET /operator/expert-applications/{account_id}` for review.
@@ -86,8 +89,9 @@ Send the reviewed version and a fresh mutation ID to
 `POST /operator/expert-applications/{account_id}/decision`. Use
 `decision: approve` to get an `expert_id` for publishing slots. A decline
 requires `decision: decline` and a short applicant-facing `reason`. A reviewer
-cannot decide their own application. Approved listings become bookable only
-when an operator publishes a window. The pilot does not pay hosts.
+cannot decide their own application. Approval adds an inbox and a verified
+listing to the applicant's existing account. An expert can offer weekly
+chats or an operator can publish individual windows. The pilot does not pay hosts.
 
 The private `expert_applications` record uses the account ID as its key.
 An indexed queue orders submitted snapshots by time and account. One
@@ -114,6 +118,24 @@ Deactivation removes the backup mobile number before hiding an approved
 listing. If the second write fails, retry the deactivation. Reactivating a
 listing does not restore its old number. Private detail reads also discard
 any stale number for an inactive listing.
+
+## Expert inbox and availability
+
+`GET /expert/listing` identifies the listing from the signed-in account.
+Only the assigned, active host can write settings, using `expected_version`
+and a UUID `mutation_id`. `PUT /expert/listing` updates bio, experience and
+discussion skills. Reviewed identity, organisation, verification and the
+private application remain unchanged.
+
+`PUT /expert/availability` sets `accepting` and an optional `weekly` rule.
+A pause blocks new requests and hides discovery matches. Existing connections,
+pending requests and booked appointments remain available. Set `weekly` to
+null to remove the recurring offer. Otherwise send a weekday (Monday 0 through
+Sunday 6) and a half-hour start from 00:00 to 23:00 Singapore time. The next
+four weekly 30-minute windows are calculated on read. Existing appointments
+and manual windows take precedence. Each recurring time has a stable ID and
+joins the normal schedule and credit flow on request. Recovery rechecks the
+current offer before claiming an unheld time and honours existing holds.
 
 ## Discovery and connections
 

@@ -114,7 +114,7 @@ def test_member_and_expert_flow_privacy_and_reports(stack):
     expert(client)
     offer = slot(client)
     upstream.premium.remove(OWNER)
-    assert workspace(client) == {'saved_expert_ids': [], 'connections': [], 'incoming': [],
+    assert workspace(client) == {'operator': False, 'saved_expert_ids': [], 'connections': [], 'incoming': [],
                                  'access': 'locked', 'credits': 0, 'experts': [], 'recommendation': None,
                                  'goal_role': None, 'goal_available': False, 'recommendations': [],
                                  'bookings': [], 'expert_inbox': False, 'expert_application_status': 'none'}

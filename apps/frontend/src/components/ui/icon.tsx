@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 const paths: Record<string, ReactNode> = {
+ edit: <path d="M4 16.5 16.7 3.8a2.5 2.5 0 0 1 3.5 3.5L7.5 20 3 21zM14 6.5l3.5 3.5"/>,
  message: <path d="M21 11.5a9 9 0 0 1-9.5 9c-1.4 0-2.7-.3-4-.9L3 21l1.5-4.6A9 9 0 1 1 21 11.5Z"/>,
  compass: <><circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5Z"/></>,
  filter: <path d="M3 6h3m4 0h11M3 18h11m4 0h3M8 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM16 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/>,

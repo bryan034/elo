@@ -10,9 +10,10 @@ const empty = { field: '', skill: '' };
 
 function FilterDialog({ filters, apply, close }: { filters: Filters; apply: (value: Filters) => void; close: () => void }) {
  const { data } = useNetwork();
+ const experts = data.experts.filter(item => item.accepting);
  const [selection, setSelection] = useState(filters);
- const fields = Array.from(new Set(data.experts.map(item => item.field))).sort();
- const skills = Array.from(new Map(data.experts.flatMap(item => item.skills.map(skill => [skill.id, skill.name] as const)))).sort((a, b) => a[1].localeCompare(b[1]));
+ const fields = Array.from(new Set(experts.map(item => item.field))).sort();
+ const skills = Array.from(new Map(experts.flatMap(item => item.skills.map(skill => [skill.id, skill.name] as const)))).sort((a, b) => a[1].localeCompare(b[1]));
  return <ChatDialog title="Filter experts" busy={false} close={close}>
   <form className="socials-form network-filters" onSubmit={event => { event.preventDefault(); apply(selection); }}>
    <label>Field<select value={selection.field} onChange={event => setSelection({ ...selection, field: event.target.value })}>
@@ -31,6 +32,7 @@ function FilterDialog({ filters, apply, close }: { filters: Filters; apply: (val
 
 export function Discover() {
  const { data } = useNetwork();
+ const experts = data.experts.filter(item => item.accepting);
  const [query, setQuery] = useState('');
  const [filters, setFilters] = useState(empty);
  const [filtering, setFiltering] = useState(false);
@@ -39,7 +41,7 @@ export function Discover() {
  const count = Number(!!field) + Number(!!skill);
  const active = Boolean(text || count);
  const recommended = new Set(active ? [] : data.recommendations.map(item => item.expert_id));
- const filtered = data.experts.filter(item => !recommended.has(item.id)
+ const filtered = experts.filter(item => !recommended.has(item.id)
   && (!field || item.field === field) && (!skill || item.skills.some(topic => topic.id === skill))
   && [item.name, item.role, item.organisation, item.field, ...item.skills.map(topic => topic.name)].join(' ').toLowerCase().includes(text));
 
@@ -54,7 +56,7 @@ export function Discover() {
     </div>
    </div>
    {active && <div className="network-actions network-results">
-    <span role="status">{filtered.length} {filtered.length === 1 ? 'expert' : 'experts'}{field && ' · ' + field}{skill && ' · ' + data.experts.flatMap(item => item.skills).find(item => item.id === skill)?.name}</span>
+    <span role="status">{filtered.length} {filtered.length === 1 ? 'expert' : 'experts'}{field && ' · ' + field}{skill && ' · ' + experts.flatMap(item => item.skills).find(item => item.id === skill)?.name}</span>
     <button type="button" className="text-link" onClick={() => { setFilters(empty); setQuery(''); }}>Clear filters</button>
    </div>}
    {filtered.length ? <div className="network-rows">{filtered.map(item => <ExpertRow key={item.id} expert={item} mode="browse"/>)}</div>

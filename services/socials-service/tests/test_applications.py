@@ -19,6 +19,7 @@ SUBMIT = APPLY + '/submit'
 REVIEWS = '/operator/expert-applications'
 DECIDE = f'{REVIEWS}/{OWNER}/decision'
 DETAILS = {
+    'bio': 'I can review your SQL project.', 'qualification': 'Private qualification for review',
     'name': 'Example Applicant', 'role': 'Data Analyst', 'field': 'Analytics', 'organisation': 'Example Studio',
     'linkedin_url': 'https://www.linkedin.com/in/synthetic-applicant', 'years_experience': 4,
     'skill_ids': ['language.sql', 'tool.power_bi'], 'work_email': 'applicant@studio.example', 'mobile': '+6590000000',
@@ -84,7 +85,7 @@ def profile_command(account_id=OWNER, **changes):
 
 
 def assert_private(payload):
-    for value in ('mobile', 'work_email', 'challenge_id', 'verification_id', DETAILS['work_email'], DETAILS['mobile']):
+    for value in ('mobile', 'work_email', 'qualification', DETAILS['qualification'], 'challenge_id', 'verification_id', DETAILS['work_email'], DETAILS['mobile']):
         assert value not in str(payload)
 
 

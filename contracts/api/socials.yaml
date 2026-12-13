@@ -98,6 +98,303 @@
         ]
       }
     },
+    "/api/v1/socials/expert/listing": {
+      "get": {
+        "summary": "Own Listing",
+        "operationId": "own_listing_api_v1_socials_expert_listing_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostListing"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Edit Listing",
+        "operationId": "edit_listing_api_v1_socials_expert_listing_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditListing"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostListing"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/socials/expert/availability": {
+      "put": {
+        "summary": "Set Availability",
+        "operationId": "set_availability_api_v1_socials_expert_availability_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Availability"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostListing"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/socials/expert-application/status": {
       "get": {
         "summary": "Expert Application Status",
@@ -3227,6 +3524,14 @@
       },
       "ApplicationDetails": {
         "properties": {
+          "skill_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "title": "Skill Ids"
+          },
           "name": {
             "type": "string",
             "maxLength": 120,
@@ -3270,13 +3575,17 @@
             "minimum": 0.0,
             "title": "Years Experience"
           },
-          "skill_ids": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "maxItems": 4,
-            "title": "Skill Ids"
+          "bio": {
+            "type": "string",
+            "maxLength": 260,
+            "title": "Bio",
+            "default": ""
+          },
+          "qualification": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Qualification",
+            "default": ""
           },
           "work_email": {
             "anyOf": [
@@ -3307,12 +3616,12 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "skill_ids",
           "name",
           "role",
           "field",
           "organisation",
-          "years_experience",
-          "skill_ids"
+          "years_experience"
         ],
         "title": "ApplicationDetails"
       },
@@ -3487,6 +3796,43 @@
           "skills"
         ],
         "title": "ApplicationView"
+      },
+      "Availability": {
+        "properties": {
+          "mutation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Mutation Id"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Version"
+          },
+          "accepting": {
+            "type": "boolean",
+            "title": "Accepting"
+          },
+          "weekly": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeeklyTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mutation_id",
+          "expected_version",
+          "accepting",
+          "weekly"
+        ],
+        "title": "Availability"
       },
       "Booking": {
         "properties": {
@@ -3910,6 +4256,49 @@
         ],
         "title": "DirectMessage"
       },
+      "EditListing": {
+        "properties": {
+          "skill_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "title": "Skill Ids"
+          },
+          "mutation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Mutation Id"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Version"
+          },
+          "bio": {
+            "type": "string",
+            "maxLength": 260,
+            "title": "Bio"
+          },
+          "years_experience": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Years Experience"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "skill_ids",
+          "mutation_id",
+          "expected_version",
+          "bio",
+          "years_experience"
+        ],
+        "title": "EditListing"
+      },
       "EmailChallenge": {
         "properties": {
           "challenge_id": {
@@ -4009,6 +4398,15 @@
             ],
             "title": "Linkedin Url"
           },
+          "bio": {
+            "type": "string",
+            "maxLength": 260,
+            "title": "Bio"
+          },
+          "accepting": {
+            "type": "boolean",
+            "title": "Accepting"
+          },
           "id": {
             "type": "string",
             "maxLength": 128,
@@ -4052,6 +4450,8 @@
           "role",
           "field",
           "organisation",
+          "bio",
+          "accepting",
           "id",
           "open_slots",
           "skills",
@@ -4199,6 +4599,49 @@
           "notes"
         ],
         "title": "FollowUp"
+      },
+      "HostListing": {
+        "properties": {
+          "expert": {
+            "$ref": "#/components/schemas/Expert"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Version"
+          },
+          "weekly": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeeklyTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/ChatSkill"
+            },
+            "type": "array",
+            "title": "Skills"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expert",
+          "active",
+          "version",
+          "weekly",
+          "skills"
+        ],
+        "title": "HostListing"
       },
       "IncomingConnection": {
         "properties": {
@@ -4470,6 +4913,13 @@
       },
       "ReviewApplication": {
         "properties": {
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/ChatSkill"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
           "account_id": {
             "type": "string",
             "maxLength": 128,
@@ -4535,6 +4985,7 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "skills",
           "account_id",
           "version",
           "status",
@@ -4737,6 +5188,28 @@
         ],
         "title": "VerifyEmail"
       },
+      "WeeklyTime": {
+        "properties": {
+          "weekday": {
+            "type": "integer",
+            "maximum": 6.0,
+            "minimum": 0.0,
+            "title": "Weekday"
+          },
+          "time": {
+            "type": "string",
+            "pattern": "^(?:[01]\\d|2[0-3]):(?:00|30)$",
+            "title": "Time"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "weekday",
+          "time"
+        ],
+        "title": "WeeklyTime"
+      },
       "Workspace": {
         "properties": {
           "goal_role": {
@@ -4773,6 +5246,10 @@
             "type": "array",
             "maxItems": 3,
             "title": "Recommendations"
+          },
+          "operator": {
+            "type": "boolean",
+            "title": "Operator"
           },
           "saved_expert_ids": {
             "items": {
@@ -4849,6 +5326,7 @@
           "goal_available",
           "recommendation",
           "recommendations",
+          "operator",
           "saved_expert_ids",
           "connections",
           "incoming",

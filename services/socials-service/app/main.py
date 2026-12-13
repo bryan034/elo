@@ -15,10 +15,11 @@ from pymongo.errors import PyMongoError
 from starlette.concurrency import run_in_threadpool
 
 from app.bookings import Socials
+from app.listings import require_accepting
 from app.schemas import (
     Access, AccessUpdate, ApplicationDecision, ApplicationMutation, ApplicationQueueItem, ApplicationSummary,
-    ApplicationView, Booking, Bookmark, ChangeConnection, Connection, DecideApplication, DecideChat,
-    Conversation, DecideConnection, DirectMessage, Expert, ExpertUpdate, FollowUp, Identifier, IncomingConnection,
+    ApplicationView, Availability, Booking, Bookmark, ChangeConnection, Connection, DecideApplication, DecideChat,
+    Conversation, DecideConnection, DirectMessage, EditListing, Expert, ExpertUpdate, FollowUp, HostListing, Identifier, IncomingConnection,
     MessageId, MessagePage, ReadMessages, ReadReceipt, Report, SendMessage,
     ReportCreate, ReportReceipt, RequestChat, ReviewApplication, SaveApplication, Slot, SlotCreate,
     SubmitApplication, VerifyEmail, Workspace,
@@ -142,7 +143,20 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
                     raise
             except TimeoutError:
                 pass
-        return await run_in_threadpool(socials.workspace, account, goal)
+        result = await run_in_threadpool(socials.workspace, account, goal)
+        return {**result, 'operator': account['id'] in request.app.state.operators}
+
+    @app.get(f'{PREFIX}/expert/listing', response_model=HostListing)
+    def own_listing(account: Account, socials: Store):
+        return socials.listings.mine(account['id'])
+
+    @app.put(f'{PREFIX}/expert/listing', response_model=HostListing)
+    def edit_listing(command: EditListing, account: Account, socials: Store):
+        return socials.listings.mine(account['id'], command)
+
+    @app.put(f'{PREFIX}/expert/availability', response_model=HostListing)
+    def set_availability(command: Availability, account: Account, socials: Store):
+        return socials.listings.mine(account['id'], command)
 
     @app.get(f'{APPLICATION}/status', response_model=ApplicationSummary)
     def expert_application_status(account: Account, socials: Store):
@@ -172,7 +186,9 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
 
     @app.put(f'{PREFIX}/experts/{{expert_id}}/saved', response_model=Bookmark, responses=NETWORK_ERRORS)
     def save_expert(expert_id: Identifier, command: Bookmark, account: Account, socials: Store):
-        socials.network_expert(account, expert_id)
+        expert = socials.network_expert(account, expert_id)
+        if command.saved:
+            require_accepting(expert)
         return socials.network.save(account['id'], expert_id, command.saved)
 
     @app.post(f'{PREFIX}/experts/{{expert_id}}/connection', response_model=Connection, responses=NETWORK_ERRORS)

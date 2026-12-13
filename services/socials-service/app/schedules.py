@@ -1,5 +1,7 @@
+from collections import defaultdict
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
+from uuid import NAMESPACE_URL, uuid5
 from zoneinfo import ZoneInfo
 
 from elo_shared.runtime import Problem
@@ -36,9 +38,31 @@ def view_slot(slot):
     return Slot(id=slot['id'], version=slot['version'], starts_at=slot['starts_at'], durations=slot['durations'])
 
 
+def weekly_times(expert, now):
+    rule = expert.get('weekly')
+    if not rule or not expert.get('accepting', True):
+        return {}
+    local = now.astimezone(SINGAPORE)
+    hour, minute = map(int, rule['time'].split(':'))
+    first = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    first += timedelta(days=(rule['weekday'] - local.weekday()) % 7)
+    if first <= local:
+        first += timedelta(weeks=1)
+    slots = {}
+    for week in range(4):
+        start = (first + timedelta(weeks=week)).astimezone(UTC)
+        slot_id = str(uuid5(NAMESPACE_URL, f"elo:weekly:{expert['_id']}:{start.isoformat()}"))
+        slots[slot_id] = {
+            'id': slot_id, 'version': 1, 'starts_at': start, 'ends_at': start + timedelta(minutes=30),
+            'durations': [30], 'weekly': True,
+        }
+    return slots
+
+
 class Schedules:
-    def __init__(self, collection):
+    def __init__(self, collection, experts):
         self.collection = collection
+        self.experts = experts
 
     def ensure_indexes(self):
         self.collection.create_index('slots.id', unique=True)
@@ -54,19 +78,45 @@ class Schedules:
     def slot(schedule, slot_id):
         return next(slot for slot in schedule['slots'] if slot['id'] == slot_id)
 
-    def open_slots(self, expert_ids):
+    def open_slots(self, experts):
         now = datetime.now(UTC)
+        by_id = {item['_id']: item for item in experts if item['active'] and item.get('accepting', True)}
+        if not by_id:
+            return []
         schedules = self.collection.find({
-            'expert_id': {'$in': list(expert_ids)},
+            'expert_id': {'$in': list(by_id)},
             'date': {'$gte': now.astimezone(SINGAPORE).date().isoformat()},
         })
-        return [
-            (schedule['expert_id'], slot)
-            for schedule in schedules for slot in schedule['slots']
-            if slot['starts_at'] > now and not slot['closed'] and slot['held_by'] is None
-        ]
+        stored = defaultdict(list)
+        for schedule in schedules:
+            stored[schedule['expert_id']].extend(schedule['slots'])
+        offers = []
+        for expert_id, expert in by_id.items():
+            weekly = weekly_times(expert, now)
+            for slot in stored[expert_id]:
+                if slot.get('weekly') and slot['id'] not in weekly:
+                    continue
+                if slot['starts_at'] > now and not slot['closed'] and slot['held_by'] is None:
+                    offers.append((expert_id, slot))
+            for candidate in weekly.values():
+                if not any(slot['starts_at'] < candidate['ends_at'] and candidate['starts_at'] < slot['ends_at']
+                           for slot in stored[expert_id]):
+                    offers.append((expert_id, candidate))
+        return offers
 
-    def publish(self, expert_id: str, command: SlotCreate) -> Slot:
+    def resolve(self, expert, slot_id):
+        slot_id = str(slot_id)
+        weekly = weekly_times(expert, datetime.now(UTC))
+        schedule, slot = self.find(slot_id)
+        if slot and slot.get('weekly') and slot_id not in weekly:
+            raise Problem('This time is unavailable. Choose another time.', 409, 'slot_unavailable')
+        if not slot and slot_id in weekly:
+            command = SlotCreate(mutation_id=slot_id, starts_at=weekly[slot_id]['starts_at'], durations=(30,))
+            self.publish(expert['_id'], command, weekly=True)
+            return self.find(slot_id)
+        return schedule, slot
+
+    def publish(self, expert_id: str, command: SlotCreate, *, weekly=False) -> Slot:
         starts_at = command.starts_at.astimezone(UTC)
         ends_at = starts_at + timedelta(minutes=max(command.durations))
         date = starts_at.astimezone(SINGAPORE).date()
@@ -90,11 +140,16 @@ class Schedules:
             }
             if any(slot['id'] == slot_id for slot in updated['slots']):
                 continue
-            if any(slot['starts_at'] < ends_at and starts_at < slot['ends_at'] for slot in updated['slots']):
-                raise Problem('This window overlaps an existing appointment.', 409, 'slot_overlap')
+            overlaps = [slot for slot in updated['slots'] if slot['starts_at'] < ends_at and starts_at < slot['ends_at']]
+            if overlaps:
+                expert = self.experts.find_one({'_id': expert_id})
+                current = weekly_times(expert, datetime.now(UTC)) if expert else {}
+                if any(not slot.get('weekly') or slot['held_by'] or slot['id'] in current for slot in overlaps):
+                    raise Problem('This window overlaps an existing appointment.', 409, 'slot_overlap')
+                updated['slots'] = [slot for slot in updated['slots'] if slot not in overlaps]
             new_slot = {
                 'id': slot_id, 'version': 1, 'starts_at': starts_at, 'ends_at': ends_at,
-                'durations': list(command.durations), 'closed': False, 'held_by': None,
+                'durations': list(command.durations), 'weekly': weekly, 'closed': False, 'held_by': None,
             }
             updated['slots'].append(new_slot)
             if save_revision(self.collection, previous, updated):
@@ -114,6 +169,14 @@ class Schedules:
             updated = deepcopy(schedule)
             next_slot = self.slot(updated, slot['id'])
             next_slot['version'] += 1
+            expert = self.experts.find_one({
+                '_id': booking['expert_id'], 'account_id': booking['expert_account_id'],
+                'active': True, 'accepting': {'$ne': False},
+            })
+            if not expert or (slot.get('weekly') and slot['id'] not in weekly_times(expert, datetime.now(UTC))):
+                if save_revision(self.collection, schedule, updated):
+                    return False
+                continue
             next_slot['held_by'] = booking['id']
             if save_revision(self.collection, schedule, updated, condition={'$gt': [starts_at, '$$NOW']}):
                 return True

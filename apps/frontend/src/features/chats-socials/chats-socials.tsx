@@ -14,6 +14,8 @@ import { ChatRequest } from './chat-request';
 import { Discover } from './discover';
 import { Messages } from './messages';
 import { useConversations } from './use-messages';
+import { ExpertListing } from './expert-listing';
+import { ExpertReviews } from './expert-reviews';
 import { ApplyLink } from './expert-entry';
 import { NetworkContext, networkPath, useNetwork, type NetworkTab } from './network-context';
 import { Contacts, ExpertRow, MemberRequests, ProfileDialog } from './network-people';
@@ -22,16 +24,10 @@ import '@/styles/chats-socials.css';
 import '@/styles/network-directory.css';
 
 function ExpertInbox({ report }: { report: (booking: ChatBooking) => void }) {
- const { token, data, refresh, refreshInbox } = useNetwork();
+ const { token, refreshInbox } = useNetwork();
  const inbox = useSection(loadExpertInbox, token);
  useEffect(refreshInbox, [refreshInbox]);
- return <section aria-labelledby="expert-inbox" className="network-stack">
-  <div className="network-split">
-   <h2 id="expert-inbox">Expert inbox</h2>
-   <button type="button" className="btn ghost sm" onClick={() => { refresh(); refreshInbox(); inbox.retry(); }}><Icon name="refresh"/>Refresh requests</button>
-  </div>
-  {data.expert_application_status === 'approved' && <p className="socials-notice">Your application is approved. Members can request a chat once the elo team publishes your available times.</p>}
-  {data.expert_application_status === 'inactive' && <p className="socials-notice">Your listing is paused. You can still manage existing bookings.</p>}
+ return <ExpertListing reload={inbox.retry}>
   <MemberRequests/>
   <section><h3>Coffee chat requests</h3>
    {inbox.state.status === 'loading' && <CardSkeleton label="Loading requests"/>}
@@ -40,7 +36,7 @@ function ExpertInbox({ report }: { report: (booking: ChatBooking) => void }) {
     {inbox.state.data.map(booking => <ExpertBooking key={`${booking.id}:${booking.version}`} booking={booking} token={token} saved={inbox.retry} report={() => report(booking)}/>)}
    </div> : <p className="network-empty">Your coffee chat requests will appear here.</p>)}
   </section>
- </section>;
+ </ExpertListing>;
 }
 
 function CoffeeChats({ report }: { report: (booking: ChatBooking) => void }) {
@@ -79,6 +75,7 @@ function tabs(data: SocialsWorkspace, unread: number) {
  if (member) items.push({ id: 'saved', label: 'Saved', icon: 'bookmark' });
  if (data.expert_inbox) items.push({ id: 'expert', label: 'Expert inbox', compact: 'Inbox', icon: 'brief',
   count: data.incoming.filter(item => item.status === 'pending').length });
+ if (data.operator) items.push({ id: 'review', label: 'Review applications', compact: 'Review', icon: 'lock' });
  return items;
 }
 
@@ -132,6 +129,7 @@ function Network({ token, premium, data, refresh }: { token: string; premium: bo
    {tab === 'messages' && <Messages inbox={conversations}/>}
    {tab === 'coffee' && <CoffeeChats report={setReport}/>}
    {tab === 'expert' && <ExpertInbox report={setReport}/>}
+   {tab === 'review' && data.operator && <ExpertReviews/>}
   </div>
   {selected && !booking && <ProfileDialog expert={selected} close={close}/>}
   {booking && data.access === 'enabled' && <ChatRequest expert={booking} token={token} credits={data.credits} onClose={() => setBooking(null)} onSaved={chat => {

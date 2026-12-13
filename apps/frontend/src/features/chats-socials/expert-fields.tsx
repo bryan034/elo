@@ -22,11 +22,9 @@ export function ListingPreview({ values, skills }: { values: ExpertForm; skills:
  };
  return <aside className="expert-preview" aria-labelledby="listing-title">
   <h2 id="listing-title">What members will see</h2>
-  <article className="card socials-expert">
-   <ExpertIdentity person={person}/>
-   {values.linkedin_url.trim() && <span className="small">LinkedIn · {values.linkedin_url.trim()}</span>}
-  </article>
-  <p>Once approved, your listing will show a work email badge. Your email address and mobile number stay private.</p>
+  <ExpertIdentity person={person}/>
+  {values.linkedin_url.trim() && <span className="small">LinkedIn · {values.linkedin_url.trim()}</span>}
+  <p>Once approved, your listing will show a work email badge. Your email, mobile number and qualifications stay private.</p>
  </aside>;
 }
 
@@ -40,7 +38,6 @@ function validLinkedIn(value: string) {
 }
 
 export function AboutFields({ values, update, skills }: Fields & { skills: ChatSkill[] }) {
- const selected = values.skill_ids;
  return <>
   <div className="expert-inputs">
    {publicFields.map(([id, label, placeholder]) => <label key={id}>{label}
@@ -60,20 +57,39 @@ export function AboutFields({ values, update, skills }: Fields & { skills: ChatS
      }}/>
    </label>
   </div>
-  <fieldset className="expert-topics">
+  <DiscussionSkills skills={skills} selected={values.skill_ids} select={skill_ids => update({ skill_ids })}/>
+  <BioField value={values.bio} change={bio => update({ bio })}/>
+  <label>Qualifications or certifications (optional)
+   <input maxLength={160} value={values.qualification} placeholder="Only the elo team will see this" onChange={event => update({ qualification: event.target.value })}/>
+  </label>
+ </>;
+}
+
+export function BioField({ value, change }: { value: string; change: (value: string) => void }) {
+ return <label>How can you help members?
+  <textarea rows={3} maxLength={260} value={value} placeholder="I can review your first SQL project and help you explain your findings." onChange={event => change(event.target.value)}/>
+ </label>;
+}
+
+export function DiscussionSkills({ skills, selected, select }: { skills: ChatSkill[]; selected: string[]; select: (ids: string[]) => void }) {
+ const [expanded, setExpanded] = useState(false);
+ const visible = expanded ? skills : skills.filter((item, index) => index < 12 || selected.includes(item.id));
+ return <fieldset className="expert-topics">
    <legend>What can you talk about?</legend>
    <div><p>Choose up to four skills to help members find you.</p><span aria-live="polite">{selected.length} of 4</span></div>
    <div className="expert-choices">
-    {skills.map(skill => {
+    {visible.map(skill => {
      const active = selected.includes(skill.id);
      return <button key={skill.id} type="button" aria-pressed={active} disabled={!active && selected.length >= 4}
-      onClick={() => update({ skill_ids: active ? selected.filter(id => id !== skill.id) : [...selected, skill.id] })}>
+      onClick={() => select(active ? selected.filter(id => id !== skill.id) : [...selected, skill.id])}>
       {active && <span aria-hidden="true">✓</span>}{skill.name}
      </button>;
     })}
    </div>
-  </fieldset>
- </>;
+   {skills.length > 12 && <button type="button" className="text-link expert-expand" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+    {expanded ? 'Show fewer skills' : `Show all ${skills.length} skills`}
+   </button>}
+  </fieldset>;
 }
 
 type Challenge = NonNullable<ExpertApplication['challenge']>;

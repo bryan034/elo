@@ -14,12 +14,14 @@ import { AboutFields, CodeField, ContactFields, hasLongPrefill, ListingPreview }
 import { detailsOf, initialValues, useExpertApplication, type ExpertForm } from './use-expert-application';
 import '@/styles/chats-socials.css';
 import '@/styles/expert-application.css';
+import '@/styles/expert-network.css';
+import '@/styles/network-directory.css';
 
 type Applicant = { token: string; name: string; employment: Profile['employment'] };
 type Step = 1 | 2 | 3;
 const steps = ['About you', 'Work email', 'Review'];
 const descriptions = [
- 'Continuing saves a draft of your listing. Your regular profile won’t change.',
+ 'Tell members what you do and how you can help. Your regular profile won’t change.',
  'We’ll send a code to your work email. The elo team will review your role and organisation.',
  'Check your listing and private details before sending them to the elo team.',
 ];
@@ -49,7 +51,7 @@ function ApplicationResult({ saved, refresh }: { saved: ExpertApplication; refre
   <h1 tabIndex={-1} autoFocus>{waiting ? 'Application under review' : inactive ? 'Expert listing paused' : saved.status === 'approved' ? 'Your application is approved' : 'You’re already an expert'}</h1>
   <p>{waiting ? 'Your work email is verified. The elo team will review your details before your listing goes live. You can check the status here or in My profile.'
    : inactive ? 'Your profile is hidden from the directory. You can still manage existing requests.'
-   : 'Your expert inbox is ready. Members can request a chat once the elo team publishes your available times.'}</p>
+   : 'Your usual workspace is still here. Set your availability and reply to members in your expert inbox.'}</p>
   <div className="expert-buttons">
    <Link className="btn pri" href={waiting ? '/chats-socials' : '/chats-socials?tab=expert#expert-inbox'}>{waiting ? 'Back to networking' : 'Open expert inbox'}</Link>
    {waiting && <button type="button" className="btn ghost" onClick={refresh}>Check status</button>}
@@ -154,11 +156,12 @@ function ExpertEditor({ initial, name, employment, token, refresh }: Applicant &
      </>}
      {step === 3 && <>
       <div className="expert-private">
-       <h3><Icon name="lock"/> Private contact details</h3>
+       <h3><Icon name="lock"/> Private details</h3>
        <p>Only you and the elo team can see these.</p>
        <dl>
         <div><dt>Work email</dt><dd>{saved.details?.work_email} <span className="socials-proof"><Icon name="check"/> Verified</span></dd></div>
         <div><dt>Mobile number</dt><dd>{saved.details?.mobile || 'Not provided'}</dd></div>
+        <div><dt>Qualifications</dt><dd>{saved.details?.qualification || 'Not provided'}</dd></div>
        </dl>
       </div>
       <label className="expert-attestation"><input type="checkbox" checked={adult} required onChange={event => setAdult(event.target.checked)}/>
