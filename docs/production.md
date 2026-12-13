@@ -27,8 +27,7 @@ Apply Ubuntu security updates, reboot if needed and install [Docker Engine and t
 Put the reviewed release in a clean checkout, including the production files. Run the following from its root. On a **new host only**, create the private settings file once. Keep a recovery copy in a password manager. Avoid shell history, terminal recordings and shared logs.
 
 ```sh
-umask 077
-test -e infrastructure/docker/.env || cp infrastructure/docker/.env.example infrastructure/docker/.env
+(umask 077; test -e infrastructure/docker/.env || cp infrastructure/docker/.env.example infrastructure/docker/.env)
 chmod 600 infrastructure/docker/.env
 ```
 
