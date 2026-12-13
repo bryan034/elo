@@ -10,6 +10,7 @@ from pymongo.errors import DuplicateKeyError
 
 from app.applications import Applications
 from app.matching import match_experts
+from app.messages import Messages
 from app.network import Network
 from app.schedules import RETRIES, Schedules, busy, save_revision, view_slot
 from app.schemas import SKILLS, Access, Booking, Expert, ExpertProfile, Report, ReportReceipt
@@ -64,6 +65,7 @@ def order_by_time(bookings):
 class Socials:
     def __init__(self, database):
         self.network = Network(database)
+        self.messages = Messages(database)
         self.wallets = database.wallets
         self.experts = database.experts
         self.applications = Applications(database)
@@ -72,6 +74,7 @@ class Socials:
 
     def ensure_indexes(self):
         self.network.ensure_indexes()
+        self.messages.ensure_indexes()
         self.wallets.create_index('bookings.id')
         self.wallets.create_index('bookings.expert_account_id')
         self.wallets.create_index('bookings.status')
@@ -158,6 +161,12 @@ class Socials:
             'expert_inbox': host,
             'expert_application_status': status,
         }
+
+    def participant(self, account, connection_id):
+        participant = self.messages.participant(account['id'], connection_id)
+        if participant[1] == 'member':
+            self.require_network(account)
+        return participant
 
     def network_expert(self, account, expert_id):
         self.require_network(account)

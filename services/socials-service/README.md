@@ -30,6 +30,13 @@ All routes below are under `/api/v1/socials`.
 - `POST /bookings/{booking_id}/decision` accepts a pending request with an HTTPS meeting link or declines it and returns the held credits.
 - `POST /bookings/{booking_id}/reports` records a participant's report.
 
+## Private messages
+
+- `GET /conversations` lists the viewer’s conversations, latest messages and unread flags.
+- `GET /conversations/{connection_id}/messages` returns the latest 40 messages. Pass the oldest message ID as `before` for earlier messages.
+- `POST /conversations/{connection_id}/messages` sends an introduction or a reply.
+- `POST /conversations/{connection_id}/read` marks received message IDs as read.
+
 ## Roadmap follow-up
 
 - `GET /agenda` returns the member's confirmed chat times and follow-up.

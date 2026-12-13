@@ -179,6 +179,46 @@ class DecideConnection(Mutation):
     expected_version: Annotated[int, Field(strict=True, ge=1)]
 
 
+MessageId = Annotated[str, StringConstraints(pattern=r'^[a-f0-9]{24}$')]
+
+
+class SendMessage(Mutation):
+    expected_version: Annotated[int, Field(strict=True, ge=1)]
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class DirectMessage(Contract):
+    id: MessageId
+    text: str
+    sent_at: datetime
+    mine: bool
+    unread: bool
+
+
+class Conversation(Contract):
+    id: UUID
+    expert_id: Identifier
+    version: Version
+    status: Literal['pending', 'connected']
+    as_expert: bool
+    name: ShortText
+    latest: DirectMessage | None
+    unread: bool
+
+
+class MessagePage(Contract):
+    messages: list[DirectMessage]
+    more: bool
+
+
+class ReadMessages(Contract):
+    message_ids: Annotated[list[MessageId], Field(min_length=1, max_length=40)]
+
+
+class ReadReceipt(Contract):
+    updated: int
+
+
 class ApplicationDetails(ExpertProfile):
     years_experience: Experience
     skill_ids: Annotated[list[str], Field(max_length=4)]

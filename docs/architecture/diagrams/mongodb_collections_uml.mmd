@@ -472,10 +472,21 @@ class SocialConnection["elo_socials.connections"] {
   string expert_id
   string expert_account_id
   string member_name
+  uuid channel
   string status
   int version
   uuid mutation_id
   string payload
+}
+class DirectMessage["elo_socials.direct_messages"] {
+  ObjectId _id
+  uuid channel
+  string sender
+  uuid mutation_id
+  string text
+  datetime sent_at
+  bool read
+  bool introduction
 }
 class SocialsSchedule {
   string _id
@@ -509,6 +520,7 @@ users "1" --> "0..*" SavedExpert : privately saves
 SocialsExpert "1" --> "0..*" SavedExpert : bookmarked listing
 users "1" --> "0..*" SocialConnection : requests
 SocialsExpert "1" --> "0..*" SocialConnection : decides
+SocialConnection "1" --> "0..*" DirectMessage : current channel
 users "1" --> "0..1" SocialsWallet : owns
 SocialsExpert "1" --> "0..*" SocialsSchedule : publishes
 SocialsWallet "1" --> "0..*" SocialsReport : embedded booking

@@ -131,6 +131,22 @@ never receive bookmarks, member account IDs or career goals. Version checks
 reject stale decisions. Replaying the last mutation returns its current
 result. Inactive listings and self listings are absent from the member view.
 
+## Private messages
+
+A Premium member can include one introduction with a connection request.
+The first send creates a pending request if needed. The expert can read the
+introduction and accept or decline on either plan. Both participants can send
+messages after acceptance. A withdrawal closes the conversation. A fresh
+request creates a separate channel. Messages require an active assigned
+listing, the correct participant and, for the member, current Premium access.
+
+The server determines the sender, time and channel. A unique index limits
+introductions to one per channel. A second index deduplicates retries by
+channel, sender and mutation ID. Each message contains up to 2,000 characters
+of plain text. Messages are paged in groups of 40. The recipient can mark
+only received messages as read. The browser checks for changes while visible.
+Message content is excluded from the directory, Pip and booking records.
+
 ## Expert matching
 
 Members cannot browse their own listings, retrieve their own slots or book

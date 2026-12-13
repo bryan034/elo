@@ -18,7 +18,8 @@ from app.bookings import Socials
 from app.schemas import (
     Access, AccessUpdate, ApplicationDecision, ApplicationMutation, ApplicationQueueItem, ApplicationSummary,
     ApplicationView, Booking, Bookmark, ChangeConnection, Connection, DecideApplication, DecideChat,
-    DecideConnection, Expert, ExpertUpdate, FollowUp, Identifier, IncomingConnection, Report,
+    Conversation, DecideConnection, DirectMessage, Expert, ExpertUpdate, FollowUp, Identifier, IncomingConnection,
+    MessageId, MessagePage, ReadMessages, ReadReceipt, Report, SendMessage,
     ReportCreate, ReportReceipt, RequestChat, ReviewApplication, SaveApplication, Slot, SlotCreate,
     SubmitApplication, VerifyEmail, Workspace,
 )
@@ -27,6 +28,7 @@ from app.work_email import WorkEmailClient
 logger = logging.getLogger(__name__)
 PREFIX = '/api/v1/socials'
 APPLICATION = f'{PREFIX}/expert-application'
+CONVERSATIONS = f'{PREFIX}/conversations'
 REVIEWS = f'{PREFIX}/operator/expert-applications'
 NETWORK_ERRORS = {402: {'model': ErrorView, 'description': 'Premium required'}}
 EMAIL_ERRORS = {429: {'model': ErrorView, 'description': 'Too Many Requests'}}
@@ -181,6 +183,22 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
     @app.post(f'{PREFIX}/connections/{{connection_id}}/decision', response_model=IncomingConnection)
     def decide_connection(connection_id: UUID, command: DecideConnection, account: Account, socials: Store):
         return socials.network.decide(account['id'], connection_id, command)
+
+    @app.get(CONVERSATIONS, response_model=list[Conversation])
+    def conversations(account: Account, socials: Store):
+        return socials.messages.conversations(account['id'], socials.network_enabled(account))
+
+    @app.get(f'{CONVERSATIONS}/{{connection_id}}/messages', response_model=MessagePage, responses=NETWORK_ERRORS)
+    def messages(connection_id: UUID, account: Account, socials: Store, before: MessageId | None = None):
+        return socials.messages.page(socials.participant(account, connection_id), before)
+
+    @app.post(f'{CONVERSATIONS}/{{connection_id}}/messages', response_model=DirectMessage, responses=NETWORK_ERRORS)
+    def send_message(connection_id: UUID, command: SendMessage, account: Account, socials: Store):
+        return socials.messages.send(socials.participant(account, connection_id), command)
+
+    @app.post(f'{CONVERSATIONS}/{{connection_id}}/read', response_model=ReadReceipt, responses=NETWORK_ERRORS)
+    def read_messages(connection_id: UUID, command: ReadMessages, account: Account, socials: Store):
+        return socials.messages.mark_read(socials.participant(account, connection_id), command)
 
     @app.get(f'{PREFIX}/experts/{{expert_id}}/slots', response_model=list[Slot], responses=NETWORK_ERRORS)
     def list_slots(expert_id: Identifier, account: Account, socials: Store):

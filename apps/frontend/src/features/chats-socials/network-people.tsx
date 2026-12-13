@@ -5,7 +5,7 @@ import { changeConnection, decideConnection, saveExpert, SocialsError,
  type Connection, type ConnectionChange, type ConnectionDecision, type Expert, type IncomingConnection } from '@/lib/api/socials';
 import { errorText } from '@/lib/errors';
 import { ChatDialog, useChatCommand } from './chat-controls';
-import { networkPath, useNetwork } from './network-context';
+import { messagePath, networkPath, useNetwork } from './network-context';
 
 export function Avatar({ name }: { name: string }) {
  const words = name.trim().split(/\s+/);
@@ -74,6 +74,12 @@ function ProfileLink({ expert, children }: { expert: Expert; children: ReactNode
  return <Link href={networkPath(tab, expert.id)} scroll={false}>{children}</Link>;
 }
 
+function MessageLink({ expert }: { expert: Expert }) {
+ const { data } = useNetwork();
+ if (data.connections.some(item => item.expert_id === expert.id && item.status === 'declined')) return null;
+ return <Link className="btn ghost sm" href={messagePath('to', expert.id)}><Icon name="message"/>Message</Link>;
+}
+
 function Availability({ expert }: { expert: Expert }) {
  return <span className="socials-availability">{expert.open_slots ? `${expert.open_slots} ${expert.open_slots === 1 ? 'time' : 'times'} available` : 'No upcoming times'}</span>;
 }
@@ -95,7 +101,8 @@ export function ExpertRow({ expert, mode }: { expert: Expert; mode: 'browse' | '
   {mode === 'coffee' ? <Availability expert={expert}/> : <Tags expert={expert}/>}
   <div className="network-actions">
    {mode === 'coffee' ? <BookButton expert={expert}/> : mode === 'pending' ? <Connect expert={expert} withdraw/>
-    : <Link className="btn ghost sm" href={networkPath(tab, expert.id)} scroll={false}>View profile</Link>}
+    : mode === 'browse' ? <Link className="btn ghost sm" href={networkPath(tab, expert.id)} scroll={false}>View profile</Link>
+    : <MessageLink expert={expert}/>}
    {mode !== 'coffee' && mode !== 'pending' && <Bookmark expert={expert}/>}
   </div>
  </article>;
@@ -117,10 +124,10 @@ export function ExpertCard({ expert, reason, profile = false }: { expert: Expert
    {reason && <p className="network-reason">{reason}</p>}
    <div className="network-actions">
     <Connect expert={expert} withdraw={profile}/>
-    {profile ? <BookButton expert={expert}/> : <ProfileLink expert={expert}>View profile</ProfileLink>}
+    <MessageLink expert={expert}/>
    </div>
    {profile && <>
-    <div className="network-split"><Availability expert={expert}/><span className="small">{data.credits} chat {data.credits === 1 ? 'credit' : 'credits'}</span></div>
+    <div className="network-split"><Availability expert={expert}/><BookButton expert={expert}/></div>
     {!data.credits && <p className="small">You need a chat credit to book a 30-minute coffee chat.</p>}
     {expert.linkedin_url && <a className="text-link" href={expert.linkedin_url} target="_blank" rel="noreferrer">View LinkedIn profile ↗</a>}
    </>}
@@ -156,14 +163,16 @@ export function Contacts({ saved }: { saved: boolean }) {
 }
 
 function MemberRequest({ item }: { item: IncomingConnection }) {
- const { token, data, refresh } = useNetwork();
+ const { token, data, refresh, refreshInbox, introductions } = useNetwork();
  const { run, busy, error } = useChatCommand<ConnectionDecision, IncomingConnection>(body => decideConnection(token, item.id, body));
  function decide(decision: ConnectionDecision['decision']) {
-  run({ decision, expected_version: item.version }, refresh, cause => { if (cause instanceof SocialsError && cause.status === 409) refresh(); });
+  run({ decision, expected_version: item.version }, () => { refresh(); refreshInbox(); }, cause => { if (cause instanceof SocialsError && cause.status === 409) refresh(); });
  }
  return <article className="network-row">
   <div className="network-person"><Avatar name={item.member_name}/><h3>{item.member_name}</h3></div>
   <div className="network-actions">
+   {introductions.has(item.id) && <Link className="btn ghost sm" href={messagePath('thread', item.id)}><Icon name="message"/>Read introduction</Link>}
+   {item.status === 'connected' && <Link className="btn ghost sm" href={messagePath('thread', item.id)}><Icon name="message"/>Message</Link>}
    {item.status === 'pending' ? <>
     <button type="button" className="btn ghost sm" disabled={busy} onClick={() => decide('decline')}>Decline request</button>
     <button type="button" className="btn pri sm" disabled={busy || data.expert_application_status === 'inactive'} onClick={() => decide('accept')}>Accept request</button>

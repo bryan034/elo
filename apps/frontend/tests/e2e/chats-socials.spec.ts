@@ -22,6 +22,7 @@ async function signIn(page: Page) {
   return route.fulfill({ json: { mode: 'local_test' } });
  });
  await page.route('**/api/v1/profile', route => route.fulfill({ json: { version: 1, onboarding_complete: true, education: {} } }));
+ await page.route('**/api/v1/socials/conversations', route => route.fulfill({ json: [] }));
  await page.route('**/api/v1/jobs/applications', route => route.fulfill({ json: { items: [] } }));
 }
 
@@ -375,7 +376,7 @@ test('a member can search for a profile, bookmark it and withdraw a request afte
  await search.fill('sTuDio');
  await page.getByRole('button', { name: 'Save Synthetic Analyst' }).click();
  await page.getByRole('link', { name: 'Saved', exact: true }).click();
- await page.getByRole('link', { name: 'View profile' }).click();
+ await page.getByRole('link', { name: 'Synthetic Analyst' }).click();
  const dialog = page.getByRole('dialog');
  await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
  await expect(dialog.getByRole('button', { name: 'Withdraw request' })).toBeVisible();
@@ -388,7 +389,7 @@ test('a member can search for a profile, bookmark it and withdraw a request afte
  await expect(page.getByRole('heading', { name: 'Sent requests' })).toHaveCount(0);
  await page.getByRole('link', { name: 'Saved', exact: true }).click();
  await page.getByRole('button', { name: 'Remove Synthetic Analyst from saved' }).click();
- await expect(page.getByRole('link', { name: 'View profile' })).toHaveCount(0);
+ await expect(page.getByRole('link', { name: 'Synthetic Analyst' })).toHaveCount(0);
 });
 
 test('recommendations explain the goal, page through verified experts on mobile and recover when Career returns', async ({ page }) => {
@@ -416,4 +417,74 @@ test('recommendations explain the goal, page through verified experts on mobile 
  await page.getByRole('searchbox', { name: 'Search experts' }).fill('Teo');
  await expect(page.getByRole('article')).toHaveCount(1);
  await expect(page.getByRole('article')).toContainText('Teo');
+});
+
+test('messages keep the draft on a lost response and retry the same send once', async ({ page }) => {
+ await signIn(page);
+ const connection = { id: 'peer', status: 'connected', expert_id: expert.id, version: 2 };
+ const message = { id: '27ec2220c4dfa22e130a24ea', sent_at: slot.starts_at, mine: true, unread: false, text: 'Is this a good first project?' };
+ const ids: string[] = [];
+ await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
+  ...network, connections: [connection], access: 'enabled', credits: 1, experts: [expert], bookings: [],
+  recommendation: null, expert_inbox: false, expert_application_status: 'none',
+ } }));
+ await page.route('**/api/v1/socials/conversations', route => route.fulfill({ json: [
+  { ...connection, name: expert.name, as_expert: false, latest: ids.length > 1 ? message : null, unread: false },
+ ] }));
+ await page.route('**/api/v1/socials/conversations/peer/messages', route => {
+  if (route.request().method() === 'GET') return route.fulfill({ json: { messages: [message], more: false } });
+  const body = route.request().postDataJSON();
+  expect(body).toMatchObject({ text: message.text, expected_version: 2 });
+  ids.push(body.mutation_id);
+  if (ids.length === 1) return route.abort();
+  return route.fulfill({ json: message });
+ });
+ await page.setViewportSize({ width: 1280, height: 860 });
+ await page.goto('/chats-socials?tab=messages&thread=peer');
+ const composer = page.getByRole('textbox', { name: 'Write a message' });
+ const send = page.getByRole('button', { name: 'Send message' });
+ await expect(send).toBeDisabled();
+ await composer.fill(message.text);
+ await send.click();
+ await expect(page.getByRole('region', { name: 'Direct messages' }).getByRole('alert')).toBeVisible();
+ await expect(composer).toHaveValue(message.text);
+ await send.click();
+ await expect(page.getByRole('log')).toContainText(message.text);
+ await expect(composer).toHaveValue('');
+ expect(ids).toHaveLength(2);
+ expect(ids[0]).toBeTruthy();
+ expect(ids[1]).toBe(ids[0]);
+ await page.setViewportSize({ width: 390, height: 844 });
+ await page.getByRole('link', { name: 'All conversations' }).click();
+ await expect(page.getByRole('searchbox', { name: 'Search conversations' })).toBeVisible();
+ await expect(page.getByRole('log')).toHaveCount(0);
+});
+
+test('refreshing an expert inbox includes introductions and never reuses a withdrawn message in a later connection', async ({ page }) => {
+ await signIn(page);
+ const intro = { id: '27ec2220c4dfa22e130a24ea', sent_at: slot.starts_at, mine: false, unread: false, text: 'Could you tell me about a project?' };
+ let version = 0;
+ const pending = () => ({ id: 'inbound', expert_id: expert.id, status: version === 1 ? 'pending' : 'connected', version });
+ await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
+  ...network, access: 'locked', credits: 0, experts: [], bookings: [], recommendation: null, expert_inbox: true,
+  expert_application_status: 'listed', incoming: version ? [{ ...pending(), member_name: 'Synthetic visitor' }] : [],
+ } }));
+ await page.route('**/api/v1/socials/expert/requests', route => route.fulfill({ json: [] }));
+ await page.route('**/api/v1/socials/conversations', route => route.fulfill({ json: version ? [
+  { ...pending(), as_expert: true, name: 'Synthetic visitor', latest: version === 1 ? intro : null, unread: false },
+ ] : [] }));
+ await page.route('**/api/v1/socials/conversations/inbound/messages', route => route.fulfill({ json: {
+  messages: version === 1 ? [intro] : [], more: false,
+ } }));
+ await page.goto('/chats-socials?tab=expert');
+ await expect(page.getByRole('heading', { name: 'Expert inbox' })).toBeVisible();
+ version = 1;
+ await page.getByRole('button', { name: 'Refresh requests' }).click();
+ await page.getByRole('link', { name: 'Read introduction' }).click();
+ await expect(page.getByRole('log')).toContainText(intro.text);
+ version = 4;
+ await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+ await expect(page.getByRole('textbox', { name: 'Write a message' })).toBeVisible();
+ await expect(page.getByText(intro.text)).toHaveCount(0);
+ await expect(page.getByRole('log')).toHaveCount(0);
 });

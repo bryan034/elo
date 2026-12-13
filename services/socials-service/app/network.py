@@ -73,7 +73,7 @@ class Network:
             if replayed(row, command):
                 return view(row)
             if command.action == 'request' and row['status'] == 'withdrawn':
-                row.update(member_name=account['name'][:120], status='pending')
+                row.update(member_name=account['name'][:120], status='pending', channel=str(uuid4()))
             elif command.action == 'withdraw' and row['status'] == 'pending':
                 row['status'] = 'withdrawn'
             else:

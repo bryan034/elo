@@ -39,15 +39,15 @@ export type RequestChat = {
 };
 export type DecideChat = { expected_version: number } & ({ decision: 'accept'; meeting_url: string } | { decision: 'decline' });
 export type ChatFollowUp = { expected_version: number; prep_done: boolean; notes: string };
-type Mutation<T> = T & { mutation_id: string };
+export type Mutation<T> = T & { mutation_id: string };
 
 export class SocialsError extends Error {
  constructor(message: string, public status: number, public code?: string) { super(message); }
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-const isDate = (value: unknown): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value));
+export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+export const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+export const isDate = (value: unknown): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value));
 const isDuration = (value: unknown): value is ChatDuration => value === 30 || value === 60;
 const isStatus = (value: unknown): value is ChatStatus => value === 'submitting' || value === 'requested' || value === 'accepted'
  || value === 'declined' || value === 'expired' || value === 'slot_unavailable';
@@ -55,12 +55,12 @@ const isLink = (value: unknown): value is string => {
  if (typeof value !== 'string') return false;
  try { return new URL(value).protocol === 'https:'; } catch { return false; }
 };
-const isList = <T>(value: unknown, check: (item: unknown) => item is T): value is T[] => Array.isArray(value) && value.every(check);
+export const isList = <T>(value: unknown, check: (item: unknown) => item is T): value is T[] => Array.isArray(value) && value.every(check);
 const isApplicationStatus = (value: unknown): value is ApplicationStatus => value === 'none' || value === 'draft'
  || value === 'submitted' || value === 'approved' || value === 'declined' || value === 'listed' || value === 'inactive';
 const isApplicationSummary = (value: unknown): value is { status: ApplicationStatus } => isObject(value) && isApplicationStatus(value.status);
 const isSkill = (value: unknown): value is ChatSkill => isObject(value) && typeof value.id === 'string' && typeof value.name === 'string';
-const isText = (value: unknown): value is string => typeof value === 'string';
+export const isText = (value: unknown): value is string => typeof value === 'string';
 const isExperience = (value: unknown): value is number => isCount(value) && value <= 100;
 const isDetails = (value: unknown): value is ExpertDetails => isObject(value) && isText(value.name) && isText(value.role)
  && isText(value.field) && isText(value.organisation) && isExperience(value.years_experience)
@@ -99,7 +99,7 @@ const isReport = (value: unknown): value is { id: string } => isObject(value) &&
 const isBookingList = (value: unknown): value is ChatBooking[] => isList(value, isBooking);
 const isSlotList = (value: unknown): value is ChatSlot[] => isList(value, isSlot);
 
-async function request<T>(path: string, token: string, check: (value: unknown) => value is T, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, token: string, check: (value: unknown) => value is T, init?: RequestInit): Promise<T> {
  const response = await fetch(`/api/v1/socials${path}`, browserRequest({
   cache: 'no-store', headers: { 'Content-Type': 'application/json' }, ...init,
  }, token));

@@ -1,4 +1,3 @@
-import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from threading import Barrier
@@ -7,7 +6,6 @@ from uuid import uuid4
 import pytest
 from elo_shared.runtime import Problem
 from fastapi.testclient import TestClient
-from pymongo import MongoClient
 from pymongo.errors import AutoReconnect
 
 from app.bookings import Socials
@@ -43,20 +41,16 @@ class Sessions:
 
 
 @pytest.fixture
-def stack():
-    uri = os.getenv('MONGODB_TEST_URI')
-    if not uri:
-        pytest.skip('Set an explicit disposable MONGODB_TEST_URI.')
-    with MongoClient(uri, tz_aware=True, serverSelectionTimeoutMS=5000) as mongo:
-        database = mongo[f'elo_socials_test_{uuid4().hex}']
-        store = Socials(database)
-        upstream = Sessions()
-        app = create_app(store=store, upstream=upstream, operator_ids={OPERATOR}, recover=False)
-        try:
-            with TestClient(app) as client:
-                yield client, store, database, upstream
-        finally:
-            mongo.drop_database(database.name)
+def stack(socials_database):
+    store = Socials(socials_database)
+    upstream = Sessions()
+    app = create_app(store=store, upstream=upstream, operator_ids={OPERATOR}, recover=False)
+    try:
+        with TestClient(app) as client:
+            yield client, store, socials_database, upstream
+    finally:
+        for collection in socials_database.list_collection_names():
+            socials_database[collection].delete_many({})
 
 
 def call(client, method, path, actor=OWNER, body=None):

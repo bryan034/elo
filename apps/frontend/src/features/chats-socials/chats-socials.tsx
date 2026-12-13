@@ -12,6 +12,8 @@ import { BookingDetails, ExpertBooking, ReportChat } from './chat-booking';
 import { chatStatus } from './chat-controls';
 import { ChatRequest } from './chat-request';
 import { Discover } from './discover';
+import { Messages } from './messages';
+import { useConversations } from './use-messages';
 import { ApplyLink } from './expert-entry';
 import { NetworkContext, networkPath, useNetwork, type NetworkTab } from './network-context';
 import { Contacts, ExpertRow, MemberRequests, ProfileDialog } from './network-people';
@@ -20,12 +22,13 @@ import '@/styles/chats-socials.css';
 import '@/styles/network-directory.css';
 
 function ExpertInbox({ report }: { report: (booking: ChatBooking) => void }) {
- const { token, data, refresh } = useNetwork();
+ const { token, data, refresh, refreshInbox } = useNetwork();
  const inbox = useSection(loadExpertInbox, token);
+ useEffect(refreshInbox, [refreshInbox]);
  return <section aria-labelledby="expert-inbox" className="network-stack">
   <div className="network-split">
    <h2 id="expert-inbox">Expert inbox</h2>
-   <button type="button" className="btn ghost sm" onClick={() => { refresh(); inbox.retry(); }}><Icon name="refresh"/>Refresh requests</button>
+   <button type="button" className="btn ghost sm" onClick={() => { refresh(); refreshInbox(); inbox.retry(); }}><Icon name="refresh"/>Refresh requests</button>
   </div>
   {data.expert_application_status === 'approved' && <p className="socials-notice">Your application is approved. Members can request a chat once the elo team publishes your available times.</p>}
   {data.expert_application_status === 'inactive' && <p className="socials-notice">Your listing is paused. You can still manage existing bookings.</p>}
@@ -65,12 +68,13 @@ function CoffeeChats({ report }: { report: (booking: ChatBooking) => void }) {
  </>;
 }
 
-function tabs(data: SocialsWorkspace) {
+function tabs(data: SocialsWorkspace, unread: number) {
  const member = data.access === 'enabled';
  const items: { id: NetworkTab; label: string; icon: string; compact?: string; count?: number }[] = [
   { id: 'discover', label: 'Discover', icon: 'compass' },
  ];
  if (member) items.push({ id: 'connections', label: 'My connections', compact: 'People', icon: 'people' });
+ if (member || data.expert_inbox) items.push({ id: 'messages', label: 'Messages', icon: 'message', count: unread });
  if (member || data.bookings.length) items.push({ id: 'coffee', label: 'Coffee chats', compact: 'Coffee', icon: 'chat' });
  if (member) items.push({ id: 'saved', label: 'Saved', icon: 'bookmark' });
  if (data.expert_inbox) items.push({ id: 'expert', label: 'Expert inbox', compact: 'Inbox', icon: 'brief',
@@ -84,12 +88,20 @@ function Network({ token, premium, data, refresh }: { token: string; premium: bo
  const [booking, setBooking] = useState<Expert | null>(null);
  const [report, setReport] = useState<ChatBooking | null>(null);
  const [notice, setNotice] = useState('');
- const items = tabs(data);
+ const conversations = useConversations(data.access === 'enabled' || data.expert_inbox ? token : undefined, params.get('tab') === 'messages');
+ const threads = conversations.state.status === 'ready' ? conversations.state.data : [];
+ const unread = threads.filter(item => item.unread).length;
+ const introductions = new Set(threads.filter(item => item.as_expert && item.status === 'pending').map(item => item.id));
+ const items = tabs(data, unread);
  const initial = data.access === 'locked' && data.expert_inbox ? 'expert' : 'discover';
  const requested = params.get('tab') ?? initial;
  const tab = items.find(item => item.id === requested)?.id ?? 'discover';
  const selected = data.experts.find(item => item.id === params.get('expert'));
- const close = () => router.replace(networkPath(tab), { scroll: false });
+ const close = () => {
+  const next = new URLSearchParams(params);
+  next.delete('expert');
+  router.replace('/chats-socials' + (next.size ? `?${next}` : ''), { scroll: false });
+ };
  useEffect(() => {
   const fragment = window.location.hash;
   if (fragment === '#expert-inbox' || fragment.startsWith('#booking-')) document.getElementById(fragment.slice(1))?.scrollIntoView();
@@ -99,14 +111,14 @@ function Network({ token, premium, data, refresh }: { token: string; premium: bo
   return () => window.removeEventListener('focus', refresh);
  }, [refresh]);
 
- return <NetworkContext value={{ token, tab, data, refresh, book: setBooking }}>
+ return <NetworkContext value={{ token, tab, data, refresh, introductions, refreshInbox: conversations.retry, book: setBooking }}>
   <header className="socials-header network-header">
    <h1>Network with an Expert</h1>
    {data.access === 'enabled' && <ApplyLink status={data.expert_application_status}/>}
    {data.expert_application_status === 'approved' && <span className="network-plan"><Icon name="check"/>Verified expert</span>}
   </header>
   {items.length > 1 && <nav className="network-nav" aria-label="Networking">
-   {items.map(item => <Link key={item.id} aria-label={item.label} aria-current={tab === item.id ? 'page' : undefined}
+   {items.map(item => <Link key={item.id} className={item.id === 'saved' ? 'network-saved-tab' : undefined} aria-label={item.label} aria-current={tab === item.id ? 'page' : undefined}
     href={item.id === 'discover' && initial === 'expert' ? '/chats-socials?tab=discover' : networkPath(item.id)}
     scroll={false} onClick={() => setNotice('')}>
     <Icon name={item.icon}/><span className="network-full">{item.label}</span><span className="network-short">{item.compact ?? item.label}</span>
@@ -117,6 +129,7 @@ function Network({ token, premium, data, refresh }: { token: string; premium: bo
    {notice && <p className="socials-notice" role="status">{notice}</p>}
    {tab === 'discover' && (data.access === 'locked' ? <NetworkUpgrade status={data.expert_application_status} paused={premium}/> : <Discover/>)}
    {(tab === 'connections' || tab === 'saved') && <Contacts saved={tab === 'saved'}/>}
+   {tab === 'messages' && <Messages inbox={conversations}/>}
    {tab === 'coffee' && <CoffeeChats report={setReport}/>}
    {tab === 'expert' && <ExpertInbox report={setReport}/>}
   </div>

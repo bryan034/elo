@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { Expert, SocialsWorkspace } from '@/lib/api/socials';
 
-export type NetworkTab = 'discover' | 'connections' | 'coffee' | 'saved' | 'expert';
+export type NetworkTab = 'discover' | 'connections' | 'messages' | 'coffee' | 'saved' | 'expert';
 
 export function networkPath(tab: NetworkTab, expertId?: string) {
  const params = new URLSearchParams();
@@ -10,9 +10,13 @@ export function networkPath(tab: NetworkTab, expertId?: string) {
  return '/chats-socials' + (params.size ? `?${params}` : '');
 }
 
+export function messagePath(kind: 'thread' | 'to', id: string) {
+ return `${networkPath('messages')}&${kind}=${encodeURIComponent(id)}`;
+}
+
 type NetworkContextValue = {
- data: SocialsWorkspace; token: string; tab: NetworkTab;
- refresh: () => void; book: (expert: Expert) => void;
+ data: SocialsWorkspace; token: string; tab: NetworkTab; introductions: Set<string>;
+ refresh: () => void; refreshInbox: () => void; book: (expert: Expert) => void;
 };
 
 export const NetworkContext = createContext<NetworkContextValue | null>(null);
