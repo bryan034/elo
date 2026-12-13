@@ -14,6 +14,8 @@ page's name next to Menu. The workspace layout renders the shell outside
 the mobile menu; Escape closes it and returns focus to Menu. Nested routes keep
 their parent navigation item active. CV review retains its focused full-screen layout.
 
+A **Settings** link with a gear icon sits at the bottom of the sidebar, above the profile card, styled like the other links (hidden while the `settings` feature flag is off).
+
 The sidebar uses `BrandLogo` and the Elo visual tokens in
 `src/styles/elo-theme.css`. Profile details and sign-out use the existing Profile
 provider. Skills Profile (`/cv`) and Search Jobs (`/jobs`) remain separate destinations.
