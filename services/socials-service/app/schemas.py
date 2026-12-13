@@ -14,6 +14,7 @@ BookingStatus = Literal['submitting', 'requested', 'accepted', 'declined', 'expi
 Version = Annotated[int, Field(ge=1)]
 CAREER_ROLE_LIMIT = 160
 ApplicationStatus = Literal['none', 'draft', 'submitted', 'approved', 'declined', 'listed', 'inactive']
+Bio = Annotated[str, StringConstraints(strip_whitespace=True, max_length=260)]
 Experience = Annotated[int, Field(strict=True, ge=0, le=100)]
 WorkEmail = Annotated[str, StringConstraints(strip_whitespace=True, max_length=254, pattern=r'^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$')]
 Mobile = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r'^\+[1-9][0-9]{6,14}$')]
@@ -62,6 +63,8 @@ SKILLS = {item['id']: ChatSkill(id=item['id'], name=item['names'][0]) for item i
 
 
 class Expert(ExpertProfile):
+    bio: Bio
+    accepting: bool
     id: Identifier
     open_slots: int
     skills: list[ChatSkill]
@@ -79,6 +82,20 @@ class Recommendation(Contract):
     expert_id: Identifier
     role: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=CAREER_ROLE_LIMIT)]
     matched_skills: list[ChatSkill]
+
+
+class ExpertMatch(Contract):
+    expert_id: Identifier
+    role_match: bool
+    field_match: bool
+    matched_skills: list[ChatSkill]
+
+
+class Suggestions(Contract):
+    goal_role: Annotated[str, StringConstraints(min_length=1, max_length=CAREER_ROLE_LIMIT)] | None
+    goal_available: bool
+    recommendation: Recommendation | None
+    recommendations: Annotated[list[ExpertMatch], Field(max_length=3)]
 
 
 class Slot(Contract):
@@ -124,11 +141,29 @@ class Booking(Contract):
     member_name: str
 
 
-class Workspace(Contract):
+class Bookmark(Contract):
+    saved: bool = Field(strict=True)
+
+
+class Connection(Contract):
+    id: UUID
+    expert_id: Identifier
+    version: Version
+    status: Literal['pending', 'connected', 'withdrawn', 'declined']
+
+
+class IncomingConnection(Connection):
+    member_name: ShortText
+
+
+class Workspace(Suggestions):
+    operator: bool
+    saved_expert_ids: list[Identifier]
+    connections: list[Connection]
+    incoming: list[IncomingConnection]
     access: Literal['locked', 'enabled']
     credits: int
     experts: list[Expert]
-    recommendation: Recommendation | None
     bookings: list[Booking]
     expert_inbox: bool
     expert_application_status: ApplicationStatus
@@ -138,11 +173,58 @@ class Mutation(Contract):
     mutation_id: UUID
 
 
-class ApplicationDetails(ExpertProfile):
-    years_experience: Experience
+class ChangeConnection(Mutation):
+    action: Literal['request', 'withdraw']
+    expected_version: Annotated[int, Field(strict=True, ge=0)]
+
+
+class DecideConnection(Mutation):
+    decision: Literal['accept', 'decline']
+    expected_version: Annotated[int, Field(strict=True, ge=1)]
+
+
+MessageId = Annotated[str, StringConstraints(pattern=r'^[a-f0-9]{24}$')]
+
+
+class SendMessage(Mutation):
+    expected_version: Annotated[int, Field(strict=True, ge=1)]
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class DirectMessage(Contract):
+    id: MessageId
+    text: str
+    sent_at: datetime
+    mine: bool
+    unread: bool
+
+
+class Conversation(Contract):
+    id: UUID
+    expert_id: Identifier
+    version: Version
+    status: Literal['pending', 'connected']
+    as_expert: bool
+    name: ShortText
+    latest: DirectMessage | None
+    unread: bool
+
+
+class MessagePage(Contract):
+    messages: list[DirectMessage]
+    more: bool
+
+
+class ReadMessages(Contract):
+    message_ids: Annotated[list[MessageId], Field(min_length=1, max_length=40)]
+
+
+class ReadReceipt(Contract):
+    updated: int
+
+
+class DiscussionSkills(Contract):
     skill_ids: Annotated[list[str], Field(max_length=4)]
-    work_email: WorkEmail | None = None
-    mobile: Mobile | None = None
 
     @field_validator('skill_ids')
     @classmethod
@@ -150,6 +232,48 @@ class ApplicationDetails(ExpertProfile):
         if len(set(values)) != len(values) or any(value not in SKILLS for value in values):
             raise ValueError('Choose distinct skills from the list.')
         return values
+
+
+class WeeklyTime(Contract):
+    weekday: Annotated[int, Field(strict=True, ge=0, le=6)]
+    time: Annotated[str, StringConstraints(pattern=r'^(?:[01]\d|2[0-3]):(?:00|30)$')]
+
+    @field_validator('time')
+    @classmethod
+    def same_day(cls, value):
+        if value == '23:30':
+            raise ValueError('Choose a time that ends before midnight.')
+        return value
+
+
+class HostListing(Contract):
+    expert: Expert
+    active: bool
+    version: Annotated[int, Field(ge=0)]
+    weekly: WeeklyTime | None
+    skills: list[ChatSkill]
+
+
+class ListingMutation(Mutation):
+    expected_version: Annotated[int, Field(strict=True, ge=0)]
+
+
+class EditListing(ListingMutation, DiscussionSkills):
+    bio: Bio
+    years_experience: Experience
+
+
+class Availability(ListingMutation):
+    accepting: bool = Field(strict=True)
+    weekly: WeeklyTime | None
+
+
+class ApplicationDetails(ExpertProfile, DiscussionSkills):
+    years_experience: Experience
+    bio: Bio = ''
+    qualification: Annotated[str, StringConstraints(strip_whitespace=True, max_length=160)] = ''
+    work_email: WorkEmail | None = None
+    mobile: Mobile | None = None
 
     @field_validator('work_email', mode='before')
     @classmethod
@@ -216,6 +340,7 @@ class ApplicationQueueItem(Contract):
 
 
 class ReviewApplication(Contract):
+    skills: list[ChatSkill]
     account_id: Identifier
     version: Version
     status: Literal['submitted', 'approved', 'declined']

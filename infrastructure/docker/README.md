@@ -139,7 +139,7 @@ This improves JavaScript-page support; it does not guarantee access to blocked s
 
 `jobs-service` fetches public boards on request and uses `elo_jobs` only for private application snapshots. `compose.test.yaml` disables provider access through the existing synthetic-test flag. Apply the [required setting](../../docs/setup.md#jobs-service) before rebuilding.
 
-`socials-service` stores pilot expert profiles, appointments, chat credits and reports in `elo_socials`. Set the [Socials environment values](../../docs/setup.md#chats--socials-pilot) before rebuilding an existing Compose checkout.
+`socials-service` stores expert profiles, bookmarks, connections, direct messages, appointments, chat credits and reports in `elo_socials`. Set the [Socials environment values](../../docs/setup.md#network-with-an-expert) before rebuilding an existing Compose checkout.
 
 ## Assessment and Roadmap adviser services
 

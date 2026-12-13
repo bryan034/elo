@@ -6,7 +6,7 @@ from elo_shared.runtime import Problem
 from pymongo.errors import AutoReconnect
 
 from app import applications
-from app.bookings import Socials
+from app.matching import match_experts
 from tests.test_bookings import (
     DIRECTORY_ID, OPERATOR, OTHER, OWNER, call, expert, grant, key, ok, race, request_body, slot_body,
     stack, workspace,
@@ -19,6 +19,7 @@ SUBMIT = APPLY + '/submit'
 REVIEWS = '/operator/expert-applications'
 DECIDE = f'{REVIEWS}/{OWNER}/decision'
 DETAILS = {
+    'bio': 'I can review your SQL project.', 'qualification': 'Private qualification for review',
     'name': 'Example Applicant', 'role': 'Data Analyst', 'field': 'Analytics', 'organisation': 'Example Studio',
     'linkedin_url': 'https://www.linkedin.com/in/synthetic-applicant', 'years_experience': 4,
     'skill_ids': ['language.sql', 'tool.power_bi'], 'work_email': 'applicant@studio.example', 'mobile': '+6590000000',
@@ -84,7 +85,7 @@ def profile_command(account_id=OWNER, **changes):
 
 
 def assert_private(payload):
-    for value in ('mobile', 'work_email', 'challenge_id', 'verification_id', DETAILS['work_email'], DETAILS['mobile']):
+    for value in ('mobile', 'work_email', 'qualification', DETAILS['qualification'], 'challenge_id', 'verification_id', DETAILS['work_email'], DETAILS['mobile']):
         assert value not in str(payload)
 
 
@@ -144,6 +145,7 @@ def test_locked_applicant_verified_submission_and_public_listing(pilot):
     assert_private(approved)
     assert ok(call(client, 'GET', REVIEWS, OPERATOR)) == []
     assert ok(call(client, 'GET', APPLY + '/status')) == {'status': 'approved'}
+    client.app.state.upstream.premium.remove(OWNER)
     host = workspace(client)
     assert (host['access'], host['credits'], host['expert_inbox'], host['expert_application_status']) == (
         'locked', 0, True, 'approved')
@@ -163,6 +165,7 @@ def test_locked_applicant_verified_submission_and_public_listing(pilot):
     path = f'/experts/{listing["id"]}/slots'
     offer = ok(call(client, 'POST', '/operator' + path, OPERATOR, slot_body()))
     grant(client)
+    client.app.state.upstream.premium.add(OWNER)
     assert workspace(client)['experts'] == []
     assert call(client, 'GET', path).status_code == 403
     booking = {**request_body(offer), 'expert_id': listing['id']}
@@ -388,6 +391,10 @@ def test_expired_drafts_and_declines_clear_contact_details(pilot):
     assert call(client, 'POST', DECIDE, OPERATOR, mutation(row['version'], decision='approve')).status_code == 409
 
 
+def bookable(experts, counts, goal):
+    return match_experts(experts, counts, goal).recommendation
+
+
 def test_recommendation_uses_distinct_canonical_skills_and_only_available_experts():
     base = {'role': 'Developer', 'aliases': [], 'field': 'Technology'}
     experts = [
@@ -399,20 +406,20 @@ def test_recommendation_uses_distinct_canonical_skills_and_only_available_expert
     sql = {'canonical_skill_id': 'language.sql'}
     goal = {'role': 'Developer', 'field': 'Technology',
             'skills': [sql, sql, {'canonical_skill_id': 'tool.power_bi'}, {'canonical_skill_id': None}, 'bad']}
-    selected = Socials.recommend(experts, counts, goal)
+    selected = bookable(experts, counts, goal)
     assert selected.expert_id == 'skills'
     assert [skill.name for skill in selected.matched_skills] == ['SQL', 'Power BI']
-    assert Socials.recommend(experts, counts, {**goal, 'skills': [sql]}).expert_id == 'role'
-    assert Socials.recommend(experts, {'role': 1}, goal).expert_id == 'role'
-    assert Socials.recommend(experts, {'field': 1}, goal).expert_id == 'field'
-    assert Socials.recommend(experts, counts, {'role': 'Cook', 'field': 'Hospitality'}) is None
-    assert Socials.recommend(experts, {}, goal) is None
-    assert Socials.recommend(experts, counts, {}) is None
+    assert bookable(experts, counts, {**goal, 'skills': [sql]}).expert_id == 'role'
+    assert bookable(experts, {'role': 1}, goal).expert_id == 'role'
+    assert bookable(experts, {'field': 1}, goal).expert_id == 'field'
+    assert bookable(experts, counts, {'role': 'Cook', 'field': 'Hospitality'}) is None
+    assert bookable(experts, {}, goal) is None
+    assert bookable(experts, counts, {}) is None
 
 
 def test_long_career_role_keeps_skill_matching_available():
     expert = {'_id': 'analyst', 'role': 'Analyst', 'aliases': [], 'field': 'Data', 'skill_ids': ['language.sql']}
     goal = {'role': 'X' * 160, 'skills': [{'canonical_skill_id': 'language.sql'}]}
-    selected = Socials.recommend([expert], {'analyst': 1}, goal)
+    selected = bookable([expert], {'analyst': 1}, goal)
     assert selected.role == goal['role'] and selected.expert_id == 'analyst'
-    assert Socials.recommend([expert], {'analyst': 1}, {**goal, 'role': 'Y' * 161}) is None
+    assert bookable([expert], {'analyst': 1}, {**goal, 'role': 'Y' * 161}) is None

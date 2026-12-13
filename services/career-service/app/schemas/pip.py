@@ -20,6 +20,14 @@ class PipTarget(StrEnum):
     roadmap = 'roadmap'
     jobs = 'jobs'
     chats_socials = 'chats_socials'
+    expert_matches = 'expert_matches'
+    expert_connections = 'expert_connections'
+    expert_messages = 'expert_messages'
+    expert_coffee = 'expert_coffee'
+    expert_saved = 'expert_saved'
+    expert_application = 'expert_application'
+    expert_inbox = 'expert_inbox'
+    network_premium = 'network_premium'
     calendar = 'calendar'
     profile = 'profile'
     settings = 'settings'
@@ -50,7 +58,15 @@ DESTINATIONS = {target: PipDestination(kind=kind, target=target, href=href, labe
     (PipTarget.skills_profile, 'page', '/cv', 'Skills Profile'),
     (PipTarget.roadmap, 'page', '/roadmap', 'Roadmap'),
     (PipTarget.jobs, 'page', '/jobs', 'Search Jobs'),
-    (PipTarget.chats_socials, 'page', '/chats-socials', 'Chats & Socials'),
+    (PipTarget.chats_socials, 'page', '/chats-socials', 'Network with an Expert'),
+    (PipTarget.expert_matches, 'page', '/chats-socials?tab=discover', 'Discover experts'),
+    (PipTarget.expert_connections, 'page', '/chats-socials?tab=connections', 'My connections'),
+    (PipTarget.expert_messages, 'page', '/chats-socials?tab=messages', 'Messages'),
+    (PipTarget.expert_coffee, 'page', '/chats-socials?tab=coffee', 'Coffee chats'),
+    (PipTarget.expert_saved, 'page', '/chats-socials?tab=saved', 'Saved experts'),
+    (PipTarget.expert_application, 'page', '/chats-socials/apply', 'Expert application'),
+    (PipTarget.expert_inbox, 'page', '/chats-socials?tab=expert', 'Expert inbox'),
+    (PipTarget.network_premium, 'page', '/profile/billing', 'Upgrade to Premium'),
     (PipTarget.calendar, 'page', '/calendar', 'Calendar'),
     (PipTarget.profile, 'page', '/profile', 'Profile'),
     (PipTarget.settings, 'page', '/settings', 'Settings'),

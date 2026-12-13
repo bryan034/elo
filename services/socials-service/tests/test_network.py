@@ -1,0 +1,96 @@
+from tests.test_bookings import (
+    DIRECTORY_ID, EXPERT, OPERATOR, OTHER, OWNER, call, expert, grant, key, ok, race, stack, workspace,
+)
+
+SAVE = f'/experts/{DIRECTORY_ID}/saved'
+CONNECT = f'/experts/{DIRECTORY_ID}/connection'
+
+
+def change(action='request', version=0):
+    return {'mutation_id': key(), 'expected_version': version, 'action': action}
+
+
+def decision(connection, action='accept'):
+    return {'mutation_id': key(), 'expected_version': connection['version'], 'decision': action}
+
+
+def test_only_the_owner_sees_saved_experts_and_only_while_entitled(stack):
+    client, _, database, upstream = stack
+    expert(client)
+    for _ in range(2):
+        assert ok(call(client, 'PUT', SAVE, body={'saved': True})) == {'saved': True}
+    assert workspace(client)['saved_expert_ids'] == [DIRECTORY_ID]
+    for actor in (OTHER, EXPERT):
+        assert workspace(client, actor)['saved_expert_ids'] == []
+        assert workspace(client, actor)['incoming'] == []
+    upstream.premium.remove(OWNER)
+    assert workspace(client)['saved_expert_ids'] == []
+    assert call(client, 'PUT', SAVE, body={'saved': True}).status_code == 402
+    assert call(client, 'POST', CONNECT, body=change()).status_code == 402
+    upstream.premium.update({OWNER, EXPERT})
+    assert call(client, 'POST', CONNECT, EXPERT, change()).status_code == 403
+    assert call(client, 'PUT', SAVE, EXPERT, {'saved': True}).status_code == 403
+    assert call(client, 'PUT', SAVE, body={'saved': 'true'}).status_code == 422
+    database.experts.update_one({'_id': DIRECTORY_ID}, {'$set': {'active': False}})
+    assert workspace(client)['saved_expert_ids'] == []
+    assert call(client, 'POST', CONNECT, body=change()).status_code == 404
+    assert call(client, 'PUT', SAVE, body={'saved': True}).status_code == 404
+    expert(client)
+    assert workspace(client)['saved_expert_ids'] == [DIRECTORY_ID]
+    ok(call(client, 'PUT', SAVE, body={'saved': False}))
+    assert workspace(client)['saved_expert_ids'] == []
+    grant(client, enabled=False)
+    assert call(client, 'POST', CONNECT, body=change()).status_code == 403
+
+
+def test_requests_are_private_retryable_and_only_assigned_host_can_decide(stack):
+    client, _, _, upstream = stack
+    expert(client)
+    command = change()
+    first = ok(call(client, 'POST', CONNECT, body=command))
+    assert first['status'] == 'pending'
+    assert ok(call(client, 'POST', CONNECT, body=command)) == first
+    assert call(client, 'POST', CONNECT, body=change()).status_code == 409
+    assert call(client, 'POST', CONNECT, body={**command, 'action': 'withdraw'}).status_code == 409
+    assert workspace(client)['connections'] == [first]
+    assert workspace(client, EXPERT)['incoming'] == [{**first, 'member_name': 'Lee'}]
+    assert workspace(client, OTHER)['connections'] == workspace(client, OTHER)['incoming'] == []
+    url = f"/connections/{first['id']}/decision"
+    accept = decision(first)
+    for actor in (OPERATOR, OWNER, OTHER):
+        assert call(client, 'POST', url, actor, accept).status_code == 404
+    accepted = ok(call(client, 'POST', url, EXPERT, accept))
+    assert accepted['status'] == 'connected'
+    assert ok(call(client, 'POST', url, EXPERT, accept)) == accepted
+    assert call(client, 'POST', url, EXPERT, decision(first, 'decline')).status_code == 409
+    assert workspace(client)['connections'] == [{**first, 'status': 'connected', 'version': 2}]
+    upstream.premium.remove(OWNER)
+    assert workspace(client)['connections'] == []
+
+
+def test_withdraw_and_decide_are_atomic_and_late_accept_cannot_reopen_a_request(stack):
+    client, _, _, _ = stack
+    expert(client)
+    first = ok(call(client, 'POST', CONNECT, body=change()))
+    url = f"/connections/{first['id']}/decision"
+    assert ok(call(client, 'POST', CONNECT, body=change('withdraw', 1)))['status'] == 'withdrawn'
+    assert workspace(client, EXPERT)['incoming'] == []
+    second = ok(call(client, 'POST', CONNECT, body=change(version=2)))
+    assert call(client, 'POST', url, EXPERT, decision(first)).status_code == 409
+    responses = race(
+        lambda: call(client, 'POST', CONNECT, body=change('withdraw', 3)),
+        lambda: call(client, 'POST', url, EXPERT, decision(second)),
+    )
+    assert sorted(response.status_code for response in responses) == [200, 409]
+    assert workspace(client)['connections'][0]['status'] == ('connected' if responses[1].is_success else 'withdrawn')
+
+
+def test_decline_prevents_repeated_contact_and_members_cannot_assign_themselves(stack):
+    client, _, _, _ = stack
+    expert(client)
+    assert call(client, 'POST', CONNECT, body={**change(), 'member_name': 'Fake'}).status_code == 422
+    first = ok(call(client, 'POST', CONNECT, body=change()))
+    url = f"/connections/{first['id']}/decision"
+    assert ok(call(client, 'POST', url, EXPERT, decision(first, 'decline')))['status'] == 'declined'
+    assert call(client, 'POST', CONNECT, body=change(version=2)).status_code == 409
+    assert workspace(client, EXPERT)['incoming'] == []

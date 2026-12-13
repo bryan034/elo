@@ -438,8 +438,8 @@ button.profile-tile-billing{border:0;text-align:left;font:inherit;cursor:pointer
 .premium-plans{display:grid;grid-template-columns:.86fr 1.14fr;align-items:center;margin-top:32px}
 .premium-plan header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;font-size:13px;font-weight:600;letter-spacing:.02em}
 .premium-plan ul{position:relative;list-style:none;margin:0;padding:0;display:grid;gap:4px}
-.premium-plan li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px;align-items:center;min-height:52px;margin:0 -10px;padding:0 10px;border-radius:12px}
-.premium-plan li b{display:block;font-size:15px;font-weight:500;letter-spacing:-.01em;overflow-wrap:anywhere}
+.premium-plan li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px;align-items:center;min-height:46px;margin:0 -10px;padding:0 10px;border-radius:12px}
+.premium-plan li b{display:block;font-size:14px;font-weight:500;letter-spacing:-.01em;overflow-wrap:anywhere}
 .premium-plan li small{display:block;margin-top:1px;font-size:12px}
 .premium-mark{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;flex:none}
 .premium-plan-free{background:var(--cloud);border:1px solid var(--line);border-right:0;border-radius:20px 0 0 20px;padding:26px 34px 24px 26px;color:var(--slate);animation:premium-fade .32s ease-out .08s both}

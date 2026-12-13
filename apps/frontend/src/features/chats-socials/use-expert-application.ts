@@ -9,6 +9,7 @@ export type ExpertForm = Omit<ExpertDetails, 'years_experience' | 'linkedin_url'
 export function initialValues(saved: ExpertApplication, name: string, employment: Profile['employment']): ExpertForm {
  const data = saved.details;
  return {
+  bio: data?.bio ?? '', qualification: data?.qualification ?? '',
   name: data?.name ?? name, role: data?.role ?? employment?.role ?? '', field: data?.field ?? employment?.industry ?? '',
   organisation: data?.organisation ?? employment?.employer ?? '', years_experience: data ? String(data.years_experience) : '',
   linkedin_url: data?.linkedin_url ?? '', skill_ids: data?.skill_ids ?? [], work_email: data?.work_email ?? '', mobile: data?.mobile ?? '',
@@ -17,6 +18,7 @@ export function initialValues(saved: ExpertApplication, name: string, employment
 
 export function detailsOf(values: ExpertForm): ExpertDetails {
  return {
+  bio: values.bio.trim(), qualification: values.qualification.trim(),
   name: values.name.trim(), role: values.role.trim(), field: values.field.trim(), organisation: values.organisation.trim(),
   years_experience: Number(values.years_experience), linkedin_url: values.linkedin_url.trim() || null, skill_ids: values.skill_ids,
   work_email: values.work_email.trim().toLowerCase() || null, mobile: values.mobile.replace(/[\s()-]/g, '') || null,

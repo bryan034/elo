@@ -1,5 +1,14 @@
 import type { CSSProperties, ReactNode } from 'react';
 const paths: Record<string, ReactNode> = {
+ edit: <path d="M4 16.5 16.7 3.8a2.5 2.5 0 0 1 3.5 3.5L7.5 20 3 21zM14 6.5l3.5 3.5"/>,
+ message: <path d="M21 11.5a9 9 0 0 1-9.5 9c-1.4 0-2.7-.3-4-.9L3 21l1.5-4.6A9 9 0 1 1 21 11.5Z"/>,
+ compass: <><circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5Z"/></>,
+ filter: <path d="M3 6h3m4 0h11M3 18h11m4 0h3M8 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM16 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/>,
+ connect: <><circle cx="9" cy="7" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 6v6m-3-3h6"/></>,
+ spark: <path d="m10 3 2.2 7L19 12l-6.8 2L10 21l-2.2-7L1 12l6.8-2L10 3ZM19 2v5m-2.5-2.5h5M20 16v4m-2-2h4"/>,
+ cap: <path d="M2 8.5 12 4l10 4.5L12 13zM6 11v5l6 3 6-3v-5M22 9v7"/>,
+ crown: <path d="m3 6 5 4 4-6 4 6 5-4-2.5 11H5.5zM6 20h12"/>,
+ arrow: <path d="M4 12h16m-6-6 6 6-6 6"/>,
  search: <><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></>,
  link: <><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/></>,
  home: <path d="M3 11l9-7 9 7v9H14v-6h-4v6H3z" />,

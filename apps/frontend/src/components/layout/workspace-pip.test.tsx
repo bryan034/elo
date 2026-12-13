@@ -6,6 +6,7 @@ import { PipHelperChat } from './pip-helper-chat';
 import { WorkspacePip, movePosition } from './workspace-pip';
 import { PremiumDialog } from '@/components/ui/premium-dialog';
 import * as billingApi from '@/lib/api/billing';
+import * as socials from '@/lib/api/socials';
 import { onWorkspaceChanged } from '@/lib/workspace-events';
 import { notifyPageSideChatOpened } from './pip-chat-events';
 import { CareerApiError, readPipChat, routePipMessage, type PipChat, type PipDestination, type PipOffer, type PipRoute } from '@/lib/api/career';
@@ -27,7 +28,7 @@ const interview: PipDestination = { kind: 'page', target: 'interview_preparation
 const adviser: PipDestination = { kind: 'chat', target: 'roadmap_adviser_chat', href: '/roadmap?chat=1', label: 'Roadmap chat' };
 const goalChat: PipDestination = { kind: 'chat', target: 'career_goal_chat', href: '/career-goal/chat', label: 'Career goal chat' };
 const upgrade: PipDestination = { kind: 'page', target: 'upgrade_premium', href: '/profile/billing', label: 'Upgrade to Premium' };
-const quickReplyNames = ['What can I do here?', 'Discuss my career goal', 'Plan my roadmap', 'Improve my skills', 'Find jobs'];
+const quickReplyNames = ['What can I do here?', 'Discuss my career goal', 'Plan my roadmap', 'Improve my skills', 'Find jobs', 'Find an expert'];
 const button = (name: string) => within(chat()).getByRole('button', { name });
 const noButton = (name: string | RegExp) => expect(within(chat()).queryByRole('button', { name })).toBeNull();
 function visit(path: string) {
@@ -653,3 +654,57 @@ it('does not shrink the travel area on career chat pages, so every page reaches 
  expect(css).toMatch(/\.workspace-pip:not\(\[data-placed\]\) \.workspace-pip-toggle \{\s*top: calc\(100% - var\(--pip-size\) - var\(--pip-rest\)\);/);
 });
 
+
+it('keeps the Roadmap handoff open and excludes conversation IDs from the networking page context', async () => {
+ visit('/chats-socials?tab=messages&thread=private-thread');
+ vi.spyOn(socials, 'loadExpertStatus').mockResolvedValue({ status: 'none' });
+ vi.mocked(routePipMessage).mockResolvedValue(answered('Let’s plan that together.', adviser));
+ open();
+ type('Plan my study roadmap');
+ await within(chat()).findByText('Let’s plan that together.');
+ expect(routePipMessage).toHaveBeenCalledWith('Plan my study roadmap', 'synthetic-session', expect.any(AbortSignal), undefined, sentFrom('/chats-socials'));
+ fireEvent.click(button('Open Roadmap'));
+ expect(push).toHaveBeenCalledWith('/roadmap');
+ expect(within(chat()).getByText('Let’s plan that together.')).toBeVisible();
+});
+
+it('rechecks host status when reopening a saved application answer', async () => {
+ const application: PipDestination = { kind: 'page', target: 'expert_application', href: '/chats-socials/apply', label: 'Expert application' };
+ vi.spyOn(socials, 'loadExpertStatus').mockResolvedValue({ status: 'approved' });
+ vi.mocked(readPipChat).mockResolvedValue({ ...saved, messages: [
+  { id: 'm1', role: 'pip', content: 'Apply to be an expert.', destination: application, created_at: saved.created_at },
+ ] });
+ const close = vi.fn();
+ render(<PipHelperChat id="pip" savedChat={saved} onClose={close} />);
+ const inbox = await within(chat()).findByRole('button', { name: 'Open Expert inbox' });
+ expect(push).not.toHaveBeenCalled();
+ fireEvent.click(inbox);
+ expect(push).toHaveBeenCalledWith('/chats-socials?tab=expert');
+ expect(close).toHaveBeenCalledWith(false);
+});
+
+it('shows the upgrade dialog from a saved message request after a downgrade', async () => {
+ const messages: PipDestination = { kind: 'page', target: 'expert_messages', href: '/chats-socials?tab=messages', label: 'Messages' };
+ vi.spyOn(socials, 'loadSocials').mockResolvedValue({
+  access: 'locked', expert_application_status: 'none', operator: false, expert_inbox: false, goal_available: false,
+  goal_role: null, credits: 0, experts: [], bookings: [], connections: [], saved_expert_ids: [], incoming: [], recommendations: [], recommendation: null,
+ });
+ vi.mocked(readPipChat).mockResolvedValue({ ...saved, messages: [
+  { id: 'm1', role: 'pip', content: 'Open Messages.', destination: messages, created_at: saved.created_at },
+ ] });
+ render(<><PipHelperChat id="pip" savedChat={saved} onClose={vi.fn()} /><PremiumDialog /></>);
+ fireEvent.click(await within(chat()).findByRole('button', { name: 'Upgrade to Premium' }));
+ expect(screen.getByRole('dialog')).toHaveTextContent('Expert networking is Premium');
+ expect(push).not.toHaveBeenCalled();
+});
+
+it('does not offer an expert shortcut in a task-only conversation', async () => {
+ const task = { ...saved, kind: 'task' as const };
+ vi.mocked(readPipChat).mockResolvedValue({ ...task, messages: [] });
+ vi.mocked(routePipMessage).mockResolvedValue({ ...answered('Review your notes.'), chat: task });
+ render(<PipHelperChat id="pip" savedChat={task} onClose={vi.fn()} />);
+ await waitFor(() => expect(within(chat()).queryByText('Loading this chat…')).toBeNull());
+ type('What do I do first?');
+ await within(chat()).findByText('Review your notes.');
+ noButton('Find an expert');
+});

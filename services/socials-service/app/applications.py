@@ -49,6 +49,7 @@ def application_view(row, status):
 def review_view(row):
     return {
         'account_id': row['_id'], 'version': row['version'], 'details': row['details'],
+        'skills': [SKILLS[key] for key in row['details']['skill_ids'] if key in SKILLS],
         'status': 'submitted' if row['status'] == 'approving' else row['status'],
         'submitted_at': row['submitted_at'], 'email_verified_at': row['verified_at'],
         'reason': row.get('reason'), 'expert_id': row.get('expert_id'),
@@ -246,6 +247,7 @@ class Applications:
     def publish(self, row):
         expert_id = row['expert_id']
         fields = {key: row['details'][key] for key in (*ExpertProfile.model_fields, 'years_experience', 'skill_ids')}
+        fields['bio'] = row['details'].get('bio', '')
         assignment = {'_id': expert_id, 'account_id': row['_id'], 'verified': True}
         try:
             self.experts.update_one(

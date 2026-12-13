@@ -16,7 +16,7 @@ function Agenda({ token }: { token: string }) {
    <strong>{chat.expert_name}</strong>
    <time dateTime={chat.starts_at}>{chatTime(chat.starts_at)}</time>
    <span className="small">{chat.prep_done ? 'Prep done' : 'Prep: write three questions'} · Notes after the chat</span>
-   <Link href={`/chats-socials#booking-${encodeURIComponent(chat.id)}`}>Open chat follow-up</Link>
+   <Link href={`/chats-socials?tab=coffee#booking-${encodeURIComponent(chat.id)}`}>Open chat follow-up</Link>
   </li>)}</ul>
  </section>;
 }

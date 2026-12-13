@@ -1,0 +1,95 @@
+.network-self {
+ padding: 22px 24px;
+ background: var(--mint-mist);
+ border: 1px solid var(--mint-line);
+ border-radius: 19px;
+ gap: 16px;
+}
+.network-self .network-person { flex: 1 1 250px; overflow-wrap: anywhere; }
+.network-self .network-person h3 { font-size: 21px; }
+.network-self .network-avatar { width: 60px; height: 60px; background: var(--white); font-size: 21px; }
+.network-host { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(260px, 1fr); align-items: start; gap: 20px; }
+.network-host .network-row { grid-template-columns: minmax(0, 1fr); gap: 15px; }
+.network-host .network-row .network-actions { grid-column: 1; grid-row: auto; justify-content: flex-start; }
+.network-host .network-empty { margin-top: 12px; }
+.network-summary-body { display: grid; justify-items: start; gap: 14px; padding: 20px; }
+.network-summary-body h3 { font-size: 18px; }
+.network-hours {
+ display: flex;
+ gap: 12px;
+ width: 100%;
+ padding-top: 16px;
+ margin-top: 4px;
+ border-top: 1px solid var(--haze);
+ font-size: 14px;
+}
+.network-hours svg { flex: none; color: var(--forest); }
+.network-hours p { color: var(--slate); }
+.network-settings select {
+ padding: 12px;
+ border: 1px solid var(--field-line);
+ border-radius: 10px;
+ background: var(--white);
+ color: var(--ink);
+ font: inherit;
+}
+.network-settings select:disabled { background: var(--snow); opacity: .6; }
+.network-settings .expert-body > .small { line-height: 1.55; }
+.network-review { display: grid; grid-template-columns: minmax(245px, 30%) minmax(0, 1fr); align-items: start; gap: 20px; }
+.network-review-list, .network-review-box {
+ display: grid;
+ background: var(--white);
+ border-radius: 20px;
+ padding: 22px;
+ border: 1px solid var(--haze);
+ gap: 18px;
+ overflow-wrap: anywhere;
+}
+.network-review-list { padding: 16px; gap: 8px; max-height: 68vh; overflow-y: auto; }
+.network-review-list button {
+ text-align: left;
+ padding: 12px;
+ border: 1px solid transparent;
+ border-radius: 14px;
+ background: var(--white);
+ color: inherit;
+ font-size: 15px;
+}
+.network-review-list button:hover { background: var(--snow); }
+.network-review-list button[aria-pressed="true"] { background: var(--mint-mist); border-color: var(--mint-line); }
+.network-review-list .network-avatar { width: 40px; height: 40px; font-size: 14px; }
+.network-review-list h3 { margin: 5px 8px 10px; font-weight: 600; font-size: 17px; letter-spacing: -.02em; }
+.network-review-list small { display: block; margin-top: 5px; color: var(--slate); line-height: 1.45; }
+.network-review-box h3 { font-weight: 600; font-size: 17px; letter-spacing: -.02em; }
+.network-review-box .network-person h3 { font-size: 22px; }
+.network-review-box section { padding-top: 17px; border-top: 1px solid var(--haze); }
+.network-review-box section p { margin: 8px 0 12px; line-height: 1.55; color: var(--slate); white-space: pre-wrap; font-size: 15px; }
+.network-review-box > .network-actions { justify-content: flex-end; }
+.network-review-details dl { display: grid; gap: 13px; margin: 16px 0 0; font-size: 14px; line-height: 1.55; }
+.network-review-details dl > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); }
+.network-review-details dt { color: var(--slate); }
+.network-review-details dd { margin: 0; }
+.network-review-details dd .socials-proof { vertical-align: middle; margin-left: 10px; }
+.network-review-details a { color: var(--forest); text-decoration: underline; }
+.network-nav:has(a:nth-child(7)) { justify-content: space-between; gap: 6px; }
+.network-nav:has(a:nth-child(7)) .network-saved-tab { margin-left: 0; }
+@container socials-page (max-width: 850px) {
+ .network-host, .network-review { grid-template-columns: minmax(0, 1fr); }
+ .network-host .network-summary { width: min(100%, 420px); }
+ .network-review-list { max-height: 280px; }
+ .network-nav:has(a:nth-child(7)) .network-short { display: inline; }
+ .network-nav:has(a:nth-child(7)) .network-full { display: none; }
+}
+@container socials-page (max-width: 600px) {
+ .network-self { padding: 16px; }
+ .network-self .network-avatar { width: 48px; height: 48px; font-size: 16px; }
+ .network-self .network-person h3 { font-size: 18px; }
+ .network-self .btn { padding: 10px 12px; font-size: 13px; }
+ .network-self .network-actions { gap: 6px; }
+ .network-review-list, .network-review-box { padding: 14px; }
+ .network-review-list h3 { margin-bottom: 2px; }
+ .network-review-details dl > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+ .network-review-details dt { font-size: 13px; }
+ .network-nav:has(a:nth-child(6)) { gap: 11px; overflow-x: auto; }
+ .network-nav:has(a:nth-child(6)) a { flex: 1 0 auto; }
+}

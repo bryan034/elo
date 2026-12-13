@@ -2,6 +2,7 @@ import Image from 'next/image';
 import type { PremiumFeature } from '@/lib/api/premium';
 
 const ROWS: { feature: PremiumFeature; area: string; free: string; premium: string }[] = [
+ { feature: 'network', area: 'Expert networking', free: 'No expert discovery', premium: 'Connect and message experts' },
  { feature: 'career', area: 'Career goal', free: '1 goal a month', premium: 'Switch goals anytime' },
  { feature: 'cv', area: 'Skills Profile', free: '1 CV upload a month', premium: '3 CVs, re-upload anytime' },
  { feature: 'roadmap', area: 'Roadmap', free: '1 week token a month', premium: 'Plan every week now' },

@@ -530,6 +530,8 @@ html{ scroll-padding-top: var(--top-offset); }
 .side .nav-more{ flex: 1 1 0; min-height: 150px; margin-top: 5px; }
 .side .nav-more:has(.pip-chats-panel){ min-height: 290px; }
 .nav-more > a{ flex-shrink: 0; }
+.nav-more > a[href="/chats-socials"]{ gap: 9px; letter-spacing: -.023em; line-height: 1.35; }
+.nav-more > a[href="/chats-socials"].on, .nav-more > a[href="/chats-socials"].on svg{ color: var(--forest-ink); font-weight: 600; }
 .nav-status{ width: 14px; height: 14px; flex-shrink: 0; margin-left: auto; border-radius: 50%; }
 .nav-status.is-working{ border: 2px solid var(--line); border-top-color: var(--mint); animation: nav-status-spin 1.8s linear infinite; }
 .nav-status.is-done{ width: 8px; height: 8px; margin-right: 3px; background: var(--mint); }

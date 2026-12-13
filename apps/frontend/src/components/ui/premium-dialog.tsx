@@ -13,12 +13,13 @@ const TRIGGER: Record<Exclude<PremiumFeature, 'roadmap'>, string> = {
  cv: 'Re-uploading a CV is Premium',
  roadmap_outline: 'Generating another roadmap is Premium',
  quiz: 'You’ve used this month’s free quizzes',
+ network: 'Expert networking is Premium',
  plan: 'elo Premium',
 };
 
 function feature(value: unknown): PremiumFeature | null {
  const detail = value && typeof value === 'object' && 'feature' in value ? value.feature : null;
- return detail === 'career' || detail === 'cv' || detail === 'roadmap' || detail === 'roadmap_outline' || detail === 'quiz' || detail === 'plan' ? detail : null;
+ return detail === 'career' || detail === 'cv' || detail === 'roadmap' || detail === 'roadmap_outline' || detail === 'quiz' || detail === 'network' || detail === 'plan' ? detail : null;
 }
 
 export function PremiumDialog() {

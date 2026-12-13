@@ -1,0 +1,105 @@
+from uuid import uuid4
+
+from elo_shared.runtime import Problem, digest
+from pymongo.errors import DuplicateKeyError
+
+from app.listings import require_accepting
+from app.schedules import RETRIES, busy, save_revision
+from app.schemas import Connection, IncomingConnection
+
+
+def view(row):
+    return Connection(id=row['_id'], version=row['version'], expert_id=row['expert_id'], status=row['status'])
+
+
+def incoming(row):
+    return IncomingConnection(**view(row).model_dump(), member_name=row['member_name'])
+
+
+def conflict():
+    return Problem('This connection has changed. Refresh and try again.', 409, 'connection_changed')
+
+
+def replayed(row, command):
+    payload = digest(command.model_dump(mode='json'))
+    if row.get('mutation_id') == str(command.mutation_id):
+        if row['payload'] != payload:
+            raise conflict()
+        return True
+    if row['version'] != command.expected_version:
+        raise conflict()
+    row.update(mutation_id=str(command.mutation_id), payload=payload)
+    return False
+
+
+class Network:
+    def __init__(self, database):
+        self.saved = database.saved_experts
+        self.connections = database.connections
+        self.experts = database.experts
+
+    def ensure_indexes(self):
+        for collection in (self.saved, self.connections):
+            collection.create_index([('member_id', 1), ('expert_id', 1)], unique=True)
+        self.connections.create_index([('expert_account_id', 1), ('status', 1)])
+
+    def summary(self, account_id, visible_ids, host):
+        member = {'member_id': account_id, 'expert_id': {'$in': visible_ids}}
+        received = {'expert_account_id': account_id, 'status': {'$in': ['pending', 'connected']}}
+        return {
+            'saved_expert_ids': [row['expert_id'] for row in self.saved.find(member)] if visible_ids else [],
+            'connections': [view(row) for row in self.connections.find(member)] if visible_ids else [],
+            'incoming': [incoming(row) for row in self.connections.find(received)] if host else [],
+        }
+
+    def save(self, member_id, expert_id, saved):
+        match = {'member_id': member_id, 'expert_id': expert_id}
+        if saved:
+            try:
+                self.saved.insert_one(dict(match))
+            except DuplicateKeyError:
+                pass
+        else:
+            self.saved.delete_one(match)
+        return {'saved': saved}
+
+    def change(self, account, expert, command):
+        if command.action == 'request':
+            require_accepting(expert)
+        pair = {'member_id': account['id'], 'expert_id': expert['_id']}
+        for _ in range(RETRIES):
+            previous = self.connections.find_one(pair)
+            row = dict(previous) if previous else {
+                **pair, '_id': str(uuid4()), 'expert_account_id': expert['account_id'],
+                'version': 0, 'status': 'withdrawn',
+            }
+            if replayed(row, command):
+                return view(row)
+            if command.action == 'request' and row['status'] == 'withdrawn':
+                row.update(member_name=account['name'][:120], status='pending', channel=str(uuid4()))
+            elif command.action == 'withdraw' and row['status'] == 'pending':
+                row['status'] = 'withdrawn'
+            else:
+                raise conflict()
+            if save_revision(self.connections, previous, row):
+                return view(row)
+        raise busy()
+
+    def decide(self, account_id, connection_id, command):
+        for _ in range(RETRIES):
+            previous = self.connections.find_one({'_id': str(connection_id), 'expert_account_id': account_id})
+            if previous is None:
+                raise Problem('Connection request not found.', 404, 'connection_not_found')
+            row = dict(previous)
+            if replayed(row, command):
+                return incoming(row)
+            if row['status'] != 'pending':
+                raise conflict()
+            if command.decision == 'accept' and not self.experts.find_one(
+                {'_id': row['expert_id'], 'account_id': account_id, 'active': True}, {'_id': 1},
+            ):
+                raise Problem('This listing is paused.', 403, 'expert_inactive')
+            row['status'] = 'connected' if command.decision == 'accept' else 'declined'
+            if save_revision(self.connections, previous, row):
+                return incoming(row)
+        raise busy()

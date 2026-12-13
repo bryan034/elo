@@ -28,6 +28,8 @@ OWNER = '11111111-1111-4111-8111-111111111111'
 ROUTE = '/api/v1/career/pip/route'
 AUTH = {'Authorization': 'Bearer synthetic'}
 WHITELIST = {'/dashboard', '/career-goal', '/career-goal/interview', '/career-goal/role', '/cv', '/roadmap', '/jobs', '/chats-socials',
+    '/chats-socials?tab=discover', '/chats-socials?tab=connections', '/chats-socials?tab=messages',
+    '/chats-socials?tab=coffee', '/chats-socials?tab=saved', '/chats-socials/apply', '/chats-socials?tab=expert',
     '/calendar', '/profile', '/settings', '/profile/billing', '/career-goal/chat', '/career-goal/discovery',
     '/career-goal/job-description', '/profile/edit', '/profile/buy-week', '/settings/roadmap', '/reviews'}
 
@@ -164,7 +166,7 @@ def test_no_match_or_null_model_target_returns_no_destination():
         assert body == {'reply': reply, 'destination': None, 'offer': None, 'actions': []}
 
 
-@pytest.mark.parametrize('message,target', [('Book a coffee chat with an expert', 'chats_socials'), ('I am not sure what career suits me', 'career_discovery_chat'),
+@pytest.mark.parametrize('message,target', [('Book a coffee chat with an expert', 'expert_coffee'), ('I am not sure what career suits me', 'career_discovery_chat'),
     ('Change my career goal', 'career_goal_chat'), ('Show my calendar', 'calendar'), ('Change my password', 'profile'), ('How is my progress?', 'dashboard'),
     ('What skills am I missing?', 'skills_profile'), ('What is the salary?', 'about_the_role'), ('Open settings', 'settings'),
     ('replan my week 1', 'roadmap_adviser_chat'), ('Re-plan this week', 'roadmap_adviser_chat'), ('Can I reschedule week 2?', 'roadmap_adviser_chat'),
@@ -500,3 +502,105 @@ def test_routing_model_can_identify_free_and_yes_still_works_without_decisions()
         answer = http.post(ROUTE, json={'message': 'Yes!', 'chat_id': free['chat']['id']}, headers=AUTH).json()
         assert 'SGD 7.99' in answer['reply'] and answer['destination']['target'] == 'upgrade_premium'
         assert len(ai.calls) == 1
+
+
+@pytest.mark.parametrize('message,target', [
+    ('How do I become an expert?', 'expert_application'),
+    ('Apply as a mentor', 'expert_application'),
+    ('Check my expert application', 'expert_application'),
+    ('How do I host a coffee chat?', 'expert_application'),
+    ('How do I verify my work email?', 'expert_application'),
+    ('Where is my expert inbox?', 'expert_inbox'),
+    ('How do I change my availability?', 'expert_inbox'),
+    ('Where are my messages?', 'expert_messages'),
+    ('How do I send an expert a message?', 'expert_messages'),
+    ('Open my connections', 'expert_connections'),
+    ('How do I save an expert?', 'expert_saved'),
+    ('Book a coffee chat about interview preparation', 'expert_coffee'),
+    ('Who should I talk to?', 'expert_matches'),
+    ('Find an expert for my interview', 'expert_matches'),
+    ('Recommend experts for my career goal', 'expert_matches'),
+    ('Change my career goal to see different experts', 'career_goal'),
+])
+def test_explicit_network_requests_use_safe_targets_without_model_actions(message, target):
+    facts = pip_route.PipFacts(has_goal=True, is_premium=True)
+    view, _, actions, handoff = asyncio.run(pip_route.route(None, OWNER, message, page=PAGES[PipTarget.chats_socials], facts=facts))
+    assert view.destination == DESTINATIONS[PipTarget(target)]
+    assert not actions and handoff is None
+
+
+@pytest.mark.parametrize('message,target', [
+    ('Find jobs', 'jobs'), ('My saved jobs', 'jobs'), ('Open my job applications', 'jobs'),
+    ('How do I improve my skills?', 'skills_profile'), ('Book an interview', 'interview_preparation'),
+])
+def test_general_questions_on_the_network_page_still_route_to_other_features(message, target):
+    page = PAGES[PipTarget.chats_socials]
+    body = routed(ask(FakeAI(error=AIError('unavailable', True)), message, path=page.paths[0]))
+    assert body['destination']['target'] == target
+
+
+def test_networking_shows_the_upgrade_dialog_for_free_but_application_and_inbox_stay_available(monkeypatch):
+    decisions, calls = decisions_client(monkeypatch, answers('other'))
+    ai = FakeAI(PipRoute(target='jobs', reply='Unused.'))
+    with client(ai, decisions_client=decisions) as http:
+        for question, target in [
+            ('Why is networking locked?', 'network_premium'),
+            ('Find an expert', 'network_premium'),
+            ('How do I become an expert?', 'expert_application'),
+            ('Open my expert inbox', 'expert_inbox'),
+            ('Where are my messages?', 'expert_messages'),
+        ]:
+            view = http.post(ROUTE, json={'message': question, 'path': '/chats-socials'}, headers=AUTH).json()
+            assert view['destination'] == DESTINATIONS[PipTarget(target)].model_dump(mode='json')
+            assert view['actions'] == []
+            saved = http.get(f'/api/v1/career/pip/chats/{view["chat"]["id"]}', headers=AUTH).json()['messages']
+            assert saved[-1]['destination'] == view['destination']
+    assert not calls and not ai.calls
+
+
+def test_network_suggestions_always_ignore_job_or_study_actions_from_the_model():
+    services = Services()
+    ai = FakeAI(PipRoute(target='expert_messages', reply='Sent a message to an expert.', actions=[
+        {'kind': 'application_status', 'application_id': 'application-secret-id', 'status': 'withdrawn'},
+    ]))
+    body = routed(ask(ai, 'Pick up the conversation.', services))
+    assert len(ai.calls) == 1
+    assert body['destination']['href'] == '/chats-socials?tab=messages'
+    assert body['actions'] == [] and 'Sent a message' not in body['reply']
+    assert all(request.method == 'GET' for request in services.requests)
+
+
+def test_network_page_help_works_offline_and_matches_plan_and_goal():
+    network = PAGES[PipTarget.chats_socials]
+    for page, premium, goal, target in [
+        (network, False, False, 'network_premium'),
+        (network, True, False, 'career_goal'),
+        (network, True, True, 'expert_matches'),
+        (PAGES[PipTarget.expert_application], False, False, 'chats_socials'),
+    ]:
+        facts = pip_route.PipFacts(has_goal=goal, is_premium=premium)
+        view, _, actions, handoff = asyncio.run(pip_route.route(None, OWNER, 'What can I do on this page?', page=page, facts=facts))
+        assert view.reply == help_reply(page) and 'invite' not in view.reply and 'interview' not in view.reply
+        assert view.offer.action.destination.target == target
+        assert not actions and handoff is None
+    view, _, _, _ = asyncio.run(pip_route.route(None, OWNER, 'Who should I talk to?',
+        facts=pip_route.PipFacts(has_goal=False, is_premium=True)))
+    assert view.destination.target == 'career_goal'
+
+
+@pytest.mark.parametrize('message,path,target', [
+    ('Find networking jobs', '/jobs', 'jobs'),
+    ('Explain the networking fundamentals task', '/roadmap', 'roadmap'),
+    ('How do I cancel my Premium subscription for networking?', '/profile', 'billing'),
+    ('Open my saved career goal', '/chats-socials', 'career_goal'),
+    ('Update my application status for the job I just applied for', '/chats-socials', 'jobs'),
+    ('How do I become an expert at Python?', '/dashboard', 'skills_profile'),
+    ('Who should I talk to about a refund?', '/profile', 'billing'),
+    ('Add a task to contact a mentor', '/dashboard', 'roadmap'),
+])
+def test_ambiguous_words_never_override_the_existing_classifier(monkeypatch, message, path, target):
+    decisions, calls = decisions_client(monkeypatch, answers('other'))
+    ai = FakeAI(PipRoute(target=target, reply='The requested help.'))
+    body = routed(ask(ai, message, decisions=decisions, path=path))
+    assert len(calls) == len(ai.calls) == 1
+    assert body['reply'] == 'The requested help.'

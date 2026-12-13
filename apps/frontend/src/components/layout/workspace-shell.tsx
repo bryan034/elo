@@ -19,7 +19,7 @@ const nav: NavItem[] = [
  ...(featureFlags.jobs ? [{ href: '/jobs', label: 'Search Jobs', tab: 'Jobs', icon: 'search' }] : []),
 ];
 const more = [
- { href: '/chats-socials', label: 'Chats & Socials', icon: 'chat' },
+ { href: '/chats-socials', label: 'Network with an Expert', icon: 'people' },
  { href: '/calendar', label: 'Calendar', icon: 'cal' },
 ];
 const sections = [...nav, ...more];
@@ -46,6 +46,7 @@ export function pageTitle(pathname: string) {
  if (pathname === '/profile/billing') return 'Plan and billing';
  if (pathname === '/profile/buy-week') return 'Buy a week';
  if (pathname === '/profile' || pathname.startsWith('/profile/')) return 'My profile';
+ if (pathname.startsWith('/chats-socials')) return 'Network';
  return section(pathname)?.label ?? 'elo';
 }
 export function sectionHome(pathname: string) {

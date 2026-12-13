@@ -460,8 +460,39 @@ class SocialsExpert {
   string account_id
   bool active
   bool verified?
+  string bio?
+  bool accepting?
+  WeeklyTime weekly?
+  int settings_version?
+  ExpertAction settings_change?
   int years_experience?
   string[] skill_ids?
+}
+class SavedExpert["elo_socials.saved_experts"] {
+  string member_id
+  string expert_id
+}
+class SocialConnection["elo_socials.connections"] {
+  uuid _id
+  string member_id
+  string expert_id
+  string expert_account_id
+  string member_name
+  uuid channel
+  string status
+  int version
+  uuid mutation_id
+  string payload
+}
+class DirectMessage["elo_socials.direct_messages"] {
+  ObjectId _id
+  uuid channel
+  string sender
+  uuid mutation_id
+  string text
+  datetime sent_at
+  bool read
+  bool introduction
 }
 class SocialsSchedule {
   string _id
@@ -491,6 +522,11 @@ SocialsApplication "0..1" --> "0..1" SocialsExpert : publishes after approval
 note for expert_email_challenges "Opaque keyed ID per account and verification context. TTL on expires_at. A successful proof replaces the code hash."
 note for SocialsApplication "Private account key, versioned draft and review. Drafts and declines expire after 30 days. The listing ID is reserved before publication."
 users "1" --> "0..*" SocialsExpert : assigned account
+users "1" --> "0..*" SavedExpert : privately saves
+SocialsExpert "1" --> "0..*" SavedExpert : bookmarked listing
+users "1" --> "0..*" SocialConnection : requests
+SocialsExpert "1" --> "0..*" SocialConnection : decides
+SocialConnection "1" --> "0..*" DirectMessage : current channel
 users "1" --> "0..1" SocialsWallet : owns
 SocialsExpert "1" --> "0..*" SocialsSchedule : publishes
 SocialsWallet "1" --> "0..*" SocialsReport : embedded booking
