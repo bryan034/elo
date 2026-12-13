@@ -109,6 +109,43 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://app.example.org/api/v1/profile
 
 Expect HTTPS redirection, a valid TLS response, the intended auth mode with `development_tools_enabled=false`, then 404 and 401. Test a new account, OTP, Google sign-in, reload, sign-out, password reset and a synthetic CV → goal → evaluation → roadmap journey. Check actual model access, costs, memory, disk, latency and restart recovery under expected concurrency. Review user-facing privacy, retention, support, refund and cancellation information before collecting real data.
 
+## 4. Deploy from GitHub
+
+The [Deploy production workflow](../.github/workflows/deploy.yml) runs only when someone starts it: **Actions → Deploy production → Run workflow**, on `main`. It requires a passed `Test gate` for that commit, checks it out on the server and runs [deploy.sh](../infrastructure/docker/deploy.sh). After a successful start it removes every image no container uses and build cache older than seven days. Rolling back therefore means reverting on `main` and deploying again, which rebuilds.
+
+Complete sections 1–3 once by hand first. The server checkout must be a `git clone` of the repository with its private `.env`, and the deploy user must be able to run `docker` without `sudo`.
+
+The workflow reaches the server over [Tailscale](https://tailscale.com/kb/1276/tailscale-github-action), so the firewall rule in section 1 that limits TCP 22 to the administrator stays as it is.
+
+1. In the Tailscale admin console, add `tag:ci` and `tag:server` to the access policy and allow `tag:ci` to reach only TCP 22 on `tag:server`. Remove the default allow-all rule, or it still grants `tag:ci` everything.
+
+```json
+"tagOwners": {
+  "tag:ci": ["autogroup:admin"],
+  "tag:server": ["autogroup:admin"]
+},
+"grants": [
+  {"src": ["autogroup:member"], "dst": ["*"], "ip": ["*"]},
+  {"src": ["tag:ci"], "dst": ["tag:server"], "ip": ["tcp:22"]}
+]
+```
+
+2. [Install Tailscale](https://tailscale.com/download/linux) on the server, run `sudo tailscale up --advertise-tags=tag:server` and note `tailscale ip -4`.
+3. Create an OAuth client with the writable `auth_keys` scope and the tag `tag:ci`.
+4. Create a key used only for deployment with `ssh-keygen -t ed25519 -f elo_deploy -N ''`. Append `elo_deploy.pub` to the deploy user's `~/.ssh/authorized_keys`.
+5. In **Settings → Environments**, create `production`. Limit deployment branches to `main`. Add required reviewers to restrict who can release.
+6. Add these to that environment:
+
+| Name | Kind | Value |
+|---|---|---|
+| `TS_OAUTH_CLIENT_ID` | secret | OAuth client ID |
+| `TS_OAUTH_SECRET` | secret | OAuth client secret |
+| `DEPLOY_HOST` | secret | Server Tailscale IPv4 |
+| `DEPLOY_USER` | secret | SSH login |
+| `DEPLOY_SSH_KEY` | secret | Contents of the private `elo_deploy` file |
+| `DEPLOY_KNOWN_HOSTS` | secret | The Tailscale IPv4, a space, then the contents of the server's `/etc/ssh/ssh_host_ed25519_key.pub` |
+| `DEPLOY_PATH` | variable | Absolute path of the server checkout |
+
 ## Complimentary Premium trials
 
 Use the server shell with the `elo_prod` helper above. Users first create and verify their accounts. Run the lookup and enter the email at its hidden prompt. If there are multiple results, match the login provider. Select the returned UUID and an inclusive last day in Singapore.
