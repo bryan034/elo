@@ -160,7 +160,7 @@ test('a checkout return checks billing before Roadmap, keeps the last balance on
     if (url.endsWith('/billing')) {
       calls.push('billing');
       if (offline) throw Error('Synthetic outage');
-      return Response.json({ enabled: true, account_type: 'free', can_manage: false, subscription_state: 'none', week_tokens: tokens, premium_acc_access: null, week_price: null });
+      return Response.json({ enabled: true, account_type: 'free', can_manage: false, subscription_state: 'none', week_tokens: tokens, premium_acc_access: null, subscription: null, week_price: null });
     }
     if (url.endsWith('/learning')) {
       calls.push('roadmap');

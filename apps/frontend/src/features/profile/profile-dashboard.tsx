@@ -33,7 +33,7 @@ export function ProfileDashboard({ openBuyWeek = false, checkoutReturn = false }
   const billingTile = <>
     <span className="profile-tile-icon" aria-hidden="true">$</span>
     <b>Plan and billing</b>
-    <small>{premium ? 'Premium · manage your subscription in Stripe' : 'Free plan · see Premium upgrade options'}</small>
+    <small>{premium ? 'Premium · renewal and cancellation' : 'Free plan · see Premium upgrade options'}</small>
     <span className="profile-tile-arrow" aria-hidden="true">→</span>
   </>;
   return <section className="page on profile-dashboard">

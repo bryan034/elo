@@ -26,6 +26,7 @@ SECRET = 'whsec_synthetic'
 PRICE = 'price_premium'
 WEEK_PRICE = 'price_week'
 ORIGIN = 'http://127.0.0.1:8080'
+PERIOD_END = int(datetime(2030, 1, 5, tzinfo=timezone.utc).timestamp())
 SETTINGS = {'STRIPE_SECRET_KEY': API_KEY, 'STRIPE_WEBHOOK_SECRET': SECRET,
             'STRIPE_PREMIUM_PRICE_ID': PRICE, 'STRIPE_APP_ORIGIN': ORIGIN, 'STRIPE_WEEK_PRICE_ID': WEEK_PRICE}
 
@@ -49,7 +50,7 @@ class StripeAPI(HTTPClient):
 
     def request(self, method, url, headers, post_data=None, **kwargs):
         path = urlsplit(url).path
-        fields = {key: value[0] for key, value in parse_qs(post_data or urlsplit(url).query).items()}
+        fields = {key: value[0] for key, value in parse_qs(post_data or urlsplit(url).query, keep_blank_values=True).items()}
         key = headers.get('Idempotency-Key')
         after = None
         assert headers['Authorization'] == 'Bearer ' + API_KEY
@@ -80,6 +81,14 @@ class StripeAPI(HTTPClient):
                 result = {'object': 'list', 'url': path, 'has_more': False,
                           'data': self.subscriptions.get(fields['customer'], [])}
                 after, self.after_list = self.after_list, None
+            elif path.startswith('/v1/subscriptions/'):
+                assert method == 'post'
+                result = next(item for items in self.subscriptions.values() for item in items
+                              if item['id'] == path.split('/')[-1])
+                if 'cancel_at_period_end' in fields:
+                    result['cancel_at_period_end'] = fields['cancel_at_period_end'] == 'true'
+                if 'cancel_at' in fields:
+                    result['cancel_at'] = int(fields['cancel_at']) if fields['cancel_at'] else None
             elif path == '/v1/billing_portal/sessions':
                 result = {'id': 'bps_synthetic', 'object': 'billing_portal.session',
                           'url': 'https://billing.stripe.com/p/session/synthetic'}
@@ -94,7 +103,10 @@ class StripeAPI(HTTPClient):
         self.subscriptions[customer] = [{
             'id': 'sub_synthetic', 'object': 'subscription', 'customer': customer, 'status': status,
             'metadata': {'elo_account_id': account, 'elo_premium_price_id': tagged_price},
-            'items': {'object': 'list', 'data': [{'object': 'subscription_item', 'price': {'id': price, 'object': 'price'}}]},
+            'cancel_at_period_end': False, 'cancel_at': None,
+            'items': {'object': 'list', 'data': [{'object': 'subscription_item', 'quantity': 1,
+                      'current_period_end': PERIOD_END, 'price': {'id': price, 'object': 'price', 'unit_amount': 799,
+                                                                  'currency': 'sgd', 'recurring': {'interval': 'month'}}}]},
         }]
 
 
@@ -191,7 +203,7 @@ def test_billing_without_configuration_preserves_existing_session_plans(billing,
         response = disabled.get(BASE + '/billing', headers=headers)
         assert response.json() == {'enabled': False, 'account_type': 'premium', 'subscription_state': 'none', 'can_manage': False,
                                    'week_tokens': 0, 'premium_acc_access': None,
-                                   'week_price': None}
+                                   'week_price': None, 'subscription': None}
         assert disabled.post(BASE + '/billing/checkout', headers=headers).status_code == 503
     assert stripe.requests == []
 
@@ -266,6 +278,39 @@ def test_stripe_lifecycle_reconciles_current_subscription_on_replays_and_preserv
     accounts.update_one({'id': account}, {'$set': {'account_type': 'premium'}})
     assert deliver(client, 'customer.subscription.deleted', customer).status_code == 200
     assert session_plan(client, headers) == 'premium'
+
+
+def test_cancelling_keeps_premium_until_the_period_ends_and_can_be_resumed(billing):
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    assert client.post(BASE + '/billing/cancel', headers=headers).status_code == 409
+    assert client.post(BASE + '/billing/checkout', headers=headers).status_code == 200
+    customer = accounts.find_one({'id': account})['billing']['customer_id']
+    stripe.subscription(customer, account, 'active')
+    renewing = {'unit_amount': 799, 'currency': 'sgd', 'interval': 'month', 'period_end': '2030-01-05T00:00:00Z',
+                'cancel_at_period_end': False}
+    assert client.get(BASE + '/billing', headers=headers).json()['subscription'] == renewing
+
+    cancelled = client.post(BASE + '/billing/cancel', headers=headers).json()
+    assert cancelled['subscription'] == {**renewing, 'cancel_at_period_end': True}
+    assert cancelled['account_type'] == session_plan(client, headers) == 'premium'
+    assert client.post(BASE + '/billing/cancel', headers=headers).status_code == 200
+
+    assert client.post(BASE + '/billing/resume', headers=headers).json()['subscription'] == renewing
+    updates = [fields for method, path, fields, _ in stripe.requests if path == '/v1/subscriptions/sub_synthetic']
+    assert updates == [{'cancel_at_period_end': 'true'}, {'cancel_at_period_end': 'false'}]
+
+
+def test_resume_clears_a_dated_cancellation_made_in_the_portal(billing):
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    assert client.post(BASE + '/billing/checkout', headers=headers).status_code == 200
+    customer = accounts.find_one({'id': account})['billing']['customer_id']
+    stripe.subscription(customer, account, 'active')
+    stripe.subscriptions[customer][0]['cancel_at'] = PERIOD_END
+    assert client.get(BASE + '/billing', headers=headers).json()['subscription']['cancel_at_period_end'] is True
+    assert client.post(BASE + '/billing/resume', headers=headers).json()['subscription']['cancel_at_period_end'] is False
+    assert stripe.subscriptions[customer][0]['cancel_at'] is None
 
 
 def test_development_free_override_keeps_manual_premium_out_of_checkout(billing):

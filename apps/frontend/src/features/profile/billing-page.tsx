@@ -2,11 +2,24 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { PageTitle } from '@/components/ui/workspace-ui';
-import { billingRedirect, billingStatus, type BillingAction, type BillingView } from '@/lib/api/billing';
+import {
+  billingDate, billingRedirect, billingStatus, changeCancellation, formatPrice, type BillingAction, type BillingView,
+} from '@/lib/api/billing';
+import { featureFlags } from '@/lib/feature-flags';
 import { ApiError } from '@/lib/api/profile';
 import { errorText } from '@/lib/errors';
+import { BuyWeekDialog } from './buy-week-dialog';
+import { CancelPlanDialog } from './cancel-plan-dialog';
 import { useProfile } from './profile-provider';
+
+const benefits = [
+  ['Career goal', 'Switch goals anytime'],
+  ['Skills Profile', '3 CVs, re-upload anytime'],
+  ['Roadmap', 'Plan every week now'],
+  ['Generate', 'Regenerate anytime'],
+  ['Check yourself', 'Unlimited quizzes'],
+];
+const intervals = { day: 'a day', week: 'a week', month: 'a month', year: 'a year' };
 
 type CheckoutResult = 'complete' | 'cancelled' | undefined;
 type BillingLoad = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; view: BillingView };
@@ -24,6 +37,10 @@ function AccountBilling({ token, checkout }: { token: string; checkout: Checkout
   const [revision, setRevision] = useState(0);
   const [opening, setOpening] = useState<BillingAction | null>(null);
   const [actionError, setActionError] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const [changing, setChanging] = useState(false);
+  const [changeError, setChangeError] = useState('');
+  const change = useRef<AbortController | null>(null);
   const navigation = useRef<AbortController | null>(null);
   const previousPlan = useRef(accountType);
   const view = load.kind === 'ready' ? load.view : null;
@@ -56,7 +73,7 @@ function AccountBilling({ token, checkout }: { token: string; checkout: Checkout
       setRevision(value => value + 1);
     }
     window.addEventListener('pageshow', restored);
-    return () => { window.removeEventListener('pageshow', restored); navigation.current?.abort(); };
+    return () => { window.removeEventListener('pageshow', restored); navigation.current?.abort(); change.current?.abort(); };
   }, []);
 
   async function openStripe(action: BillingAction) {
@@ -81,49 +98,128 @@ function AccountBilling({ token, checkout }: { token: string; checkout: Checkout
     }
   }
 
+  async function setCancellation(action: 'cancel' | 'resume') {
+    if (change.current) return;
+    const controller = new AbortController();
+    change.current = controller;
+    setChanging(true);
+    setChangeError('');
+    try {
+      const result = await changeCancellation(action, token, controller.signal);
+      if (controller.signal.aborted) return;
+      setLoad({ kind: 'ready', view: result });
+      setConfirming(false);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      setChangeError(errorText(error, 'Your plan could not be updated. Try again.'));
+      if (error instanceof ApiError && error.status === 409) {
+        setConfirming(false);
+        setRevision(value => value + 1);
+      }
+    }
+    change.current = null;
+    setChanging(false);
+  }
+
+  function closeConfirm() {
+    setConfirming(false);
+    setChangeError('');
+  }
+
   const pending = checkout === 'complete' && plan === 'free' && view?.enabled
     && (view.subscription_state === 'none' || view.subscription_state === 'incomplete');
+  const subscription = view?.enabled ? view.subscription : null;
+  const ends = subscription?.cancel_at_period_end ?? false;
+  const periodEnd = subscription ? billingDate(subscription.period_end) : '';
+  const price = subscription ? formatPrice(subscription.unit_amount, subscription.currency) : '';
+  const upgradable = view?.enabled && plan === 'free' && view.subscription_state === 'none' && !pending;
+  const manage = view?.enabled && view.can_manage && <button type="button" disabled={opening !== null}
+    className={subscription ? 'btn ghost sm' : 'profile-plan-action billing-manage'} onClick={() => void openStripe('portal')}>
+    {opening === 'portal' ? 'Opening Stripe…' : 'Manage billing'}
+  </button>;
+  const summary = subscription ? ends ? `Premium stays on until ${periodEnd}. No further charges.`
+      : `${price} ${intervals[subscription.interval]}. Renews automatically.`
+    : plan === 'premium' ? 'Switch goals, re-upload CVs and plan every week whenever you need to.'
+    : '1 goal, 1 CV upload and 1 extra roadmap week a month.';
+
   return <section className="page on">
-    <PageTitle title="Plan and billing"><Link href="/profile" className="btn ghost sm">My profile</Link></PageTitle>
-    <section className="card pad billing-card" aria-labelledby="billing-plan-title">
-      <div className="billing-plan-header">
-        <h2 id="billing-plan-title">Current plan</h2>
-        <span className="chip">{plan === 'premium' ? 'Premium' : 'Free'}</span>
+    <div className="billing-stack">
+      <div className="billing-head">
+        <h1>Plan and billing</h1>
+        <Link href={featureFlags.settings ? '/settings' : '/profile'} className="btn ghost sm">{featureFlags.settings ? 'Settings' : 'My profile'}</Link>
       </div>
-      {load.kind === 'loading' && <p role="status" className="small">Checking billing status…</p>}
-      {load.kind === 'error' && <div className="billing-actions">
-        <p role="alert">{load.message}</p>
-        <button type="button" className="btn ghost" onClick={() => setRevision(value => value + 1)}>Retry</button>
-      </div>}
-      {actionError && <p role="alert">{actionError}</p>}
-      {view && !view.enabled && <p>Online billing is currently unavailable.</p>}
-      {view?.enabled && <>
-        {developmentToolsEnabled && !actionError && plan === 'free' && view.subscription_state === 'active' && <p role="status">Your Stripe subscription is active. Choose Switch to Premium in the development banner to restore access.</p>}
-        {checkout === 'complete' && plan === 'premium' && <p className="notice" role="status">Premium access is active.</p>}
-        {checkout === 'cancelled' && plan === 'free' && view.subscription_state === 'none'
-          && <p className="notice" role="status">You left Stripe Checkout. You can return to it below.</p>}
-        {pending && <p className="notice" role="status">Stripe is still confirming Premium access. Check your status in a moment.</p>}
-        {view.subscription_state === 'incomplete' && !pending && <p role="status">Stripe is awaiting payment confirmation.</p>}
-        {view.subscription_state === 'payment_required' && <p role="status">Open Stripe to review your subscription and payment details.</p>}
-        {plan === 'free' && view.subscription_state === 'none' && !pending && <div className="billing-upgrade">
-          <h3>Upgrade to elo Premium</h3>
-          <dl className="billing-benefits">
-            <div><dt>Career Goal</dt><dd>Switch your goal whenever you need to.</dd></div>
-            <div><dt>Skills Profile</dt><dd>Save more CVs and re-upload saved originals.</dd></div>
-            <div><dt>Roadmap</dt><dd>Generate new roadmaps and plan more weeks.</dd></div>
-          </dl>
-          <p className="small">Review the price and billing interval in Stripe Checkout.</p>
-          <button type="button" className="btn pri" disabled={opening !== null} onClick={() => void openStripe('checkout')}>
-            {opening === 'checkout' ? 'Opening Stripe…' : 'Continue to Stripe Checkout'}
-          </button>
+      <section className="billing-stack" aria-label="Current plan">
+        <div className="profile-plan billing-hero">
+          <div className="billing-row">
+            <p className="k">Current plan</p>
+            {subscription && <span className={`billing-pill${ends ? ' ending' : ''}`}>{ends ? `Cancels ${periodEnd}` : 'Active'}</span>}
+          </div>
+          <b>{plan === 'premium' ? 'Premium' : 'Free'}</b>
+          <div className="billing-row">
+            <p>{summary}</p>
+            {upgradable && <button type="button" className="profile-plan-action" disabled={opening !== null} onClick={() => void openStripe('checkout')}>
+              {opening === 'checkout' ? 'Opening Stripe…' : 'Continue to Stripe Checkout'}
+            </button>}
+            {subscription && ends && <button type="button" className="profile-plan-action" disabled={changing} onClick={() => void setCancellation('resume')}>
+              {changing ? 'Resuming…' : 'Resume plan'}
+            </button>}
+            {!subscription && manage}
+          </div>
+        </div>
+        {load.kind === 'loading' && <p role="status" className="small">Checking billing status…</p>}
+        {load.kind === 'error' && <div className="billing-actions">
+          <p role="alert">{load.message}</p>
+          <button type="button" className="btn ghost" onClick={() => setRevision(value => value + 1)}>Retry</button>
         </div>}
-        {(view.can_manage || pending) && <div className="billing-actions">
-          {view.can_manage && <button type="button" className="btn ghost" disabled={opening !== null} onClick={() => void openStripe('portal')}>
-            {opening === 'portal' ? 'Opening Stripe…' : 'Manage billing'}
-          </button>}
-          {pending && <button type="button" className="btn ghost" disabled={opening !== null} onClick={() => setRevision(value => value + 1)}>Check status</button>}
+        {actionError && <p role="alert">{actionError}</p>}
+        {changeError && !confirming && <p role="alert">{changeError}</p>}
+        {view && !view.enabled && <p>Online billing is currently unavailable.</p>}
+        {view?.enabled && <>
+          {developmentToolsEnabled && !actionError && plan === 'free' && view.subscription_state === 'active' && <p role="status">Your Stripe subscription is active. Choose Switch to Premium in the development banner to restore access.</p>}
+          {checkout === 'complete' && plan === 'premium' && <p className="notice" role="status">Premium access is active.</p>}
+          {checkout === 'cancelled' && plan === 'free' && view.subscription_state === 'none'
+            && <p className="notice" role="status">You left Stripe Checkout. You can return to it above.</p>}
+          {pending && <p className="notice" role="status">Stripe is still confirming Premium access. Check your status in a moment.</p>}
+          {view.subscription_state === 'incomplete' && !pending && <p role="status">Stripe is awaiting payment confirmation.</p>}
+          {view.subscription_state === 'payment_required' && <p role="status">Open Stripe to review your subscription and payment details.</p>}
+          {pending && <div className="billing-actions">
+            <button type="button" className="btn ghost" disabled={opening !== null} onClick={() => setRevision(value => value + 1)}>Check status</button>
+          </div>}
+        </>}
+        {subscription && <div className="profile-usage">
+          <div className="profile-usage-cell">
+            <p className="k">{ends ? 'Premium access until' : 'Next billing date'}</p>
+            <strong>{periodEnd}</strong>
+          </div>
+          <div className="profile-usage-cell">
+            <p className="k">Next bill</p>
+            <strong>{ends ? 'None' : price}</strong>
+          </div>
+          <div className="profile-usage-cell">
+            <p className="k">Card and invoices</p>
+            <div>{manage}</div>
+          </div>
         </div>}
-      </>}
-    </section>
+      </section>
+      {view?.enabled && (plan === 'premium' || upgradable) && <section className="card billing-card" aria-labelledby="billing-benefits-title">
+        <h2 id="billing-benefits-title">{plan === 'premium' ? 'Included in Premium' : 'What Premium adds'}</h2>
+        <dl className="billing-benefits">{benefits.map(([area, detail]) => <div key={area}><dt>{area}</dt><dd>{detail}</dd></div>)}</dl>
+        {upgradable && <p className="small">Review the price and billing interval in Stripe Checkout.</p>}
+      </section>}
+      {upgradable && <section className="card billing-card" aria-labelledby="billing-weeks-title">
+        <div className="billing-row">
+          <div><h2 id="billing-weeks-title">Extra roadmap weeks</h2><p>Buy week tokens with a one-time payment, without subscribing.</p></div>
+          <BuyWeekDialog token={token} initiallyOpen={false} />
+        </div>
+      </section>}
+      {subscription && !ends && <section className="card billing-card" aria-labelledby="billing-cancel-title">
+        <div className="billing-row">
+          <div><h2 id="billing-cancel-title">Cancel plan</h2><p>Cancel before {periodEnd} and you won’t be charged again. Premium stays on until then.</p></div>
+          <button type="button" className="btn ghost" disabled={changing} onClick={() => { setChangeError(''); setConfirming(true); }}>Cancel plan</button>
+        </div>
+      </section>}
+    </div>
+    {confirming && subscription && <CancelPlanDialog date={periodEnd} busy={changing} error={changeError}
+      onConfirm={() => void setCancellation('cancel')} onClose={closeConfirm} />}
   </section>;
 }

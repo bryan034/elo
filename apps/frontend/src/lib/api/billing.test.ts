@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { billingStatus, buyWeeks, formatPrice } from './billing';
 
 afterEach(() => vi.unstubAllGlobals());
-const base = { enabled: true, account_type: 'free', subscription_state: 'none', can_manage: false, premium_acc_access: null };
+const base = { enabled: true, account_type: 'free', subscription_state: 'none', can_manage: false, premium_acc_access: null, subscription: null };
 function respond(value: unknown, status = 200) {
   const fetch = vi.fn(async () => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } }));
   vi.stubGlobal('fetch', fetch);
@@ -18,6 +18,8 @@ it('reads the week balance, access end and price', async () => {
 });
 
 it.each([
+  ['missing subscription', { ...base, week_tokens: 0, week_price: null, subscription: undefined }],
+  ['unreadable renewal date', { ...base, week_tokens: 0, week_price: null, subscription: { unit_amount: 799, currency: 'sgd', interval: 'month', period_end: 'soon', cancel_at_period_end: false } }],
   ['missing balance', { ...base, week_price: null }],
   ['missing access end', { ...base, week_tokens: 0, week_price: null, premium_acc_access: undefined }],
   ['timestamp as the access end', { ...base, week_tokens: 0, week_price: null, premium_acc_access: '2030-02-01T00:00:00Z' }],

@@ -501,16 +501,29 @@ button.profile-tile-billing{border:0;text-align:left;font:inherit;cursor:pointer
 @keyframes profile-glow-orbit{0%,100%{left:10%;top:0}25%{left:90%;top:15%}50%{left:85%;top:100%}75%{left:15%;top:85%}}
 @media(max-width:640px){.premium-dialog-veil{place-items:start center}.premium-dialog{padding:32px 20px 22px}.premium-plans{grid-template-columns:minmax(0,1fr)}.premium-plan-free{border-right:1px solid var(--line);border-bottom:0;border-radius:20px 20px 0 0;padding-right:26px}.premium-plan-premium{margin:-8px 0 0;padding-bottom:28px}.premium-plan-pip{width:72px;height:72px}.premium-dialog-actions{flex-wrap:wrap;justify-content:space-between}.premium-dialog-upgrade{order:-1;width:100%;justify-content:space-between}.premium-dialog-later{margin-right:0}}
 
-.billing-card{max-width:680px;display:grid;gap:16px}
-.billing-card p,.billing-card h2,.billing-card h3{margin:0}
-.billing-plan-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.billing-upgrade{border-top:1px solid var(--line);padding-top:16px;display:grid;gap:12px;justify-items:start}
-.billing-benefits{width:100%;margin:0}
-.billing-benefits div{display:grid;grid-template-columns:112px minmax(0,1fr);gap:8px;border-bottom:1px solid var(--line);padding:8px 0}
+.billing-stack{max-width:1040px;display:grid;gap:16px}
+.billing-stack p,.billing-stack h2{margin:0}
+.billing-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.billing-hero{border-radius:20px}
+.billing-head h1{margin:0}
+.profile-plan.billing-hero b{font-size:30px}
+.billing-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px}
+.billing-hero .profile-plan-action{margin:0;gap:24px}
+.billing-hero .billing-manage{background:transparent;color:var(--on-fill);border:1px solid color-mix(in srgb,var(--on-fill) 28%,transparent)}
+.billing-pill{font-size:12px;font-weight:600;border-radius:99px;padding:4px 12px;background:var(--mint);color:var(--hero)}
+.billing-pill.ending{background:var(--growing-bg);color:var(--growing-ink)}
+.billing-card{padding:22px 24px;display:grid;gap:12px}
+.billing-card h2{font-size:17px;letter-spacing:-.025em}
+.billing-card .billing-row p{max-width:52ch;margin-top:6px;font-size:13px;line-height:1.6;color:var(--slate)}
+.billing-benefits{margin:0}
+.billing-benefits div{display:grid;grid-template-columns:140px minmax(0,1fr);gap:8px;border-top:1px solid var(--line);padding:10px 0;font-size:13px}
 .billing-benefits dt{font-weight:600}
 .billing-benefits dd{margin:0;color:var(--mute)}
 .billing-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 @media(max-width:480px){.billing-benefits div{grid-template-columns:1fr;gap:2px}}
+.cancel-plan-dialog{position:fixed;inset:0;margin:auto;width:calc(100% - 32px);max-width:440px;max-height:calc(100% - 32px);border:0;padding:28px;overflow:auto}
+.cancel-plan-dialog::backdrop{background:color-mix(in srgb,var(--hero) 55%,transparent)}
+.cancel-plan-dialog h2{margin:0 0 10px;font-size:26px}
 
 .buy-week-dialog{position:fixed;inset:0;margin:auto;width:calc(100% - 32px);max-width:560px;max-height:calc(100% - 32px);border:0;padding:64px 34px 26px;overflow:auto}
 .buy-week-dialog::backdrop{background:color-mix(in srgb,var(--hero) 55%,transparent)}

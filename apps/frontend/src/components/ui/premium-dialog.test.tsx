@@ -4,7 +4,7 @@ import {PremiumDialog} from './premium-dialog';
 import {openPremium} from '@/lib/api/premium';
 const profile=vi.hoisted(()=>({account:null as null|{account_type:string},token:'session-token' as string|undefined}));
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>profile}));
-const billing={enabled:true,can_manage:false,account_type:'free',subscription_state:'none',week_tokens:0,premium_acc_access:null,week_price:{unit_amount:249,currency:'sgd'}};
+const billing={enabled:true,can_manage:false,account_type:'free',subscription_state:'none',week_tokens:0,premium_acc_access:null,subscription:null,week_price:{unit_amount:249,currency:'sgd'}};
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();profile.token='session-token';});
 
 it('compares Free with Premium, highlights the blocked feature and returns focus when closed',()=>{

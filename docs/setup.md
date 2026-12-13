@@ -249,6 +249,10 @@ Use your configured gateway port in the last command.
    changes. Open **Manage billing**, cancel the subscription, and verify that
    Free access returns when cancellation takes effect. [Stripe test payment methods](https://docs.stripe.com/testing)
 
+To match elo on Stripe's hosted pages, set **Settings → Branding** in the sandbox
+and again in live mode: brand colour `#111827`, accent colour `#116149`, the elo
+icon and logo, and a product image for the Premium product.
+
 For production, use the live API key, live Prices and public HTTPS
 origin. In Stripe Workbench create a snapshot webhook for events from your
 account. Subscribe to the same events as the CLI command and use the public

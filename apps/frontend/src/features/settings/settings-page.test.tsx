@@ -5,9 +5,13 @@ import { workspace } from '../../../tests/fixtures/roadmap-workspace';
 const api=vi.hoisted(()=>vi.fn());
 const startTour=vi.hoisted(()=>vi.fn());
 vi.mock('@/features/tour/tour-provider',()=>({useTour:()=>({startTour})}));
-vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>({token:'synthetic'})}));
+vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>({token:'synthetic',account:profile.account})}));
+const profile=vi.hoisted(()=>({account:null as null|{account_type:'free'|'premium'}}));
+const billing=vi.hoisted(()=>vi.fn());
+vi.mock('@/features/profile/plan-usage',()=>({PlanUsage:()=><p>Monthly usage</p>}));
+vi.mock('@/lib/api/billing',async importOriginal=>({...await importOriginal<object>(),billingStatus:billing}));
 vi.mock('@/lib/api/roadmap',()=>({roadmapApi:api}));
-beforeEach(()=>{api.mockReset();startTour.mockReset();delete document.documentElement.dataset.theme;document.cookie='elo-theme=; Path=/; Max-Age=0';});
+beforeEach(()=>{api.mockReset();startTour.mockReset();billing.mockReset();profile.account=null;delete document.documentElement.dataset.theme;document.cookie='elo-theme=; Path=/; Max-Age=0';});
 it('saves roadmap defaults with a workspace version and preserves dates and blocks',async()=>{
  const state=workspace({version:7});api.mockResolvedValue(state);render(<RoadmapSettingsPage/>);
  expect(await screen.findByLabelText('Break minutes per hour')).toHaveValue(10);
@@ -47,4 +51,18 @@ it('replays Pip’s tour from settings',()=>{
 it('keeps roadmap settings hidden while that page is not enabled',()=>{
  render(<SettingsPage/>);
  expect(screen.queryByRole('link',{name:/Roadmap/})).toBeNull();
+});
+it('offers Free accounts an upgrade and their monthly usage',()=>{
+ profile.account={account_type:'free'};render(<SettingsPage/>);
+ expect(screen.getByText('Monthly usage')).toBeVisible();
+ expect(screen.getByRole('button',{name:'Upgrade to Premium'})).toBeVisible();
+ expect(billing).not.toHaveBeenCalled();
+});
+it.each([[false,'Next bill: $7.99 on 5 Jan 2030'],[true,'Premium ends 5 Jan 2030. No further charges.']])('shows Premium accounts their renewal, cancelled %s',async(cancelled,text)=>{
+ profile.account={account_type:'premium'};
+ billing.mockResolvedValue({subscription:{unit_amount:799,currency:'sgd',interval:'month',period_end:'2030-01-05T00:00:00Z',cancel_at_period_end:cancelled}});
+ render(<SettingsPage/>);
+ expect(await screen.findByText(text)).toBeVisible();
+ expect(screen.getByRole('link',{name:'Manage billing'})).toHaveAttribute('href','/profile/billing');
+ expect(screen.queryByText('Monthly usage')).toBeNull();
 });
