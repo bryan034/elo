@@ -179,7 +179,7 @@ def test_unknown_email_login_directs_to_registration_without_creating_an_account
     assert repo.mailer.messages == []
 
 
-@pytest.mark.parametrize('password', ['Test1234', 'x' * 128])
+@pytest.mark.parametrize('password', ['Test123!', 'X!' + 'x' * 126])
 def test_registration_and_sign_in_accept_password_length_boundaries(setup, password):
     client, repo = setup
     response, body = complete(client, begin(client), password=password)
@@ -349,7 +349,7 @@ def pending_account(client, email=None, password=PASSWORD):
 
 def test_unproved_registration_does_not_reserve_email_or_create_account(setup):
     client, repo = setup
-    attacker, _, _ = pending_account(client, email='available@example.test', password='Attacker chosen passphrase')
+    attacker, _, _ = pending_account(client, email='available@example.test', password='Attacker chosen passphrase!')
     assert repo.accounts.count_documents({}) == 0
     rightful, proof, _ = pending_account(client, email=attacker['email'])
     verified = client.post(BASE + '/auth/verify-email', json=proof)
@@ -479,7 +479,7 @@ def test_email_case_normalization_password_check_and_no_duplicate_registration(s
     body,verify,_=pending_account(client,email='Case.Test@EXAMPLE.test')
     response=client.post(BASE+'/auth/verify-email',json=verify)
     assert response.json()['email']=='case.test@example.test'
-    wrong,_=complete(client,begin(client,'login'),email='CASE.TEST@example.test',password='A different passphrase')
+    wrong,_=complete(client,begin(client,'login'),email='CASE.TEST@example.test',password='A different passphrase!')
     unknown,_=complete(client,begin(client,'login'),email='unknown@example.test',password=PASSWORD)
     assert wrong.status_code==401
     assert wrong.json()['detail']=='Email or password is incorrect.'
@@ -487,7 +487,7 @@ def test_email_case_normalization_password_check_and_no_duplicate_registration(s
     assert 'No account was found for this email address' in unknown.json()['detail']
     good,_=complete(client,begin(client,'login'),email='CASE.TEST@example.test',password=PASSWORD)
     assert good.json()['id']==response.json()['id']
-    duplicate,_=complete(client,begin(client),email='case.test@example.test',password='A different passphrase')
+    duplicate,_=complete(client,begin(client),email='case.test@example.test',password='A different passphrase!')
     assert duplicate.status_code==409
     assert repo.accounts.count_documents({})==1
 
@@ -525,7 +525,7 @@ def test_pending_registration_retries_keep_one_candidate_and_cannot_change_crede
     body, proof, receipt = pending_account(client)
     flow = repo.flows.find_one({'_id': digest(body['flow_id'])})
     assert client.post(BASE + '/auth/complete', json=body).json() == receipt
-    changed = client.post(BASE + '/auth/complete', json={**body, 'password': 'Another synthetic passphrase'})
+    changed = client.post(BASE + '/auth/complete', json={**body, 'password': 'Another synthetic passphrase!'})
     assert changed.status_code == 409
     assert repo.flows.find_one({'_id': flow['_id']})['registration_candidate'] == flow['registration_candidate']
     assert repo.accounts.count_documents({}) == 0
@@ -537,7 +537,7 @@ def test_pending_registration_retries_keep_one_candidate_and_cannot_change_crede
 def test_two_proved_registrations_cannot_adopt_each_others_account(setup):
     client, repo = setup
     first, first_proof, _ = pending_account(client, email='concurrent@example.test')
-    second, second_proof, _ = pending_account(client, email=first['email'], password='Another synthetic passphrase')
+    second, second_proof, _ = pending_account(client, email=first['email'], password='Another synthetic passphrase!')
     with ThreadPoolExecutor(max_workers=2) as pool:
         responses = list(pool.map(lambda proof: client.post(BASE + '/auth/verify-email', json=proof), [first_proof, second_proof]))
     assert sorted(response.status_code for response in responses) == [200, 409]
@@ -571,7 +571,7 @@ def test_committed_signup_with_lost_insert_response_recovers_only_its_original_p
 def test_legacy_reservation_reclaim_uses_new_owner_and_invalidates_old_otp(setup):
     client, repo = setup
     legacy, old_body, old_proof = legacy_reservation(client, repo)
-    body, proof, _ = pending_account(client, email=old_body['email'], password='Rightful new synthetic passphrase')
+    body, proof, _ = pending_account(client, email=old_body['email'], password='Rightful new synthetic passphrase!')
     assert repo.accounts.find_one({})['id'] == legacy['id']
     verified = client.post(BASE + '/auth/verify-email', json=proof)
     assert verified.status_code == 200, verified.text

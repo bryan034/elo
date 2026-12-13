@@ -116,7 +116,7 @@ supply inputs; they do not generate a roadmap.
 Browser access uses server-derived HttpOnly session cookies through the gateway,
 with matching public tab markers and custom headers for CSRF protection. Production
 cookies require HTTPS. Non-browser and internal clients retain explicit bearers. Email accounts sign in with email
-and password (8–128 characters for registration and password reset). The current local configuration disables Google sign-in. New registrations
+and password (registration and password reset need 8–128 characters, a capital letter and a special character; sign-in accepts existing passwords). The current local configuration disables Google sign-in. New registrations
 accept any valid email address and require an emailed OTP before an account is created.
 Pending details live in the expiring verification attempt; resume that attempt or
 start registration again. When a password account receives repeated failed

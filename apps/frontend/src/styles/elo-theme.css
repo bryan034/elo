@@ -355,7 +355,13 @@ html{ scroll-padding-top: var(--top-offset); }
 .btn.pri:hover:not(:disabled){ background: var(--slate); }
 .card{ border-radius: 20px; }
 .page input:not([type=checkbox]):not([type=radio]):not([type=file]), .page select, .page textarea, .access-form input, .access-form select{ border-color: var(--field-line); }
-.cv-error, .goal-error, .target-error, .access-card [role=alert]{ border-left: 3px solid var(--ink); padding-left: 12px; font-weight: 500; }
+.cv-error, .goal-error, .target-error{ border-left: 3px solid var(--ink); padding-left: 12px; font-weight: 500; }
+.access-card [role=alert]{ margin: 12px 0; padding: 12px 14px; border-radius: 10px; background: var(--build-bg); color: var(--build-ink); font-size: 12.5px; line-height: 1.6; }
+.access-card [role=alert] .error{ margin: 0; padding: 0; background: none; color: inherit; font-size: inherit; }
+.access-card [role=alert] :is(a, button){ display: inline-flex; margin-top: 8px; }
+.password-rules{ margin: -8px 0 16px; padding-left: 18px; font-size: 12px; line-height: 1.7; color: var(--build-ink); }
+.password-rules li.met{ color: var(--slate); }
+.access-new{ margin: 0 0 16px; padding: 12px 14px; border-radius: 10px; background: var(--ready-bg); color: var(--ready-ink); font-size: 12.5px; line-height: 1.6; }
 
 :root{ --sidebar-width: 232px; --top-offset: 24px; }
 .app{ display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); min-height: 100dvh; background: var(--snow); }

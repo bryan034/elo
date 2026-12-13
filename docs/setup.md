@@ -87,7 +87,7 @@ exposes a loopback port; the API and MongoDB stay private.
 
 ## Local email/password sign-in and real Gmail delivery
 
-Registration and password reset accept 8–128-character passwords.
+Registration and password reset need 8–128-character passwords with at least one capital letter and one special character.
 Only the app's outgoing sender mailbox needs SMTP configuration. A newly created
 email address used to register as a user needs no SMTP setup; it just receives the
 verification code. If you created a new Gmail mailbox for the app to send from,

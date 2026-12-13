@@ -284,7 +284,7 @@ spending (today, if the account has no date). With no balance the route returns
   authentication mode, captured password hash, delivery state and an atomic guess
   counter. Codes expire after ten minutes with TTL cleanup and explicit expiry
   checks, allow five guesses, and cannot be used before successful delivery.
-  `/auth/reset-password` validates an 8–128-character password and atomically replaces
+  `/auth/reset-password` validates the new-password rules and atomically replaces
   the captured password hash with Argon2id plus `password_changed_at`. Concurrent
   reset proofs have one winner; older proofs become unusable. Credential-bound
   sessions and access attempts reject old passwords after reset, including retries.
@@ -304,10 +304,10 @@ spending (today, if the account has no date). With no balance the route returns
   fails startup; errors never enable local fallback. Query/header/browser mode flags
   cannot change the backend mode. Mode changes require fresh explicit sign-in.
 - New email accounts require normalized, case-insensitive email and an 8–128
-  character password. Passwords are not trimmed. Argon2id stores only hashes (19 MiB,
+  character password with at least one capital letter and one special character (neither letter, digit nor space); sign-in does not apply these two rules. Passwords are not trimmed. Argon2id stores only hashes (19 MiB,
   two iterations, one lane). Per the user-requested sign-in update, an unknown
-  email returns 404 with a clear missing-account message and a frontend link to
-  `/register`; an incorrect password for an existing account returns 401.
+  email returns 404 and the frontend moves to `/register` with the email filled
+  in; an incorrect password for an existing account returns 401.
   Unknown addresses still perform the dummy password check before the response.
   Within a 15-minute window, ten failed password checks block that source for that
   account. One hundred failed checks block the source across accounts. Ten failures

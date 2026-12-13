@@ -7,7 +7,7 @@ from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 from app.domain.billing import effective_account_type, premium_acc_access, week_token_balance
 from app.core.mail import normalize_email
-from app.core.passwords import hasher, password_matches
+from app.core.passwords import PASSWORD_RULES, hasher, meets_password_rules, password_matches
 from app.core.security import digest, keyed, now
 from app.repositories.billing import WeekTokenRepository
 from app.repositories.expert_email import ExpertEmailRepository
@@ -115,6 +115,8 @@ class AccountRepository:
             identity = provider + ':' + email
             name = (data.name or '').strip() or email.split('@')[0]
             if flow['intent'] == 'register':
+                if not meets_password_rules(data.password):
+                    raise HTTPException(422, PASSWORD_RULES)
                 self.verification.limit(settings.otp_secret, 'registration-source', source, 100)
                 self.verification.limit(settings.otp_secret, 'registration-account-source', [identity, source], 10)
         account = self.accounts.find_one({'identity': identity})
