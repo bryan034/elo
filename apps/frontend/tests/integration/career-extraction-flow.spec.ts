@@ -13,6 +13,7 @@ test.describe('Career extraction through real services',()=>{
   await page.getByRole('button',{name:'Employed',exact:true}).click();await fillCurrentEmployment(page);
   await page.getByRole('button',{name:'No applicable previous education'}).click();
   await page.getByRole('button',{name:'Enter elo',exact:true}).click();
+  await page.getByRole('button',{name:'Skip tour'}).click();
   await page.goto('/career-goal/job-description?new=1');
   await page.getByRole('tab',{name:'Upload document'}).click();
   await page.getByLabel('Job description document',{exact:true}).setInputFiles({name:'synthetic-role.txt',mimeType:'text/plain',buffer:Buffer.from(source)});

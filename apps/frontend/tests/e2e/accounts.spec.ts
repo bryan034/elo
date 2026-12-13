@@ -49,6 +49,9 @@ test('P09–P16 Google entry, OTP verification, initial setup, reload and logout
  await page.getByRole('button',{name:'Enter elo',exact:true}).click();
  await expect(page).toHaveURL(/\/career-goal$/);
  expect(completed).toBe(1);
+ await expect(page.getByRole('dialog',{name:'Hi, I’m Pip.'})).toBeVisible();
+ await page.getByRole('button',{name:'Skip tour'}).click();
+ await expect(page).toHaveURL(/\/dashboard$/);
  await page.getByRole('button',{name:'Menu',exact:true}).click();
  await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
  await page.getByRole('button',{name:'Sign out',exact:true}).click();

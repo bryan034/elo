@@ -8,6 +8,9 @@ test('Career previews validate real sessions, read a document and discard source
  await page.getByRole('button',{name:'No applicable previous education'}).click();
  await page.getByRole('button',{name:'Enter elo',exact:true}).click();
  await expect(page).toHaveURL(/\/career-goal$/);
+ await page.getByRole('button', {name:'Skip tour'}).click();
+ await expect(page).toHaveURL(/\/dashboard$/);
+ await page.getByRole('navigation').getByRole('link',{name:'Career Goal',exact:true}).click();
  await page.getByRole('link',{name:'I have a specific job to apply for'}).click();
  await expect(page).toHaveURL(/\/career-goal\/job-description$/);
  await page.getByRole('tab',{name:'Upload document'}).click();
@@ -49,6 +52,7 @@ test('Career goal persists through the real gateway and owner database',async({p
  await page.getByRole('button',{name:'Employed',exact:true}).click();await fillCurrentEmployment(page);
  await page.getByRole('button',{name:'No applicable previous education'}).click();
  await page.getByRole('button',{name:'Enter elo',exact:true}).click();
+ await page.getByRole('button',{name:'Skip tour'}).click();
  await page.getByRole('navigation').getByRole('link',{name:'Career Goal',exact:true}).click();
  await page.getByRole('link',{name:'I’m still exploring'}).click();
  await expect(page).toHaveURL(/\/career-goal\/discovery$/);

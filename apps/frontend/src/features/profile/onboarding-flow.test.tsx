@@ -30,6 +30,8 @@ beforeEach(() => {
     return Response.json(saved);
   }));
 });
+const pendingTour = () => JSON.parse(sessionStorage.getItem('elo.tour') ?? 'null');
+const firstRunTour = { account: 'synthetic', source: 'first-run' };
 async function open() {
   render(<ProfileProvider><WorkspaceGuard><OnboardingFlow /></WorkspaceGuard></ProfileProvider>);
   await screen.findByRole('heading', { name: 'Where are you right now?' });
@@ -58,9 +60,11 @@ test('one question at a time; saves do not unlock the app; completion does', asy
   expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   expect(replace).not.toHaveBeenCalled();
+  expect(pendingTour()).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: /Enter elo/ }));
   await waitFor(() => expect(replace).toHaveBeenCalledWith('/career-goal'));
   expect(saved.no_previous_education).toBe(true);
+  expect(pendingTour()).toEqual(firstRunTour);
 });
 test('student unlisted school, optional course, extended year and review use existing endpoints', async () => {
   await open(); fireEvent.click(screen.getByRole('button', { name: 'Student' }));
@@ -87,6 +91,7 @@ test('failed save retains the current question and draft, and supports retry', a
   fireEvent.click(screen.getByRole('button', { name: /Enter elo/ }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Your answer didn’t save. Try again.');
   expect(saved.onboarding_complete).toBe(false); expect(replace).not.toHaveBeenCalled();
+  expect(pendingTour()).toBeNull();
   failure = ''; fireEvent.click(screen.getByRole('button', { name: /Enter elo/ }));
   await waitFor(() => expect(replace).toHaveBeenCalledWith('/career-goal'));
 });
@@ -94,6 +99,7 @@ test('lost committed finish is confirmed by server readback without another POST
   await noEducation(); failure = 'lost'; fireEvent.click(screen.getByRole('button', { name: /Enter elo/ }));
   await waitFor(() => expect(replace).toHaveBeenCalledWith('/career-goal'));
   expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/onboarding/complete'))).toHaveLength(1);
+  expect(pendingTour()).toEqual(firstRunTour);
 });
 test('conflict keeps the draft and requires canonical reconciliation before retry', async () => {
   await noEducation(); failure = 'conflict'; fireEvent.click(screen.getByRole('button', { name: /Enter elo/ }));
@@ -162,6 +168,7 @@ test('development preview starts fresh and makes no writes or completion reset',
   fireEvent.click(await screen.findByRole('button', { name: 'No applicable previous education' }));
   fireEvent.click(await screen.findByRole('button', { name: /Finish preview/ }));
   expect(replace).toHaveBeenCalledWith('/profile'); expect(saved).toEqual(original);
+  expect(pendingTour()).toBeNull();
   expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'PATCH' || init?.method === 'POST')).toHaveLength(0);
 });
 

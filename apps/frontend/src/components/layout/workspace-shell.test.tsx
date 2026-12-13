@@ -20,6 +20,26 @@ it('orders the sidebar by the journey and puts supporting pages below a divider'
  expect(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'Skills Profile' })).toHaveAttribute('aria-current', 'page');
 });
 
+it('shows Settings at the foot of the sidebar as an icon link styled like the nav items', () => {
+ path.current = '/settings';
+ render(<WorkspaceShell><p>Page</p></WorkspaceShell>);
+ const settings = within(screen.getByRole('navigation', { name: 'Settings' })).getByRole('link', { name: 'Settings' });
+ expect(settings).toHaveAttribute('href', '/settings');
+ expect(settings).toHaveClass('on');
+ expect(settings).toHaveAttribute('aria-current', 'page');
+ expect(settings.querySelector('svg')).toBeInTheDocument();
+ expect(settings.parentElement).toHaveClass('nav', 'nav-settings');
+ expect(settings.closest('.side-bottom')).toBeInTheDocument();
+});
+
+it('leaves Settings unmarked outside its page', () => {
+ render(<WorkspaceShell><p>Page</p></WorkspaceShell>);
+ const settings = within(screen.getByRole('navigation', { name: 'Settings' })).getByRole('link', { name: 'Settings' });
+ expect(settings).not.toHaveClass('on');
+ expect(settings).not.toHaveAttribute('aria-current');
+ expect(settings.querySelector('svg')).toBeInTheDocument();
+});
+
 it('names the current page beside the mobile menu button', () => {
  path.current = '/roadmap';
  const { container } = render(<WorkspaceShell><p>Page</p></WorkspaceShell>);

@@ -3,9 +3,11 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { SettingsPage, RoadmapSettingsPage } from './settings-page';
 import { workspace } from '../../../tests/fixtures/roadmap-workspace';
 const api=vi.hoisted(()=>vi.fn());
+const startTour=vi.hoisted(()=>vi.fn());
+vi.mock('@/features/tour/tour-provider',()=>({useTour:()=>({startTour})}));
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>({token:'synthetic'})}));
 vi.mock('@/lib/api/roadmap',()=>({roadmapApi:api}));
-beforeEach(()=>{api.mockReset();delete document.documentElement.dataset.theme;document.cookie='elo-theme=; Path=/; Max-Age=0';});
+beforeEach(()=>{api.mockReset();startTour.mockReset();delete document.documentElement.dataset.theme;document.cookie='elo-theme=; Path=/; Max-Age=0';});
 it('saves roadmap defaults with a workspace version and preserves dates and blocks',async()=>{
  const state=workspace({version:7});api.mockResolvedValue(state);render(<RoadmapSettingsPage/>);
  expect(await screen.findByLabelText('Break minutes per hour')).toHaveValue(10);
@@ -35,6 +37,12 @@ it('shows the theme already applied to the page',()=>{
  document.documentElement.dataset.theme='dark';
  render(<SettingsPage/>);
  expect(screen.getByRole('radio',{name:/Dark/})).toBeChecked();
+});
+it('replays Pip’s tour from settings',()=>{
+ render(<SettingsPage/>);
+ expect(screen.getByRole('heading',{name:'Take Pip’s tour'})).toBeVisible();
+ fireEvent.click(screen.getByRole('button',{name:'Give me a tour'}));
+ expect(startTour).toHaveBeenCalledExactlyOnceWith('settings');
 });
 it('keeps roadmap settings hidden while that page is not enabled',()=>{
  render(<SettingsPage/>);
