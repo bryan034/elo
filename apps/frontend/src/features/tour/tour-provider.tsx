@@ -4,10 +4,14 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { usePathname, useRouter } from 'next/navigation';
 import { useProfile } from '@/features/profile/profile-provider';
 import { ProductTour } from './product-tour';
-import { tourSteps } from './tour-steps';
+import { tourSteps, type TourStepId } from './tour-steps';
 import { clearPendingTour, isTourPending } from './tour-storage';
+import { completedChecks } from './tour-completion';
 
 export type TourSource = 'first-run' | 'settings';
+
+type Tour = { source: TourSource; current: TourStepId; left: boolean; done: TourStepId[] };
+const begin = (source: TourSource): Tour => ({ source, current: 'intro', left: false, done: [] });
 
 const TourContext = createContext<((source: TourSource) => void) | null>(null);
 
@@ -18,20 +22,35 @@ export function useTour() {
 }
 
 export function TourProvider({ children }: { children: ReactNode }) {
- const { account, sessionChecking, sessionError } = useProfile();
+ const { account, token, sessionChecking, sessionError } = useProfile();
  const router = useRouter();
  const pathname = usePathname();
- const [tour, setTour] = useState<{ source: TourSource; step: number } | null>(null);
- const startTour = useCallback((source: TourSource) => setTour({ source, step: 0 }), []);
+ const [tour, setTour] = useState<Tour | null>(null);
+ const startTour = useCallback((source: TourSource) => setTour(begin(source)), []);
+ const settling = !!tour && !tour.left;
 
  useEffect(() => {
-  setTour(account?.id && isTourPending(account.id) ? { source: 'first-run', step: 0 } : null);
+  setTour(account?.id && isTourPending(account.id) ? begin('first-run') : null);
  }, [account?.id]);
 
- function move(step: number) {
+ useEffect(() => {
+  if (!settling || !token) return;
+  const controller = new AbortController();
+  for (const [id, check] of completedChecks) {
+   check(token, controller.signal).then(complete => {
+    if (complete && !controller.signal.aborted) setTour(current => current && !current.left ? { ...current, done: [...current.done, id] } : current);
+   }).catch(() => {});
+  }
+  return () => controller.abort();
+ }, [settling, token]);
+
+ const steps = tourSteps.filter(step => !tour?.done.includes(step.id));
+ const index = steps.findIndex(step => step.id === tour?.current);
+
+ function move(to: number) {
   if (!tour) return;
-  setTour({ ...tour, step });
-  const { route } = tourSteps[step];
+  const { id, route } = steps[to];
+  setTour({ ...tour, current: id, left: true });
   if (route && route !== pathname) router.push(route);
  }
 
@@ -45,9 +64,10 @@ export function TourProvider({ children }: { children: ReactNode }) {
  return <TourContext.Provider value={startTour}>
   {children}
   {tour && !sessionChecking && !sessionError && <ProductTour
-   step={tour.step}
-   onBack={() => move(tour.step - 1)}
-   onNext={() => tour.step === tourSteps.length - 1 ? end(true) : move(tour.step + 1)}
+   steps={steps}
+   index={index}
+   onBack={() => move(index - 1)}
+   onNext={() => index === steps.length - 1 ? end(true) : move(index + 1)}
    onSkip={() => end(false)}
   />}
  </TourContext.Provider>;
