@@ -27,6 +27,7 @@ const paths: Record<string, ReactNode> = {
  bookmark: <path d="M7 3h10v18l-5-4-5 4z"/>,
  warn: <path d="M12 3l10 18H2zM12 10v5M12 18h.01"/>,
  refresh: <><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></>,
+ settings: <><path d="M10.10 5.37L10.56 2.91L13.44 2.91L13.90 5.37A6.9 6.9 0 0 1 15.35 5.97L17.41 4.56L19.44 6.59L18.03 8.65A6.9 6.9 0 0 1 18.63 10.10L21.09 10.56L21.09 13.44L18.63 13.90A6.9 6.9 0 0 1 18.03 15.35L19.44 17.41L17.41 19.44L15.35 18.03A6.9 6.9 0 0 1 13.90 18.63L13.44 21.09L10.56 21.09L10.10 18.63A6.9 6.9 0 0 1 8.65 18.03L6.59 19.44L4.56 17.41L5.97 15.35A6.9 6.9 0 0 1 5.37 13.90L2.91 13.44L2.91 10.56L5.37 10.10A6.9 6.9 0 0 1 5.97 8.65L4.56 6.59L6.59 4.56L8.65 5.97A6.9 6.9 0 0 1 13.90 5.37Z"/><circle cx="12" cy="12" r="3"/></>,
 };
 export function Icon({ name, style }: { name: string; style?: CSSProperties }) {
  return <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={style}>{paths[name] || paths.doc}</svg>;
