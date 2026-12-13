@@ -9,9 +9,10 @@ from elo_shared.runtime import Problem, digest
 from pymongo.errors import DuplicateKeyError
 
 from app.applications import Applications
+from app.matching import match_experts
 from app.network import Network
 from app.schedules import RETRIES, Schedules, busy, save_revision, view_slot
-from app.schemas import CAREER_ROLE_LIMIT, SKILLS, Access, Booking, Expert, ExpertProfile, Recommendation, Report, ReportReceipt
+from app.schemas import SKILLS, Access, Booking, Expert, ExpertProfile, Report, ReportReceipt
 
 logger = logging.getLogger(__name__)
 UNPUBLISHED = ('submitting', 'slot_unavailable')
@@ -136,7 +137,7 @@ class Socials:
         if not self.network_enabled(account):
             raise Problem('Your networking access is paused. Contact the elo team.', 403, 'access_required')
 
-    def workspace(self, account, goal: dict):
+    def workspace(self, account, goal: dict | None):
         account_id = account['id']
         current = self.wallets.find_one({'_id': account_id})
         enabled = account_type(account) == 'premium' and (current is None or current['enabled'])
@@ -144,7 +145,7 @@ class Socials:
         visible = {'active': True, 'account_id': {'$ne': account_id}}
         experts = list(self.experts.find(visible).sort([('field', 1), ('name', 1)])) if enabled else []
         counts = Counter(expert_id for expert_id, _ in self.schedules.open_slots(expert['_id'] for expert in experts))
-        recommendation = self.recommend(experts, counts, goal)
+        suggestions = match_experts(experts, counts, goal if enabled else None)
         status = self.applications.read(account_id, summary=True)
         host = status in ('approved', 'listed', 'inactive')
         return {
@@ -152,41 +153,11 @@ class Socials:
             'access': 'enabled' if enabled else 'locked',
             'credits': wallet['credits'],
             'experts': [self.expert_view(expert, counts[expert['_id']]) for expert in experts],
-            'recommendation': recommendation,
+            **suggestions.model_dump(),
             'bookings': [booking_view(booking) for booking in reversed(wallet['bookings'])],
             'expert_inbox': host,
             'expert_application_status': status,
         }
-
-    @staticmethod
-    def recommend(experts, counts, goal):
-        role = goal.get('role')
-        if not isinstance(role, str) or not role.strip() or len(role.strip()) > CAREER_ROLE_LIMIT:
-            return None
-
-        def normal(value):
-            return ' '.join(value.casefold().split()) if isinstance(value, str) else ''
-
-        skills = goal.get('skills')
-        wanted = set()
-        if isinstance(skills, list):
-            for item in skills:
-                skill_id = item.get('canonical_skill_id') if isinstance(item, dict) else None
-                if isinstance(skill_id, str) and skill_id in SKILLS:
-                    wanted.add(skill_id)
-        matches = []
-        for expert in experts:
-            if not counts.get(expert['_id']):
-                continue
-            field_match = normal(goal.get('field')) == normal(expert['field'])
-            role_match = normal(role) in {normal(value) for value in [expert['role'], *expert['aliases']]}
-            shared = sorted(wanted.intersection(expert.get('skill_ids', [])))
-            if shared or role_match or field_match:
-                matches.append((len(shared), role_match, field_match, expert['_id'], shared))
-        if not matches:
-            return None
-        *_, expert_id, shared = max(matches)
-        return Recommendation(expert_id=expert_id, role=role.strip(), matched_skills=[SKILLS[key] for key in shared])
 
     def network_expert(self, account, expert_id):
         self.require_network(account)

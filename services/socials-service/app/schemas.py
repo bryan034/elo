@@ -81,6 +81,20 @@ class Recommendation(Contract):
     matched_skills: list[ChatSkill]
 
 
+class ExpertMatch(Contract):
+    expert_id: Identifier
+    role_match: bool
+    field_match: bool
+    matched_skills: list[ChatSkill]
+
+
+class Suggestions(Contract):
+    goal_role: Annotated[str, StringConstraints(min_length=1, max_length=CAREER_ROLE_LIMIT)] | None
+    goal_available: bool
+    recommendation: Recommendation | None
+    recommendations: Annotated[list[ExpertMatch], Field(max_length=3)]
+
+
 class Slot(Contract):
     id: UUID
     version: Version
@@ -139,14 +153,13 @@ class IncomingConnection(Connection):
     member_name: ShortText
 
 
-class Workspace(Contract):
+class Workspace(Suggestions):
     saved_expert_ids: list[Identifier]
     connections: list[Connection]
     incoming: list[IncomingConnection]
     access: Literal['locked', 'enabled']
     credits: int
     experts: list[Expert]
-    recommendation: Recommendation | None
     bookings: list[Booking]
     expert_inbox: bool
     expert_application_status: ApplicationStatus

@@ -135,15 +135,19 @@ result. Inactive listings and self listings are absent from the member view.
 
 Members cannot browse their own listings, retrieve their own slots or book
 themselves. The directory shows active experts even without open times.
-Only available experts qualify for the recommendation. Compare distinct
-canonical skill IDs in the current Career goal with the expert's chosen
-skills. The goal role can contain up to 160 characters. Public expert names
-and roles retain their 120-character limit. Rank by overlap count, then
-role or alias match, then field match, breaking ties by listing ID.
-At least one match is required. Missing skill
-data leaves role and field matching available. Only the member sees the
-recommendation and shared skill names. Career downtime leaves browsing
-available without a recommendation.
+Discovery returns up to three matches, including experts with no bookable
+window. The current Career goal supplies the target role, field and distinct
+canonical skill IDs. Public roles and aliases match after case and whitespace
+normalisation and removal of common seniority prefixes. At least one role,
+field or known skill must match. Prioritise role, then shared skill count,
+field and availability. The listing ID breaks remaining ties. The existing
+single coffee chat recommendation still requires a bookable slot and
+prioritises shared skill count before role and field.
+
+The member sees the goal role (up to 160 characters) and an explanation
+based on matching skills, role or field. Only the requesting member sees
+these results. A missing goal prompts the member to set one. A Career outage
+offers retry. Both states preserve the searchable directory.
 
 ## Booking, time, and privacy
 

@@ -3481,6 +3481,41 @@
         ],
         "title": "Expert"
       },
+      "ExpertMatch": {
+        "properties": {
+          "expert_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Expert Id"
+          },
+          "role_match": {
+            "type": "boolean",
+            "title": "Role Match"
+          },
+          "field_match": {
+            "type": "boolean",
+            "title": "Field Match"
+          },
+          "matched_skills": {
+            "items": {
+              "$ref": "#/components/schemas/ChatSkill"
+            },
+            "type": "array",
+            "title": "Matched Skills"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expert_id",
+          "role_match",
+          "field_match",
+          "matched_skills"
+        ],
+        "title": "ExpertMatch"
+      },
       "ExpertUpdate": {
         "properties": {
           "name": {
@@ -4041,6 +4076,41 @@
       },
       "Workspace": {
         "properties": {
+          "goal_role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Role"
+          },
+          "goal_available": {
+            "type": "boolean",
+            "title": "Goal Available"
+          },
+          "recommendation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Recommendation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recommendations": {
+            "items": {
+              "$ref": "#/components/schemas/ExpertMatch"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Recommendations"
+          },
           "saved_expert_ids": {
             "items": {
               "type": "string",
@@ -4084,16 +4154,6 @@
             "type": "array",
             "title": "Experts"
           },
-          "recommendation": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Recommendation"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "bookings": {
             "items": {
               "$ref": "#/components/schemas/Booking"
@@ -4122,13 +4182,16 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "goal_role",
+          "goal_available",
+          "recommendation",
+          "recommendations",
           "saved_expert_ids",
           "connections",
           "incoming",
           "access",
           "credits",
           "experts",
-          "recommendation",
           "bookings",
           "expert_inbox",
           "expert_application_status"

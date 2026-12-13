@@ -122,6 +122,7 @@ def test_member_and_expert_flow_privacy_and_reports(stack):
     upstream.premium.remove(OWNER)
     assert workspace(client) == {'saved_expert_ids': [], 'connections': [], 'incoming': [],
                                  'access': 'locked', 'credits': 0, 'experts': [], 'recommendation': None,
+                                 'goal_role': None, 'goal_available': False, 'recommendations': [],
                                  'bookings': [], 'expert_inbox': False, 'expert_application_status': 'none'}
     assert call(client, 'GET', f'/experts/{DIRECTORY_ID}/slots').status_code == 402
     assert call(client, 'GET', '/operator/reports').status_code == 403

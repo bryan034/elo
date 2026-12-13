@@ -126,7 +126,7 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
 
     @app.get(f'{PREFIX}/workspace', response_model=Workspace)
     async def workspace(request: Request, account: Account, socials: Store):
-        goal = {}
+        goal = None
         if await run_in_threadpool(socials.network_enabled, account):
             try:
                 current = await asyncio.wait_for(
@@ -134,8 +134,7 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
                     timeout=3,
                 )
                 candidate = current.get('goal')
-                if isinstance(candidate, dict):
-                    goal = candidate
+                goal = candidate if isinstance(candidate, dict) else {}
             except Problem as error:
                 if error.status in (401, 403):
                     raise

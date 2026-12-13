@@ -23,11 +23,13 @@ export type ChatBooking = {
  status: ChatStatus; question: string; meeting_url: string | null; credits: number; prep_done: boolean; notes: string; member_name: string;
 };
 type Recommendation = { expert_id: string; role: string; matched_skills: ChatSkill[] };
+export type ExpertMatch = { expert_id: string; role_match: boolean; field_match: boolean; matched_skills: ChatSkill[] };
 export type Connection = {
  id: string; version: number; expert_id: string; status: 'pending' | 'connected' | 'withdrawn' | 'declined';
 };
 export type IncomingConnection = Connection & { member_name: string };
 export type SocialsWorkspace = {
+ goal_role: string | null; goal_available: boolean; recommendations: ExpertMatch[];
  saved_expert_ids: string[]; connections: Connection[]; incoming: IncomingConnection[];
  access: 'enabled' | 'locked'; credits: number; experts: Expert[]; recommendation: Recommendation | null;
  bookings: ChatBooking[]; expert_inbox: boolean; expert_application_status: ApplicationStatus;
@@ -81,10 +83,14 @@ const isBooking = (value: unknown): value is ChatBooking => isObject(value) && t
  && isStatus(value.status) && typeof value.question === 'string' && (value.meeting_url === null || isLink(value.meeting_url))
  && isCount(value.credits) && typeof value.prep_done === 'boolean' && typeof value.notes === 'string' && typeof value.member_name === 'string';
 const isRecommendation = (value: unknown): value is Recommendation => isObject(value) && typeof value.expert_id === 'string' && typeof value.role === 'string' && isList(value.matched_skills, isSkill);
+const isMatch = (value: unknown): value is ExpertMatch => isObject(value) && isText(value.expert_id)
+ && typeof value.role_match === 'boolean' && typeof value.field_match === 'boolean' && isList(value.matched_skills, isSkill);
 const isConnection = (value: unknown): value is Connection => isObject(value) && isText(value.id) && isText(value.expert_id)
  && isCount(value.version) && isText(value.status) && ['pending', 'connected', 'withdrawn', 'declined'].includes(value.status);
 const isIncoming = (value: unknown): value is IncomingConnection => isConnection(value) && 'member_name' in value && isText(value.member_name);
 const isWorkspace = (value: unknown): value is SocialsWorkspace => isObject(value)
+ && (value.goal_role === null || isText(value.goal_role)) && typeof value.goal_available === 'boolean'
+ && isList(value.recommendations, isMatch) && value.recommendations.length <= 3
  && isList(value.saved_expert_ids, isText) && isList(value.connections, isConnection) && isList(value.incoming, isIncoming)
  && (value.access === 'enabled' || value.access === 'locked')
  && isCount(value.credits) && isList(value.experts, isExpert) && (value.recommendation === null || isRecommendation(value.recommendation))

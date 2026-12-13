@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { ChatBooking, ChatSlot, Expert, ExpertApplication, SocialsWorkspace } from '../../src/lib/api/socials';
 import { workspace } from '../fixtures/roadmap-workspace';
 
-const network = { saved_expert_ids: [], connections: [], incoming: [] };
+const network = { goal_role: null, goal_available: false, recommendations: [], saved_expert_ids: [], connections: [], incoming: [] };
 const expert: Expert = { id: 'analyst', name: 'Synthetic Analyst', role: 'Data Analyst', field: 'Data', organisation: 'Synthetic Studio', linkedin_url: null, open_slots: 1, skills: [], verified: false, years_experience: null };
 const slot: ChatSlot = { id: 'd06ecfbd-0405-4445-b6f9-8c6d0dd7b3d4', version: 1, starts_at: '2030-01-08T11:00:00Z', durations: [30, 60] };
 const request: ChatBooking = {
@@ -244,6 +244,8 @@ test('members can filter by skill and field without duplicating the recommended 
  ];
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
   ...network, access: 'enabled', credits: 2, bookings: [], expert_inbox: false, expert_application_status: 'none',
+  goal_role: 'Data analyst', goal_available: true,
+  recommendations: [{ expert_id: expert.id, role_match: true, field_match: true, matched_skills: [skills[0], skills[2]] }],
   experts: colleagues, recommendation: { expert_id: expert.id, role: 'Data analyst', matched_skills: [skills[0], skills[2]] },
  } }));
  await page.goto('/chats-socials');
@@ -272,6 +274,8 @@ test('requests a chat once after a lost response and opens its confirmed follow-
  await page.route('**/api/v1/socials/workspace', route => {
   const state: SocialsWorkspace = {
    ...network, access: 'enabled', credits: booking ? 0 : 1, experts: [{ ...expert, open_slots: booking ? 0 : 1 }],
+   goal_role: expert.role, goal_available: true,
+   recommendations: [{ expert_id: expert.id, role_match: true, field_match: true, matched_skills: [] }],
    recommendation: { expert_id: expert.id, role: expert.role, matched_skills: [] }, bookings: booking ? [booking] : [], expert_inbox: false, expert_application_status: 'none',
   };
   return route.fulfill({ json: state });
@@ -385,4 +389,31 @@ test('a member can search for a profile, bookmark it and withdraw a request afte
  await page.getByRole('link', { name: 'Saved', exact: true }).click();
  await page.getByRole('button', { name: 'Remove Synthetic Analyst from saved' }).click();
  await expect(page.getByRole('link', { name: 'View profile' })).toHaveCount(0);
+});
+
+test('recommendations explain the goal, page through verified experts on mobile and recover when Career returns', async ({ page }) => {
+ await signIn(page);
+ await page.setViewportSize({ width: 390, height: 844 });
+ const experts = ['Lin', 'Ali', 'Teo'].map(name => ({ ...expert, id: name, name, verified: true, skills: [skills[0]] }));
+ let available = false;
+ await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
+  ...network, access: 'enabled', credits: 0, experts, bookings: [], expert_inbox: false, expert_application_status: 'none',
+  goal_available: available, goal_role: available ? 'Junior Data Analyst' : null, recommendation: null,
+  recommendations: available ? experts.map(item => ({ expert_id: item.id, role_match: true, field_match: false, matched_skills: item.skills })) : [],
+ } }));
+ await page.goto('/chats-socials');
+ await expect(page.getByRole('heading', { name: 'All experts' })).toBeVisible();
+ available = true;
+ await page.getByRole('button', { name: 'Retry recommendations' }).click();
+ const matches = page.getByRole('region', { name: 'Recommended for you' });
+ await expect(matches.getByRole('article')).toHaveCount(3);
+ await expect(matches.getByText('Lin can discuss SQL.')).toBeVisible();
+ await expect(matches.getByRole('link', { name: 'Junior Data Analyst' })).toHaveAttribute('href', '/career-goal');
+ expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+ await expect(matches.getByRole('button', { name: 'Previous expert' })).toBeDisabled();
+ await matches.getByRole('button', { name: 'Next expert' }).click();
+ await expect(matches.getByRole('button', { name: 'Previous expert' })).toBeEnabled();
+ await page.getByRole('searchbox', { name: 'Search experts' }).fill('Teo');
+ await expect(page.getByRole('article')).toHaveCount(1);
+ await expect(page.getByRole('article')).toContainText('Teo');
 });

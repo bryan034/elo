@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import Link from 'next/link';
 import { Icon } from '@/components/ui/icon';
 import { ChatDialog } from './chat-controls';
 import { useNetwork } from './network-context';
-import { ExpertCard, ExpertRow } from './network-people';
+import { Recommendations } from './recommendations';
+import { ExpertRow } from './network-people';
 
 type Filters = { field: string; skill: string };
 const empty = { field: '', skill: '' };
@@ -38,26 +38,16 @@ export function Discover() {
  const text = query.trim().toLowerCase();
  const count = Number(!!field) + Number(!!skill);
  const active = Boolean(text || count);
- const recommendation = data.recommendation;
- const recommended = !active && data.experts.find(item => item.id === recommendation?.expert_id);
- const matched = recommendation?.matched_skills.map(item => item.name) ?? [];
- const filtered = data.experts.filter(item => (!recommended || item.id !== recommended.id)
+ const recommended = new Set(active ? [] : data.recommendations.map(item => item.expert_id));
+ const filtered = data.experts.filter(item => !recommended.has(item.id)
   && (!field || item.field === field) && (!skill || item.skills.some(topic => topic.id === skill))
   && [item.name, item.role, item.organisation, item.field, ...item.skills.map(topic => topic.name)].join(' ').toLowerCase().includes(text));
 
  return <>
-  {recommended && recommendation && <section aria-labelledby="socials-recommended">
-   <div className="network-split">
-    <h2 id="socials-recommended"><Icon name="spark"/>Recommended for you</h2>
-    <Link className="network-goal" href="/career-goal"><Icon name="brief"/>{recommendation.role}<Icon name="arrow"/></Link>
-   </div>
-   <div className="network-cards">
-    <ExpertCard expert={recommended} reason={matched.length ? `${recommended.name.split(' ')[0]} can discuss ${new Intl.ListFormat('en-SG').format(matched)}.` : `Based on your ${recommendation.role} career goal.`}/>
-   </div>
-  </section>}
+  {!active && <Recommendations/>}
   <section aria-labelledby="socials-browse">
    <div className="network-split">
-    <h2 id="socials-browse">{active ? 'Search results' : recommended ? 'More experts' : 'All experts'}</h2>
+    <h2 id="socials-browse">{active ? 'Search results' : recommended.size ? 'More experts' : 'All experts'}</h2>
     <div className="network-search">
      <label><Icon name="search"/><input type="search" aria-label="Search experts" placeholder="Search by name, role or skill" value={query} onChange={event => setQuery(event.target.value)}/></label>
      <button type="button" className="btn ghost" onClick={() => setFiltering(true)}><Icon name="filter"/>Filters{count ? ` (${count})` : ''}</button>
@@ -68,7 +58,7 @@ export function Discover() {
     <button type="button" className="text-link" onClick={() => { setFilters(empty); setQuery(''); }}>Clear filters</button>
    </div>}
    {filtered.length ? <div className="network-rows">{filtered.map(item => <ExpertRow key={item.id} expert={item} mode="browse"/>)}</div>
-    : <div className="network-empty">{active ? 'No experts match those filters.' : recommended ? 'Your recommended expert is the only listing for now.' : 'No experts are listed here yet.'}</div>}
+    : <div className="network-empty">{active ? 'No experts match those filters.' : recommended.size ? 'All available experts are recommended above.' : 'No experts are listed here yet.'}</div>}
    {filtering && <FilterDialog filters={filters} close={() => setFiltering(false)} apply={value => { setFilters(value); setFiltering(false); }}/>}
   </section>
  </>;
