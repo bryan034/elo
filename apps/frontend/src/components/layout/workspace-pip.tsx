@@ -23,6 +23,8 @@ function subscribeToMotionPreference(notify: () => void) {
  return () => media.removeEventListener('change', notify);
 }
 
+// On phones the launcher stays docked, so it cannot be moved.
+const isDocked = () => window.matchMedia?.('(min-width: 821px)').matches === false;
 const prefersReducedMotion = () => window.matchMedia(motionQuery).matches;
 const serverReducedMotion = () => true;
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
@@ -142,6 +144,7 @@ export function WorkspacePip() {
  function startDrag(event: PointerEvent<HTMLButtonElement>) {
   if (!event.isPrimary || event.button !== 0) return;
   suppressClick.current = false;
+  if (isDocked()) return;
   drag.current = { id: event.pointerId, start: { x: event.clientX, y: event.clientY }, position: resting(event.currentTarget), moved: false };
   event.currentTarget.setPointerCapture(event.pointerId);
  }
@@ -182,7 +185,7 @@ export function WorkspacePip() {
  function moveWithKeys(event: KeyboardEvent<HTMLButtonElement>) {
   const dx = event.key === 'ArrowLeft' ? -24 : event.key === 'ArrowRight' ? 24 : 0;
   const dy = event.key === 'ArrowUp' ? -24 : event.key === 'ArrowDown' ? 24 : 0;
-  if (!dx && !dy) return;
+  if ((!dx && !dy) || isDocked()) return;
   event.preventDefault();
   save({ ...preferences, position: offset(resting(event.currentTarget), dx, dy, event.currentTarget) });
  }

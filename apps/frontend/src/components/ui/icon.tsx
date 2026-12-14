@@ -30,6 +30,7 @@ const paths: Record<string, ReactNode> = {
  code: <path d="M8 9l-4 3 4 3M16 9l4 3-4 3M14 5l-4 14"/>,
  money: <path d="M12 3v18M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6"/>,
  people: <path d="M9 11a3 3 0 1 0 0-6a3 3 0 1 0 0 6M3 20a6 6 0 0 1 12 0M17 11a2.5 2.5 0 1 0 0-5M21 19a5 5 0 0 0-4-5"/>,
+ more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth="3"/>,
  chevron: <path d="M6 9l6 6 6-6"/>,
  chevronLeft: <path d="M15 6l-6 6 6 6"/>,
  lock: <><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></>,

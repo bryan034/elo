@@ -40,11 +40,14 @@ it('leaves Settings unmarked outside its page', () => {
  expect(settings.querySelector('svg')).toBeInTheDocument();
 });
 
-it('names the current page beside the mobile menu button', () => {
+it('names the current page in the phone top bar beside a profile link', () => {
  path.current = '/roadmap';
  const { container } = render(<WorkspaceShell><p>Page</p></WorkspaceShell>);
- expect(container.querySelector('.workspace-topbar')).toHaveTextContent('Roadmap');
- expect(within(container.querySelector('.workspace-topbar') as HTMLElement).getByRole('button', { name: 'Menu' })).toBeInTheDocument();
+ const bar = container.querySelector('.workspace-topbar') as HTMLElement;
+ expect(bar).toHaveTextContent('Roadmap');
+ expect(bar).toHaveAttribute('data-title', 'shown');
+ expect(within(bar).getByRole('link', { name: 'Open profile for Synthetic Student' })).toHaveAttribute('href', '/profile');
+ expect(within(bar).queryByRole('button')).toBeNull();
  expect(pageTitle('/profile/edit')).toBe('My profile');
  expect(pageTitle('/career-goal/chat')).toBe('Career Goal');
 });
@@ -61,6 +64,48 @@ it('gives phones a tab bar with the journey pages in sidebar order', () => {
  const tabs = within(screen.getByRole('navigation', { name: 'Main sections' })).getAllByRole('link');
  expect(tabs.map(link => link.textContent)).toEqual(['Home', 'Goal', 'Skills', 'Roadmap']);
  expect(tabs[1]).toHaveAttribute('aria-current', 'page');
+ expect(within(screen.getByRole('navigation', { name: 'Main sections' })).getByRole('button', { name: 'More' })).not.toHaveAttribute('aria-current');
+});
+
+const moreTab = () => within(screen.getByRole('navigation', { name: 'Main sections' })).getByRole('button', { name: 'More' });
+
+it('opens a More sheet with the remaining pages and account actions', () => {
+ path.current = '/calendar';
+ render(<WorkspaceShell><p>Page</p></WorkspaceShell>);
+ expect(moreTab()).toHaveAttribute('aria-current', 'true');
+ fireEvent.click(moreTab());
+ const sheet = screen.getByRole('dialog', { name: 'More' });
+ expect(sheet).toHaveAttribute('aria-modal', 'true');
+ expect(moreTab()).toHaveAttribute('aria-expanded', 'true');
+ expect(within(sheet).getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(['/chats-socials', '/calendar', '/settings', '/profile']);
+ expect(within(sheet).getByRole('button', { name: 'Pip chats' })).toBeInTheDocument();
+ expect(within(sheet).getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+ expect(within(sheet).getByRole('button', { name: 'Close' })).toHaveFocus();
+});
+
+it('traps focus in the More sheet and returns it to the More tab on Escape or a backdrop tap', () => {
+ const { container } = render(<WorkspaceShell><p>Page</p></WorkspaceShell>);
+ fireEvent.click(moreTab());
+ const sheet = screen.getByRole('dialog', { name: 'More' });
+ fireEvent.keyDown(within(sheet).getByRole('button', { name: 'Close' }), { key: 'Tab', shiftKey: true });
+ expect(within(sheet).getByRole('button', { name: 'Sign out' })).toHaveFocus();
+ fireEvent.keyDown(within(sheet).getByRole('button', { name: 'Sign out' }), { key: 'Tab' });
+ expect(within(sheet).getByRole('button', { name: 'Close' })).toHaveFocus();
+ fireEvent.keyDown(sheet, { key: 'Escape' });
+ expect(screen.queryByRole('dialog')).toBeNull();
+ expect(moreTab()).toHaveFocus();
+ fireEvent.click(moreTab());
+ fireEvent.click(container.querySelector('.workspace-more-veil')!);
+ expect(screen.queryByRole('dialog')).toBeNull();
+ expect(moreTab()).toHaveFocus();
+});
+
+it('closes the More sheet once the page changes', () => {
+ const view = render(<WorkspaceShell><p>Page</p></WorkspaceShell>);
+ fireEvent.click(moreTab());
+ path.current = '/calendar';
+ view.rerender(<WorkspaceShell><p>Page</p></WorkspaceShell>);
+ expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it('steps the tab bar aside on full-screen chats so the composer stays reachable', () => {
