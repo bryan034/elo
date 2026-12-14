@@ -38,7 +38,7 @@ jobs:
           fi
 
   env-files:
-    name: Reject stray environment files
+    name: Reject stray example files
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -49,6 +49,14 @@ jobs:
           strays=$(git ls-files -- ':(glob)**/.env' ':(glob)**/.env.*' ':(glob)*.env' ':(glob)*.env.*' | grep -vx 'infrastructure/docker/.env.example' || true)
           if [[ -n "$strays" ]]; then
             printf '%s\n' 'Environment files are forbidden outside infrastructure/docker/.env.example; move settings there and delete:' "$strays" >&2
+            exit 1
+          fi
+      - name: Allow only the environment template as an example file
+        shell: bash
+        run: |
+          examples=$(git ls-files -- ':(glob)**/*.example' ':(glob)*.example' | grep -vx 'infrastructure/docker/.env.example' || true)
+          if [[ -n "$examples" ]]; then
+            printf '%s\n' 'Example scaffold files are forbidden; use the implementation or delete:' "$examples" >&2
             exit 1
           fi
 

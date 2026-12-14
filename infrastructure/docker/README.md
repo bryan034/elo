@@ -40,8 +40,6 @@ can prevent the gateway from reloading.
 
 The implemented services communicate through authenticated APIs. CV receives `CAREER_SERVICE_URL`; Profile receives `CV_SERVICE_URL` for explicit source attachment; Career receives its CV API URL. No service reads another service's database. Tests use `compose.test.yaml` and deterministic synthetic model responses, with explicit synthetic settings and `--env-file /dev/null` in isolated projects.
 
-`compose.yaml.example` remains an inactive historical blueprint. Its schema validity does not prove a deployable application.
-
 For existing installations, read the [rename and data migration notes](../../docs/setup.md#renamed-installations) before rebuilding with the new `elo-profile` project and `elo_*` database defaults. Old volumes are not migrated automatically.
 
 ## Hot reload during development
