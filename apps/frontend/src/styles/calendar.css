@@ -90,7 +90,7 @@ a.cal-daytask:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .cal-month-wrap .rv-cell.cal-selected{box-shadow:inset 0 0 0 2px var(--ink)}
 
 .cal-panel{padding:20px 18px 8px}
-.cal-eyebrow{margin:0;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--forest)}
+.cal-eyebrow{margin:0;font-size:11px;font-weight:600;color:var(--forest)}
 .calendar-page .cal-panel h2{margin:2px 0 0;font-size:22px;font-weight:600;letter-spacing:-.03em}
 .cal-sub{margin:2px 0 8px;font-size:12.5px;color:var(--slate)}
 .cal-panel>.cal-empty,.cal-panel-locked{margin-bottom:12px}
@@ -129,4 +129,28 @@ a.cal-daytask:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
  .cal-dayrow{grid-template-columns:1fr;gap:4px}
  .cal-dayrow time{padding:0}
  .cal-daylist{padding:16px}
+}
+@media (max-width:600px){
+ .calendar-page .cal-title{gap:10px 8px;margin-bottom:16px}
+ .calendar-page .cal-title h1{flex-basis:100%;margin:0;font-size:28px}
+ .calendar-page .cal-period{display:contents}
+ .cal-title .cal-nav{order:1}
+ .cal-title .cal-views{order:2;margin-left:auto}
+ .cal-title .cal-range{font-size:20px}
+ .cal-title .cal-period>.cal-range{order:3;flex-basis:100%}
+ .cal-title .cal-period.is-month .cal-nav{flex-basis:100%}
+ .cal-period.is-month .cal-range{flex:1;text-align:center}
+ .cal-title .cal-period.is-month~.cal-views{margin-left:0}
+ .cal-title .cal-period>button{order:4;min-height:44px}
+ .cal-title .cal-nav{gap:4px}
+ .cal-nav button{min-width:44px;height:44px}
+ .cal-nav .cal-today{padding:0 10px}
+ .cal-views button{min-width:44px;min-height:40px;padding:0 10px}
+ .calendar-page .cal-board.is-day{height:auto;min-height:160px}
+ .calendar-page .cal-board.is-month{padding:6px}
+ .cal-month-wrap .rv-month{min-width:0}
+ .calendar-page .cal-card{border-radius:var(--phone-radius)}
+ .calendar-page .cal-panel{padding:var(--phone-card-pad) var(--phone-card-pad) 8px}
+ .calendar-page .cal-panel h2{font-size:20px}
+ .calendar-page .cal-rail .cal-export{width:100%;min-height:44px;font-size:15px}
 }

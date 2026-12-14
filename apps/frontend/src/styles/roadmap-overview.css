@@ -17,7 +17,7 @@
 .ov-time .rv-btn.pri:hover:not(:disabled){background:#fff;border-color:#fff}
 .ov-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .ov-tile{padding:16px 18px;border-radius:14px;background:rgba(255,255,255,.06);display:flex;flex-direction:column;gap:8px;min-width:0}
-.ov-tile h3{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;opacity:.8}
+.ov-tile h3{font-size:12px;font-weight:600;opacity:.8}
 .ov-nums{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
 .ov-was{font-size:20px;font-weight:600;opacity:.65;font-variant-numeric:tabular-nums}
 .ov-unit{font-size:14px}
@@ -160,4 +160,12 @@
  .ov-fall-row,.ov-fall-row:not(.ov-fall-toggle):not(.sub),.ov-fall-row.sub{grid-template-columns:minmax(70px,1fr) minmax(0,1.2fr) 40px}
  .ov-fall-toggle{grid-template-columns:18px minmax(70px,1fr) minmax(0,1.2fr) 40px}
  .ov-fall-row .ov-chip{display:none}
+}
+@media (max-width:600px){
+ .ov{gap:16px}
+ .ov .ov-time{border-radius:var(--phone-radius);padding:var(--phone-card-pad)}
+ .ov .rv-card h2,.ov .ov-time h2{font-size:18px}
+ .ov .ov-tile{padding:14px}
+ .ov-table th,.ov-table td{padding:10px 8px}
+ .ov-table tbody th{min-width:96px}
 }

@@ -328,6 +328,10 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
  const scroller = useRef<HTMLDivElement>(null);
  useScrollChain(scroller);
  useEffect(() => { if (scroller.current) scroller.current.scrollTop = (focus - range.start) / 60 * HOUR; }, [dates[0], focus, range.start]);
+ useEffect(() => {
+  const grid = scroller.current; const todayColumn = grid?.querySelector('.rv-cal-day.today'); const gutter = grid?.querySelector('.rv-cal-gutter');
+  if (grid && todayColumn && gutter && window.matchMedia?.('(max-width: 600px)').matches) grid.scrollLeft += todayColumn.getBoundingClientRect().left - gutter.getBoundingClientRect().right;
+ }, [dates[0]]);
  const height = (range.end - range.start) / 60 * HOUR;
  const top = (minute: number) => (minute - range.start) / 60 * HOUR;
  const anyRows = Math.max(1, ...days.map(entry => entry.list.filter(item => !item.start_time).length));
