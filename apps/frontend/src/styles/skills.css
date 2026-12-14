@@ -446,7 +446,7 @@
  .skills-drop-drag{display:none}
  .skills-drop-touch{display:inline}
 }
-.skills-file-handling{margin:0}
+.skills-file-handling{display:none;margin:0}
 .skills-file-handling summary{display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;font-weight:500;color:var(--ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .skills-file-handling p{margin:0}
 @media (max-width:600px){
@@ -458,6 +458,8 @@
  .cv-workspace .card,.cv-workspace .ws-panel,.cv-workspace .ws-cv .cv-upload-panel{padding:var(--phone-card-pad);border-radius:var(--phone-radius)}
  .cv-workspace h2{font-size:20px}
  .cv-workspace .ws-connect{display:none}
+ .skills-file-wide{display:none}
+ .skills-file-handling{display:block}
  .cv-workspace #your-skills .ws-group-t{font-size:17px}
  .cv-upload-panel .skills-dropzone{padding:16px}
  .cv-upload-panel .skills-drop-icon{display:none}

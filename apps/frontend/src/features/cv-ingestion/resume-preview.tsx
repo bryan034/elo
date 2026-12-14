@@ -308,7 +308,7 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
    {allowanceUsed?<button type="button" className="btn pri sm skills-drop-choose" disabled={Boolean(busy)||uploadLocked} onClick={()=>openPremium('cv')}>Choose CV file</button>
    :<label className={`btn${file?'':' pri'} sm skills-drop-choose`}>{file?'Choose a different file':'Choose CV file'}<input ref={fileInput} id="cv-document" aria-label="CV document" type="file" accept={policy.formats.map(f=>`.${f}`).join(',')} disabled={Boolean(busy)||uploadLocked} onChange={e=>{const value=e.target.files?.[0];if(value)selectDroppedFile(value);else setFile(null);}}/></label>}
   </div>
-  <p className="small">Text-based {formats} only; scanned PDFs need a text-based alternative.</p>
+  <p className="small">Text-based {formats} only; scanned PDFs need a text-based alternative.<span className="skills-file-wide"> Files are private and retained temporarily for processing and retry. The text read from a file stays saved until you delete that CV or upload a replacement.</span></p>
   <details className="skills-file-handling"><summary>How we handle your file</summary><p className="small">Files are private and retained temporarily for processing and retry. The text read from a file stays saved until you delete that CV or upload a replacement.</p></details>
   {premium?<p className="small">You can save up to {policy.max_saved_cvs} CVs{list?` (${list.cvs.length} saved)`:''}.</p>:<div className="cv-quota">
    <p><b>Free plan: {monthlyLimit===1?'1 CV upload':`${monthlyLimit} CV uploads`} per month.</b></p>
