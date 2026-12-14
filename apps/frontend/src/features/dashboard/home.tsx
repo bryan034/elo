@@ -17,6 +17,7 @@ import { errorText } from '@/lib/errors';
 import { formatDayMonthYear } from '@/lib/format';
 import { daysBetween, duration, homeSessions, hours, longDay, monthTicks, nextCheckpoint, orderedCheckpoints, planWeek, plural, shortDate, timeline, todayPlan, weekDays, weekPace, type HomeSession } from './home-data';
 import '@/styles/workspace-pages.css';
+import './home-phone.css';
 
 type Flag = boolean | 'loading' | 'error';
 export type StopState = 'done' | 'next' | 'later' | 'checking' | 'unavailable';
