@@ -5,7 +5,7 @@ Thumbs.db
 
 .env
 .env.*
-!.env.example
+!infrastructure/docker/.env.example
 
 node_modules/
 .next/
