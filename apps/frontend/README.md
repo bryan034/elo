@@ -60,8 +60,10 @@ A walkthrough of up to seven steps covering Career Goal, Skills Profile, Evaluat
 `ProfileProvider` in the root layout owns the account, elo session, server auth
 mode, profile and load/retry states. Workspace routes withhold private content until
 the session is validated. Session credentials use HttpOnly, SameSite=Strict cookies (Secure in production).
-Only a non-secret tab marker survives reload in sessionStorage;
-Google credentials are exchanged only during account access. Logout, expiry and
+Authentication stores a non-secret marker and session generation in `sessionStorage`.
+Google credentials are exchanged only during account access. Moving between sign-in and
+registration carries the email in memory for at most one minute. Startup removes legacy
+email, chat and job description handoffs and persistent employer visit prompts. Logout, expiry and
 account changes clear private state and drafts, including other tabs. Normal initial
 `pageshow` events preserve drafts; back/forward-cache restores hide private content
 until the session and profile are revalidated. Failed logout

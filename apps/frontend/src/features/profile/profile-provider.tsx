@@ -2,6 +2,10 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import { ApiError, profileApi } from '@/lib/api/profile';
 import type { Category, Profile } from './types';
+import { clearApplyVisits } from '@/features/jobs/visit-storage';
+import { forgetExtraction, pendingExtraction } from '@/features/career/pending-extraction';
+import { clearPendingTour } from '@/features/tour/tour-storage';
+import { clearPipHandoff } from '@/lib/pip-handoff';
 import { errorText } from '@/lib/errors';
 import { PREMIUM_REQUIRED_EVENT } from '@/lib/api/premium';
 import { isAccessEnd, isWeekTokenBalance } from '@/lib/api/week-access';
@@ -67,6 +71,10 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
  const clear = useCallback(() => {
   validation.current?.controller.abort(); validation.current = null; needsProfileValidation.current = false;
   operation.current++; latestProfile.current = null; currentAccount.current = null; activeToken.current = undefined; activeEpoch.current = undefined; setToken(undefined); setAccount(null); setProfile(null); setLoadError(''); setSessionError(''); setSessionChecking(false);
+  clearPipHandoff();
+  forgetExtraction();
+  clearPendingTour();
+  clearApplyVisits(sessionStorage);
   sessionStorage.removeItem(SESSION);
  }, []);
  const cancelAccess = useCallback(() => {
@@ -173,6 +181,10 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   return () => { window.removeEventListener('storage', changed); window.removeEventListener('elo:expired', expired); window.removeEventListener(PREMIUM_REQUIRED_EVENT, limited); document.removeEventListener('visibilitychange', visible); window.removeEventListener('pageshow', restored); };
  }, [cancelAccess, clear, reload, signOut, validateSession]);
  useEffect(() => {
+  clearApplyVisits(localStorage);
+  sessionStorage.removeItem('elo-career-extraction');
+  sessionStorage.removeItem('elo.access-email');
+  sessionStorage.removeItem('elo.pip.handoff');
   sessionStorage.removeItem('elo.pending-logout');
   try {
    const stored = JSON.parse(sessionStorage.getItem(SESSION) || 'null');
@@ -187,6 +199,8 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
      profileApi<{ mode: Mode; google_enabled?: boolean; development_tools_enabled?: boolean }>('/auth-config', { signal: controller.signal }),
     ]);
     if (controller.signal.aborted || id !== operation.current) return;
+    if (process.env.NEXT_PUBLIC_ELO_PRODUCTION === '1' && (auth.mode === 'local_test' || auth.development_tools_enabled))
+     throw new Error('Invalid account configuration.');
     if (!['google', 'email', 'local_test'].includes(auth.mode)) throw new Error('Invalid account configuration.');
     setCategories(options); setMode(auth.mode); setGoogleEnabled(auth.google_enabled === true); setDevelopmentToolsEnabled(auth.development_tools_enabled === true);
     if (sessionStorage.getItem(PENDING)) { setLogoutError('Still signing you out. Try again, or sign in again.'); return; }
@@ -204,6 +218,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     if (!validAccount(who)) throw new Error('We couldn’t check you’re still signed in. Try again.');
     if ((currentAccount.current && who.id !== currentAccount.current.id)
         || (who.expires_at && Date.parse(who.expires_at) <= Date.now())) { clear(); nextEpoch(); return; }
+    pendingExtraction(who.id);
     activeToken.current = stored.marker; activeEpoch.current = stored.epoch; setToken(stored.marker); currentAccount.current = who; setAccount(who);
     try {
      const saved = await profileApi<Profile>('', { signal: controller.signal }, stored.marker);

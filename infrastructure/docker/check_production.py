@@ -34,10 +34,21 @@ def check(model):
 
     roadmap = services['roadmap-service']['environment']
     client_id = profile['GOOGLE_CLIENT_ID']
-    if profile['AUTH_MODE'] == 'google' or roadmap['ROADMAP_GOOGLE_CLIENT_SECRET']:
-        if not client_id.endswith('.apps.googleusercontent.com'):
+    if client_id or profile['AUTH_MODE'] == 'google' or roadmap['ROADMAP_GOOGLE_CLIENT_SECRET']:
+        if not re.fullmatch(r'[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com', client_id):
             yield 'Set the Google web client ID.'
-    if services['frontend']['build']['args']['NEXT_PUBLIC_GOOGLE_CLIENT_ID'] != client_id:
+    frontend = services['frontend']
+    build = frontend['build']
+    args = build.get('args', {})
+    if build.get('target') != 'production' or args.get('NEXT_PUBLIC_ELO_PRODUCTION') != '1':
+        yield 'Use the production frontend build with development tools excluded.'
+    calendar_flag = 'NEXT_PUBLIC_GOOGLE_CALENDAR_COMING_SOON'
+    if (set(args) - {'NEXT_PUBLIC_GOOGLE_CLIENT_ID', 'NEXT_PUBLIC_ELO_PRODUCTION', calendar_flag}
+            or args.get(calendar_flag, 'true') != 'true'
+            or frontend.get('environment') or frontend.get('env_file') or frontend.get('secrets')
+            or build.get('secrets')):
+        yield 'Remove unexpected frontend build arguments, environment settings or secrets.'
+    if args.get('NEXT_PUBLIC_GOOGLE_CLIENT_ID') != client_id:
         yield 'Match the Google client ID in Profile and the frontend build.'
     key = roadmap['ROADMAP_CALENDAR_KEY']
     if key or roadmap['ROADMAP_GOOGLE_CLIENT_SECRET']:

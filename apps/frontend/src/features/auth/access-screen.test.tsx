@@ -70,7 +70,11 @@ test('an email that is already registered offers sign-in with the email kept',as
  expect(access.completeAccess).toHaveBeenCalledTimes(1);
  link.addEventListener('click',event=>event.preventDefault());
  fireEvent.click(link);
- expect(sessionStorage.getItem('elo.access-email')).toBe('synthetic@example.test');
+ expect(sessionStorage.getItem('elo.access-email')).toBeNull();
+ cleanup();
+ navigation.pathname='/login';
+ render(<AccessScreen intent="login"/>);
+ expect(screen.getByLabelText('Email address')).toHaveValue('synthetic@example.test');
 });
 
 test('registration blocks a password until every rule is met',async()=>{

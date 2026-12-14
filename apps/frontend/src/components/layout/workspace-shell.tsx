@@ -103,7 +103,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
    <div className="side-bottom">{settingsLink}
     {profileRow}</div>
   </aside>
-  <main id="main-content" tabIndex={-1}><DevTools/>{children}</main>
+  <main id="main-content" tabIndex={-1}>{process.env.NEXT_PUBLIC_ELO_PRODUCTION !== '1' && <DevTools/>}{children}</main>
   <nav className="workspace-tabbar" hidden={locked || chatRoute} aria-label="Main sections">
    <NavLinks pathname={pathname} items={tabs} activity={goalActivity} compact/>
    <button ref={moreButton} type="button" className={inMore.some(isActive) ? 'on' : ''} aria-current={inMore.some(isActive) ? 'true' : undefined} aria-haspopup="dialog" aria-expanded={moreOpen} data-tour="more" onClick={() => setMoreOpen(true)}><Icon name="more"/>More</button>

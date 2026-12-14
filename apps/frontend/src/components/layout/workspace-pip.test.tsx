@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { takePipHandoff } from '@/lib/pip-handoff';
 import { PipHelperChat } from './pip-helper-chat';
 import { WorkspacePip, movePosition } from './workspace-pip';
 import { PremiumDialog } from '@/components/ui/premium-dialog';
@@ -262,9 +263,9 @@ it('hands a typed message to the destination chat once it is opened and closes',
  fireEvent.click(button('Open Career goal chat'));
  expect(push).toHaveBeenCalledWith('/career-goal/chat');
  expect(screen.queryByRole('region', { name: 'Ask Pip for help' })).toBeNull();
- const handoff = JSON.parse(sessionStorage.getItem('elo.pip.handoff')!);
- expect(handoff).toMatchObject({ target: 'career_goal_chat', message: 'I want to change my goal' });
- expect(Date.now() - Date.parse(handoff.created_at)).toBeLessThan(5000);
+ expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
+ expect(takePipHandoff('career_goal_chat')).toBe('I want to change my goal');
+ expect(takePipHandoff('career_goal_chat')).toBeNull();
 });
 
 it.each([adviser, { kind: 'page', target: 'roadmap_adviser_chat', href: '/roadmap', label: 'Roadmap' } satisfies PipDestination,
@@ -374,7 +375,8 @@ it('opens the offered chat with its handoff when the user says yes', async () =>
  fireEvent.click(button('Yes'));
  expect(push).toHaveBeenCalledWith('/career-goal/chat');
  expect(screen.queryByRole('region', { name: 'Ask Pip for help' })).toBeNull();
- expect(JSON.parse(sessionStorage.getItem('elo.pip.handoff')!)).toMatchObject({ target: 'career_goal_chat', message: 'Help me refine my goal.' });
+ expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
+ expect(takePipHandoff('career_goal_chat')).toBe('Help me refine my goal.');
 });
 
 it('opens the Roadmap and sends an accepted roadmap handoff as the next message of the same chat', async () => {

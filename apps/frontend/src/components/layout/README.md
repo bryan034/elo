@@ -34,9 +34,9 @@ replies. Career goal, roadmap, skills and job shortcuts navigate directly. Exper
 - **Roadmap:** **Open Roadmap** (also for **Plan my roadmap**) goes to `/roadmap` and keeps the side chat and its
   conversation; accepting a roadmap offer also sends its handoff as the next message. A reply for the
   `roadmap_adviser_chat` target makes the Roadmap page reload.
-- **Career goal and discovery chats:** the message is stored once in `sessionStorage` (`elo.pip.handoff`, two
-  minutes) and the Pip chat closes: the saved-goal chat sends it, the exploration and discovery chats pre-fill
-  their composer.
+- **Career goal and discovery chats:** Pip keeps the message in memory for a single handoff within two minutes.
+  The saved-goal chat sends it and the exploration and discovery chats pre-fill their composer.
+  Reloading or ending the session discards undelivered messages.
 - **Network with an Expert** links to individual tabs, including when Pip opens on the same page. The browser
   checks Socials for current recommendations and application status. Profile and Message buttons open the
   selected expert and close Pip. No message or request is sent. Pip omits networking query parameters
