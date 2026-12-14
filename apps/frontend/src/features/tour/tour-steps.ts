@@ -44,7 +44,7 @@ export const tourSteps: TourStep[] = [
  },
  {
   id: 'pip',
-  anchors: ['[data-tour="pip-chats"]', '.workspace-menu'], pose: 'thumbs-up', title: 'Find me when you need me.', next: 'Finish tour',
-  body: 'Tap me on any page to ask what you can do there. Open Pip chats in the sidebar to return to a conversation. On your phone, it’s under Menu.',
+  anchors: ['[data-tour="pip-chats"]', '[data-tour="more"]'], pose: 'thumbs-up', title: 'Find me when you need me.', next: 'Finish tour',
+  body: 'Tap me on any page to ask what you can do there. Open Pip chats in the sidebar to return to a conversation. On your phone, it’s under More.',
  },
 ];

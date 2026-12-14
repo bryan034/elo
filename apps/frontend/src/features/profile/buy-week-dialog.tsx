@@ -5,6 +5,7 @@ import { billingStatus, buyWeeks, formatPrice, MAX_WEEKS, type BillingView } fro
 import { openPremium } from '@/lib/api/premium';
 import { ApiError } from '@/lib/api/profile';
 import { errorText } from '@/lib/errors';
+import '@/styles/settings.css';
 
 const benefits = [
   'Each token adds 7 days of full task details when used',

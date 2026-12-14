@@ -1,18 +1,22 @@
 # layout
 
-`WorkspaceShell` provides a persistent left sidebar on desktop and a Menu button
-that expands the same navigation above content on mobile. Links follow the journey:
+`WorkspaceShell` provides a persistent left sidebar on desktop. At 820px and below it shows a compact top bar
+and a bottom tab bar instead. Sidebar links follow the journey:
 Home, Career Goal, Skills Profile, Roadmap and Search Jobs (hidden while the `jobs` feature flag is off). Network with an Expert and
 Calendar follow in a second **More** navigation, followed by **Pip chats** (marked with Pip’s avatar): a disclosure that
 lists past chats (`GET /api/v1/career/pip/chats`, newest first), grouped by day, in a window that fills the sidebar down to the profile card, with loading, empty
 and retry states. Besides the mascot’s chats it lists the skill rating and practice, roadmap, career goal, goal
 refinement, discovery, CV review, Check yourself and Ask Pip task chats, which each screen reports with `recordPipChat`. The list
-reloads when opened and after a chat is saved; choosing a chat closes the mobile menu and opens it in Pip’s side chat
-without leaving the page. The list ends with a note that chats are kept for 3 months after the last message. On mobile a title bar shows the logo and the current
-page's name next to Menu. The workspace layout renders the shell outside
-`WorkspaceGuard`, so the sidebar stays on screen while the session is checked. Selecting a link closes
-the mobile menu; Escape closes it and returns focus to Menu. Nested routes keep
+reloads when opened and after a chat is saved; choosing a chat closes the phone’s More sheet and opens it in Pip’s side chat
+without leaving the page. The list ends with a note that chats are kept for 3 months after the last message. The workspace layout renders the shell outside
+`WorkspaceGuard`, so the sidebar stays on screen while the session is checked. Nested routes keep
 their parent navigation item active. CV review retains its focused full-screen layout.
+
+On phones the top bar holds the elo mark, the page name and a profile link; the name stays out of sight while the
+page's own `h1` is on screen (`useBarTitle`). The tab bar holds the first four journey pages and **More**, which
+opens a bottom sheet (`MoreSheet`) with the remaining pages (Search Jobs when its flag is on, Network with an
+Expert, Calendar), Pip chats, Settings, the profile row and Sign out. Escape, the backdrop, Close or a link closes
+it; focus stays inside while it is open and returns to More.
 
 A **Settings** link with a gear icon sits at the bottom of the sidebar, above the profile card, styled like the other links (hidden while the `settings` feature flag is off).
 
@@ -21,7 +25,8 @@ The sidebar uses `BrandLogo` and the Elo visual tokens in
 provider. Skills Profile (`/cv`) and Search Jobs (`/jobs`) remain separate destinations.
 
 `WorkspacePip` shows a draggable Pip on every workspace page (arrow keys move it; a drag never opens it).
-It can be placed anywhere in the viewport, including every corner; on career chat pages its unmoved default rests above the composer instead of shrinking the travel area.
+On desktop it can be placed anywhere in the viewport, including every corner; on career chat pages its unmoved default rests above the composer instead of shrinking the travel area.
+At 820px and below it is a small fixed launcher above the tab bar, is hidden on full-screen chats, and offers no size setting; side chats open as bottom sheets at 600px and below.
 Clicking Pip opens a side chat (`PipHelperChat`) that asks "What do you need help with?" and offers quick
 replies. Career goal, roadmap, skills and job shortcuts navigate directly. Expert questions use the same routing API as typed messages. The header shows **Online** for a new chat, then the chat's title once Pip answers. A typed message goes to `POST /api/v1/career/pip/route`, with the
 `chat_id` on follow-ups; Pip's reply is shown with a button for the returned page or chat.

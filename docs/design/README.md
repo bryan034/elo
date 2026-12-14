@@ -25,8 +25,11 @@ and career briefings share the visual language without changing their APIs.
 Inter remains bundled locally. Display headings use regular/medium weights and
 tight spacing. Dark green (`#116149`) is an accessible text companion to mint;
 error and warning colours keep their semantic meaning. Desktop navigation uses a persistent left sidebar ordered by the journey
-(Home, Career Goal, Skills Profile, Roadmap, Search Jobs; Search Jobs is currently hidden by a feature flag), with coming-soon pages below a divider. Mobile navigation expands
-from a Menu button beside the logo and current page title; selecting a link or pressing Escape closes it. Keyboard focus and reduced-motion support are preserved.
+(Home, Career Goal, Skills Profile, Roadmap, Search Jobs; Search Jobs is currently hidden by a feature flag), with coming-soon pages below a divider. At 820px and below, phones get
+a compact sticky top bar (elo mark, the page title once the page heading scrolls away, and a profile link) and a bottom tab bar of
+the main sections plus More, which opens a bottom sheet with the remaining pages, Pip chats, Settings, the profile and Sign out.
+Pip docks above the tab bar, and dialogs and side chats become bottom sheets at 600px and below. Phone pages use 16px gutters,
+44px touch targets, 16px form inputs and sentence-case labels, and hide decorative previews. Keyboard focus and reduced-motion support are preserved.
 
 Career Discovery and Goal conversation share the full-screen chat layout, elo avatar
 and bordered assistant bubbles, mint user bubbles, and the bottom message input.

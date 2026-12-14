@@ -200,3 +200,23 @@
  .network-goal-line { max-width: calc(100% - 90px); }
  .network-goal { padding: 8px 10px; gap: 6px; }
 }
+
+@media (max-width: 600px) {
+ .network-nav { justify-content: flex-start; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+ .network-nav::-webkit-scrollbar { display: none; }
+ .network-nav a { flex: 1 0 auto; min-width: 64px; min-height: 56px; scroll-snap-align: start; }
+ .network-nav a[aria-current]::after { bottom: 0; }
+ .network-nav .network-count { right: 0; }
+ .network-stack h2 { font-size: 20px; }
+ .network-card .network-cover { display: none; }
+ .network-card-body { padding-top: var(--phone-card-pad); }
+ .network-card-body > .network-split:first-child { align-items: center; margin: 0; }
+ .network-card, .network-rows, .network-empty { border-radius: var(--phone-radius); }
+ .network-bookmark { width: 44px; height: 44px; }
+ .network-search label { height: 44px; }
+ .network-search label input { font-size: 16px; }
+ .network-search input::placeholder { font-size: 13px; }
+ .network-filters select { font-size: 16px; }
+ .network-goal { min-height: 44px; }
+ .network-person p, .network-card p { font-size: 15px; }
+}

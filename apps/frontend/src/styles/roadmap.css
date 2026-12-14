@@ -113,7 +113,7 @@
 .planner-uses{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .use-tile{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:14px 16px;background:var(--white);border:1px solid var(--line);border-radius:12px}
 .use-tile-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;width:100%}
-.use-tile h3{margin:0;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--slate)}
+.use-tile h3{margin:0;font-size:11px;font-weight:600;color:var(--slate)}
 .use-tile-head a{font-size:12.5px;font-weight:500;text-decoration:underline;text-underline-offset:3px}
 .use-tile strong{font-size:15px;font-weight:600;overflow-wrap:anywhere}
 .use-tile .small{margin:0;color:var(--slate);overflow-wrap:anywhere}
@@ -226,7 +226,7 @@
 .schedule-editor .weekday[aria-pressed=true]{background:var(--mint);border-color:var(--mint);color:var(--ink)}
 :root[data-theme="dark"] .schedule-editor:not(.blocked-editor) .weekday[aria-pressed=true]{background:var(--ready-bg);border-color:var(--ready-bg);color:var(--ready-ink)}
 .schedule-span{grid-column:1/-1}
-.schedule-label{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--slate)}
+.schedule-label{font-size:11px;font-weight:600;color:var(--slate)}
 .schedule-box{position:relative;display:flex;align-items:center;gap:10px;height:44px;padding:0 12px 0 8px;border:1px solid var(--field-line);border-radius:12px;background:var(--mint-mist);color:var(--ink);font-variant-numeric:tabular-nums}
 .schedule-box:focus-within{border-color:var(--mint);box-shadow:0 0 0 3px color-mix(in srgb,var(--mint) 35%,transparent)}
 .schedule-box:has([aria-invalid=true]){border-color:var(--growing-ink)}
@@ -503,7 +503,7 @@
 
 .roadmap-prerequisites{margin-bottom:24px}
 .start-hero{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px 48px;align-items:end;margin:8px 0 44px}
-.start-hero .start-eyebrow{display:flex;margin:0;font-weight:400;line-height:1.4;align-items:center;gap:10px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--slate)}
+.start-hero .start-eyebrow{display:flex;margin:0;font-weight:400;line-height:1.4;align-items:center;gap:10px;font-size:12px;color:var(--slate)}
 .start-eyebrow::before{content:"";width:28px;height:1px;background:var(--slate)}
 .start-title{margin-top:16px;font-size:clamp(36px,5.4vw,72px);font-weight:500;letter-spacing:-.05em;line-height:1.03}
 .start-title em{position:relative;font-style:normal;color:var(--forest);white-space:nowrap}
@@ -526,7 +526,7 @@
 .start-stop.is-done .start-card{background:var(--mint-mist);border-color:var(--mint-line)}
 .start-stop.is-locked .start-card{border-style:dashed;background:transparent}
 .start-stop.is-locked .start-card h3,.start-stop.is-locked .start-card p{color:#94a3b8}
-.start-tag{margin-bottom:6px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--slate)}
+.start-tag{margin-bottom:6px;font-size:11px;color:var(--slate)}
 .start-card h3{font-size:20px;font-weight:500;letter-spacing:-.02em}
 .start-card p:not(.start-tag){max-width:46ch;margin-top:4px;font-size:14px;color:var(--slate)}
 .start-card .btn{gap:10px;padding:12px 20px;border-radius:99px;white-space:nowrap}
@@ -607,4 +607,19 @@
  .start-card{grid-template-columns:minmax(0,1fr)}
  .start-lock{text-align:left}
  .planner-uses,.schedule-editor-body{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:600px){
+ .roadmap-adviser .roadmap-heading h1{font-size:28px;line-height:1.15}
+ .roadmap-adviser .roadmap-heading-side .btn,.roadmap-adviser .roadmap-notice .btn{min-height:44px}
+ .planner-uses{gap:0;padding:0 var(--phone-card-pad);border:1px solid var(--line);border-radius:var(--phone-radius);background:var(--white)}
+ .planner-uses>.use-tile{padding:12px 0;border:0;border-radius:0;background:transparent}
+ .planner-uses>.use-tile+.use-tile{border-top:1px solid var(--line)}
+ .use-tile-head a{display:inline-flex;align-items:center;min-height:44px;margin:-12px 0}
+ .road-intro h2{font-size:20px}
+ .roadmap-settings input:not([type=checkbox]):not([type=radio]),.roadmap-settings select,.roadmap-settings textarea{font-size:16px}
+ .roadmap-settings .road-add{min-height:44px}
+ .settings-section.settings-runway{border-radius:var(--phone-radius)}
+ .start-preview{display:none}
+ .roadmap-dialog-backdrop{place-items:end stretch;align-items:flex-end;padding:0}
+ .roadmap-dialog{width:100%;max-width:none;max-height:90dvh;overflow-y:auto;border-radius:20px 20px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
 }

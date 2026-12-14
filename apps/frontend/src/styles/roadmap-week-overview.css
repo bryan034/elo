@@ -136,3 +136,14 @@
  .wo-area,.wo-xs,.wo-hist,.wo-hx{gap:6px}
  .wo-val{font-size:10.5px}
 }
+@media (max-width:600px){
+ .wo{gap:16px}
+ .wo .wo-week{font-size:20px}
+ .wo .rv-card.wo-glance,.wo .rv-card.wo-trackers{padding:0}
+ .wo-glance .wo-head{padding:var(--phone-card-pad) var(--phone-card-pad) 0}
+ .wo .wo-banner{gap:16px}
+ .wo .wo-banner h2{font-size:18px}
+ .wo-metric,.wo-stat{padding-inline:var(--phone-card-pad)}
+ .wo-chev{position:relative}
+ .wo-chev::after{content:"";position:absolute;inset:-11px}
+}

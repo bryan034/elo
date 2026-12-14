@@ -67,3 +67,8 @@
 .cal-sync-feedback{margin:0;font-size:12.5px;color:var(--slate)}
 .cal-sync-feedback.is-error{color:var(--build-ink)}
 .cal-export:disabled{cursor:progress;opacity:.7}
+@media (max-width:600px){
+ .cal-sync .btn.sm{height:44px}
+ .cal-sync-field :is(input,select){height:44px;font-size:16px}
+ .cal-sync-remove{min-height:44px}
+}

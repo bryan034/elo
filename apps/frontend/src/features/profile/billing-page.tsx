@@ -12,6 +12,7 @@ import { errorText } from '@/lib/errors';
 import { BuyWeekDialog } from './buy-week-dialog';
 import { CancelPlanDialog } from './cancel-plan-dialog';
 import { useProfile } from './profile-provider';
+import '@/styles/settings.css';
 
 const intervals = { day: 'a day', week: 'a week', month: 'a month', year: 'a year' };
 

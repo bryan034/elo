@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MonthView, TodayView, WeekView } from './calendar-views';
 import { useNowMinute, useTaskEditor, type RoadmapActions, type ViewContext, type ViewName } from './day-list';
 import { Backlog, backlogItems } from './backlog';
@@ -59,6 +59,11 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
   setPlace(current => ({ view: 'week-overview', date: current.date }));
  }, [blockId, landedBlock, firstLanding, weekLanding]);
  const nowMinute = useNowMinute(plan.config.time_zone);
+ const tabBar = useRef<HTMLElement>(null);
+ useEffect(() => {
+  const bar = tabBar.current; const active = bar?.querySelector<HTMLElement>('[aria-current=page]');
+  if (bar && active) bar.scrollLeft = active.offsetLeft - (bar.clientWidth - active.offsetWidth) / 2;
+ }, [place.view]);
  const lockedWeek = useMemo(() => weekLock(planner.overview, premium), [planner.overview, premium]);
  const sessions = useMemo(() => planSessions(planner, plan, false, today, lockedWeek), [planner, plan, today, lockedWeek]);
  const backlogCount = useMemo(() => backlogItems(sessions).length, [sessions]);
@@ -93,7 +98,7 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
  return <div className="rv">
   <header className="rv-head">
    <div><h1>Roadmap</h1>
-    <p className="rv-meta"><span className="rv-tag sk goal">{goal}</span>{target && left !== null && left >= 0 && <span><strong>{left === 0 ? 'Today' : `${left} ${left === 1 ? 'day' : 'days'}`}</strong>{left === 0 ? ' is your target date' : ` to ${fullDate(target)}`}</span>}{list.length > 0 && <span>Milestone {index + 1} of {list.length}</span>}</p>
+    <p className="rv-meta"><span className="rv-tag sk goal">{goal}</span>{target && left !== null && left >= 0 && <span className={left ? 'rv-meta-days' : undefined}><strong>{left === 0 ? 'Today' : `${left} ${left === 1 ? 'day' : 'days'}`}</strong>{left === 0 ? ' is your target date' : <span className="rv-meta-date"> to {fullDate(target)}</span>}</span>}{list.length > 0 && <span className="rv-meta-milestone">Milestone {index + 1} of {list.length}</span>}</p>
    </div>
    <div className="rv-controls">
     <button type="button" className="rv-btn" onClick={() => editor.leave(() => openSettings())} aria-label={updates ? `Plan settings, ${updates} ${updates === 1 ? 'update' : 'updates'}` : undefined}>
@@ -109,7 +114,7 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
    </div>
   </header>
   {notices}
-  <nav className="rv-tabs" aria-label="Roadmap views">
+  <nav ref={tabBar} className="rv-tabs" aria-label="Roadmap views">
    {tabs.map(([name, label]) => <button
     key={name}
     type="button"

@@ -268,7 +268,7 @@ export function OnboardingFlow({ preview = false }: { preview?: boolean }) {
     </div>
     <footer className="onboarding-footer" aria-label="Setup progress">
       <div className="onboarding-footer-inner">
-        <div className="onboarding-progress-caption"><span>STEP {String(index + 1).padStart(2, '0')} <span className="muted">OF {String(steps.length).padStart(2, '0')}</span></span><strong>{labels[step]}</strong></div>
+        <div className="onboarding-progress-caption"><span>Step {String(index + 1).padStart(2, '0')} <span className="muted">of {String(steps.length).padStart(2, '0')}</span></span><strong>{labels[step]}</strong></div>
         <div className="onboarding-progress" role="progressbar" aria-label="Setup progress" aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={index + 1} aria-valuetext={`Step ${index + 1} of ${steps.length}: ${labels[step]}`}><span style={{ width: `${(index + 1) / steps.length * 100}%` }}/></div>
         <div className="onboarding-progress-note"><span className="onboarding-dot"/><p aria-live="polite">{preview ? "Preview only — your saved profile stays unchanged." : saveNote}</p></div>
       </div>

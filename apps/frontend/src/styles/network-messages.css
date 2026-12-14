@@ -126,3 +126,11 @@
  .network-hello .network-avatar { width: 50px; height: 50px; font-size: 17px; }
  .network-hello h3 { font-size: 19px; }
 }
+
+@media (max-width: 600px) {
+ .network-threads input { font-size: 16px; }
+ .network-threads label { min-height: 44px; }
+ .network-back { width: 44px; height: 44px; }
+ .network-composer .btn, .network-book.btn { width: 44px; height: 44px; }
+ .network-settings select { font-size: 16px; }
+}
