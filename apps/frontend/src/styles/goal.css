@@ -103,7 +103,7 @@
 .career-briefing.is-wide{max-width:none}
 
 .app:has(.goal-chat-screen){display:block}
-.app:has(.goal-chat-screen)>.side, .app:has(.goal-chat-screen)>.workspace-menu, .app:has(.goal-chat-screen)>.workspace-topbar, .app:has(.goal-chat-screen)>.workspace-tabbar{display:none !important}
+.app:has(.goal-chat-screen)>.side, .app:has(.goal-chat-screen)>.workspace-topbar, .app:has(.goal-chat-screen)>.workspace-tabbar{display:none !important}
 .app:has(.goal-chat-screen)>main{margin:0;padding:0;width:100%;height:100dvh;overflow:hidden}
 .app:has(.goal-chat-screen) .change-banner, .app:has(.goal-chat-screen) .evaluate-banner{display:none}
 .app .page.on.goal-chat-screen{--chat-gutter:max(24px, calc((100% - 880px) / 2));display:flex;flex-direction:column;height:100dvh;max-height:100dvh;overflow:hidden;background:var(--white, #fff)}

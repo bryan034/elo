@@ -129,7 +129,7 @@ test('a Free applicant can resume, verify, submit, revise and reach the inbox', 
  await expect(page.getByLabel('Verification code')).toBeFocused();
  const pip = await page.getByRole('button', { name: 'Open Pip', exact: true }).boundingBox();
  const tabbar = await page.getByRole('navigation', { name: 'Main sections' }).boundingBox();
- expect(pip!.y).toBeGreaterThanOrEqual(tabbar!.y);
+ expect(pip!.y + pip!.height).toBeLessThanOrEqual(tabbar!.y);
  expect(state.details).toMatchObject({ work_email: 'analyst@company.test', mobile: '+6580000000', skill_ids: skills.slice(0, 4).map(skill => skill.id) });
  await page.getByLabel('Verification code').fill('999999');
  await page.getByRole('button', { name: 'Verify and continue' }).click();
