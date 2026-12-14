@@ -278,9 +278,9 @@ test('CV selector switches between saved CVs, persists renamed titles and opens 
  await chooseCv(page,'library-3');await expect(trigger).toContainText('Application CV 4');
  await page.locator('.cv-pick-links').getByRole('button',{name:'Review CV',exact:true}).click();await page.reload();await expect(page.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeHidden();await expect(page.locator('.cv-chat-header')).toContainText('Application CV 4');
  await page.getByRole('button',{name:'Save and review later'}).click();await openCvPanel(page);
- await expect(page.getByRole('button',{name:'Menu',exact:true})).toHaveAttribute('aria-expanded','false');
- await page.getByRole('button',{name:'Menu',exact:true}).click();
- await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
- await page.getByRole('button',{name:'Close navigation',exact:true}).click();
+ await page.getByRole('navigation',{name:'Main sections'}).getByRole('button',{name:'More'}).click();
+ await expect(page.getByRole('dialog',{name:'More'})).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(page.getByRole('dialog',{name:'More'})).toHaveCount(0);
  await page.screenshot({path:testInfo.outputPath('cv-selector-mobile.png'),fullPage:true});
 });

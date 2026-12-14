@@ -45,7 +45,7 @@ function byDay(chats: PipChatSummary[]) {
  return [...days];
 }
 
-export function PipChats({ onOpen }: { onOpen: () => void }) {
+export function PipChats({ onOpen }: { onOpen?: () => void }) {
  const { token } = useProfile();
  const panelId = useId();
  const open = useSyncExternalStore(subscribeOpen, readOpen, () => false);
@@ -67,7 +67,7 @@ export function PipChats({ onOpen }: { onOpen: () => void }) {
  }, [open, token, refresh]);
 
  function select(chat: PipChatSummary) {
-  onOpen();
+  onOpen?.();
   openPipChat(chat);
  }
 

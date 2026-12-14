@@ -111,8 +111,12 @@
 }
 
 @media (max-width: 820px) {
+ .workspace-pip {
+  --pip-edge: max(var(--page-gutter), env(safe-area-inset-right));
+ }
+
  .app:has(.workspace-tabbar:not([hidden])):not(:has(.cv-review-screen)) .workspace-pip {
-  --pip-bottom: calc(80px + env(safe-area-inset-bottom));
+  --pip-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 12px);
   --pip-rest: 0px;
  }
 }
@@ -179,6 +183,33 @@
 
 
 @media (max-width: 820px) {
- .workspace-pip[data-size="small"] { --pip-size: min(56px, 34svh); }
- .workspace-pip[data-size="medium"] { --pip-size: min(72px, 34svh); }
+ .workspace-pip[data-size] { --pip-size: 56px; }
+
+ .app:has(.career-agent-page, .cv-review-screen, .goal-chat-screen) .workspace-pip {
+  display: none;
+ }
+
+ .workspace-pip[data-size] .workspace-pip-toggle {
+  left: calc(100% - var(--pip-size));
+  top: calc(100% - var(--pip-size) - var(--pip-rest));
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--white);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--black) 14%, transparent);
+  cursor: pointer;
+  touch-action: manipulation;
+ }
+
+ .workspace-pip-toggle > img {
+  width: 86%;
+  height: 86%;
+ }
+
+ .workspace-pip ~ .side-chat .side-chat-choice {
+  display: none;
+ }
+
+ .workspace-pip ~ .side-chat .adviser-conversation .side-chat-menu-action {
+  margin-bottom: 0;
+ }
 }

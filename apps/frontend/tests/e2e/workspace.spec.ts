@@ -137,17 +137,24 @@ test('workspace uses saved profile data, preserves navigation and leaves missing
  await page.screenshot({path:testInfo.outputPath('sidebar-desktop.png'),fullPage:true});
  await page.setViewportSize({width:390,height:844});
  await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeHidden();
- await page.getByRole('button',{name:'Menu',exact:true}).click();
- await page.screenshot({path:testInfo.outputPath('sidebar-mobile.png'),fullPage:true});
- await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Home',exact:true}).focus();
+ const tabs=page.getByRole('navigation',{name:'Main sections'});
+ const more=tabs.getByRole('button',{name:'More'});
+ const sheet=page.getByRole('dialog',{name:'More'});
+ await more.click();
+ await page.screenshot({path:testInfo.outputPath('more-mobile.png')});
  await page.keyboard.press('Escape');
- await expect(page.getByRole('button',{name:'Menu',exact:true})).toBeFocused();
+ await expect(more).toBeFocused();
  for(const label of ['Home','Skills Profile',...jobsPages.map(([label])=>label),'Calendar']) {
-  await page.getByRole('button',{name:'Menu',exact:true}).click();
-  await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
-  await page.locator('#workspace-sidebar').getByRole('link',{name:label,exact:true}).click();
-  await expect(page.locator('.nav a[aria-current=page]')).toHaveText(label);
-  await expect(page.getByRole('button',{name:'Menu',exact:true})).toHaveAttribute('aria-expanded','false');
+  const tab=label==='Home'?'Home':label==='Skills Profile'?'Skills':null;
+  if(tab){
+   await tabs.getByRole('link',{name:tab,exact:true}).click();
+   await expect(tabs.locator('a[aria-current=page]')).toHaveText(tab);
+  }else{
+   await more.click();
+   await sheet.getByRole('link',{name:label,exact:true}).click();
+   await expect(more).toHaveAttribute('aria-current','true');
+  }
+  await expect(sheet).toHaveCount(0);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
   if(label==='Search Jobs'){
    await page.getByRole('textbox',{name:'Job title or keywords'}).fill('Data analyst');

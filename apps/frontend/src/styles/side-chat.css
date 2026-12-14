@@ -99,3 +99,14 @@
  .side-chat-dock.helper-open .adviser-conversation{animation:side-chat-enter .32s cubic-bezier(.2,.8,.2,1)}
 }
 @keyframes side-chat-enter{from{transform:translateX(min(100%,48px));opacity:0}}
+@media(max-width:600px){
+ .side-chat-dock.helper-open .adviser-conversation{top:auto;width:100%;height:90dvh;padding-bottom:env(safe-area-inset-bottom);border-width:1px 0 0;border-radius:20px 20px 0 0}
+ .adviser-icon-button{width:44px;height:44px}
+ .side-chat .adviser-composer .adviser-send{width:44px;height:44px}
+ .side-chat .adviser-conversation .adviser-composer .adviser-compose-row textarea{min-height:44px;padding:11px 0;font-size:16px}
+ .side-chat-replies :is(button,a){min-height:44px}
+}
+@media(max-width:600px) and (prefers-reduced-motion:no-preference){
+ .side-chat-dock.helper-open .adviser-conversation{animation-name:side-chat-rise}
+}
+@keyframes side-chat-rise{from{transform:translateY(48px);opacity:0}}

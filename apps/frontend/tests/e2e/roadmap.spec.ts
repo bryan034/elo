@@ -554,13 +554,16 @@ test('shows Pip’s portrait beside his message in the mobile Roadmap side chat 
 });
 
 test('moves and resizes the full-body Pip launcher and remembers it after reload', async ({ page }) => {
- await page.setViewportSize({ width: 390, height: 844 });
+ await page.setViewportSize({ width: 1280, height: 900 });
  await signIn(page);
  await page.route('**/api/v1/roadmaps/**', route => route.fulfill({ json: workspace() }));
  await page.goto('/roadmap');
  const pip = page.getByRole('button', { name: 'Open Pip' });
  const panel = page.getByRole('region', { name: 'Ask Pip for help' });
  await expect(pip.locator('img')).toHaveAttribute('src', '/brand/pip-the-sprout.svg?pose=idle#idle');
+ await page.getByRole('region', { name: 'Chat with Pip' }).getByRole('button', { name: 'Close chat with Pip' }).click();
+ await expect.poll(async () => (await pip.boundingBox())?.x).toBeGreaterThan(1100);
+ await pip.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
  await pip.hover();
  await expect(pip.locator('img')).toHaveAttribute('src', '/brand/pip-the-sprout.svg?pose=wave#wave');
  await page.mouse.move(0, 0);

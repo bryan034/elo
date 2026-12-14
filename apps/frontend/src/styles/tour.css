@@ -29,6 +29,12 @@
   .tour-card.is-top{align-self:start}
   .tour-pip{float:right;width:64px;height:64px;margin:0 0 8px 12px}
 }
+@media(max-width:600px){
+  .tour{padding:0}
+  .tour-card{max-width:none;max-height:min(70dvh,100dvh);margin-bottom:0;padding-bottom:calc(16px + env(safe-area-inset-bottom));border-width:1px 0 0;border-radius:20px 20px 0 0}
+  .tour-card.is-top{border-width:0 0 1px;border-radius:0 0 20px 20px}
+  .tour-actions>.btn,.tour-skip{min-height:44px}
+}
 @media(prefers-reduced-motion:no-preference){
   .tour-spot{transition:top .2s ease,left .2s ease,width .2s ease,height .2s ease}
 }
