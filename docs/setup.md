@@ -186,6 +186,12 @@ no API key or download.
 Use a Stripe sandbox and a separate elo database to try the full flow. Leave
 all `STRIPE_*` values blank to run elo with billing disabled.
 
+`STRIPE_PAYMENTS_ENABLED` is on by default in development and off with
+`compose.production.yaml`. While it is off, Premium buttons open the waitlist
+form, buying week tokens shows "Coming soon", and each click is stored in the
+`elo_profile.purchase_interest` collection (`account_id`, `kind`, `quantity`,
+`created_at`). To accept payments in production, set it to `true`.
+
 If Profile logs `Set all four Stripe billing variables to enable Premium subscriptions`,
 Profile cannot start and the account screens show "elo is temporarily unavailable."
 Complete the four settings below or clear all four for local development without

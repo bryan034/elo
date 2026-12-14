@@ -42,6 +42,12 @@ class WeekPurchase(BaseModel):
     quantity: Annotated[int, Field(ge=1, le=MAX_WEEK_QUANTITY, strict=True)]
 
 
+class PurchaseInterest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    kind: Literal['week_tokens', 'premium_waitlist']
+    quantity: Annotated[int, Field(ge=1, le=MAX_WEEK_QUANTITY, strict=True)] | None = None
+
+
 class WeekTokenSpend(BaseModel):
     model_config = ConfigDict(extra='forbid')
     key: Annotated[str, Field(min_length=1, max_length=120, pattern=r'^[A-Za-z0-9:_-]+$')]

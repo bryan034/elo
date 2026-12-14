@@ -1391,6 +1391,64 @@
         ]
       }
     },
+    "/api/v1/profile/billing/interest": {
+      "post": {
+        "tags": [
+          "Premium billing"
+        ],
+        "summary": "Billing Interest",
+        "operationId": "billing_interest_api_v1_profile_billing_interest_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurchaseInterest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A verified account session is required."
+          },
+          "413": {
+            "description": "Billing request exceeds 4 KiB."
+          },
+          "429": {
+            "description": "Too many billing requests. Wait before retrying."
+          },
+          "503": {
+            "description": "Account storage is unavailable."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/profile/billing/webhook": {
       "post": {
         "tags": [
@@ -2150,6 +2208,11 @@
             "type": "boolean",
             "title": "Development Tools Enabled",
             "default": false
+          },
+          "payments_enabled": {
+            "type": "boolean",
+            "title": "Payments Enabled",
+            "default": true
           }
         },
         "type": "object",
@@ -4244,6 +4307,37 @@
           "version"
         ],
         "title": "ProfileView"
+      },
+      "PurchaseInterest": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "week_tokens",
+              "premium_waitlist"
+            ],
+            "title": "Kind"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 24.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "PurchaseInterest"
       },
       "ResetComplete": {
         "properties": {

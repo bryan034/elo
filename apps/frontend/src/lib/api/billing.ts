@@ -22,6 +22,16 @@ export type BillingView = {
 };
 
 export const MAX_WEEKS = 24;
+export const PREMIUM_WAITLIST_URL = 'https://forms.gle/Pc9BjouMPQhyDkLcA';
+export const WAITLIST_WEEK_PRICE: WeekPrice = { unit_amount: 199, currency: 'sgd' };
+
+export type PurchaseInterest = { kind: 'week_tokens'; quantity: number } | { kind: 'premium_waitlist' };
+
+export async function recordPurchaseInterest(interest: PurchaseInterest, token: string): Promise<void> {
+  try {
+    await profileApi<unknown>('/billing/interest', { method: 'POST', body: JSON.stringify(interest), keepalive: true }, token);
+  } catch {}
+}
 
 function weekPrice(value: unknown): WeekPrice | null | undefined {
   if (value === null) return null;

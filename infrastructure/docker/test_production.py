@@ -53,7 +53,8 @@ class ProductionTest(unittest.TestCase):
                            ('AUTH_MODE', 'local_test'), ('SMTP_SECURITY', 'plain'), ('OTP_HASH_SECRET', 'weak'),
                            ('STRIPE_SECRET_KEY', 'sk_test_synthetic'), ('STRIPE_WEEK_PRICE_ID', 'price_orphan'),
                            ('PROFILE_DB_PASSWORD', 'synthetic-password-only-CV_DB'),
-                           ('ROADMAP_GOOGLE_CLIENT_SECRET', 'synthetic-secret')]:
+                           ('ROADMAP_GOOGLE_CLIENT_SECRET', 'synthetic-secret'),
+                           ('STRIPE_PAYMENTS_ENABLED', 'sometimes')]:
             with self.subTest(key=key):
                 errors = list(check(render('production', **{key: value})))
                 self.assertTrue(errors)

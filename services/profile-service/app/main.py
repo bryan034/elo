@@ -18,7 +18,7 @@ from app.api.v1.expert_email import router as expert_email_router
 from app.api.v1.week_tokens import router as week_token_router
 from app.clients.assessment import notify_inputs_changed
 from app.clients.stripe_billing import BillingProviderError, StripeBilling
-from app.core.billing import stripe_settings
+from app.core.billing import payments_enabled, stripe_settings
 from app.domain.subscriptions import BillingService
 from app.repositories.accounts import AccountRepository
 from app.repositories.billing import BillingRepository
@@ -37,7 +37,8 @@ def create_app(repository=None, accounts=None, mailer=None, capabilities=None):
     async def lifespan(app):
         app.state.auth_settings = auth_settings()
         app.state.capability_limiter = CapacityLimiter(8)
-        stripe = stripe_settings(app.state.auth_settings.environment)
+        app.state.payments_enabled = payments_enabled()
+        stripe = stripe_settings(app.state.auth_settings.environment) if app.state.payments_enabled else None
         client = None
         if repository is None:
             uri = os.getenv("MONGODB_URI")

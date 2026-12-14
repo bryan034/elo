@@ -3,6 +3,9 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { BuyWeekDialog } from './buy-week-dialog';
 
+const session = vi.hoisted(() => ({ paymentsEnabled: true }));
+vi.mock('./profile-provider', () => ({ useProfile: () => session }));
+
 const checkoutUrl = 'https://checkout.stripe.com/c/pay/cs_test_synthetic';
 let status: { body: unknown; code: number };
 let purchase: { body: unknown; code: number };
@@ -113,4 +116,20 @@ test('tells Premium accounts every week is included', async () => {
   expect(await dialog.findByText('Premium already includes every week')).toBeInTheDocument();
   expect(dialog.getByRole('button', { name: 'Buy 2 weeks', hidden: true })).toBeDisabled();
   expect(dialog.queryByText('Total $3.98')).not.toBeInTheDocument();
+});
+
+test('with payments off, records the click and says the purchase is coming soon', async () => {
+  session.paymentsEnabled = false;
+  status.body = { ...status.body as object, enabled: false, week_price: null };
+  const dialog = await open();
+  await dialog.findByText('Total $3.98');
+  fireEvent.click(dialog.getByRole('button', { name: 'Buy 2 weeks', hidden: true }));
+  expect(dialog.getByText('Coming soon')).toBeInTheDocument();
+  expect(dialog.queryByRole('button', { name: 'Buy 2 weeks', hidden: true })).not.toBeInTheDocument();
+  const [url, init] = vi.mocked(fetch).mock.calls.at(-1) as unknown as [string, RequestInit];
+  expect(String(url)).toMatch(/\/billing\/interest$/);
+  expect(JSON.parse(String(init.body))).toEqual({ kind: 'week_tokens', quantity: 2 });
+  expect(purchases()).toHaveLength(0);
+  expect(assign).not.toHaveBeenCalled();
+  session.paymentsEnabled = true;
 });

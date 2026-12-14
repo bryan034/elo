@@ -901,3 +901,22 @@ def test_trial_cli_with_payments_disabled(billing, monkeypatch, capsys):
         assert view['enabled'] is False and view['account_type'] == 'premium'
         run('revoke', account, '--through', '2026-03-15')
         assert session_plan(disabled, headers) == 'free'
+
+
+def test_payments_flag_turns_stripe_off_and_records_purchase_clicks(billing, monkeypatch):
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    monkeypatch.setenv('STRIPE_PAYMENTS_ENABLED', 'false')
+    with TestClient(create_app(mailer=mail)) as waitlist:
+        assert waitlist.get(BASE + '/auth-config').json()['payments_enabled'] is False
+        assert waitlist.get(BASE + '/billing', headers=headers).json()['enabled'] is False
+        assert waitlist.post(BASE + '/billing/checkout', headers=headers).status_code == 503
+        assert waitlist.post(BASE + '/billing/weeks', headers=headers, json={'quantity': 1}).status_code == 503
+        assert waitlist.post(BASE + '/billing/interest', json={'kind': 'premium_waitlist'}).status_code == 401
+        assert waitlist.post(BASE + '/billing/interest', headers=headers, json={'kind': 'other'}).status_code == 422
+        for body in ({'kind': 'week_tokens', 'quantity': 3}, {'kind': 'premium_waitlist'}):
+            assert waitlist.post(BASE + '/billing/interest', headers=headers, json=body).json() == {'ok': True}
+    clicks = list(accounts.database.purchase_interest.find({}, {'_id': 0, 'created_at': 0}))
+    assert clicks == [{'account_id': account, 'kind': 'week_tokens', 'quantity': 3},
+                      {'account_id': account, 'kind': 'premium_waitlist', 'quantity': None}]
+    assert stripe.requests == []

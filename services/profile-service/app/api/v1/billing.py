@@ -8,7 +8,8 @@ from app.core.auth import current_account, current_owner
 from app.domain.billing import premium_acc_access, week_token_balance
 from app.domain.subscriptions import BillingService
 from app.schemas.accounts import Done
-from app.schemas.billing import BillingRedirect, BillingView, WeekPurchase
+from app.repositories.billing import PurchaseInterestRepository
+from app.schemas.billing import BillingRedirect, BillingView, PurchaseInterest, WeekPurchase
 
 router = APIRouter(prefix='/api/v1/profile/billing', tags=['Premium billing'])
 MAX_WEBHOOK_BYTES = 256 * 1024
@@ -71,6 +72,18 @@ def billing_cancel(owner: Annotated[str, Depends(current_owner)],
 def billing_resume(owner: Annotated[str, Depends(current_owner)],
                    billing: Annotated[BillingService, Depends(enabled_billing)]):
     return billing.set_cancellation(owner, False)
+
+
+@router.post('/interest', response_model=Done, responses={
+    401: {'description': 'A verified account session is required.'},
+    413: {'description': 'Billing request exceeds 4 KiB.'},
+    429: {'description': 'Too many billing requests. Wait before retrying.'},
+    503: {'description': 'Account storage is unavailable.'},
+})
+def billing_interest(interest: PurchaseInterest, request: Request, account: Annotated[dict, Depends(current_account)]):
+    PurchaseInterestRepository(request.app.state.accounts.accounts.database).record(
+        account['id'], interest.kind, interest.quantity)
+    return Done(ok=True)
 
 
 @router.post('/webhook', response_model=Done, responses={

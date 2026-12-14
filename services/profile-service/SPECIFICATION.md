@@ -107,6 +107,16 @@ previous date, so concurrent spends keep every extension. A key already in
 spending (today, if the account has no date). With no balance the route returns
 409 "There are no more weeks to add to this roadmap."
 
+## Payments switch and purchase interest
+
+`STRIPE_PAYMENTS_ENABLED` (`true` or `false`; blank means `true`, and the
+production Compose file defaults it to `false`) controls whether Profile
+configures Stripe at all. When off, the billing view reports `enabled: false`,
+Stripe routes answer 503, and `auth-config` returns `payments_enabled: false`.
+`POST /billing/interest` takes `{"kind": "week_tokens" | "premium_waitlist",
+"quantity": 1..24 | null}` from a signed-in account and inserts one
+`purchase_interest` document per click. It grants nothing.
+
 ## Manual capabilities — C07
 
 - The logical `users` authority is the existing `accounts` record. Its server-owned

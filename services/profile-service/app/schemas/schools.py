@@ -38,3 +38,4 @@ class AuthConfigView(BaseModel):
     google_enabled: bool
     email_verification_required: bool = True
     development_tools_enabled: bool = False
+    payments_enabled: bool = True
