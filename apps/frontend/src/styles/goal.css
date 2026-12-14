@@ -195,8 +195,9 @@
 @media (min-width:1151px){.career-goal .goal-grid{grid-template-columns:minmax(0,1fr) clamp(280px,24vw,380px);gap:clamp(24px,2.5vw,40px)}}
 @media (max-width:640px){
  .goal-overview .ws-row{align-items:stretch}
- .goal-overview .ws-tabs{width:100%;border-radius:20px}
- .goal-overview .ws-tabs a{flex:1 1 0;display:flex;align-items:center;justify-content:center;text-align:center;padding:8px 6px;font-size:13px;line-height:1.25;white-space:normal;border-radius:16px}
+ .goal-overview .ws-tabs{width:100%;scroll-snap-type:x proximity;scrollbar-width:none}
+ .goal-overview .ws-tabs::-webkit-scrollbar{display:none}
+ .goal-overview .ws-tabs a{flex:1 0 auto;display:flex;align-items:center;justify-content:center;min-height:44px;padding:8px 10px;font-size:13px;scroll-snap-align:start}
 }
 
 .app .page.goal-chat-screen .agent-message.assistant:has(.goal-findings){max-width:min(100%, 960px)}
@@ -268,4 +269,43 @@
  .goal-guide{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));align-items:start}
  .goal-rail{position:static;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
  .goal-overview .ws-sk-row{grid-template-columns:minmax(0,1fr) minmax(88px,.75fr) 22px;gap:18px}
+}
+@media (max-width:600px){
+ .goal-overview .ws-goal{gap:16px;padding:var(--phone-card-pad);border-radius:var(--phone-radius)}
+ .goal-overview .ws-goal h1{margin:4px 0 10px;font-size:28px;line-height:1.15}
+ .goal-overview .ws-goal .ws-actions{margin-top:14px;gap:8px}
+ .goal-overview .ws-goal .ws-btn{min-height:44px}
+ .goal-overview .ws-ring-box{gap:16px}
+ .goal-overview .ws-ring-box>svg{width:80px;height:80px}
+ .goal-overview .ws-connect{display:none}
+ .goal-overview .ws-saved{font-size:12px}
+ .goal-overview .ws-panel{padding:var(--phone-card-pad);border-radius:var(--phone-radius)}
+ .goal-overview .ws-panel h2{font-size:20px}
+ .goal-overview .ws-filters{flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}
+ .goal-overview .ws-filters::-webkit-scrollbar{display:none}
+ .goal-overview .ws-f{flex:none;min-height:44px;white-space:nowrap;scroll-snap-align:start}
+ .goal-overview :is(#priorities .ws-cat){font-size:17px}
+
+ .career-goal .ptitle{margin-bottom:16px}
+ .career-goal .ptitle h1{font-size:28px;line-height:1.15;letter-spacing:-.03em}
+ .career-goal .goal-lede{font-size:15px}
+ .career-goal .goal-tabs{flex-wrap:nowrap;justify-content:flex-start;gap:2px;padding:4px 0;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}
+ .career-goal .goal-tabs::-webkit-scrollbar{display:none}
+ .career-goal .goal-tabs button svg{display:none}
+ .career-goal .goal-tabs button{flex:1 0 auto;min-height:44px;padding:8px 5px;font-size:13px;white-space:nowrap;scroll-snap-align:start}
+ .career-goal .goal-panel{padding:16px 0 0;border:0}
+ .career-goal .jd-route-grid .goal-editor{padding:var(--phone-card-pad)}
+ .career-goal .goal-panel h2,.career-goal .ptitle .goal-lede:first-of-type{display:none}
+ .career-goal .goal-help{margin-bottom:16px}
+ .career-goal .goal-panel textarea{height:220px;min-height:220px;font-size:16px}
+ .career-goal .goal-panel input:not([type=file]){font-size:16px}
+ .career-goal .goal-actions{gap:8px}
+ .career-goal .goal-actions .btn{min-height:44px}
+}
+@media (max-width:600px){
+ .app .page.goal-chat-screen .agent-composer{padding-bottom:max(8px,env(safe-area-inset-bottom))}
+ .app .page.goal-chat-screen .agent-compose-row textarea{min-height:44px;font-size:16px}
+ .app .page.goal-chat-screen .agent-compose-row>button{width:44px;height:44px}
+ .app .page.goal-chat-screen .goal-chat-actions .btn{min-height:44px;height:44px}
+ .app .page.goal-chat-screen .agent-bubble{font-size:15px}
 }

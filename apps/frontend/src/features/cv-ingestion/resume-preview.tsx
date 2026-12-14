@@ -304,11 +304,12 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
    <span className={`skills-drop-icon${file?' is-done':''}`} aria-hidden="true"><Icon name={file?'check':'up'}/></span>
    {file?<p className="skills-file-chip" role="status"><Icon name="doc"/><strong>{file.name}</strong><span>{file.size<1024*1024?`${Math.max(1,Math.round(file.size/1024))} KB`:`${(file.size/(1024*1024)).toFixed(1)} MB`}</span></p>
     :allowanceUsed?<><p className="skills-drop-title">Next upload available {resetsOn}</p><p className="skills-drop-hint">You’ve used this month’s free upload</p></>
-    :<><p className="skills-drop-title">Drag a {formats} here</p><p className="skills-drop-hint">or choose a file · up to {policy.max_file_bytes/(1024*1024)} MiB</p></>}
+    :<><p className="skills-drop-title skills-drop-drag">Drag a {formats} here</p><p className="skills-drop-hint"><span className="skills-drop-drag">or choose a file · </span><span className="skills-drop-touch">{formats}, </span>up to {policy.max_file_bytes/(1024*1024)} MiB</p></>}
    {allowanceUsed?<button type="button" className="btn pri sm skills-drop-choose" disabled={Boolean(busy)||uploadLocked} onClick={()=>openPremium('cv')}>Choose CV file</button>
    :<label className={`btn${file?'':' pri'} sm skills-drop-choose`}>{file?'Choose a different file':'Choose CV file'}<input ref={fileInput} id="cv-document" aria-label="CV document" type="file" accept={policy.formats.map(f=>`.${f}`).join(',')} disabled={Boolean(busy)||uploadLocked} onChange={e=>{const value=e.target.files?.[0];if(value)selectDroppedFile(value);else setFile(null);}}/></label>}
   </div>
-  <p className="small">Text-based {formats} only; scanned PDFs need a text-based alternative. Files are private and retained temporarily for processing and retry. The text read from a file stays saved until you delete that CV or upload a replacement.</p>
+  <p className="small">Text-based {formats} only; scanned PDFs need a text-based alternative.</p>
+  <details className="skills-file-handling"><summary>How we handle your file</summary><p className="small">Files are private and retained temporarily for processing and retry. The text read from a file stays saved until you delete that CV or upload a replacement.</p></details>
   {premium?<p className="small">You can save up to {policy.max_saved_cvs} CVs{list?` (${list.cvs.length} saved)`:''}.</p>:<div className="cv-quota">
    <p><b>Free plan: {monthlyLimit===1?'1 CV upload':`${monthlyLimit} CV uploads`} per month.</b></p>
    {allowance&&<span className="cv-quota-meter" aria-hidden="true"><i style={{width:`${Math.min(100,Math.round(100*allowance.used/allowance.monthly_limit))}%`}}/></span>}

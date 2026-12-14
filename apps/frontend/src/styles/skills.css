@@ -441,3 +441,49 @@
 .app .page.cv-review-screen .cv-chat .cv-chat-composer-footer>p:not(.cv-visually-hidden){grid-column:1 / -1;grid-row:2;margin:0 0 4px}
 .app .page.cv-review-screen .cv-chat .cv-chat-composer-footer>button.btn[type=submit]{grid-column:2;grid-row:1;width:38px;height:38px;min-height:0;margin:0;border:0}
 @media (max-width:700px){.app .page.cv-review-screen .cv-chat :is(.cv-chat-messages,.cv-chat-composer-wrap){padding-inline:12px}}
+.skills-drop-touch{display:none}
+@media (hover:none){
+ .skills-drop-drag{display:none}
+ .skills-drop-touch{display:inline}
+}
+.skills-file-handling{margin:0}
+.skills-file-handling summary{display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;font-weight:500;color:var(--ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.skills-file-handling p{margin:0}
+@media (max-width:600px){
+ .cv-workspace .skills-hero{margin-bottom:12px}
+ .cv-workspace .skills-hero .ptitle h1,.cv-workspace h1{font-size:28px;line-height:1.15;letter-spacing:-.03em}
+ .cv-workspace .skills-jump-links{flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}
+ .cv-workspace .skills-jump-links::-webkit-scrollbar{display:none}
+ .cv-workspace .skills-jump-links a{display:inline-flex;align-items:center;flex:none;min-height:44px;scroll-snap-align:start}
+ .cv-workspace .card,.cv-workspace .ws-panel,.cv-workspace .ws-cv .cv-upload-panel{padding:var(--phone-card-pad);border-radius:var(--phone-radius)}
+ .cv-workspace h2{font-size:20px}
+ .cv-workspace .ws-connect{display:none}
+ .cv-workspace #your-skills .ws-group-t{font-size:17px}
+ .cv-upload-panel .skills-dropzone{padding:16px}
+ .cv-upload-panel .skills-drop-icon{display:none}
+ .cv-upload-panel .skills-drop-title{margin-bottom:4px}
+ .cv-upload-panel .skills-dropzone .skills-drop-choose{min-height:44px;width:100%}
+ .cv-upload-panel>form>.btn{width:100%;justify-content:center;min-height:44px}
+ .skills-next-steps{gap:12px}
+ .skills-first-side .card{padding:var(--phone-card-pad)}
+ .skills-first-note{font-size:13px}
+ .cv-workspace .skills-unfinished-hero{padding:0;overflow:hidden}
+ .cv-workspace .skills-unfinished-actions .btn{flex:1 1 100%;min-height:44px}
+ .cv-workspace .skills-locked li{padding:12px 0;border:0;border-top:1px solid var(--line);border-radius:0;background:none}
+ .cv-workspace .skills-locked ul{gap:0}
+ .cv-pick .cv-pick-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .cv-pick-links button,.cv-pick-switch{min-height:44px}
+ .ws-expfilters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+ .ws-expfilters::-webkit-scrollbar{display:none}
+ .cv-workspace .ws-expfilters button{flex:none;min-height:44px}
+ .cv-workspace .ws-panel .ws-explist>li{grid-template-columns:minmax(0,1fr);gap:4px}
+}
+@media (max-width:600px){
+ .app .page.cv-review-screen .cv-chat-header>.btn{min-height:44px;height:44px}
+ .app .page.cv-review-screen .cv-chat .cv-chat-composer-wrap{padding-bottom:max(8px,env(safe-area-inset-bottom))}
+ .app .page.cv-review-screen .cv-chat .cv-chat-composer textarea{font-size:16px}
+ .app .page.cv-review-screen .cv-chat .cv-chat-composer-footer>button.btn[type=submit]{width:44px;height:44px}
+ .cv-workspace .cv-chat .cv-chat-quick-actions{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+ .cv-workspace .cv-chat .cv-chat-quick-actions::-webkit-scrollbar{display:none}
+ .cv-workspace .cv-chat .cv-chat-quick-actions button{flex:none;min-height:44px}
+}
