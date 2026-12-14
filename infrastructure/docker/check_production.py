@@ -42,7 +42,9 @@ def check(model):
     args = build.get('args', {})
     if build.get('target') != 'production' or args.get('NEXT_PUBLIC_ELO_PRODUCTION') != '1':
         yield 'Use the production frontend build with development tools excluded.'
-    if (set(args) - {'NEXT_PUBLIC_GOOGLE_CLIENT_ID', 'NEXT_PUBLIC_ELO_PRODUCTION'}
+    calendar_flag = 'NEXT_PUBLIC_GOOGLE_CALENDAR_COMING_SOON'
+    if (set(args) - {'NEXT_PUBLIC_GOOGLE_CLIENT_ID', 'NEXT_PUBLIC_ELO_PRODUCTION', calendar_flag}
+            or args.get(calendar_flag, 'true') != 'true'
             or frontend.get('environment') or frontend.get('env_file') or frontend.get('secrets')
             or build.get('secrets')):
         yield 'Remove unexpected frontend build arguments, environment settings or secrets.'

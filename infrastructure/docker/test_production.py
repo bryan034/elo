@@ -33,6 +33,7 @@ class ProductionTest(unittest.TestCase):
         self.assertEqual(set(services['gateway']['networks']), {'ingress', 'web', 'backend'})
         self.assertTrue(model['networks']['database']['internal'])
         self.assertEqual(services['frontend']['build']['target'], 'production')
+        self.assertEqual(services['frontend']['build']['args']['NEXT_PUBLIC_GOOGLE_CALENDAR_COMING_SOON'], 'true')
         self.assertEqual(services['roadmap-service']['environment']['ROADMAP_GOOGLE_REDIRECT_URI'],
                          'https://app.example.org/calendar-oauth.html')
         for name, service in services.items():
@@ -63,12 +64,17 @@ class ProductionTest(unittest.TestCase):
         errors = list(check(render('production', AUTH_MODE='email', GOOGLE_CLIENT_ID='private-synthetic')))
         self.assertTrue(errors)
         self.assertNotIn('private-synthetic', ' '.join(errors))
-        for section in ('args', 'environment', 'secrets', 'build_secrets', 'development'):
+        model = render('production')
+        del model['services']['frontend']['build']['args']['NEXT_PUBLIC_GOOGLE_CALENDAR_COMING_SOON']
+        self.assertEqual(list(check(model)), [])
+        for section in ('args', 'environment', 'secrets', 'build_secrets', 'development', 'calendar'):
             with self.subTest(section=section):
                 model = render('production')
                 frontend = model['services']['frontend']
                 if section == 'args':
                     frontend['build']['args']['NEXT_PUBLIC_PRIVATE_KEY'] = 'private-synthetic'
+                elif section == 'calendar':
+                    frontend['build']['args']['NEXT_PUBLIC_GOOGLE_CALENDAR_COMING_SOON'] = 'private-synthetic'
                 elif section == 'development':
                     del frontend['build']['args']['NEXT_PUBLIC_ELO_PRODUCTION']
                 elif section == 'build_secrets':

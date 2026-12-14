@@ -661,7 +661,7 @@ Set `SOCIALS_OPERATOR_ACCOUNT_IDS` to the comma-separated IDs of verified, onboa
 
 ## Optional calendar sync
 
-Calendar connections are off by default. The .ics export works independently.
+Calendar connections are off by default. The .ics export works independently. The production Compose override shows Google Calendar as "coming soon" and disables its Connect button; remove `NEXT_PUBLIC_GOOGLE_CALENDAR_COMING_SOON` from `compose.production.yaml` to offer it.
 Set the following in the private Docker configuration and rebuild Roadmap and the frontend. Use HTTPS outside local development.
 
 - Set `ROADMAP_CALENDAR_KEY` to a dedicated Fernet key generated with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` in the Roadmap environment. Keep it private and stable across restarts. Replacing it requires reconnecting calendars.

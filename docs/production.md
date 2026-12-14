@@ -48,7 +48,7 @@ Edit that file privately on the server. Keep the development file on your Mac as
 ### Browser data
 
 The production override sets the fixed build flag `NEXT_PUBLIC_ELO_PRODUCTION=1`. The frontend
-accepts only this flag and the public Google client ID as build arguments. The deployment check
+accepts only this flag, the public Google client ID and the optional [Calendar coming soon flag](setup.md#optional-calendar-sync) as build arguments. The deployment check
 rejects frontend secrets, runtime environment overrides and additional build arguments. The image
 build checks public assets and static chunks for source maps, development API calls and common
 credential formats. This pattern check cannot detect every secret. Keep private data out of those files.
