@@ -60,7 +60,10 @@ def check(model):
             yield 'Provide a dedicated Fernet key for calendar connections.'
 
     stripe = profile['STRIPE_SECRET_KEY']
-    if any(value for name, value in profile.items() if name.startswith('STRIPE_')):
+    if profile['STRIPE_PAYMENTS_ENABLED'] not in {'true', 'false'}:
+        yield 'Set STRIPE_PAYMENTS_ENABLED to true or false, or leave it blank.'
+    if any(value for name, value in profile.items()
+           if name.startswith('STRIPE_') and name != 'STRIPE_PAYMENTS_ENABLED'):
         if not stripe.startswith(('sk_live_', 'rk_live_')):
             yield 'Use a live Stripe secret key or leave all Stripe settings blank.'
         if not (profile['STRIPE_WEBHOOK_SECRET'].startswith('whsec_')
