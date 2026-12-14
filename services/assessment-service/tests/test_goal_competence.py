@@ -21,6 +21,73 @@ def batch(refs, **levels):
         'components': [{'dimension': 'capability', 'status': 'uncertain', 'explanation': 'Synthetic.', 'evidence_refs': refs}], **levels}])
 
 
+def reviewed_attribute(quote, *, status='supported', attribution='personal', limitation=False):
+    ref = 'cv:item1:claim:0'
+    fact = {'field': 'skill_use', 'status': status, 'attribution': attribution, 'value': 'A paraphrased answer',
+            'evidence': [{'source_id': 'answer', 'quote': quote}]}
+    evidence = {ref: {**EVIDENCE[ref], 'review_facts': [fact]}}
+    output = batch([ref])
+    component = output.outcomes[0].components[0]
+    component.dimension = 'duration'
+    if limitation:
+        component.status, component.limitation_quote = 'confirmed_shortfall', quote
+    else:
+        component.status, component.support_quote = 'supported', quote
+    return output, evidence
+
+
+@pytest.mark.parametrize('dimension', ['duration', 'independence', 'proficiency'])
+def test_exact_support_from_the_cited_review_answer_is_valid(dimension):
+    output, evidence = reviewed_attribute('I wrote Python independently every week for two years.')
+    component = output.outcomes[0].components[0]
+    component.dimension, component.support_quote = dimension, 'independently every week for two years'
+    [result] = validate_batch(output, [REQUIREMENT], evidence)
+    assert result['components'][0]['status'] == 'supported'
+
+
+@pytest.mark.parametrize('status,attribution', [
+    ('supported', 'team'), ('supported', 'observed'), ('supported', 'denied'), ('supported', 'unknown'),
+    ('unknown', 'personal'), ('skipped', 'personal'), ('not_applicable', 'personal'), ('conflicting', 'personal'),
+])
+def test_nonpersonal_or_unresolved_review_quotes_do_not_prove_an_attribute(status, attribution):
+    output, evidence = reviewed_attribute('Used it every week.', status=status, attribution=attribution)
+    with pytest.raises(OutputProblem, match='exact supporting declaration'):
+        validate_batch(output, [REQUIREMENT], evidence)
+
+
+def test_a_reviewed_limitation_must_still_come_from_the_cited_claim():
+    output, evidence = reviewed_attribute('I have never used it at work.', attribution='denied', limitation=True)
+    [result] = validate_batch(output, [REQUIREMENT], evidence)
+    assert result['components'][0]['status'] == 'confirmed_shortfall'
+    output.outcomes[0].components[0].limitation_quote = 'A paraphrased answer'
+    with pytest.raises(OutputProblem, match='exact explicit limitation'):
+        validate_batch(output, [REQUIREMENT], evidence)
+
+
+@pytest.mark.parametrize('uncertain', [{'attribution': 'unknown'}, {'support_uncertain': True}])
+def test_another_citation_cannot_make_an_uncertain_claims_quote_personal(uncertain):
+    output, evidence = reviewed_attribute('I used it for two years.')
+    evidence['cv:item1:claim:0'].update(uncertain)
+    evidence['cv:item2:claim:0'] = {'text': 'I used it for an exercise.', 'attribution': 'personal'}
+    output.outcomes[0].components[0].evidence_refs.append('cv:item2:claim:0')
+    with pytest.raises(OutputProblem, match='exact supporting declaration'):
+        validate_batch(output, [REQUIREMENT], evidence)
+
+
+def test_support_cannot_come_from_another_claim_a_summary_or_an_unscoped_parent():
+    output, evidence = reviewed_attribute('I used it for two years.')
+    evidence['cv:item1:claim:1'] = {**evidence['cv:item1:claim:0'], 'text': 'I used it for six months.'}
+    component = output.outcomes[0].components[0]
+    for quote in ('I used it for six months.', 'A paraphrased answer', 'I used it for three years.'):
+        component.support_quote = quote
+        with pytest.raises(OutputProblem, match='exact supporting declaration'):
+            validate_batch(output, [REQUIREMENT], evidence)
+    evidence['cv:item1'] = {**evidence['cv:item1:claim:0'], 'unscoped_item': True}
+    component.evidence_refs, component.support_quote = ['cv:item1'], 'I used it for two years.'
+    with pytest.raises(OutputProblem, match='source-scoped'):
+        validate_batch(output, [REQUIREMENT], evidence)
+
+
 def test_model_levels_cannot_inflate_the_evidence_or_lower_the_role_target():
     [outcome] = validate_batch(batch(['cv:item1:claim:0'], demonstrated_level=10, required_level=2), [REQUIREMENT], EVIDENCE)
     assert (outcome['competence_score'], outcome['demonstrated_score'], outcome['required_score']) == (6, 3, 5)

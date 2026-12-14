@@ -2,10 +2,31 @@ import asyncio
 import time
 import httpx
 import pytest
-from app.clients.assessment import AssessmentNotifier
+from app.clients.assessment import AssessmentNotifier, ChangeBatch
 from tests.conftest import ready, mutation, select, upload, allow_parallel_analysis
 from tests.test_interpretation import project_question, mixed_output, PERSONAL
 from tests.test_review_completion import finished_review
+
+
+def test_a_delayed_change_cannot_start_a_notification_after_shutdown():
+    calls = []
+
+    def receive(request):
+        calls.append(request.url.path)
+        return httpx.Response(202)
+
+    async def run():
+        async with httpx.AsyncClient(base_url='http://assessment.test', transport=httpx.MockTransport(receive)) as client:
+            notifier = AssessmentNotifier(client, coalesce_seconds=0)
+            batch = ChangeBatch(notifier, 'Bearer synthetic', asyncio.get_running_loop())
+            batch.mark()
+            await asyncio.sleep(0)
+            await notifier.close()
+            await asyncio.sleep(.01)
+            assert not notifier.tasks
+
+    asyncio.run(run())
+    assert not calls
 
 
 def recorder(app):

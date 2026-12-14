@@ -16,7 +16,7 @@ from app.schemas import EvaluationCommand, EvaluationRead, Generate, InputsChang
 from app.inputs import GOAL_REFINEMENTS, capture, goal_skill_requirements, input_hash, legacy_input_hash, planning_hash
 from app.chats import SkillChats, chat_key, elo_turn, model_conversation, person_turn
 from app.domain import OutputProblem, INSTRUCTIONS, validate_batch, group_outcome, left_out, model_evidence
-from app.skills import current_goal_scores, evaluate_skills, left_out_sections, reuse_plan, link_profile, find_skill, new_sub_skills, reevaluate_skill, reevaluate_skills, skill_context, CHAT_INSTRUCTIONS
+from app.skills import current_goal_scores, evaluate_skills, left_out_sections, link_profile, find_skill, new_sub_skills, reevaluate_skill, reevaluate_skills, skill_context, CHAT_INSTRUCTIONS
 from app.practice import earned, practice_store, practised_result, practised_skill, skill_key, skill_levels
 from app.competence import RUBRIC_VERSION
 from app.evaluation_progress import EvaluationProgress, evaluation_operation, evaluation_tasks, requirement_tasks
@@ -177,9 +177,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         if requirements and not outcomes:
             raise Problem('Pip couldn’t compare any of your skills with your goal. Your saved work is unchanged.',502,'model_output')
         await progress.update('compare','done',subtasks=requirement_tasks(requirements,len(requirements)))
-        if 'skill_plan' not in checkpoint:
-            checkpoint['skill_plan']=reuse_plan(snapshot,None if checkpoint.get('skill_batches') else row.get('result'))
-        skill_profile=await evaluate_skills(app.state.model,snapshot,outcomes,checkpoint,progress.update)
+        skill_profile=await evaluate_skills(app.state.model,snapshot,outcomes,checkpoint,progress.update,row.get('result'))
         await progress.update('link','running')
         link_profile(outcomes,skill_profile,requirements)
         group_results,priorities=summarize(outcomes)
@@ -484,6 +482,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         outcomes=link_profile(result['job_skill_gaps'],updated_profile,goal_skill_requirements(saved_goal))
         row['result']={**result,'skill_profile':updated_profile,'job_skill_gaps':outcomes,'evidence':now,'inputs':inputs,'input_hash':input_hash(inputs),
             'planning_hash':planning_hash(inputs),'source_snapshot':{**snapshot['source_snapshot'],'goal':saved_goal}}
+        row['result']['unretrieved']=left_out_sections(row['result'])
         return await thread(app.state.store.cas,account['id'],row['version'],row)
 
     async def refresh_skill(account,body,row,result,profile,snapshot,skills,now):

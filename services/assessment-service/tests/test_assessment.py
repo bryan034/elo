@@ -44,9 +44,9 @@ class Interpreter:
     configured=True
     def __init__(self,sources=None):self.calls=0;self.skill_calls=0;self.link_calls=0;self.sources=sources
     async def generate(self,schema,instructions,context):
-        if schema is SkillBatch:
+        if issubclass(schema, SkillBatch):
             self.skill_calls+=1;return judge(context)
-        if schema is SkillRelevanceBatch:
+        if issubclass(schema, SkillRelevanceBatch):
             self.link_calls+=1;return link(context)
         self.calls+=1
         if self.sources:self.sources.source['cv_version']+=1
@@ -156,7 +156,7 @@ def test_quota_retry_resumes_completed_batches_without_repeating_model_calls(mon
         configured=True
         def __init__(self):self.calls=[];self.failed=False
         async def generate(self,schema,instructions,context):
-            if schema is SkillBatch:return judge(context)
+            if issubclass(schema, SkillBatch):return judge(context)
             self.calls.append([r['ref'] for r in context['requirements']])
             if len(self.calls)==2 and not self.failed:
                 self.failed=True;raise Problem('Provider capacity.',429,'model_quota',30)
@@ -182,7 +182,7 @@ class FailingRequirements:
     def __init__(self,fails,error=('The adviser could not produce a valid response.',502,'model_output')):
         self.fails=fails;self.error=error;self.calls=[]
     async def generate(self,schema,instructions,context):
-        if schema is SkillBatch:return judge(context)
+        if issubclass(schema, SkillBatch):return judge(context)
         refs=[r['ref'] for r in context['requirements']];self.calls.append(refs)
         if self.fails(refs,len(self.calls)):raise Problem(*self.error)
         return Batch(outcomes=[{'requirement_ref':ref,'components':[{'dimension':'capability','status':'uncertain','explanation':'No relevant evidence.','evidence_refs':[]}],
@@ -355,7 +355,7 @@ def test_evidence_repair_is_bounded_and_keeps_a_still_rejected_component_as_unce
             self.contexts = []
 
         async def generate(self, schema, instructions, context):
-            if schema is SkillBatch:
+            if issubclass(schema, SkillBatch):
                 return await super().generate(schema, instructions, context)
             self.contexts.append(copy.deepcopy(context))
             value = await super().generate(schema, instructions, context)
@@ -391,7 +391,7 @@ def test_unknown_evidence_ref_repair_names_the_exact_reference_without_leaking_i
             self.contexts = []
 
         async def generate(self, schema, instructions, context):
-            if schema is SkillBatch:
+            if issubclass(schema, SkillBatch):
                 return await super().generate(schema, instructions, context)
             self.contexts.append(copy.deepcopy(context))
             value = await super().generate(schema, instructions, context)
@@ -417,7 +417,7 @@ def test_unrepaired_unknown_evidence_ref_is_dropped_and_the_component_kept_uncer
     class Forging(Interpreter):
         async def generate(self, schema, instructions, context):
             value = await super().generate(schema, instructions, context)
-            if schema is SkillBatch:
+            if issubclass(schema, SkillBatch):
                 return value
             value.outcomes[0].components[0].evidence_refs = ['invented-ref']
             return value
@@ -485,7 +485,7 @@ def test_manual_only_assessment_publishes_a_versioned_result_without_cv():
     class ManualModel(Interpreter):
         async def generate(self,schema,instructions,context):
             output=await super().generate(schema,instructions,context)
-            if schema is SkillBatch:return output
+            if issubclass(schema, SkillBatch):return output
             for outcome in output.outcomes:
                 outcome.components[0].evidence_refs=['declaration:m']
             return output
@@ -542,7 +542,7 @@ def test_retry_discards_pre_v2_scores_only_when_source_revisions_still_match():
     class Failing(Interpreter):
         fail=True
         async def generate(self,schema,instructions,context):
-            if schema is SkillBatch and self.fail: raise Problem('Synthetic outage.',503,'upstream')
+            if issubclass(schema, SkillBatch) and self.fail: raise Problem('Synthetic outage.',503,'upstream')
             return await super().generate(schema,instructions,context)
     model=Failing();store=MemoryStore()
     body={'expected_version':0,'mutation_id':str(uuid4()),'allow_partial':True}
@@ -568,7 +568,7 @@ def test_retry_after_inputs_changed_restarts_from_the_latest_inputs():
     class Failing(Interpreter):
         fail=True
         async def generate(self,schema,instructions,context):
-            if schema is SkillBatch and self.fail: raise Problem('Synthetic outage.',503,'upstream')
+            if issubclass(schema, SkillBatch) and self.fail: raise Problem('Synthetic outage.',503,'upstream')
             return await super().generate(schema,instructions,context)
     sources=Sources();model=Failing();store=MemoryStore()
     body={'expected_version':0,'mutation_id':str(uuid4()),'allow_partial':True}

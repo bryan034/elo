@@ -12,6 +12,7 @@ class AssessmentNotifier:
     def __init__(self, client, coalesce_seconds=0.1):
         self.client, self.coalesce_seconds = client, coalesce_seconds
         self.tasks = set()
+        self._closed = False
 
     async def notify(self, authorization):
         try:
@@ -24,11 +25,14 @@ class AssessmentNotifier:
             logger.warning('Assessment inputs-changed notification failed reason=%s', type(exc).__name__)
 
     def send(self, authorization):
+        if self._closed:
+            return
         task = asyncio.create_task(self.notify(authorization))
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)
 
     async def close(self):
+        self._closed = True
         tasks = list(self.tasks)
         for task in tasks: task.cancel()
         if tasks: await asyncio.gather(*tasks, return_exceptions=True)

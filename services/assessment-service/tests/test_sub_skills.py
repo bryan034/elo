@@ -248,7 +248,7 @@ class SubSkillModel(Interpreter):
         if issubclass(schema, PlanBatch):
             return schema.model_validate(respond(schema, context))
         value = await super().generate(schema, instructions, context)
-        if schema is SkillBatch:
+        if issubclass(schema, SkillBatch):
             self.skill_contexts.append(copy.deepcopy(context))
             for item in value.skills:
                 if next(s['name'] for s in context['skills'] if s['key'] == item.skill_key) == 'Python functions':

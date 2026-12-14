@@ -37,13 +37,19 @@ Current Opportunity reports are read from their interview category; archived `In
 
 ## Durability and limits
 
-Each accepted command has UUID mutation identity and expected workspace revision. Persist before model work; a per-owner leased CAS workspace fences replicas. Completed batch outputs and their captured inputs checkpoint durably, so quota/provider retries retain completed comparisons. Each requirement batch sends a compacted copy of the evidence: every evidence ref is kept, fields used only by local validation (provenance, excerpt lists) are dropped, and long texts are shortened step by step until the request fits a 124 KB budget. Model requests are capped at the shared 300 KB default. Validation and quotes are always checked against the full records. Model requests use a configured OpenAI-compatible endpoint (OpenRouter HTTPS by default), service-scoped model/key settings, schema validation and up to two schema repairs. When a batch leaves out a component the requirement needs (capability, proficiency, duration or qualification), that component is recorded as `uncertain` (not judged) instead of failing the evaluation; it can neither support the requirement nor prove a shortfall. Other rejected output gets one repair with feedback naming the requirement ref, component and fix; a component the repair still gets wrong is recorded as `uncertain`. Provider quota errors expose safe retry delay; provider failures cannot become successful uncertainty.
+Each accepted command has UUID mutation identity and expected workspace revision. Persist before model work; a per-owner leased CAS workspace fences replicas. Completed batch outputs and their captured inputs checkpoint durably, so quota/provider retries retain completed comparisons. Each requirement batch sends a compacted copy of the evidence: every evidence ref is kept, fields used only by local validation (provenance, excerpt lists) are dropped, and long texts are shortened step by step until the request fits a 124 KB budget. Model requests are capped at the shared 300 KB default. Validation and quotes are always checked against the full records. Model requests use a configured OpenAI-compatible endpoint (OpenRouter HTTPS by default), service-scoped model/key settings, schema validation and one schema retry. When a batch leaves out a component the requirement needs (capability, proficiency, duration or qualification), that component is recorded as `uncertain` (not judged) instead of failing the evaluation; it can neither support the requirement nor prove a shortfall. Other rejected output gets one repair with feedback naming the requirement ref, component and fix; a component the repair still gets wrong is recorded as `uncertain`. Provider quota errors expose safe retry delay; provider failures cannot become successful uncertainty.
 
 A worker has no time limit and renews its 120-second lease while it runs. Retry resumes completed batches while the captured inputs are unchanged; if the CV, goal, research or profile changed since the failure, it starts a new operation for the latest inputs. Inputs changing during a run still fail it (`inputs_changed`). Restart recovery occurs when an authenticated GET reconnects after a lease expires; no bearer is persisted. Revocable sessions and exact source revisions are checked before publishing. Immutable result insertion precedes pointer CAS; an interrupted pointer update recovers the same request-bound result, and older writers cannot replace newer pointers.
 
 Limits: 1 MiB upstream response, 120,000 UTF-8 bytes/model context, 512 KiB model response, 64 KiB request body, 4 MiB retained workspace and 1,000 mutation receipts. Excess is explicit; sources are not silently truncated. Private reads/errors use no-store; prompts, response prose, tokens and evidence are not logged. Authentication/ownership is enforced in the backend. Three concurrent executions per process; one active operation per owner.
 
 ### Evidence-validation correction
+
+Attribute and limitation quotes must occur verbatim in a cited record's text or
+in one of its `review_facts[].evidence[].quote` entries. A review summary cannot
+substitute for a quotation. Only supported or partial facts can support an
+attribute, and team, observed or denied work cannot establish personal capability.
+Explicit limitations may also be quoted from negative answers on the cited record.
 
 Requirement batches use a private response schema that enumerates the exact
 evidence keys and requirement references in the captured batch. Nested source IDs
@@ -56,13 +62,12 @@ Each assessment batch allows one correction after an `assessment_output` evidenc
 validation failure. The model receives the unchanged requirements and evidence,
 its rejected output and fixed local validation guidance. An unknown evidence
 reference names the requirement, component and exact rejected references in
-that guidance only; the user-facing error stays generic. A repeated reference
-within one component is collapsed rather than rejected. If the corrected batch
+that guidance only; the user-facing error stays generic. Repeated references within one component count once. If the corrected batch
 still breaks a component rule, each such component is saved as `uncertain`:
 unknown references are dropped and its quotes cleared, a canonical mapping no
 cited record backs becomes `semantic` (or `unresolved` without references), and
-the rest of the batch is kept. Only a batch that leaves out or repeats a
-requirement still ends the operation. A supported capability, proficiency,
+the rest of the batch is kept. An omitted requirement is listed in `unretrieved`. A run without any usable
+requirement comparisons fails. A supported capability, proficiency,
 duration or independence component needs at least one cited record whose
 attribution is not `unknown` and whose support is not uncertain; the prompt states
 this rule. Provider, authentication and
@@ -94,7 +99,9 @@ Historical results remain immutable and retain their earlier rubric identifier.
 
 After every requirement batch is checkpointed, the worker asks the model to judge
 each distinct profile skill that has no reusable saved judgement (see below). Skills are merged by registry identity, else by name,
-across reviewed CV skill claims and Profile declarations. The model reads each
+across reviewed CV skill claims and Profile declarations. CV section entries,
+including those under Skills, provide context for their claims. Only scoped claims
+and declarations count as sources when judging or reusing a skill. The model reads each
 skill's scoped sources: attribution, assistance, application level, review answers
 and the experience they came from. It also reads the goal's job-skill requirements
 with their priority, stated level and comparison status. Skills go in batches of at
@@ -113,17 +120,22 @@ per skill:
   sub-skill Functions of Python). At most one per requirement. Judgements saved before
   sub-skills read as `[]`.
 
-Local validation requires one judgement per skill. Evidence references must come
+Each private scoring and linking schema restricts skill keys and references to
+those supplied in that batch. Local validation requires one judgement per skill. Evidence references must come
 from that skill's own sources, and requirement and sub-skill references from the goal. Two
 sub-skills of one requirement are rejected; a sub-skill reference also links its requirement. A
 competence score needs a cited source. Team, observed and denied sources cannot
 support personal competence. Unclear attribution can inform a level estimate but
 cannot establish a capability match. `required_score` is absent when relevance is
-`none`. A rejected batch gets one correction with
-fixed feedback. If it still fails, that batch is left out and `status` becomes
-`partial`, or `failed` when no batch passed. The requirement comparison is
-still published either way. A model call that still fails after its automatic retry
-leaves its batch out the same way. A profile with no skills is `empty` and makes no
+`none`. A domain rejection gets one correction with feedback covering all invalid
+skills. If the correction or the model adapter's schema retry still contains invalid
+entries, only valid, unique judgements survive. Rejected goal links keep the
+existing level and only references that remain in the goal. An incomplete profile
+is `partial`, or `failed` if no skill was evaluated. Targeted re-evaluations require
+the full requested set to pass before saving. Diagnostics contain fixed rule codes,
+with no prompts, evidence or model prose. The requirement comparison is still published.
+A model call that fails without usable output leaves its batch out.
+A profile with no skills is `empty` and makes no
 model call. A requirement batch whose output still fails validation after its repair
 keeps its valid outcomes and drops the requirements it left out; a requirement batch
 whose model call still fails is dropped. The run only fails when no requirement could
@@ -151,12 +163,17 @@ stated proficiency or duration, sub-skill refs and names), role or target type d
 saved profile was `partial`, kept skills get a links-only pass in batches of at most 15
 during the linking task. It returns `relevance`, `requirement_refs` and `sub_skill_refs` per skill, validated like
 a full judgement and corrected once; `required_score` is derived from the linked
-requirements as for a full judgement. It never changes a level. A batch that still fails
-keeps its saved links that still exist and marks the profile `partial`. With an unchanged
+requirements as for a full judgement. It never changes a level. Each rejected link
+keeps only its still-valid saved references and marks the profile `partial`. With an unchanged
 goal, kept skills keep their saved links. The plan of kept judgements is checkpointed with
 the operation, so a retry resumes the same plan. `POST /skills/reevaluate` saves the
-current evidence with the new judgement, so the next evaluation keeps that judgement
-until the skill's evidence changes again.
+current evidence with the new judgement and removes that skill from the missing-score
+notice. The next evaluation keeps that judgement until the skill's evidence changes again.
+
+An older result that scores a Skills section entry directly or includes a skill
+derived solely from that entry needs a new evaluation. When resuming an older
+operation with these entries, Assessment retains completed requirement comparisons
+and rebuilds the skill batches because their positional keys may have changed.
 
 ### Skills Helper chat
 
