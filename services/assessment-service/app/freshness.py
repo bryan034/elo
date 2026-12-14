@@ -2,6 +2,7 @@
 import time
 from app.competence import RUBRIC_VERSION, role_level
 from app.inputs import goal_skill_requirements, input_hash, legacy_input_hash, planning_hash
+from app.skills import has_unscoped_judgements
 
 GOAL_TARGET=('goal_id','goal_target_revision')
 LEGACY_GOAL=('goal_id','goal_version','goal_selection_version')
@@ -75,7 +76,7 @@ def evaluation_status(row, snapshot=None, unavailable=False):
             ('research_changed',('research_id','research_version','research_coverage')),
             ('registry_changed',('registry_version',))):
             if any(before.get(field)!=now.get(field) for field in fields):reasons.append(reason)
-        if not profile or profile.get('rubric_version')!=RUBRIC_VERSION or profile.get('status')=='failed':
+        if not profile or profile.get('rubric_version')!=RUBRIC_VERSION or profile.get('status')=='failed' or has_unscoped_judgements(result):
             reasons.append('evaluation_update_required')
         saved_hash=result.get('planning_hash')
         live=bool(now)

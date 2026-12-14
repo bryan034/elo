@@ -27,7 +27,7 @@ class Judge(Adviser):
 
     async def generate(self, schema, instructions, context):
         value = await super().generate(schema, instructions, context)
-        if schema is SkillBatch:
+        if issubclass(schema, SkillBatch):
             for item in value.skills:
                 item.competence_score, item.next_step = self.level, MESSAGE
         for outcome in getattr(value, 'outcomes', []):

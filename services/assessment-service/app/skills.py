@@ -1,21 +1,25 @@
-from app.evaluation_progress import task
 """Model-judged category, goal relevance and competence for every profile skill.
 
 Every judgement is validated against the supplied references before it is saved;
-a batch that still fails after one repair is left out. A saved judgement whose own
+skills that still fail after one repair are left out. A saved judgement whose own
 evidence is unchanged is kept without a model call.
 """
+import logging
+from collections import Counter
+
 from elo_shared.competence_scale import GRADING_TEXT, NEXT_STEP_TEXT, SCALE_TEXT
 from elo_shared.persona import PIP_VOICE
 from elo_shared.runtime import Problem, digest
 from elo_shared.skill_tree import gap_priority, priority_points, rolled_level, rolled_target, weights
 from elo_shared.skills import normalize, resolve
 from app.domain import OutputProblem, left_out, ratio
+from app.evaluation_progress import task
 from app.inputs import goal_skill_requirements, requirement_sub_skills
-from app.schemas import SkillBatch, SkillRelevanceBatch
+from app.schemas import skill_batch_schema, skill_link_schema
 from app.competence import cv_level, evidence_level, level_change, level_kept, next_message, role_level, usable_records, RUBRIC_VERSION
 
 BATCH = 15
+_LOG = logging.getLogger('uvicorn.error')
 _TEXT = 500
 _SOURCES = 6
 _PARENT = ('name', 'kind', 'text', 'start_date', 'end_date', 'ongoing')
@@ -60,19 +64,46 @@ def _clip(text, limit=_TEXT):
     return text if len(text) <= limit else text[:limit - 1] + '…'
 
 
-def profile_skills(evidence):
-    skills, index = [], {}
+def _unscoped(ref, record):
+    return record.get('unscoped_item') or (ref.startswith('cv:') and ':claim:' not in ref)
+
+
+def _skill_sources(evidence):
     for ref, record in evidence.items():
         if record.get('kind') not in ('skill', 'user_declaration') or not (record.get('name') or '').strip():
             continue
+        if _unscoped(ref, record):
+            continue
+        parent = evidence.get(ref.split(':claim:')[0]) if ':claim:' in ref else None
+        yield ref, record, parent
+
+
+def _skill_containers(evidence):
+    return {ref for ref, record in evidence.items() if record.get('kind') == 'skill' and _unscoped(ref, record)}
+
+
+def has_unscoped_judgements(result):
+    evidence = result.get('evidence') or {}
+    containers = _skill_containers(evidence)
+    if not containers:
+        return False
+    orphaned = {_skill_identity(evidence[ref]) for ref in containers} - {_skill_identity(r) for _, r, _ in _skill_sources(evidence)}
+    return any(_skill_identity(skill) in orphaned or containers.intersection(skill['evidence_refs'])
+               for skill in result['skill_profile']['skills'])
+
+
+def profile_skills(evidence):
+    skills, index = [], {}
+    for ref, record, parent in _skill_sources(evidence):
         identity = _identity(record['name'], record.get('canonical_skill_id'))
         if identity not in index:
             index[identity] = len(skills)
             skills.append({'key': 's' + str(len(skills) + 1), 'name': record['name'].strip(),
                            'canonical_skill_id': record.get('canonical_skill_id'), 'sources': []})
-        parent = evidence.get(ref.split(':claim:')[0]) if ':claim:' in ref else None
-        source = {'ref': ref, 'used_in': parent['name'] if parent else 'Added by you',
-                  'used_in_kind': parent['kind'] if parent else 'declaration', 'text': _clip(record.get('text'))}
+        declared = record['kind'] == 'user_declaration'
+        source = {'ref': ref, 'used_in': 'Added by you' if declared else (parent or {}).get('name', 'CV'),
+                  'used_in_kind': 'declaration' if declared else (parent or {}).get('kind', record.get('source_kind', 'skill')),
+                  'text': _clip(record.get('text'))}
         source.update({k: record[k] for k in ('attribution', 'assistance', 'proficiency', 'experience_months',
                                               'application_level', 'support_uncertain', 'reviewed', 'review_facts', 'source_kind', 'cv_level')
                        if record.get(k) is not None})
@@ -103,37 +134,26 @@ def _goal(snapshot, outcomes):
     return {'role': goal.get('role'), 'target_type': goal.get('target_type'), 'requirements': requirements}
 
 
-def _covered(output, skills):
-    expected = {skill['key']: skill for skill in skills}
-    keys = [item.skill_key for item in output.skills]
-    if len(keys) != len(set(keys)) or set(keys) != set(expected):
-        missing, extra = sorted(set(expected) - set(keys)), sorted(set(keys) - set(expected))
-        raise OutputProblem('Pip couldn’t finish this. Try again.',
-                            f'Return exactly one judgement per supplied skill_key. Missing: {missing[:20]}; unknown or repeated: {extra[:20] or sorted({k for k in keys if keys.count(k) > 1})[:20]}.')
-    return expected
+class _InvalidSkills(OutputProblem):
+    """Only the fixed rule codes may be logged. Feedback stays in the repair request."""
+    def __init__(self, issues, accepted):
+        super().__init__('Pip couldn’t finish this. Try again.', '\n'.join(message for _, message in issues))
+        self.rules = sorted({code for code, _ in issues})
+        self.accepted = accepted
 
 
-def _known_requirements(item, requirement_refs):
-    unknown = [ref for ref in item.requirement_refs if ref not in requirement_refs]
-    if unknown:
-        raise OutputProblem('Pip couldn’t finish this. Try again.',
-                            f'skill_key {item.skill_key!r} cited requirement_refs not in goal.requirements: '
-                            + ', '.join(repr(ref[:120]) for ref in unknown[:10]) + '. Copy refs exactly or leave the list empty.')
-
-
-def _sub_skill_links(item, requirements):
-    """The validated sub-skill refs of one model item and the requirement refs they belong to."""
-    parents = {sub['ref']: r['ref'] for r in requirements or [] for sub in r.get('sub_skills') or []}
+def _links(item, requirement_refs, parents, issues):
+    if unknown := [ref for ref in item.requirement_refs if ref not in requirement_refs]:
+        issues.append(('unknown_requirement_ref', f'skill_key {item.skill_key!r} cited requirement_refs not in goal.requirements: '
+                       f'{unknown[0][:120]!r}. Copy refs exactly or leave the list empty.'))
     refs = list(dict.fromkeys(item.sub_skill_refs))
     if unknown := [ref for ref in refs if ref not in parents]:
-        raise OutputProblem('Pip couldn’t finish this. Try again.',
-                            f'skill_key {item.skill_key!r} cited sub_skill_refs not in goal.requirements[].sub_skills: '
-                            + ', '.join(repr(ref[:120]) for ref in unknown[:10]) + '. Copy refs exactly or leave the list empty.')
-    owners = [parents[ref] for ref in refs]
-    if repeated := sorted({ref for ref in owners if owners.count(ref) > 1}):
-        raise OutputProblem('Pip couldn’t finish this. Try again.',
-                            f'skill_key {item.skill_key!r} cited more than one sub-skill of requirement(s) {repeated[:5]}. '
-                            'Keep only the one sub-skill this skill is the same skill as.')
+        issues.append(('unknown_sub_skill_ref', f'skill_key {item.skill_key!r} cited sub_skill_refs not in goal.requirements[].sub_skills: '
+                       f'{unknown[0][:120]!r}. Copy refs exactly or leave the list empty.'))
+    owners = [parents[ref] for ref in refs if ref in parents]
+    if len(set(owners)) != len(owners):
+        issues.append(('multiple_sub_skills', f'skill_key {item.skill_key!r} cited more than one sub-skill of a requirement. '
+                       'Keep only the one sub-skill this skill is the same skill as.'))
     return refs, list(dict.fromkeys(item.requirement_refs + owners))
 
 
@@ -144,58 +164,70 @@ def _required(relevance, refs, requirements):
     return max((role_level(r) for r in requirements or [] if r['ref'] in refs), default=5)
 
 
-def validate_skill_batch(output, skills, requirement_refs, evidence, requirements=None):
-    expected = _covered(output, skills)
-    results = []
-    for item in output.skills:
-        skill = expected[item.skill_key]
-        own = {source['ref'] for source in skill['sources']}
-        refs = list(dict.fromkeys(item.evidence_refs))
-        unknown = [ref for ref in refs if ref not in own]
-        if unknown:
-            raise OutputProblem('Pip couldn’t finish this. Try again.',
-                                f'skill_key {item.skill_key!r} cited evidence_refs that are not among its own sources: '
-                                + ', '.join(repr(ref[:120]) for ref in unknown[:10]) + '. Copy refs exactly from that skill\'s sources or remove them.')
-        _known_requirements(item, requirement_refs)
-        sub_refs, linked = _sub_skill_links(item, requirements)
-        records = {ref: evidence[ref] for ref in sorted(own)}
-        declared = [record for record in records.values() if record.get('kind') == 'user_declaration']
-        reviewed = [ref for ref, record in records.items() if record.get('reviewed') is True and cv_level(usable_records([record])) is not None]
-        score = item.competence_score
-        if reviewed and (score is None or not declared):
-            refs = list(dict.fromkeys(refs + reviewed))
-            score = cv_level([records[ref] for ref in reviewed])
-        elif score is None and not refs:
-            refs = [ref for ref, record in records.items() if record.get('source_kind') in {'project', 'experience'} and usable_records([record])]
-        cited = [evidence[ref] for ref in refs]
-        if score is not None and not usable_records(cited):
-            raise OutputProblem('Pip couldn’t finish this. Try again.',
-                                f'skill_key {item.skill_key!r} has a competence_score without cited personal evidence. '
-                                'Cite the supporting refs from its sources, or set competence_score to null.')
-        judged = cited if score is None else cited + declared
-        score = evidence_level(judged, score)
-        if score is None: refs = []
-        results.append({'name': skill['name'], 'canonical_skill_id': skill['canonical_skill_id'],
-                        'category': item.category, 'subcategory': item.subcategory, 'relevance': item.relevance,
-                        'competence_score': score, 'required_score': _required(item.relevance, linked, requirements),
-                        'explanation': item.explanation if score is None or level_kept(score, item.competence_score) else level_change(score, item.competence_score, judged),
-                        'next_step_message': next_message(score, item.next_step, item.competence_score),
-                        'evidence_refs': refs,
-                        'requirement_refs': linked, 'sub_skill_refs': sub_refs})
+def _score(item, skill, evidence, issues):
+    own = {source['ref'] for source in skill['sources']}
+    refs = list(dict.fromkeys(item.evidence_refs))
+    if unknown := [ref for ref in refs if ref not in own]:
+        issues.append(('unknown_evidence_ref', f'skill_key {item.skill_key!r} cited evidence_refs that are not among its own sources: '
+                       f'{unknown[0][:120]!r}. Copy refs exactly from that skill’s sources or remove them.'))
+        return None
+    records = {ref: evidence[ref] for ref in sorted(own)}
+    declared = [record for record in records.values() if record.get('kind') == 'user_declaration']
+    reviewed = [ref for ref, record in records.items() if record.get('reviewed') is True and cv_level(usable_records([record])) is not None]
+    score = item.competence_score
+    if reviewed and (score is None or not declared):
+        refs = list(dict.fromkeys(refs + reviewed))
+        score = cv_level([records[ref] for ref in reviewed])
+    elif score is None and not refs:
+        refs = [ref for ref, record in records.items() if record.get('source_kind') in {'project', 'experience'} and usable_records([record])]
+    cited = [records[ref] for ref in refs]
+    if score is not None and not usable_records(cited):
+        issues.append(('unusable_evidence_for_score', f'skill_key {item.skill_key!r} has a competence_score without cited personal evidence. '
+                       'Cite the supporting refs from its sources, or set competence_score to null.'))
+        return None
+    judged = cited if score is None else cited + declared
+    score = evidence_level(judged, score)
+    return {'name': skill['name'], 'canonical_skill_id': skill['canonical_skill_id'],
+            'category': item.category, 'subcategory': item.subcategory, 'competence_score': score,
+            'explanation': item.explanation if score is None or level_kept(score, item.competence_score) else level_change(score, item.competence_score, judged),
+            'next_step_message': next_message(score, item.next_step, item.competence_score),
+            'evidence_refs': refs if score is not None else []}
+
+
+def _validate_skills(output, skills, requirement_refs, requirements, evidence=None):
+    parents = {sub['ref']: r['ref'] for r in requirements or [] for sub in r.get('sub_skills') or []}
+    counts = Counter(item.skill_key for item in output.skills)
+    items = {item.skill_key: item for item in output.skills}
+    issues, accepted = [], {}
+    if output.salvaged:
+        issues.append(('invalid_skill_schema', 'Some skill entries failed schema validation.'))
+    if set(items) - {skill['key'] for skill in skills}:
+        issues.append(('skill_coverage', 'Remove all unknown skill_keys. Use only the supplied keys.'))
+    for skill in skills:
+        key = skill['key']
+        if counts[key] != 1:
+            issues.append(('skill_coverage', f'Return exactly one judgement for skill_key {key!r}. Received {counts[key]}.'))
+            continue
+        item = items[key]
+        before = len(issues)
+        sub_refs, linked = _links(item, requirement_refs, parents, issues)
+        score = _score(item, skill, evidence, issues) if evidence is not None else {}
+        if len(issues) == before:
+            accepted[key] = {**score, 'relevance': item.relevance, 'requirement_refs': linked, 'sub_skill_refs': sub_refs,
+                             'required_score': _required(item.relevance, linked, requirements)}
+    results = list(accepted.values()) if evidence is not None else accepted
+    if issues:
+        raise _InvalidSkills(issues, results)
     return results
+
+
+def validate_skill_batch(output, skills, requirement_refs, evidence, requirements=None):
+    return _validate_skills(output, skills, requirement_refs, requirements, evidence)
 
 
 def validate_links(output, skills, requirements):
     """Goal links for already-judged skills, keyed by skill_key. Levels are never part of them."""
-    _covered(output, skills)
-    refs = {r['ref'] for r in requirements}
-    links = {}
-    for item in output.skills:
-        _known_requirements(item, refs)
-        sub_refs, linked = _sub_skill_links(item, requirements)
-        links[item.skill_key] = {'relevance': item.relevance, 'requirement_refs': linked, 'sub_skill_refs': sub_refs,
-                                 'required_score': _required(item.relevance, linked, requirements)}
-    return links
+    return _validate_skills(output, skills, {r['ref'] for r in requirements}, requirements)
 
 
 def _source_contents(evidence):
@@ -204,10 +236,7 @@ def _source_contents(evidence):
     The digest covers the record and the CV item it came from but not the ref, because claim
     refs are positional and shift when a CV is refined."""
     found = {}
-    for ref, record in evidence.items():
-        if record.get('kind') not in ('skill', 'user_declaration') or not (record.get('name') or '').strip():
-            continue
-        parent = evidence.get(ref.split(':claim:')[0]) if ':claim:' in ref else None
+    for ref, record, parent in _skill_sources(evidence):
         content = digest({'record': {k: v for k, v in record.items() if k != 'ref'},
                           'used_in': parent and {k: parent.get(k) for k in _PARENT}})
         found.setdefault(_identity(record['name'], record.get('canonical_skill_id')), []).append((ref, content))
@@ -271,20 +300,26 @@ def reuse_plan(snapshot, saved):
     return {'reused': list(reused.values()), 'link': bool(reused) and (changed or profile['status'] != 'evaluated')}
 
 
-async def _judged(model, schema, instructions, context, validate, refining):
+async def _judged(model, schema, instructions, context, validate, refining=None, *, allow_partial=True):
     for attempt in range(2):
         try:
             output = await model.generate(schema, instructions, context)
         except Problem as error:
-            if not left_out(error):
+            if not allow_partial or not left_out(error):
                 raise
+            _LOG.warning('%s left out after the model call failed (%s)', schema.__name__, error.code)
             return None
         try:
             return validate(output)
-        except OutputProblem as error:
-            if attempt:
-                return None
-            await refining()
+        except _InvalidSkills as error:
+            final = bool(attempt or output.salvaged)
+            _LOG.warning('%s rejected on attempt %d (%s)', schema.__name__, 2 if final else 1, ', '.join(error.rules))
+            if final:
+                if not allow_partial:
+                    raise
+                return error.accepted
+            if refining:
+                await refining()
             context = {**context, 'validation_feedback': error.feedback, 'previous_output': output.model_dump(mode='json')}
 
 
@@ -312,32 +347,40 @@ async def _judge_batches(batches, saved, identifier, judge, update):
     await update(identifier, 'done' if identifier == 'score' else 'running', subtasks=units)
 
 
-async def evaluate_skills(model, snapshot, outcomes, progress, update):
+async def evaluate_skills(model, snapshot, outcomes, progress, update, saved=None):
     """Judge the profile skills `progress['skill_plan']` does not keep, then link kept skills to a changed goal.
 
     `progress` is the operation checkpoint: finished batches stay in it and are saved through
     the task update. Provider failures propagate so the saved operation can resume. Output that
-    still fails validation after one repair leaves that batch's new skills out, or keeps the
-    saved links of its kept skills, and marks the profile partial or failed.
+    still fails validation after one repair leaves only invalid new skills out, or keeps
+    still-current saved links for rejected relinks.
     """
     skills = profile_skills(snapshot['evidence'])
     if not skills:
         await update('score', 'done')
         return {'status': 'empty', 'rubric_version': RUBRIC_VERSION, 'skills': []}
-    plan = progress.get('skill_plan') or {'reused': [], 'link': False}
+    if not progress.get('scoped_skills') and _skill_containers(snapshot['evidence']):
+        # An older checkpoint counted CV containers, shifting both batch boundaries and positional skill keys.
+        for field in ('skill_plan', 'skill_batches', 'link_batches'):
+            progress.pop(field, None)
+        progress['scoped_skills'] = True
+    if 'skill_plan' not in progress:
+        progress['skill_plan'] = reuse_plan(snapshot, None if progress.get('skill_batches') else saved)
+    plan = progress['skill_plan']
     kept = {_skill_identity(judgement): judgement for judgement in plan['reused']}
     goal = _goal(snapshot, outcomes)
     refs = {r['ref'] for r in goal['requirements']}
     sub_refs = {sub['ref'] for r in goal['requirements'] for sub in r['sub_skills']}
     experiences = _experiences(snapshot['evidence'])
     async def score(batch, refining):
-        return await _judged(model, SkillBatch, INSTRUCTIONS, {'goal': goal, 'experiences': experiences, 'skills': batch},
+        return await _judged(model, skill_batch_schema(batch, refs, sub_refs), INSTRUCTIONS,
+                             {'goal': goal, 'experiences': experiences, 'skills': batch},
                              lambda output: validate_skill_batch(output, batch, refs, snapshot['evidence'], goal['requirements']), refining)
 
     async def link(batch, refining):
         context = {'goal': goal, 'skills': [{'key': skill['key'], 'name': skill['name'],
                                              **{k: kept[_skill_identity(skill)].get(k) for k in ('category', 'subcategory')}} for skill in batch]}
-        return await _judged(model, SkillRelevanceBatch, LINK_INSTRUCTIONS, context,
+        return await _judged(model, skill_link_schema(batch, refs, sub_refs), LINK_INSTRUCTIONS, context,
                              lambda output: validate_links(output, batch, goal['requirements']), refining)
 
     scored = progress.setdefault('skill_batches', [])
@@ -360,16 +403,19 @@ async def evaluate_skills(model, snapshot, outcomes, progress, update):
             evaluated.append(judgement)
         elif identity in judged:
             evaluated.append(judged[identity])
-    failed = sum(1 for batch in scored + linked if batch is None)
-    status = 'evaluated' if not failed else 'partial' if evaluated else 'failed'
+    complete = len(evaluated) == len(skills) and len(links) == len(relink)
+    status = 'evaluated' if complete else 'partial' if evaluated else 'failed'
     return {'status': status, 'rubric_version': RUBRIC_VERSION, 'skills': evaluated}
 
 
-def left_out_sections(result, requirements):
+def left_out_sections(result, requirements=None):
     """What a finished evaluation left out after automatic retries: goal requirements with no outcome and Skills
     Profile skills with no score, as user-facing names."""
-    compared = {o['ref'] for section in ('job_skill_gaps', 'interview_prep_gaps', 'constraints') for o in result[section]}
-    goal = [r.get('name') or r['ref'] for r in requirements if r['ref'] not in compared]
+    if requirements is None:
+        goal = next((s['items'] for s in result.get('unretrieved', []) if s['title'] == 'Goal skills not compared'), [])
+    else:
+        compared = {o['ref'] for section in ('job_skill_gaps', 'interview_prep_gaps', 'constraints') for o in result[section]}
+        goal = [r.get('name') or r['ref'] for r in requirements if r['ref'] not in compared]
     profile = result.get('skill_profile') or {}
     scored = {_skill_identity(skill) for skill in profile.get('skills', [])}
     skills = [skill['name'] for skill in profile_skills(result['evidence']) if _skill_identity(skill) not in scored] \
@@ -524,14 +570,10 @@ async def reevaluate_skills(model, snapshot, saved_outcomes, skills):
     goal = _goal({**snapshot, 'requirements': snapshot['requirements']}, saved_outcomes)
     refs = {r['ref'] for r in goal['requirements']}
     context = {'goal': goal, 'experiences': _experiences(snapshot['evidence']), 'skills': skills}
-    for attempt in range(2):
-        output = await model.generate(SkillBatch, INSTRUCTIONS, context)
-        try:
-            return validate_skill_batch(output, skills, refs, snapshot['evidence'], goal['requirements'])
-        except OutputProblem as error:
-            if attempt:
-                raise
-            context = {**context, 'validation_feedback': error.feedback, 'previous_output': output.model_dump(mode='json')}
+    sub_refs = {sub['ref'] for r in goal['requirements'] for sub in r['sub_skills']}
+    return await _judged(model, skill_batch_schema(skills, refs, sub_refs), INSTRUCTIONS, context,
+                         lambda output: validate_skill_batch(output, skills, refs, snapshot['evidence'], goal['requirements']),
+                         allow_partial=False)
 
 
 async def reevaluate_skill(model, snapshot, saved_outcomes, skill):

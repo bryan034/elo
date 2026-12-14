@@ -83,10 +83,10 @@ def _plan(gap):
 def respond(schema, context):
     if issubclass(schema, PlanBatch):
         return {'plans': [_plan(gap) for gap in context['gaps']]}
-    if schema is SkillBatch:
+    if issubclass(schema, SkillBatch):
         requirements = context['goal']['requirements']
         return {'skills': [_skill(skill, requirements) for skill in context['skills']]}
-    if schema is SkillRelevanceBatch:
+    if issubclass(schema, SkillRelevanceBatch):
         requirements = context['goal']['requirements']
         return {'skills': [{'skill_key': skill['key'], 'relevance': 'high' if _linked(skill, requirements) else 'medium',
                             'requirement_refs': _linked(skill, requirements)} for skill in context['skills']]}

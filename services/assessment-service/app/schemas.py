@@ -1,7 +1,9 @@
+import json
 from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, create_model, model_validator
+from elo_shared.salvage import keep_valid_items
 from elo_shared.skill_groups import GROUP_NAMES
 from elo_shared.skills import normalize
 
@@ -59,7 +61,31 @@ class SkillJudgement(Contract):
     evidence_refs:list[str]=Field(default_factory=list,max_length=20)
     requirement_refs:list[str]=Field(default_factory=list,max_length=10)
     sub_skill_refs:list[str]=Field(default_factory=list,max_length=10)
-class SkillBatch(Contract):
+class _SkillOutput(Contract):
+    _salvaged:bool=False
+
+    @classmethod
+    def salvage_json(cls,content):
+        """Keep schema-valid rows on the client's last attempt. A rejected duplicate still makes its key ambiguous."""
+        data=json.loads(content)
+        if not isinstance(data,dict) or not isinstance(data.get('skills'),list):
+            return None
+        unique={}
+        for item in data['skills']:
+            key=item.get('skill_key') if isinstance(item,dict) else None
+            if isinstance(key,str):
+                unique[key]=None if key in unique else item
+        data['skills']=[item for item in unique.values() if item is not None]
+        kept,_=keep_valid_items(cls,json.dumps(data),('skills',))
+        if kept is not None:
+            kept._salvaged=True
+        return kept
+
+    @property
+    def salvaged(self):
+        return self._salvaged
+
+class SkillBatch(_SkillOutput):
     skills:list[SkillJudgement]=Field(min_length=1,max_length=15)
 class SkillLink(Contract):
     """How one already-judged profile skill relates to the goal. Never changes its level."""
@@ -67,8 +93,27 @@ class SkillLink(Contract):
     relevance:Relevance
     requirement_refs:list[str]=Field(default_factory=list,max_length=10)
     sub_skill_refs:list[str]=Field(default_factory=list,max_length=10)
-class SkillRelevanceBatch(Contract):
+class SkillRelevanceBatch(_SkillOutput):
     skills:list[SkillLink]=Field(min_length=1,max_length=15)
+
+def _ref_list(refs,limit):
+    allowed=Literal[tuple(sorted(refs))] if refs else str
+    return list[allowed],Field(default_factory=list,max_length=limit if refs else 0)
+
+def _skill_fields(skills,requirement_refs,sub_skill_refs):
+    return {'skill_key':(Literal[tuple(skill['key'] for skill in skills)],...),
+            'requirement_refs':_ref_list(requirement_refs,10),'sub_skill_refs':_ref_list(sub_skill_refs,10)}
+
+def skill_batch_schema(skills,requirement_refs,sub_skill_refs):
+    evidence={source['ref'] for skill in skills for source in skill['sources']}
+    row=create_model('SkillJudgement',__base__=SkillJudgement,evidence_refs=_ref_list(evidence,20),
+                     **_skill_fields(skills,requirement_refs,sub_skill_refs))
+    return create_model('SkillBatch',__base__=SkillBatch,skills=(list[row],Field(min_length=1,max_length=15)))
+
+def skill_link_schema(skills,requirement_refs,sub_skill_refs):
+    row=create_model('SkillLink',__base__=SkillLink,**_skill_fields(skills,requirement_refs,sub_skill_refs))
+    return create_model('SkillRelevanceBatch',__base__=SkillRelevanceBatch,skills=(list[row],Field(min_length=1,max_length=15)))
+
 class NextStep(Contract):
     """What reaching the next whole level expects the person to understand."""
     level:int

@@ -20,10 +20,10 @@ class Matcher(Interpreter):
         super().__init__();self.judged = [];self.linked = []
 
     async def generate(self, schema, instructions, context):
-        if schema is SkillBatch:
+        if issubclass(schema, SkillBatch):
             self.judged.append(sorted(skill['name'] for skill in context['skills']))
             return await super().generate(schema, instructions, context)
-        if schema is SkillRelevanceBatch:
+        if issubclass(schema, SkillRelevanceBatch):
             self.linked.append(sorted(skill['name'] for skill in context['skills']))
             return await super().generate(schema, instructions, context)
         self.calls += 1
@@ -83,6 +83,67 @@ def test_unchanged_skills_are_reused_without_judging_them_again():
     assert second['result']['skill_profile'] == first['result']['skill_profile']
 
 
+def test_a_new_evaluation_removes_saved_unscoped_judgements_and_keeps_the_real_scores():
+    class Complete(Sources):
+        async def read(self, service, path, token, params=None):
+            value = await super().read(service, path, token, params)
+            if service == 'career':
+                value['research'] = {'_id': 'research', 'version': 1, 'research_status': 'no_findings', 'skills': []}
+            return value
+
+    sources, model, store = Complete(), Interpreter(), MemoryStore()
+    sources.source['items'].append({'kind': 'skill', 'title': 'SQL', 'description': 'SQL', 'id': 'sql',
+                                    'skill_claims': [claim('SQL')]})
+    with TestClient(create_app(store, sources, model)) as client:
+        first = evaluate(client)
+        row = store.load(OWNER)
+        skills = row['result']['skill_profile']['skills']
+        skills.append({**skills[-1], 'canonical_skill_id': None, 'competence_score': None, 'evidence_refs': []})
+        store.cas(OWNER, row['version'], row)
+        assert client.get(PATH + '/current', headers=H).json()['evaluation']['freshness'] == 'outdated'
+        second = evaluate(client)
+    assert second['result']['skill_profile'] == first['result']['skill_profile']
+    assert second['evaluation']['freshness'] == 'current' and model.skill_calls == 1
+
+
+def test_a_legacy_checkpoint_cannot_move_a_saved_link_to_a_different_skill():
+    sources, model, store = with_excel(), Interpreter(), MemoryStore()
+    sources.source['items'].insert(0, {'kind': 'skill', 'title': 'SQL', 'description': 'SQL', 'id': 'sql',
+                                       'skill_claims': [claim('SQL')]})
+    with TestClient(create_app(store, sources, model)) as client:
+        first = evaluate(client)
+        row = begin(store, OWNER, Generate(expected_version=first['version'], mutation_id=uuid4(), allow_partial=True), 'assessment')
+        row['pending']['checkpoint'] = {
+            'input_hash': first['result']['input_hash'], 'scoring_rubric': RUBRIC_VERSION,
+            'outcomes': first['result']['job_skill_gaps'], 'compared': 1,
+            'skill_plan': {'reused': row['result']['skill_profile']['skills'], 'link': True},
+            'skill_batches': [], 'link_batches': [{f's{i}': {'relevance': 'none', 'requirement_refs': [],
+                'required_score': None, 'sub_skill_refs': []} for i in (2, 3, 4)}],
+        }
+        store.cas(OWNER, row['version'], row)
+        second = finish(client)
+    assert second['operation']['status'] == 'succeeded' and second['result']['id'] != first['result']['id']
+    assert second['result']['skill_profile'] == first['result']['skill_profile']
+    assert model.calls == 1 and model.skill_calls == 1
+
+
+def test_recovering_an_omitted_skill_removes_its_notice():
+    class Partial(Interpreter):
+        async def generate(self, schema, instructions, context):
+            output = await super().generate(schema, instructions, context)
+            if issubclass(schema, SkillBatch) and len(output.skills) > 1:
+                output.skills[1].evidence_refs = ['bad ref']
+            return output
+
+    with TestClient(create_app(MemoryStore(), with_excel(), Partial(), MemoryChats())) as client:
+        first = evaluate(client)
+        assert first['result']['unretrieved'] == [{'title': 'Skills not scored', 'items': ['Excel']}]
+        response = client.post(PATH + '/skills/reevaluate', json={'name': 'Excel'}, headers=H)
+        assert response.status_code == 200, response.text
+        after = client.get(PATH + '/current', headers=H).json()
+    assert set(skills_of(after)) == {'Python', 'Excel'} and after['result']['unretrieved'] == []
+
+
 def test_a_refinement_judges_only_the_skill_whose_evidence_changed_and_keeps_shifted_refs():
     sources, model = with_excel(), Matcher()
     with TestClient(create_app(MemoryStore(), sources, model)) as client:
@@ -114,6 +175,27 @@ def test_a_goal_change_keeps_levels_and_only_links_kept_skills_again():
         assert (after[name]['relevance'], after[name]['requirement_refs'], after[name]['required_score']) == ('medium', ['job:req2'], 5)
     assert second['result']['skill_profile']['status'] == 'evaluated'
     assert [s['name'] for s in next(o for o in second['result']['job_skill_gaps'] if o['ref'] == 'job:req2')['profile_skills']] == ['Python', 'Excel']
+
+
+def test_relink_keeps_valid_links_and_drops_obsolete_refs_for_the_invalid_skill(caplog):
+    class BrokenLink(Matcher):
+        async def generate(self, schema, instructions, context):
+            output = await super().generate(schema, instructions, context)
+            if issubclass(schema, SkillRelevanceBatch):
+                output.skills[1].sub_skill_refs = ['private sub-skill']
+            return output
+
+    sources, model = with_excel(), BrokenLink()
+    with TestClient(create_app(MemoryStore(), sources, model)) as client:
+        first = skills_of(evaluate(client))
+        sources.goal.update(version=2, target_revision=2, skills=[goal_skill('req2', 'SQL')])
+        second = evaluate(client)
+    after = skills_of(second)
+    assert len(model.linked) == 2 and len(model.judged) == 1
+    assert second['result']['skill_profile']['status'] == 'partial'
+    assert after['Python']['requirement_refs'] == ['job:req2'] and after['Excel']['requirement_refs'] == []
+    assert after['Excel']['competence_score'] == first['Excel']['competence_score']
+    assert 'unknown_sub_skill_ref' in caplog.text and 'private sub-skill' not in caplog.text
 
 
 def test_a_reevaluated_skill_is_not_judged_again_by_the_next_evaluation():
@@ -149,7 +231,7 @@ def test_a_provider_failure_while_linking_resumes_from_the_checkpoint(monkeypatc
         failed = False
 
         async def generate(self, schema, instructions, context):
-            if schema is SkillRelevanceBatch and len(self.linked) == 1 and not self.failed:
+            if issubclass(schema, SkillRelevanceBatch) and len(self.linked) == 1 and not self.failed:
                 self.failed = True
                 raise Problem('Provider capacity.', 429, 'model_quota', 30)
             return await super().generate(schema, instructions, context)
@@ -188,6 +270,20 @@ EXCEL = {'name': 'Excel', 'canonical_skill_id': None, 'category': 'Data & analyt
          'competence_score': 4, 'required_score': 5, 'explanation': 'Synthetic.', 'next_step_message': None,
          'evidence_refs': ['declaration:d1'], 'requirement_refs': []}
 SNAPSHOT = {'evidence': EVIDENCE, 'goal': {'role': 'Developer', 'target_type': 'specific_job'}, 'requirements': []}
+
+
+def test_reuse_remaps_claims_but_never_reuses_a_cv_container_as_a_source():
+    parent = {'kind': 'skill', 'name': 'Excel', 'text': 'Excel', 'unscoped_item': True}
+    claim_record = {'kind': 'skill', 'name': 'Excel', 'text': 'Created workbooks.'}
+    before = {'cv:x': parent, 'cv:x:claim:0': claim_record}
+    after = {'cv:x': {**parent, 'support_uncertain': True}, 'cv:x:claim:1': claim_record}
+    snapshot = {**SNAPSHOT, 'evidence': after}
+    saved = _saved(before, [{**EXCEL, 'evidence_refs': ['cv:x:claim:0']}])
+    assert reuse_plan(snapshot, saved)['reused'] == [{**EXCEL, 'evidence_refs': ['cv:x:claim:1']}]
+    stale = _saved(before, [{**EXCEL, 'evidence_refs': ['cv:x']}])
+    assert reuse_plan({**SNAPSHOT, 'evidence': before}, stale)['reused'] == []
+    after['cv:x']['text'] = 'Changed context'
+    assert reuse_plan(snapshot, saved)['reused'] == []
 
 
 def test_a_new_rubric_a_failed_profile_or_an_unmatched_source_forces_judging_again():

@@ -27,7 +27,7 @@ def health():return {'status':'ok'}
 def account(request:Request):
     return {'id':OWNER if request.headers.get('authorization')=='Bearer synthetic-session' else '22222222-2222-4222-8222-222222222222','email_verified':True,'name':'Synthetic User','provider':'email'}
 @app.get('/api/v1/profile')
-def profile():return {'version':1,'onboarding_complete':True,'weekly_hours':3,'availability_periods':[],'education':None}
+def profile():return {'version':1,'onboarding_complete':True,'weekly_hours':7,'availability_periods':[],'education':None}
 @app.get('/api/v1/profile/capabilities')
 def declarations():return {'version':0,'declarations':[]}
 @app.get('/api/v1/cv')
@@ -38,7 +38,9 @@ def cv():return {'id':'cv1','version':1,'status':'ready','file_name':'synthetic.
 def source():return {'cv_id':'cv1','cv_version':1,'extraction_version':1,'effective_version':1,'selection_version':1,'declarations_version':0,'skills':[],'declarations':[],
  'items':[{'id':'item1','kind':'project','title':'Synthetic project','description':'I built an API using Python.','provenance':'user_clarified','removed':False,
  'evidence':[{'id':'e1','excerpt':'I built an API using Python.','location':'answer'}],
- 'skill_claims':[{'name':'Python','attribution':'personal','assistance':'independent','support_uncertain':False,'proficiency':None,'experience_months':None,'evidence_type':'user_clarified','evidence':[{'id':'e1','excerpt':'I built an API using Python.','location':'answer'}]}]}]}
+ 'skill_claims':[{'name':'Python','attribution':'personal','assistance':'independent','support_uncertain':False,'proficiency':None,'experience_months':None,'evidence_type':'user_clarified','evidence':[{'id':'e1','excerpt':'I built an API using Python.','location':'answer'}]}]},
+          {'id':'listed','kind':'skill','title':'Python','description':'Python','removed':False,
+           'skill_claims':[{'name':'Python','attribution':'personal','evidence':[{'excerpt':'Python'}]}]}]}
 @app.get('/api/v1/career/assessment-input')
 def career():return {'ready':True,'selection_version':1,'research':None,'goal':{'_id':'012345678901234567890123','version':1,'role':'Developer','target_type':'specific_job','job_dates':[],
  'skills':[{'item_id':'req1','name':'Python','category':'Technical','priority':'required','origin':'employer','evidence':'Python is required.','group_operator':'all'}],'non_skill_requirements':[]}}
@@ -52,9 +54,9 @@ class Model:
  async def generate(self,schema,instructions,context):
   if issubclass(schema, PlanBatch):
    return schema.model_validate(respond(schema,context))
-  if schema is SkillBatch:
-   return SkillBatch(skills=[
-    {'skill_key':skill['key'],'category':'Technical coding','relevance':'high','competence_score':6,'required_score':7,
+  if issubclass(schema, SkillBatch):
+   return schema(skills=[
+    {'skill_key':skill['key'],'category':'Technical coding','relevance':'high','competence_score':3,'required_score':5,
      'explanation':'Used independently in the synthetic API project.','evidence_refs':[skill['sources'][0]['ref']],
      'requirement_refs':[r['ref'] for r in context['goal']['requirements']]}
     for skill in context['skills']])
@@ -66,12 +68,12 @@ from datetime import datetime,timezone
 from app.main import create_app
 from app.planning.dev_sample import respond
 from app.schemas.roadmap import ChatTurn
-BLOCKS=[{'day':2,'start_time':'19:00','duration_minutes':90},{'day':5,'start_time':'10:00','duration_minutes':120}]
+BLOCKS=[{'day':d,'start_time':'19:00','duration_minutes':60} for d in (2,3,4)]+[{'day':5,'start_time':'10:00','duration_minutes':120}]
 class Model:
  configured=True
  async def generate(self,schema,instructions,context,max_tokens=8192):
   if schema is ChatTurn:
-   return ChatTurn.model_validate({'reply':'Review the settings and generate your outline.','settings':{'target_date':'2030-02-01','weekly_minutes':180,'break_minutes_per_hour':0,'blocks':BLOCKS,'blackouts':[{'frequency':'once','start_date':'2030-01-12'}]}})
+   return ChatTurn.model_validate({'reply':'Review the settings and generate your outline.','settings':{'target_date':'2030-02-01','weekly_minutes':420,'preferred_session_minutes':60,'break_minutes_per_hour':0,'blocks':BLOCKS,'blackouts':[{'frequency':'once','start_date':'2030-01-12'}]}})
   return schema.model_validate(respond(schema,context))
 # Wednesday 2030-01-09, 08:00 in Singapore: a partial first week with one blackout.
 app=create_app(model=Model(),clock=lambda:datetime(2030,1,9,0,0,tzinfo=timezone.utc))
@@ -112,12 +114,12 @@ def main():
                     if (state['operation'] or {}).get('status') in ('succeeded','failed'):return state
                     time.sleep(.1)
                 raise AssertionError('operation did not finish')
-            body={'expected_version':state['version'],'mutation_id':str(uuid4()),'message':'Three hours a week until 1 February, not on 12 January.','allow_partial_assessment':True}
+            body={'expected_version':state['version'],'mutation_id':str(uuid4()),'message':'Seven hours a week until 1 February, not on 12 January.','allow_partial_assessment':True}
             assert http.post('/api/v1/roadmaps/messages',json=body).status_code==202
             state=finish();assert state['operation']['status']=='succeeded',state['operation']
             runway=state['planner']['runway']
-            assert runway['can_generate'] and runway['weeks'][0]['partial'] and runway['weeks'][0]['usable_minutes']==180
-            assert (runway['weeks'][0]['preferred_minutes'],runway['weeks'][0]['overflow_minutes'])==(90,90),runway['weeks'][0]
+            assert runway['can_generate'] and runway['weeks'][0]['partial'] and runway['weeks'][0]['usable_minutes']==180,runway['issues']
+            assert (runway['weeks'][0]['preferred_minutes'],runway['weeks'][0]['overflow_minutes'])==(180,0),runway['weeks'][0]
             assert state['planner']['inputs']['experience'] and not state['planner']['outline_candidate']
             assessment_url=f'http://127.0.0.1:{assess_port}/api/v1/assessments'
             before=http.get(assessment_url+'/current')
@@ -132,7 +134,10 @@ def main():
                     break
                 time.sleep(.1)
             assert operation.get('status')=='succeeded',operation
-            body={'expected_version':state['version'],'mutation_id':str(uuid4()),'allow_partial_assessment':True}
+            profile=result.json()['result']['skill_profile']
+            assert profile['status']=='evaluated' and [skill['name'] for skill in profile['skills']]==['Python'],profile
+            assert profile['skills'][0]['evidence_refs']==['cv:item1:claim:0']
+            body={'expected_version':state['version'],'mutation_id':str(uuid4()),'allow_partial_assessment':True,'auto_accept':True}
             initial=http.post('/api/v1/roadmaps/planner/outlines/generate',json=body)
             assert initial.status_code==202,initial.text
             outline_id=initial.json()['operation']['id']
@@ -171,7 +176,7 @@ def main():
             assert cleaned['version']==saved['version'] and [r['start_date'] for r in cleaned['planner']['config']['blackouts']]==[r['start_date'] for r in rules]
             state=read();assert state['planner']['active']['assignments']==completed['assignments'] and state['version']==before['version']
             assert http.get('/api/v1/roadmaps/history/'+completed['id']).status_code==200
-            print(json.dumps({'status':'passed','checks':['real cross-service HTTP snapshots','saved Evaluation and roadmap Assessment','explicit partial research','chat-collected settings','calculated runway','validated timed plan','weekly briefs and a separate first-week operation','idempotent lost-response retry','session completion and evidence','Assessment practice points','restart persistence','owner isolation','no external provider calls']}))
+            print(json.dumps({'status':'passed','checks':['real cross-service HTTP snapshots','one score for repeated CV skill claims','saved Evaluation and roadmap Assessment','explicit partial research','chat-collected settings','calculated runway','validated timed plan','weekly briefs and a separate first-week operation','idempotent lost-response retry','session completion and evidence','Assessment practice points','restart persistence','owner isolation','no external provider calls']}))
     finally:
         for process in processes:
             if process.poll() is None:process.terminate()

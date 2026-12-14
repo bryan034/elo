@@ -38,6 +38,37 @@ def test_profile_skills_merge_sources_by_registry_identity_and_name_where_they_w
     assert python['sources'][0]['application_level'] == 'independent_application'
 
 
+def test_reviewed_cv_skill_entries_are_context_for_claims_and_never_declarations():
+    sources, model = Sources(), Interpreter()
+    items = sources.source['items']
+    for identifier, kind, title, names in [
+        ('work', 'experience', 'Reporting analyst', ['Excel', 'SQL']),
+        ('degree', 'education', 'Business analytics', ['Python']),
+        ('sql', 'skill', 'SQL', ['SQL']),
+        ('excel', 'skill', 'Microsoft Excel', ['Microsoft Excel']),
+        ('query', 'skill', 'Power Query', ['Power Query']),
+        ('empty', 'skill', 'Unconfirmed tool', []),
+    ]:
+        items.append({'id': identifier, 'kind': kind, 'title': title, 'description': title,
+                      'skill_claims': [{'name': name, 'attribution': 'personal',
+                                        'evidence': [{'excerpt': name}]} for name in names]})
+    with TestClient(create_app(MemoryStore(), sources, model)) as client:
+        evidence = client.get('/api/v1/assessments/context', headers=H).json()['evidence']
+        skills = profile_skills(evidence)
+        assert [skill['name'] for skill in skills] == ['Python', 'Excel', 'SQL', 'Power Query']
+        assert skills[1]['canonical_skill_id'] == 'tool.excel'
+        assert [source['ref'] for source in skills[1]['sources']] == ['cv:work:claim:0', 'cv:excel:claim:0']
+        for skill in skills:
+            for source in skill['sources']:
+                assert ':claim:' in source['ref']
+                assert source['used_in_kind'] != 'declaration' and source['used_in'] != 'Added by you'
+        client.post('/api/v1/assessments', json={'expected_version': 0, 'mutation_id': str(uuid4()), 'allow_partial': True}, headers=H)
+        state = finish(client)
+    profile = state['result']['skill_profile']
+    assert profile['status'] == 'evaluated' and state['evaluation']['freshness'] == 'current'
+    assert len(profile['skills']) == 4 and model.skill_calls == 1
+
+
 def test_valid_judgements_keep_category_scores_and_drop_a_goal_level_for_unneeded_skills():
     skills = profile_skills(EVIDENCE)
     output = SkillBatch(skills=[
@@ -66,6 +97,60 @@ def test_every_skill_must_be_judged_exactly_once():
     with pytest.raises(OutputProblem) as error:
         validate_skill_batch(SkillBatch(skills=[judgement('s1')]), profile_skills(EVIDENCE), set(), EVIDENCE)
     assert "'s2'" in error.value.feedback
+
+
+@pytest.mark.parametrize('repairs', [True, False])
+def test_one_repair_names_all_invalid_skills_and_keeps_only_verified_scores(repairs, caplog):
+    class Mixed(Interpreter):
+        async def generate(self, schema, instructions, context):
+            output = await super().generate(schema, instructions, context)
+            if issubclass(schema, SkillBatch):
+                if self.skill_calls == 1:
+                    output.skills[0].evidence_refs = ['private invented reference']
+                else:
+                    self.feedback = context['validation_feedback']
+                if self.skill_calls == 1 or not repairs:
+                    output.skills[1].requirement_refs = ['private goal reference']
+                    output.skills[1].explanation = 'private model prose'
+            return output
+
+    sources, model = Sources(), Mixed()
+    claims = sources.source['items'][0]['skill_claims']
+    claims.extend({**claims[0], 'name': name} for name in ('SQL', 'Excel'))
+    with TestClient(create_app(MemoryStore(), sources, model)) as client:
+        client.post('/api/v1/assessments', json={'expected_version': 0, 'mutation_id': str(uuid4()), 'allow_partial': True}, headers=H)
+        state = finish(client)
+    assert model.skill_calls == 2 and "'s1'" in model.feedback and "'s2'" in model.feedback
+    assert state['evaluation']['freshness'] == 'current'
+    profile = state['result']['skill_profile']
+    assert profile['status'] == ('evaluated' if repairs else 'partial')
+    assert [s['name'] for s in profile['skills']] == (['Python', 'SQL', 'Excel'] if repairs else ['Python', 'Excel'])
+    assert state['result']['unretrieved'] == ([] if repairs else [{'title': 'Skills not scored', 'items': ['SQL']}])
+    assert 'unknown_evidence_ref' in caplog.text and 'unknown_requirement_ref' in caplog.text
+    assert 'private' not in caplog.text and 'I used Python' not in caplog.text
+
+
+def test_duplicate_missing_and_unknown_keys_do_not_poison_a_valid_sibling(caplog):
+    class Duplicates(Interpreter):
+        async def generate(self, schema, instructions, context):
+            output = await super().generate(schema, instructions, context)
+            if issubclass(schema, SkillBatch):
+                first, second, third = output.skills
+                third.skill_key = 'private invented key'
+                output.skills = [first, second, second, third]
+                self.feedback = context.get('validation_feedback')
+            return output
+
+    sources, model = Sources(), Duplicates()
+    claims = sources.source['items'][0]['skill_claims']
+    claims.extend({**claims[0], 'name': name} for name in ('SQL', 'Excel'))
+    with TestClient(create_app(MemoryStore(), sources, model)) as client:
+        client.post('/api/v1/assessments', json={'expected_version': 0, 'mutation_id': str(uuid4()), 'allow_partial': True}, headers=H)
+        state = finish(client)
+    assert model.skill_calls == 2 and "'s2'" in model.feedback and "'s3'" in model.feedback
+    assert [s['name'] for s in state['result']['skill_profile']['skills']] == ['Python']
+    assert state['result']['unretrieved'][0]['items'] == ['SQL', 'Excel']
+    assert 'skill_coverage' in caplog.text and 'private invented key' not in caplog.text
 
 
 def test_category_must_be_a_display_category():
@@ -97,7 +182,7 @@ def test_rejected_judgements_are_repaired_once_and_never_fail_the_comparison(rep
 
         async def generate(self, schema, instructions, context):
             value = await super().generate(schema, instructions, context)
-            if schema is SkillBatch:
+            if issubclass(schema, SkillBatch):
                 self.skill_contexts.append(context)
                 if self.skill_calls == 1 or not repairs:
                     value.skills[0].evidence_refs = ['invented']
@@ -118,7 +203,7 @@ def test_rejected_judgements_are_repaired_once_and_never_fail_the_comparison(rep
 def test_provider_failure_while_judging_resumes_without_repeating_requirement_comparisons(monkeypatch):
     class Busy(Interpreter):
         async def generate(self, schema, instructions, context):
-            if schema is SkillBatch and not self.skill_calls:
+            if issubclass(schema, SkillBatch) and not self.skill_calls:
                 self.skill_calls += 1
                 raise Problem('Provider capacity.', 429, 'model_quota', 30)
             return await super().generate(schema, instructions, context)
@@ -209,7 +294,7 @@ class Recorder(Interpreter):
     def __init__(self, sources=None):
         super().__init__(sources);self.sent = []
     async def generate(self, schema, instructions, context):
-        if schema is SkillBatch:
+        if issubclass(schema, SkillBatch):
             self.sent.append([skill['name'] for skill in context['skills']])
         return await super().generate(schema, instructions, context)
 
@@ -237,7 +322,7 @@ def test_reevaluating_one_skill_updates_the_weighted_goal_score_without_judging_
     class RevisedScore(Recorder):
         async def generate(self, schema, instructions, context):
             output = await super().generate(schema, instructions, context)
-            if schema is SkillBatch:
+            if issubclass(schema, SkillBatch):
                 by_key = {skill['key']: skill['name'] for skill in context['skills']}
                 for item in output.skills:
                     item.competence_score = (5 if len(self.sent) == 1 else 2) if by_key[item.skill_key] == 'Python' else 3
@@ -434,7 +519,7 @@ def test_failed_scoring_batch_is_the_only_batch_retried():
             self.attempted = []
 
         async def generate(self, schema, instructions, context):
-            if schema is SkillBatch:
+            if issubclass(schema, SkillBatch):
                 self.attempted.append([skill['name'] for skill in context['skills']])
                 if len(self.attempted) == 2:
                     raise Problem('Synthetic outage.', 503, 'upstream')
@@ -468,10 +553,10 @@ def test_failed_scoring_batch_is_the_only_batch_retried():
     assert len(store.results) == 1
 
 
-def test_a_scoring_batch_whose_model_call_still_fails_is_listed_as_not_scored():
+def test_a_scoring_batch_whose_model_call_still_fails_is_listed_as_not_scored(caplog):
     class BatchFailure(Interpreter):
         async def generate(self, schema, instructions, context):
-            if schema is SkillBatch and any(skill['name'] == 'Synthetic skill 18' for skill in context['skills']):
+            if issubclass(schema, SkillBatch) and any(skill['name'] == 'Synthetic skill 18' for skill in context['skills']):
                 raise Problem('The adviser could not produce a valid response.', 502, 'model_output')
             return await super().generate(schema, instructions, context)
 
@@ -485,6 +570,8 @@ def test_a_scoring_batch_whose_model_call_still_fails_is_listed_as_not_scored():
     assert state['result']['skill_profile']['status'] == 'partial'
     [section] = state['result']['unretrieved']
     assert section['title'] == 'Skills not scored' and 'Synthetic skill 18' in section['items'] and len(section['items']) == 5
+    assert 'SkillBatch left out after the model call failed (model_output)' in caplog.text
+    assert 'The adviser could not produce a valid response.' not in caplog.text
     assert all(task['status'] == 'done' for task in state['operation']['tasks'])
 
 
@@ -498,7 +585,7 @@ def test_a_skill_refresh_reports_its_claim_and_keeps_the_evaluation_current():
     seen = []
     class Watcher(Recorder):
         async def generate(self, schema, instructions, context):
-            if schema is SkillBatch and seen == [] and len(self.sent) == 1:
+            if issubclass(schema, SkillBatch) and seen == [] and len(self.sent) == 1:
                 async with httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url='http://assessment') as reader:
                     seen.append((await reader.get('/api/v1/assessments/current', headers=H)).json())
             return await super().generate(schema, instructions, context)
@@ -520,7 +607,7 @@ def test_a_skill_refresh_reports_its_claim_and_keeps_the_evaluation_current():
 def test_a_failed_skill_refresh_releases_its_claim():
     class Failing(Recorder):
         async def generate(self, schema, instructions, context):
-            if schema is SkillBatch and self.sent:raise OutputProblem('Synthetic invalid output.', 'Synthetic feedback.')
+            if issubclass(schema, SkillBatch) and self.sent:raise OutputProblem('Synthetic invalid output.', 'Synthetic feedback.')
             return await super().generate(schema, instructions, context)
     sources, model = Sources(), Failing()
     client = _evaluated(sources, model)
@@ -569,11 +656,34 @@ def _add_group_evidence(sources):
     sources.source['declarations_version'] = 2
 
 
+def test_rejected_group_refresh_preserves_both_scores_and_can_be_retried():
+    class BrokenRefresh(Recorder):
+        async def generate(self, schema, instructions, context):
+            output = await super().generate(schema, instructions, context)
+            if issubclass(schema, SkillBatch) and len(self.sent) in (2, 3):
+                output.skills[0].competence_score = 2
+                output.skills[1].evidence_refs = ['wrong source']
+            return output
+
+    model = BrokenRefresh()
+    sources, client = _grouped(model)
+    try:
+        before = client.get('/api/v1/assessments/current', headers=H).json()['result']
+        _add_group_evidence(sources)
+        rejected = _reevaluate_group(client)
+        assert rejected.status_code == 502 and rejected.json()['code'] == 'assessment_output'
+        state = client.get('/api/v1/assessments/current', headers=H).json()
+        assert state['result'] == before and state['skill_refreshing'] is False
+        assert _reevaluate_group(client).status_code == 200 and len(model.sent) == 4
+    finally:
+        client.__exit__(None, None, None)
+
+
 def test_reevaluating_a_whole_skill_judges_its_sub_skills_in_one_call_and_rolls_up_the_parent():
     class Revised(Recorder):
         async def generate(self, schema, instructions, context):
             output = await super().generate(schema, instructions, context)
-            if schema is SkillBatch and len(self.sent) > 1:
+            if issubclass(schema, SkillBatch) and len(self.sent) > 1:
                 scores = {'Functions': 2, 'Pydantic': 4}
                 by_key = {skill['key']: skill['name'] for skill in context['skills']}
                 for item in output.skills:
