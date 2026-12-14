@@ -362,7 +362,7 @@ export function HomeDashboard() {
    <div className="ws-hero-head"><div className="ws-eyebrow">{longDay(today)}</div><h1 id="home-hi">Welcome back{firstName ? `, ${firstName}` : ''}.</h1></div>
    {settled && (allSet && planner?.active ? <RoadmapTimeline planner={planner} today={today} sessions={sessions} lockedWeek={lockedWeek}/> : <SetupPath states={states}/>)}
    {settled && !flags.includes('error') && !allSet && step && <NextStep step={step}/>}
-   {!settled && <p role="status" className="ws-hero-next ws-sub" style={{ color: '#94a3b8' }}>Checking your progress…</p>}
+   {!settled && <p role="status" data-tour-pending className="ws-hero-next ws-sub" style={{ color: '#94a3b8' }}>Checking your progress…</p>}
    {settled && flags.includes('error') && <div className="ws-hero-next ws-hero-error" role="alert"><span className="ws-sub" style={{ color: '#fcd34d' }}>Some of your information could not be loaded.{failed.length ? '' : ' Retry it in the cards below.'}</span>{failed.map(item => <button key={item.label} type="button" className="ws-chip warn" onClick={item.section.retry}>Retry {item.label}</button>)}</div>}
   </section>
   <AccountPanel/>

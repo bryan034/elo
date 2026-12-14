@@ -6,13 +6,16 @@ import type { TourStep } from './tour-steps';
 import '@/styles/tour.css';
 
 type Box = { top: number; left: number; width: number; height: number };
+type Found = { id: TourStep['id']; box: Box | null; view: string };
 
 const sheetQuery = '(max-width: 820px)';
+const settleLimit = 1500;
 const edge = 12;
 const gap = 16;
 const pad = 6;
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
 const matches = (query: string) => window.matchMedia?.(query).matches ?? false;
+const sameBox = (a: Box | null, b: Box | null) => a === b || !!a && !!b && a.top === b.top && a.left === b.left && a.width === b.width && a.height === b.height;
 
 function findAnchor(selectors: string[]) {
  for (const selector of selectors) {
@@ -23,33 +26,50 @@ function findAnchor(selectors: string[]) {
  return null;
 }
 
-function useAnchor(selectors: string[]) {
- const [box, setBox] = useState<Box | null>(null);
- useEffect(() => {
-  let shown: HTMLElement | null = null;
+// Null until the step's page is ready: its preferred target is there, the page has finished without one, or the wait has run out.
+function useAnchor({ id, anchors, emptyWhen }: TourStep, arrived: boolean) {
+ const [found, setFound] = useState<Found | null>(null);
+ useLayoutEffect(() => {
+  if (!arrived) return;
+  let shown: HTMLElement | null = null, ready = !anchors.length, frame = 0;
   const measure = () => {
-   const element = findAnchor(selectors);
+   const element = findAnchor(anchors);
+   ready ||= element
+    ? element.matches(anchors[0]) || !document.querySelector('[data-tour-pending]')
+    : !!emptyWhen && !!document.querySelector(emptyWhen);
+   if (!ready) return;
    if (element && element !== shown) {
     const tall = element.getBoundingClientRect().height > window.innerHeight / 2;
-    element.scrollIntoView?.({ block: tall || matches(sheetQuery) ? 'start' : 'center', inline: 'nearest', behavior: matches('(prefers-reduced-motion: reduce)') ? 'instant' : 'smooth' });
+    element.scrollIntoView?.({ block: tall || matches(sheetQuery) ? 'start' : 'center', inline: 'nearest', behavior: 'instant' });
+    resized?.observe(element);
    }
    shown = element;
-   const next = element?.getBoundingClientRect();
-   setBox(current => !next ? null
-    : current && current.top === next.top && current.left === next.left && current.width === next.width && current.height === next.height ? current
-    : { top: next.top, left: next.left, width: next.width, height: next.height });
+   const rect = element?.getBoundingClientRect();
+   const box = rect ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : null;
+   const view = `${window.innerWidth}x${window.innerHeight}`;
+   setFound(current => current && current.id === id && current.view === view && sameBox(current.box, box) ? current : { id, box, view });
   };
-  measure();
-  const timer = window.setInterval(measure, 150);
-  window.addEventListener('resize', measure);
-  window.addEventListener('scroll', measure, true);
+  const schedule = () => { frame ||= requestAnimationFrame(() => { frame = 0; measure(); }); };
+  const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
+  resized?.observe(document.body);
+  const changed = new MutationObserver(schedule);
+  changed.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+  const events = ['scroll', 'load', 'transitionend', 'animationend'];
+  events.forEach(type => document.addEventListener(type, schedule, true));
+  window.addEventListener('resize', schedule);
+  const timer = window.setTimeout(() => { ready = true; measure(); }, settleLimit);
+  if (ready) measure(); else schedule();
   return () => {
-   window.clearInterval(timer);
-   window.removeEventListener('resize', measure);
-   window.removeEventListener('scroll', measure, true);
+   window.clearTimeout(timer);
+   cancelAnimationFrame(frame);
+   resized?.disconnect();
+   changed.disconnect();
+   events.forEach(type => document.removeEventListener(type, schedule, true));
+   window.removeEventListener('resize', schedule);
+   setFound(null);
   };
- }, [selectors]);
- return box;
+ }, [id, arrived]);
+ return arrived && found?.id === id ? found : null;
 }
 
 function place(anchor: Box, card: { width: number; height: number }) {
@@ -89,32 +109,34 @@ function Example({ kind }: { kind: NonNullable<TourStep['example']> }) {
  </div>;
 }
 
-export function ProductTour({ steps, index, onBack, onNext, onSkip }: { steps: TourStep[]; index: number; onBack: () => void; onNext: () => void; onSkip: () => void }) {
- const { id, anchors, pose, title, body, next, example } = steps[index];
+export function ProductTour({ steps, index, arrived, onBack, onNext, onSkip }: { steps: TourStep[]; index: number; arrived: boolean; onBack: () => void; onNext: () => void; onSkip: () => void }) {
+ const { id, pose, title, body, next, example } = steps[index];
  const titleId = useId(), bodyId = useId();
  const dialog = useRef<HTMLDialogElement>(null);
  const card = useRef<HTMLDivElement>(null);
  const heading = useRef<HTMLHeadingElement>(null);
- const anchor = useAnchor(anchors);
+ const found = useAnchor(steps[index], arrived);
+ const ready = !!found;
  const [layout, setLayout] = useState<ReturnType<typeof place> | null>(null);
 
  useEffect(() => {
   if (dialog.current && !dialog.current.open) dialog.current.showModal();
-  heading.current?.focus({ preventScroll: true });
- }, [id]);
+  (ready ? heading.current : dialog.current)?.focus({ preventScroll: true });
+ }, [id, ready]);
 
  useLayoutEffect(() => {
-  setLayout(anchor && card.current ? place(anchor, { width: card.current.offsetWidth, height: card.current.offsetHeight }) : null);
- }, [anchor, id]);
+  setLayout(found?.box && card.current ? place(found.box, { width: card.current.offsetWidth, height: card.current.offsetHeight }) : null);
+ }, [found]);
 
- const position: CSSProperties | undefined = layout?.position && { position: 'fixed', margin: 0, ...layout.position };
+ const shown = found?.box ? layout : null;
+ const position: CSSProperties | undefined = shown?.position && { position: 'fixed', margin: 0, ...shown.position };
 
- return <dialog ref={dialog} className={`tour${layout ? ' is-anchored' : ''}`} aria-modal="true" aria-labelledby={titleId} aria-describedby={bodyId}
+ return <dialog ref={dialog} className={`tour${shown ? ' is-anchored' : ''}`} tabIndex={-1} aria-modal="true" aria-labelledby={titleId} aria-describedby={bodyId}
   onCancel={event => { event.preventDefault(); onSkip(); }}
   onKeyDown={event => { if (event.key !== 'Escape') return; event.preventDefault(); event.stopPropagation(); onSkip(); }}
  >
-  {layout && <div className="tour-spot" style={layout.spot} aria-hidden="true"/>}
-  <div ref={card} className={`tour-card${layout?.sheetOnTop ? ' is-top' : ''}`} style={position}>
+  {shown && <div className="tour-spot" style={shown.spot} aria-hidden="true"/>}
+  <div ref={card} className={`tour-card${ready ? ' is-ready' : ''}${shown?.sheetOnTop ? ' is-top' : ''}`} style={ready ? position : { visibility: 'hidden' }}>
    <Image className="tour-pip" src={`/brand/pip-the-sprout.svg?pose=${pose}#${pose}`} alt="" width={88} height={88} unoptimized draggable={false}/>
    <p className="tour-eyebrow">Step {index + 1} of {steps.length}</p>
    <div className="tour-progress" aria-hidden="true">{steps.map((item, position) => <i key={item.id} className={position <= index ? 'on' : undefined}/>)}</div>
