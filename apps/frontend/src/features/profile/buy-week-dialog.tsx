@@ -1,10 +1,11 @@
 "use client";
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { billingStatus, buyWeeks, formatPrice, MAX_WEEKS, type BillingView } from '@/lib/api/billing';
+import { billingStatus, buyWeeks, formatPrice, MAX_WEEKS, recordPurchaseInterest, WAITLIST_WEEK_PRICE, type BillingView } from '@/lib/api/billing';
 import { openPremium } from '@/lib/api/premium';
 import { ApiError } from '@/lib/api/profile';
 import { errorText } from '@/lib/errors';
+import { useProfile } from './profile-provider';
 import '@/styles/settings.css';
 
 const benefits = [
@@ -29,6 +30,8 @@ export function BuyWeekDialog({ initiallyOpen, token, onDismiss }: BuyWeekProps)
   const [status, setStatus] = useState<Status>({ kind: 'loading' });
   const [buying, setBuying] = useState(false);
   const [error, setError] = useState('');
+  const [comingSoon, setComingSoon] = useState(false);
+  const waitlist = useProfile().paymentsEnabled === false;
 
   const load = useCallback(() => {
     reading.current?.abort();
@@ -71,6 +74,7 @@ export function BuyWeekDialog({ initiallyOpen, token, onDismiss }: BuyWeekProps)
   function show() {
     setQuantity(2);
     setError('');
+    setComingSoon(false);
     dialog.current?.showModal();
     load();
   }
@@ -82,6 +86,11 @@ export function BuyWeekDialog({ initiallyOpen, token, onDismiss }: BuyWeekProps)
 
   async function buy() {
     if (navigation.current || !price) return;
+    if (waitlist) {
+      setComingSoon(true);
+      void recordPurchaseInterest({ kind: 'week_tokens', quantity }, token);
+      return;
+    }
     const controller = new AbortController();
     navigation.current = controller;
     setBuying(true);
@@ -100,7 +109,8 @@ export function BuyWeekDialog({ initiallyOpen, token, onDismiss }: BuyWeekProps)
 
   const view = status.kind === 'ready' ? status.view : null;
   const premium = view?.account_type === 'premium';
-  const price = view?.enabled && view.account_type === 'free' ? view.week_price : null;
+  const price = view?.account_type !== 'free' ? null
+    : waitlist ? WAITLIST_WEEK_PRICE : view.enabled ? view.week_price : null;
   const note = status.kind === 'loading' ? 'Checking the price…'
     : premium ? 'Premium already includes every week'
     : price ? `${formatPrice(price.unit_amount, price.currency)} per week`
@@ -127,13 +137,22 @@ export function BuyWeekDialog({ initiallyOpen, token, onDismiss }: BuyWeekProps)
           {status.kind === 'unavailable' && <button type="button" className="text-link" onClick={load}>Check price again</button>}
           {price && <p className="buy-week-total" aria-live="polite">Total {formatPrice(price.unit_amount * quantity, price.currency)}</p>}
         </div>
-        <div className="buy-week-stepper" role="group" aria-label="Number of weeks">
+        {!comingSoon && <div className="buy-week-stepper" role="group" aria-label="Number of weeks">
           <button type="button" aria-label="Remove one week" disabled={quantity === 1 || buying} onClick={() => setQuantity(quantity - 1)}>−</button>
           <output aria-label="Selected weeks">{quantity}</output>
           <button type="button" aria-label="Add one week" disabled={quantity === MAX_WEEKS || buying} onClick={() => setQuantity(quantity + 1)}>+</button>
-        </div>
+        </div>}
       </div>
 
+      {comingSoon ? <>
+        <div className="buy-week-soon" role="status">
+          <strong>Coming soon</strong>
+          <p>Buying week tokens is currently unavailable. You haven’t been charged.</p>
+        </div>
+        <div className="premium-dialog-actions buy-week-done">
+          <button type="button" className="premium-dialog-upgrade" onClick={close} autoFocus>Got it<span aria-hidden="true">✓</span></button>
+        </div>
+      </> : <>
       <ul className="buy-week-benefits">
         {benefits.map(benefit => <li key={benefit}><span className="premium-mark yes" aria-hidden="true">✓</span>{benefit}</li>)}
       </ul>
@@ -149,6 +168,7 @@ export function BuyWeekDialog({ initiallyOpen, token, onDismiss }: BuyWeekProps)
           {buying ? 'Opening Stripe…' : <>Buy {quantity} {quantity === 1 ? 'week' : 'weeks'}<span aria-hidden="true">→</span></>}
         </button>
       </div>
+      </>}
     </dialog>
   </>;
 }

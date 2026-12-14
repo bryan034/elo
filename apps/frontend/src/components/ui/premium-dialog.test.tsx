@@ -124,3 +124,21 @@ it('opens the week token purchase instead of the Premium comparison when a free 
  fireEvent.click(screen.getByRole('button',{name:'Not now'}));
  expect(screen.queryByRole('heading',{name:'Buy week tokens'})).toBeNull();
 });
+
+it('with payments off, links to the waitlist form and records the click',()=>{
+ Object.assign(profile,{paymentsEnabled:false});
+ const fetch=vi.fn(async()=>new Response('{"ok":true}',{status:200,headers:{'content-type':'application/json'}}));
+ vi.stubGlobal('fetch',fetch);
+ render(<PremiumDialog/>);
+ act(()=>openPremium('plan'));
+ const link=screen.getByRole('link',{name:'Join the waitlist'});
+ expect(link).toHaveAttribute('href','https://forms.gle/Pc9BjouMPQhyDkLcA');
+ expect(link).toHaveAttribute('target','_blank');
+ expect(screen.queryByRole('button',{name:'Upgrade to Premium'})).toBeNull();
+ fireEvent.click(link);
+ expect(fetch).toHaveBeenCalledTimes(1);
+ const [url,init]=fetch.mock.calls[0] as unknown as [string,RequestInit];
+ expect(String(url)).toMatch(/\/billing\/interest$/);
+ expect(JSON.parse(String(init.body))).toEqual({kind:'premium_waitlist'});
+ Object.assign(profile,{paymentsEnabled:true});
+});

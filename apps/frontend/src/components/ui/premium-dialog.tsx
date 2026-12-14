@@ -5,6 +5,7 @@ import { billingRedirect } from '@/lib/api/billing';
 import { PREMIUM_REQUIRED_EVENT, type PremiumFeature } from '@/lib/api/premium';
 import { errorText } from '@/lib/errors';
 import { Cross, PremiumPlans } from '@/components/ui/premium-plans';
+import { WaitlistLink } from '@/components/ui/waitlist-link';
 import { BuyWeekDialog } from '@/features/profile/buy-week-dialog';
 import { useProfile } from '@/features/profile/profile-provider';
 
@@ -23,7 +24,8 @@ function feature(value: unknown): PremiumFeature | null {
 }
 
 export function PremiumDialog() {
- const { account, token } = useProfile();
+ const { account, token, paymentsEnabled } = useProfile();
+ const waitlist = paymentsEnabled === false;
  const premium = account?.account_type === 'premium';
  const [open, setOpen] = useState<{ feature: PremiumFeature; premium: boolean } | null>(null);
  const [opening, setOpening] = useState(false);
@@ -107,12 +109,15 @@ export function PremiumDialog() {
     {open.feature !== 'roadmap' && TRIGGER[open.feature]}
    </p>
    <h2 id="premium-dialog-title">Plan your career <em>without the waiting.</em></h2>
-   <p id="premium-dialog-description" className="premium-dialog-sub">Change direction whenever you need to.</p>
+   <p id="premium-dialog-description" className="premium-dialog-sub">{waitlist ? 'Premium is opening soon. Join the waitlist to get a Premium account.' : 'Change direction whenever you need to.'}</p>
    <PremiumPlans highlight={open.feature} />
    {error && <p className="premium-dialog-error" role="alert">{error.message}</p>}
    <div className="premium-dialog-actions">
     <button type="button" className="premium-dialog-later" onClick={dismiss}>Not now</button>
-    {error?.conflict ? <a className="premium-dialog-upgrade" href="/profile/billing">Plan and billing<span aria-hidden="true">→</span></a> : <>
+    {waitlist ? <>
+     <span className="premium-dialog-fine">Opens a Google Form</span>
+     <WaitlistLink token={token} className="premium-dialog-upgrade">Join the waitlist<span aria-hidden="true">↗</span></WaitlistLink>
+    </> : error?.conflict ? <a className="premium-dialog-upgrade" href="/profile/billing">Plan and billing<span aria-hidden="true">→</span></a> : <>
      <span className="premium-dialog-fine">Cancel anytime</span>
      <button type="button" className="premium-dialog-upgrade" disabled={opening || !token} onClick={() => void upgrade()}>
       {opening ? 'Opening Stripe…' : 'Upgrade to Premium'}<span aria-hidden="true">→</span>

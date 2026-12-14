@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { PremiumPlans } from '@/components/ui/premium-plans';
+import { WaitlistLink } from '@/components/ui/waitlist-link';
 import {
   billingDate, billingRedirect, billingStatus, changeCancellation, formatPrice, type BillingAction, type BillingView,
 } from '@/lib/api/billing';
@@ -26,7 +27,8 @@ export function BillingPage({ checkout }: { checkout: CheckoutResult }) {
 }
 
 function AccountBilling({ token, checkout }: { token: string; checkout: CheckoutResult }) {
-  const { account, refreshSession, developmentToolsEnabled } = useProfile();
+  const { account, refreshSession, developmentToolsEnabled, paymentsEnabled } = useProfile();
+  const waitlist = paymentsEnabled === false;
   const accountType = account?.account_type ?? 'free';
   const [load, setLoad] = useState<BillingLoad>({ kind: 'loading' });
   const [revision, setRevision] = useState(0);
@@ -128,6 +130,7 @@ function AccountBilling({ token, checkout }: { token: string; checkout: Checkout
   const periodEnd = subscription ? billingDate(subscription.period_end) : '';
   const price = subscription ? formatPrice(subscription.unit_amount, subscription.currency) : '';
   const upgradable = view?.enabled && plan === 'free' && view.subscription_state === 'none' && !pending;
+  const joinable = waitlist && view !== null && plan === 'free';
   const manage = view?.enabled && view.can_manage && <button type="button" disabled={opening !== null}
     className={subscription ? 'btn ghost sm' : 'profile-plan-action billing-manage'} onClick={() => void openStripe('portal')}>
     {opening === 'portal' ? 'Opening Stripe…' : 'Manage billing'}
@@ -155,6 +158,7 @@ function AccountBilling({ token, checkout }: { token: string; checkout: Checkout
             {upgradable && <button type="button" className="profile-plan-action" disabled={opening !== null} onClick={() => void openStripe('checkout')}>
               {opening === 'checkout' ? 'Opening Stripe…' : 'Continue to Stripe Checkout'}
             </button>}
+            {joinable && <WaitlistLink token={token} className="profile-plan-action">Join the waitlist<span aria-hidden="true">↗</span></WaitlistLink>}
             {subscription && ends && <button type="button" className="profile-plan-action" disabled={changing} onClick={() => void setCancellation('resume')}>
               {changing ? 'Resuming…' : 'Resume plan'}
             </button>}
@@ -168,7 +172,7 @@ function AccountBilling({ token, checkout }: { token: string; checkout: Checkout
         </div>}
         {actionError && <p role="alert">{actionError}</p>}
         {changeError && !confirming && <p role="alert">{changeError}</p>}
-        {view && !view.enabled && <p>Online billing is currently unavailable.</p>}
+        {view && !view.enabled && !waitlist && <p>Online billing is currently unavailable.</p>}
         {view?.enabled && <>
           {developmentToolsEnabled && !actionError && plan === 'free' && view.subscription_state === 'active' && <p role="status">Your Stripe subscription is active. Choose Switch to Premium in the development banner to restore access.</p>}
           {checkout === 'complete' && plan === 'premium' && <p className="notice" role="status">Premium access is active.</p>}
@@ -196,14 +200,14 @@ function AccountBilling({ token, checkout }: { token: string; checkout: Checkout
           </div>
         </div>}
       </section>
-      {view?.enabled && upgradable && <section className="billing-offer" aria-labelledby="billing-offer-title">
+      {(upgradable || joinable) && <section className="billing-offer" aria-labelledby="billing-offer-title">
         <h2 id="billing-offer-title">Plan your career <em>without the waiting.</em></h2>
-        <p className="billing-offer-sub">Change direction whenever you need to.</p>
+        <p className="billing-offer-sub">{waitlist ? 'Premium is opening soon. Join the waitlist to get a Premium account.' : 'Change direction whenever you need to.'}</p>
         <PremiumPlans />
-        <p className="small">Review the price and billing interval in Stripe Checkout.</p>
+        {!waitlist && <p className="small">Review the price and billing interval in Stripe Checkout.</p>}
       </section>}
-      {view?.enabled && plan === 'premium' && <PremiumPlans subscribed />}
-      {upgradable && <section className="card billing-card" aria-labelledby="billing-weeks-title">
+      {view && (view.enabled || waitlist) && plan === 'premium' && <PremiumPlans subscribed />}
+      {(upgradable || joinable) && <section className="card billing-card" aria-labelledby="billing-weeks-title">
         <div className="billing-row">
           <div><h2 id="billing-weeks-title">Extra roadmap weeks</h2><p>Buy week tokens with a one-time payment, without subscribing.</p></div>
           <BuyWeekDialog token={token} initiallyOpen={false} />

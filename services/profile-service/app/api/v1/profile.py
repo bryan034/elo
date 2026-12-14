@@ -25,7 +25,8 @@ def auth_config(request: Request):
     settings = request.app.state.auth_settings
     return {"mode": settings.mode, "email_password_enabled": True,
             "google_enabled": settings.mode == "google" and bool(settings.google_client_id), "email_verification_required": True,
-            "development_tools_enabled": settings.environment == "development"}
+            "development_tools_enabled": settings.environment == "development",
+            "payments_enabled": request.app.state.payments_enabled}
 
 
 @router.get("/school-categories", response_model=list[CategoryView])

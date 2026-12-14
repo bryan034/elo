@@ -539,6 +539,7 @@ button.profile-tile-billing{border:0;text-align:left;font:inherit;cursor:pointer
 .buy-week-quantity{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:24px;padding:18px 22px;border-radius:20px;background:radial-gradient(ellipse at left top,color-mix(in srgb,var(--mint) 24%,var(--hero)),transparent 65%),var(--hero);color:var(--on-fill)}
 .buy-week-quantity strong{color:var(--mint);font-size:12px}
 .buy-week-quantity p{margin-top:4px;font-size:15px}
+.buy-week-dialog .buy-week-quantity p{color:var(--on-fill)}
 .buy-week-quantity .buy-week-total{font-size:13px;opacity:.8}
 .buy-week-stepper{display:flex;flex-shrink:0;align-items:center;gap:4px;padding:4px;border:1px solid color-mix(in srgb,var(--on-fill) 22%,transparent);border-radius:999px}
 .buy-week-stepper button{width:34px;height:34px;border:0;border-radius:50%;font:inherit;font-size:18px;background:color-mix(in srgb,var(--on-fill) 12%,transparent);color:inherit}
@@ -550,6 +551,10 @@ button.profile-tile-billing{border:0;text-align:left;font:inherit;cursor:pointer
 .buy-week-alternative{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;padding:12px 14px;border-radius:14px;background:var(--mint-mist);font-size:13px}
 .buy-week-alternative button{border:0;background:none;padding:0;font:inherit;font-weight:600}
 .buy-week-dialog .premium-dialog-upgrade:disabled{cursor:not-allowed}
+.buy-week-soon{margin-top:18px;padding:16px 18px;border-radius:16px;border:1px solid var(--mint-line-strong);background:var(--mint-mist)}
+.buy-week-soon strong{font-size:16px;font-weight:600}
+.buy-week-soon p{margin:4px 0 0;font-size:13px;color:var(--slate)}
+.buy-week-done{justify-content:flex-end}
 @media(max-width:640px){.buy-week-dialog{padding:64px 20px 22px}.buy-week-dialog h2{font-size:32px}.buy-week-quantity{padding:14px}.buy-week-dialog .premium-dialog-upgrade{order:0;width:auto}}
 @media(max-width:600px){.buy-week-dialog{inset:auto 0 0;width:100%;max-width:none;max-height:90dvh;margin:0;padding:64px 20px calc(16px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0}.buy-week-dialog h2{font-size:28px}.buy-week-stepper button{width:44px;height:44px}}
 @container workspace (max-width:720px){.profile-hero{grid-template-columns:1fr}.profile-hero-identity{padding:22px}.profile-plan{padding:22px}.profile-usage{grid-template-columns:1fr}.profile-usage-cell+.profile-usage-cell{border-left:0;border-top:1px solid var(--line)}.profile-detail{padding:22px}.profile-tiles{grid-template-columns:1fr}.profile-tile{min-height:120px}}

@@ -116,6 +116,14 @@ class BillingRepository:
                                         update).modified_count == 1
 
 
+class PurchaseInterestRepository:
+    def __init__(self, database):
+        self.clicks = database.purchase_interest
+
+    def record(self, account_id: str, kind: str, quantity: int | None):
+        self.clicks.insert_one({'account_id': account_id, 'kind': kind, 'quantity': quantity, 'created_at': now()})
+
+
 class WeekTokenRepository:
     def __init__(self, accounts):
         self.accounts = accounts

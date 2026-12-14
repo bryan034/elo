@@ -19,6 +19,13 @@ for plan limits. Configure Stripe to enable the upgrade and billing portal in
 | `POST /api/v1/profile/billing/cancel` | Cancel the caller's active subscription at the end of the paid period. |
 | `POST /api/v1/profile/billing/resume` | Keep a subscription that is scheduled to cancel. |
 | `POST /api/v1/profile/billing/webhook` | Verify the `Stripe-Signature` header and reconcile the linked account. |
+| `POST /api/v1/profile/billing/interest` | Record a click on a week-token purchase or the Premium waitlist in the `purchase_interest` collection. |
+
+`STRIPE_PAYMENTS_ENABLED=false` (the production default) turns Stripe off: checkout,
+portal, cancellation and webhooks answer 503, `auth-config` reports
+`payments_enabled: false`, and the frontend offers the Premium waitlist form
+instead. Do not turn it off while live subscriptions exist, because they can no
+longer be cancelled or reconciled.
 
 Checkout and portal requests use the caller's verified session and take no body.
 The week purchase takes `{"quantity": 1..24}`. The session and billing view report

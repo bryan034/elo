@@ -7,7 +7,7 @@ const portalUrl = 'https://billing.stripe.com/p/session/synthetic';
 const weekCheckoutUrl = 'https://checkout.stripe.com/c/pay/cs_test_synthetic_weeks';
 const freeView = (): BillingView => ({ enabled: true, account_type: 'free', subscription_state: 'none', can_manage: false, week_tokens: 0, premium_acc_access: null, week_price: { unit_amount: 199, currency: 'sgd' }, subscription: null });
 
-async function signIn(page: Page, handlers: { status: () => BillingView; sessionPlan?: () => BillingView['account_type']; checkout: () => string; weeks?: (quantity: number) => string }) {
+async function signIn(page: Page, handlers: { status: () => BillingView; sessionPlan?: () => BillingView['account_type']; checkout: () => string; weeks?: (quantity: number) => string; paymentsEnabled?: boolean; interest?: unknown[] }) {
   await page.addInitScript(() => {
     if (location.hostname !== '127.0.0.1') return;
     localStorage.setItem('elo.access-epoch', '1');
@@ -16,7 +16,7 @@ async function signIn(page: Page, handlers: { status: () => BillingView; session
   await page.route('**/api/v1/profile**', route => {
     const request = route.request();
     switch (new URL(request.url()).pathname) {
-      case '/api/v1/profile/auth-config': return route.fulfill({ json: { mode: 'email' } });
+      case '/api/v1/profile/auth-config': return route.fulfill({ json: { mode: 'email', payments_enabled: handlers.paymentsEnabled ?? true } });
       case '/api/v1/profile/school-categories': return route.fulfill({ json: [] });
       case '/api/v1/profile/auth/session': return route.fulfill({ json: {
         id: 'synthetic', name: 'Synthetic user', provider: 'email', email_verified: true, account_type: handlers.sessionPlan?.() ?? 'free',
@@ -31,6 +31,9 @@ async function signIn(page: Page, handlers: { status: () => BillingView; session
         expect(request.method()).toBe('POST');
         expect(request.headers()['x-elo-session']).toBe('synthetic-session');
         return route.fulfill({ json: { url: handlers.weeks?.(request.postDataJSON().quantity) ?? '' } });
+      case '/api/v1/profile/billing/interest':
+        handlers.interest?.push(request.postDataJSON());
+        return route.fulfill({ json: { ok: true } });
       case '/api/v1/profile/billing/portal':
         expect(request.method()).toBe('POST');
         expect(request.headers()['x-elo-session']).toBe('synthetic-session');
@@ -299,4 +302,25 @@ for (const premium of [false, true]) test(`the weekly check-in for ${premium ? '
   expect(requests[0]).toMatchObject({ week_start: '2030-01-14', feedback: { difficulty: 'too_hard', time_available: 'busier', note: 'Plan next week around SQL' } });
   if (premium) expect(requests[0]).not.toHaveProperty('confirm_token');
   else expect(requests[0]).toMatchObject({ confirm_token: true });
+});
+
+test('with payments off, offers the waitlist and records week token clicks', async ({ page, context }) => {
+  const interest: unknown[] = [];
+  await signIn(page, { status: () => ({ ...freeView(), enabled: false, week_price: null }), checkout: () => checkoutUrl, paymentsEnabled: false, interest });
+  await context.route('https://forms.gle/**', route => route.fulfill({ body: 'Synthetic waitlist form' }));
+  await page.goto('/profile/billing');
+  await expect(page.getByRole('button', { name: 'Continue to Stripe Checkout' })).toHaveCount(0);
+  await expect(page.getByText('Online billing is currently unavailable.')).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('billing.png'), fullPage: true });
+  const popup = page.waitForEvent('popup');
+  await page.getByRole('link', { name: 'Join the waitlist' }).click();
+  await expect(await popup).toHaveURL('https://forms.gle/Pc9BjouMPQhyDkLcA');
+  await page.getByRole('button', { name: '+ Buy a week' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Buy week tokens' });
+  await dialog.getByRole('button', { name: 'Buy 2 weeks' }).click();
+  await expect(dialog.getByText('Coming soon')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('soon.png') });
+  await dialog.getByRole('button', { name: 'Got it' }).click();
+  await expect(dialog).toBeHidden();
+  expect(interest).toEqual([{ kind: 'premium_waitlist' }, { kind: 'week_tokens', quantity: 2 }]);
 });

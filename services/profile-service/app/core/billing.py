@@ -18,6 +18,13 @@ class StripeSettings:
         return f'{self.app_origin}/profile/billing'
 
 
+def payments_enabled() -> bool:
+    value = os.getenv('STRIPE_PAYMENTS_ENABLED', '').strip().lower() or 'true'
+    if value not in {'true', 'false'}:
+        raise RuntimeError('STRIPE_PAYMENTS_ENABLED must be true or false.')
+    return value == 'true'
+
+
 def stripe_settings(environment: str) -> StripeSettings | None:
     key, webhook, price, origin = (os.getenv(name, '').strip() for name in (
         'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_PREMIUM_PRICE_ID', 'STRIPE_APP_ORIGIN',

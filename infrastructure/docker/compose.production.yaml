@@ -66,6 +66,7 @@ services:
     <<: *api
     environment:
       APP_ENV: production
+      STRIPE_PAYMENTS_ENABLED: ${STRIPE_PAYMENTS_ENABLED:-false}
       OTP_HASH_SECRET: ${OTP_HASH_SECRET:?Set OTP_HASH_SECRET}
       SMTP_HOST: ${SMTP_HOST:?Set SMTP_HOST}
       SMTP_FROM: ${SMTP_FROM:?Set SMTP_FROM}

@@ -15,7 +15,7 @@ type Mode = 'google' | 'email' | 'local_test';
 export type Verification = { verification_required: true; challenge_id: string; masked_email: string; expires_at: string; resend_at: string };
 type Credentials = { name?: string; email?: string; password?: string; credential?: string };
 type Session = {
- mode: Mode | null; googleEnabled: boolean; developmentToolsEnabled: boolean; verification: Verification | null; token?: string; account: Account | null; profile: Profile | null; categories: Category[];
+ mode: Mode | null; googleEnabled: boolean; developmentToolsEnabled: boolean; paymentsEnabled?: boolean; verification: Verification | null; token?: string; account: Account | null; profile: Profile | null; categories: Category[];
  loading: boolean; configError: string; loadError: string; logoutError: string; sessionError: string; sessionChecking: boolean;
  beginAccess: (intent: 'login' | 'register') => Promise<Access>;
  completeAccess: (input: Credentials) => Promise<boolean>;
@@ -47,6 +47,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
  const [mode, setMode] = useState<Mode | null>(null);
  const [googleEnabled, setGoogleEnabled] = useState(false);
  const [developmentToolsEnabled, setDevelopmentToolsEnabled] = useState(false);
+ const [paymentsEnabled, setPaymentsEnabled] = useState(true);
  const [verification, setVerification] = useState<Verification | null>(null);
  const latestProfile = useRef<Profile | null>(null);
  const currentAccount = useRef<Account | null>(null);
@@ -196,13 +197,14 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
    try {
     const [options, auth] = await Promise.all([
      profileApi<Category[]>('/school-categories', { signal: controller.signal }),
-     profileApi<{ mode: Mode; google_enabled?: boolean; development_tools_enabled?: boolean }>('/auth-config', { signal: controller.signal }),
+     profileApi<{ mode: Mode; google_enabled?: boolean; development_tools_enabled?: boolean; payments_enabled?: boolean }>('/auth-config', { signal: controller.signal }),
     ]);
     if (controller.signal.aborted || id !== operation.current) return;
     if (process.env.NEXT_PUBLIC_ELO_PRODUCTION === '1' && (auth.mode === 'local_test' || auth.development_tools_enabled))
      throw new Error('Invalid account configuration.');
     if (!['google', 'email', 'local_test'].includes(auth.mode)) throw new Error('Invalid account configuration.');
     setCategories(options); setMode(auth.mode); setGoogleEnabled(auth.google_enabled === true); setDevelopmentToolsEnabled(auth.development_tools_enabled === true);
+    setPaymentsEnabled(auth.payments_enabled !== false);
     if (sessionStorage.getItem(PENDING)) { setLogoutError('Still signing you out. Try again, or sign in again.'); return; }
     let stored: { marker: string; epoch: string } | null;
     try { stored = JSON.parse(sessionStorage.getItem(SESSION) || 'null'); }
@@ -287,7 +289,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   const timer = expiry === null ? undefined : window.setTimeout(() => { if (activeToken.current === token) signOut(); }, Math.max(0, expiry));
   return () => { clearInterval(poll); if (timer !== undefined) clearTimeout(timer); };
  }, [token, account, signOut, validateSession]);
- return <Context.Provider value={{ mode, googleEnabled, developmentToolsEnabled, verification, token, account, profile, categories, loading, configError, loadError, logoutError, sessionError, sessionChecking, beginAccess, completeAccess, verifyEmail, resendVerification, cancelAccess, signOut, retryLogout, reload, retrySession, refreshSession, setProfile: acceptProfile }}>{children}</Context.Provider>;
+ return <Context.Provider value={{ mode, googleEnabled, developmentToolsEnabled, paymentsEnabled, verification, token, account, profile, categories, loading, configError, loadError, logoutError, sessionError, sessionChecking, beginAccess, completeAccess, verifyEmail, resendVerification, cancelAccess, signOut, retryLogout, reload, retrySession, refreshSession, setProfile: acceptProfile }}>{children}</Context.Provider>;
 }
 export function useProfile() {
  const session = useContext(Context); if (!session) throw new Error('ProfileProvider is required.'); return session;

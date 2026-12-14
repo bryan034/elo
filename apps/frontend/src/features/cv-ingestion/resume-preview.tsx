@@ -4,6 +4,7 @@ import { Icon } from '@/components/ui/icon';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { CardSkeleton, EmptyState, PageTitle } from '@/components/ui/workspace-ui';
 import { useProfile } from '@/features/profile/profile-provider';
+import { WaitlistLink } from '@/components/ui/waitlist-link';
 import { cvApi, CvApiError } from '@/lib/api/cv';
 import { CvDrafts, type DraftState } from './draft-state';
 import { ExtractedResults } from './extracted-results';
@@ -27,6 +28,7 @@ export function ResumePreview() {
  return token&&account?<ResumeWorkspace key={`${account.id}:${token}`} token={token} premium={account.account_type==='premium'}/>:null;
 }
 function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
+ const waitlist=useProfile().paymentsEnabled===false;
  const {confirm,dialog}=useConfirm();
  const leaving=useRef(false);
  const [drafts] = useState(() => new Map<symbol, DraftState>());
@@ -313,7 +315,7 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
   {premium?<p className="small">You can save up to {policy.max_saved_cvs} CVs{list?` (${list.cvs.length} saved)`:''}.</p>:<div className="cv-quota">
    <p><b>Free plan: {monthlyLimit===1?'1 CV upload':`${monthlyLimit} CV uploads`} per month.</b></p>
    {allowance&&<span className="cv-quota-meter" aria-hidden="true"><i style={{width:`${Math.min(100,Math.round(100*allowance.used/allowance.monthly_limit))}%`}}/></span>}
-   <p>{allowance?`${Math.min(allowance.used,allowance.monthly_limit)} of ${allowance.monthly_limit} used · resets ${resetsOn}. `:''}Deleting a CV doesn’t restore it. <button type="button" className="cv-quota-upgrade" aria-busy={upgrading} disabled={upgrading} onClick={()=>void upgrade()}>{upgrading?'Opening checkout…':'Upgrade to Premium'}</button> for more CVs.</p>
+   <p>{allowance?`${Math.min(allowance.used,allowance.monthly_limit)} of ${allowance.monthly_limit} used · resets ${resetsOn}. `:''}Deleting a CV doesn’t restore it. {waitlist?<WaitlistLink token={token} className="cv-quota-upgrade">Join the Premium waitlist ↗</WaitlistLink>:<button type="button" className="cv-quota-upgrade" aria-busy={upgrading} disabled={upgrading} onClick={()=>void upgrade()}>{upgrading?'Opening checkout…':'Upgrade to Premium'}</button>} for more CVs.</p>
    {upgradeError&&<p role="alert" className="cv-error">{upgradeError}</p>}
   </div>}
   {analysingCv&&<p className="cv-warning cv-analysing" role="status">Pip is analysing {analysingCv.display_name??analysingCv.file_name}. You can upload another CV once it reaches review.</p>}
