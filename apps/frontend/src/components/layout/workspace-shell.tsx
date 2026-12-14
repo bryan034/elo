@@ -90,7 +90,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     </WorkspaceLink>
    <button type="button" className="btn ghost sm" onClick={signOut}>Sign out</button></div>
   </aside>
-  <main id="main-content" tabIndex={-1}><DevTools/>{children}</main>
+  <main id="main-content" tabIndex={-1}>{process.env.NEXT_PUBLIC_ELO_PRODUCTION !== '1' && <DevTools/>}{children}</main>
   <nav className="workspace-tabbar" hidden={locked || chatRoute} aria-label="Main sections"><NavLinks pathname={pathname} items={nav} activity={goalActivity} compact/></nav>
  </div>;
 }

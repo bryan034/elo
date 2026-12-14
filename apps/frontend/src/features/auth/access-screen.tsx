@@ -10,7 +10,7 @@ import { ApiError, profileApi } from '@/lib/api/profile';
 import { GoogleSignIn } from '@/lib/auth/google-sign-in';
 import { errorText } from '@/lib/errors';
 import { meetsPasswordRules, PasswordRules } from './password-rules';
-const HANDOFF = 'elo.access-email';
+let pendingEmail: { email: string; destination: string; expires: number } | null = null;
 export function AccessFrame({ children, entry = false }: { children: ReactNode; entry?: boolean }) {
  return <div className={`access-page${entry ? ' access-entry' : ''}`}>
   <a href="#access-content" className="skip-link">Skip to content</a>
@@ -45,10 +45,11 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
  const [newHere, setNewHere] = useState<'email' | 'google' | null>(null); const [accountExists, setAccountExists] = useState(false); const passwordInput = useRef<HTMLInputElement>(null);
  useEffect(() => {
   if (pathname!==accessPath) return;
-  const handoff = sessionStorage.getItem(HANDOFF);
-  if (handoff === null) return;
-  sessionStorage.removeItem(HANDOFF); setEmail(handoff);
-  if (intent === 'register') setNewHere(handoff ? 'email' : 'google');
+  const handoff = pendingEmail;
+  pendingEmail = null;
+  if (!handoff || handoff.destination !== accessPath || handoff.expires <= Date.now()) return;
+  setEmail(handoff.email);
+  if (intent === 'register') setNewHere(handoff.email ? 'email' : 'google');
  }, [intent, pathname, accessPath]);
  const formShown = !loading && !!mode && !configError && !account && !verification;
  useEffect(() => { if (formShown && newHere === 'email') passwordInput.current?.focus(); }, [formShown, newHere]);
@@ -56,7 +57,7 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
   if (pathname!==accessPath || account || !mode || configError) return;
   let active = true; setNonce(''); setError(''); setAccountExists(false);
   beginAccess(intent).then(access => { if (active) setNonce(access.nonce); }).catch(e => { if (active) setError(e.message); });
-  if (mode === 'local_test' && intent === 'login') profileApi<{ id: string; name: string; email: string }[]>('/auth/local-accounts').then(list => { if (active) setAccounts(list); }).catch(e => { if (active) setError(e.message); });
+  if (process.env.NEXT_PUBLIC_ELO_PRODUCTION !== '1' && mode === 'local_test' && intent === 'login') profileApi<{ id: string; name: string; email: string }[]>('/auth/local-accounts').then(list => { if (active) setAccounts(list); }).catch(e => { if (active) setError(e.message); });
   return () => { active = false; cancelAccess(); };
  }, [mode, configError, intent, beginAccess, cancelAccess, revision, account, pathname, accessPath]);
  useEffect(() => { if (pathname===accessPath && account && profile && !loading) router.replace(profile.onboarding_complete ? '/dashboard' : '/onboarding'); }, [account, profile, loading, pathname, accessPath, router]);
@@ -75,7 +76,7 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
   } catch (e) {
    const status = e instanceof ApiError ? e.status : 0;
    if (intent === 'login' && status === 404) {
-    sessionStorage.setItem(HANDOFF, credential ? '' : email); cancelAccess(); router.push('/register');
+    pendingEmail = { email: credential ? '' : email, destination: '/register', expires: Date.now() + 60_000 }; cancelAccess(); router.push('/register');
    } else if (status === 401 && !credential) setError('Wrong email address or password.');
    else if (status === 401 || status === 409) { setError((e as ApiError).message); setAccountExists(/already exists/i.test((e as ApiError).message)); }
    else setError(errorText(e, 'That didn’t go through. Try again.'));
@@ -85,16 +86,16 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
  function submit(event: FormEvent) { event.preventDefault(); void finish(); }
  return <AccessFrame>{intent === 'login' && <WavingPip className="access-card-pip"/>}<p className="k">{verification ? 'Check your inbox' : intent === 'register' ? 'Your first step' : 'Welcome back'}</p><h2>{verification ? 'Verify your email.' : intent === 'register' ? 'Create your account.' : 'Good to see you again.'}</h2><p className="muted">{verification ? 'One small step to make this account yours.' : intent === 'register' ? 'A fresh start for your next career move.' : 'Your next chapter is right where you left it.'}</p><AccessStatus/>
  {account ? <><p role="status">{loadError || 'Opening your workspace…'}</p>{loadError && <button className="btn ghost" onClick={reload}>Retry profile</button>}<button className="btn ghost" onClick={signOut}>Sign out</button></> : verification ? <VerificationForm/> : loading || !mode ? <p role="status">Checking account access…</p> : !configError && <>
- {mode === 'local_test' && <p className="access-note">Development mode · use a test email and password. Verification messages appear in your local test inbox.</p>}
+ {process.env.NEXT_PUBLIC_ELO_PRODUCTION !== '1' && mode === 'local_test' && <p className="access-note">Development mode · use a test email and password. Verification messages appear in your local test inbox.</p>}
  {!nonce && !error && <p role="status">Preparing secure access…</p>}
  {newHere && <p className="access-new" role="status"><strong>You’re new here.</strong> {newHere === 'google' ? 'No account uses that Google address yet. Choose Continue with Google again to create one.' : 'No account uses this email yet. Choose a password to create one.'}</p>}
  <form onSubmit={submit} className="access-form">
  {intent === 'register' && <><label htmlFor="account-name">Display name (optional)</label><input id="account-name" autoComplete="nickname" maxLength={80} value={name} onChange={e => setName(e.target.value)} disabled={busy}/></>}
- {mode === 'local_test' && intent === 'login' && accounts.length > 0 && <><label htmlFor="local-account">Choose your development account (optional)</label><select id="local-account" value="" disabled={busy} onChange={e => { const choice=accounts.find(a=>a.id===e.target.value); if(choice) setEmail(choice.email); }}><option value="">Prefill an email</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.name} · {a.email}</option>)}</select></>}
+ {process.env.NEXT_PUBLIC_ELO_PRODUCTION !== '1' && mode === 'local_test' && intent === 'login' && accounts.length > 0 && <><label htmlFor="local-account">Choose your development account (optional)</label><select id="local-account" value="" disabled={busy} onChange={e => { const choice=accounts.find(a=>a.id===e.target.value); if(choice) setEmail(choice.email); }}><option value="">Prefill an email</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.name} · {a.email}</option>)}</select></>}
  <label htmlFor="account-email">Email address</label><input id="account-email" type="email" autoComplete="email" maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} required disabled={busy}/>
  <label htmlFor="account-password">Password</label><input ref={passwordInput} id="account-password" type="password" autoComplete={intent === 'register' ? 'new-password' : 'current-password'} minLength={8} maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} required disabled={busy}/>
  {intent === 'register' && <><p className="small">We’ll email you a verification code. Your password needs:</p><PasswordRules password={password}/></>}
- {error && <div role="alert"><p className="error">{error}</p>{accountExists && <Link className="text-link small" href="/login" onClick={() => { sessionStorage.setItem(HANDOFF, email); cancelAccess(); }}>Sign in instead</Link>}{!nonce && <button type="button" className="btn ghost sm" onClick={() => setRevision(n => n + 1)}>Try again</button>}</div>}
+ {error && <div role="alert"><p className="error">{error}</p>{accountExists && <Link className="text-link small" href="/login" onClick={() => { pendingEmail = { email, destination: '/login', expires: Date.now() + 60_000 }; cancelAccess(); }}>Sign in instead</Link>}{!nonce && <button type="button" className="btn ghost sm" onClick={() => setRevision(n => n + 1)}>Try again</button>}</div>}
  <button className="btn pri" disabled={busy || !nonce || !email || password.length < 8 || (intent === 'register' && !meetsPasswordRules(password))}>{busy ? 'Please wait…' : intent === 'register' ? 'Create account' : 'Sign in'}</button></form>
  {googleEnabled && nonce && <div className="access-google"><p className="small">Or continue with Google</p><GoogleSignIn key={nonce} nonce={nonce} onCredential={credential => { void finish(credential); }}/></div>}
  {intent === 'login' && <Link className="text-link small" href="/forgot-password">Forgot password?</Link>}

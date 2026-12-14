@@ -46,8 +46,9 @@ def verify(base):
 
     for attempt in range(30):
         try:
-            request('/api/v1/profile', {})
-            break
+            if request('/api/v1/profile', {}) == 401:
+                break
+            time.sleep(0.2)
         except (OSError, TimeoutError):
             if attempt == 29:
                 raise
@@ -83,6 +84,33 @@ def verify(base):
     assert request('/internal/v1/private', {**browser, **cookie}) == 404
 
 
+def verify_edge(base):
+    for path, status in [
+        ('/api/v1/profile', 401),
+        ('/api/v1/profile/auth/local-accounts', 404),
+        ('/api/v1/profile/dev/account-type', 404),
+        ('/api/v1/career/dev/reset', 404),
+    ]:
+        for attempt in range(30):
+            try:
+                urlopen(base + path, timeout=3)
+            except HTTPError as response:
+                assert response.code == status, (path, response.code)
+                assert response.headers.get('Cache-Control') == 'private, no-store'
+                assert response.headers.get('Strict-Transport-Security') == 'max-age=86400'
+                assert 'Server' not in response.headers
+                break
+            except (OSError, TimeoutError):
+                if attempt == 29:
+                    raise
+                time.sleep(0.2)
+            else:
+                raise AssertionError(path)
+    with urlopen(Request(base + '/api/v1/profile', headers={'Authorization': 'Bearer ' + CREDENTIAL}), timeout=3) as response:
+        assert response.status == 200
+        assert response.headers.get_all('Cache-Control') == ['private, no-store']
+
+
 def main():
     name = 'elo-security-' + uuid4().hex[:10]
     network = name + '-network'
@@ -98,12 +126,18 @@ def main():
             docker('run', '-d', '--rm', '--name', upstream, '--network', network, *aliases,
                    '--network-alias', 'frontend', '-v', f'{server}:/server.py:ro', 'python:3.12-slim', 'python', '/server.py')
             containers.append(upstream)
-            docker('run', '-d', '--rm', '--name', gateway, '--network', network, '-p', '127.0.0.1::80',
+            docker('run', '-d', '--rm', '--name', gateway, '--network', network, '--network-alias', 'gateway', '-p', '127.0.0.1::80',
                    '-v', f'{ROOT / "infrastructure/gateway/nginx.conf"}:/etc/nginx/nginx.conf:ro', 'nginx:alpine')
             containers.append(gateway)
             port = docker('port', gateway, '80').split(':')[-1]
             verify('http://127.0.0.1:' + port)
-            print('Passed browser authentication, billing webhook forwarding, body limit and private-route checks.')
+            edge = name + '-edge'
+            docker('run', '-d', '--rm', '--name', edge, '--network', network, '-p', '127.0.0.1::80',
+                   '-e', 'ELO_DOMAIN=:80', '-v', f'{ROOT / "infrastructure/gateway/Caddyfile"}:/etc/caddy/Caddyfile:ro',
+                   'caddy:2-alpine')
+            containers.append(edge)
+            verify_edge('http://127.0.0.1:' + docker('port', edge, '80').split(':')[-1])
+            print('Passed browser authentication, billing webhook, body limit, private route and edge checks.')
     finally:
         for container in reversed(containers):
             subprocess.run(['docker', 'rm', '-f', container], capture_output=True, check=False)

@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useProfile } from '@/features/profile/profile-provider';
-import { forgetApplyVisits } from '@/features/jobs/application-check';
+import { forgetApplyVisits } from '@/features/jobs/visit-storage';
 import { forgetExtraction } from '@/features/career/pending-extraction';
 import { loadSample, resetWorkspace, switchAccountType, type AccountType, type ResetPrefix, type SampleStage } from '@/lib/api/dev-tools';
 const PLAN_LABEL: Record<AccountType, string> = { free: 'Free', premium: 'Premium' };

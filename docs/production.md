@@ -45,6 +45,19 @@ Edit that file privately on the server. Keep the development file on your Mac as
 | `SOCIALS_OPERATOR_ACCOUNT_IDS` | Leave blank unless running the pilot. Use only verified production account IDs for approved operators. |
 | Calendar and Stripe | Leave their optional secrets blank until configured below. |
 
+### Browser data
+
+The production override sets the fixed build flag `NEXT_PUBLIC_ELO_PRODUCTION=1`. The frontend
+accepts only this flag and the public Google client ID as build arguments. The deployment check
+rejects frontend secrets, runtime environment overrides and additional build arguments. The image
+build checks public assets and static chunks for source maps, development API calls and common
+credential formats. This pattern check cannot detect every secret. Keep private data out of those files.
+
+The production edge sends one day of HTTPS enforcement for the current hostname, disables API
+response storage and blocks development API calls. Keep TLS active. After deployment, confirm
+`Strict-Transport-Security: max-age=86400` over HTTPS and `Cache-Control: private, no-store` on
+API responses. Existing tabs need a reload to pick up the cleanup of previously stored drafts.
+
 ### Google sign-in and optional Calendar
 
 1. Create a separate production project in [Google Auth Platform](https://console.cloud.google.com/auth/overview). Set branding, support email, authorised domain, home page and privacy policy. Choose the audience, add testers during testing and publish for external users when ready. Check [verification requirements](https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification) for requested scopes.

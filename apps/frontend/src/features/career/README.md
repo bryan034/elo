@@ -190,11 +190,12 @@ Refine goal and Set a new goal): **Skills needed** (`/career-goal`), **Interview
   A citation chip expands the list if needed, scrolls to its source and briefly highlights it.
 
 As soon as **Extract career goal** is pressed, Career Goal (`career-goal.tsx`) replaces the form
-with the dark **Skills needed** card. The card uses the task list returned by the async JD operation. If extraction fails, the card keeps completed work visible and offers a retry with the same draft. The user can leave while extraction runs. The leave-page warning is skipped, and the tab keeps the request body and idempotency key in `sessionStorage` (account-scoped, two-hour
-expiry, cleared on success, failure or **← Career Goal**). Returning to Career Goal reopens the
-processing screen and reconnects to the same operation with that key, then opens the goal
-conversation once it finishes. A new tab or another browser does not reconnect; the goal still
-saves server-side. Once saved, the goal conversation
+with the dark **Skills needed** card. The card uses the task list returned by the async JD operation. The draft and idempotency key stay in memory for navigation and retries.
+After the service accepts a request, the tab stores only the account ID, operation ID and start time
+in `sessionStorage` for up to two hours. Returning to Career Goal polls the accepted operation and
+opens the conversation on success. Reloading before acceptance loses the draft. If a request fails
+after a full reload, check the saved goal before re-entering the description. Signing out clears
+the pending operation reference. Once saved, the goal conversation
 (`job-review-chat.tsx`) shows the same screen while the role is researched and the summary is
 prepared, then the evaluation progress screen. These full-screen states belong to setup runs only: a JD
 import in this session (or `?source=jd`), research still running when the page opens, and failed setup

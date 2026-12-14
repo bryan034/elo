@@ -1,4 +1,5 @@
 "use client";
+import { visitKey } from './visit-storage';
 import {useEffect,useState} from 'react';
 import {useProfile} from '@/features/profile/profile-provider';
 import {JobsError,saveApplication,updateApplication,type Posting} from '@/lib/api/jobs';
@@ -8,24 +9,21 @@ const VISITED='elo:job-apply-visit';
 const MAX_VISITS=20;
 
 type Visit={id:string;title:string;company:string};
-const storageKey=(accountId:string)=>`elo.job-apply-visits.${accountId}`;
 const isVisit=(value:Visit)=>typeof value?.id==='string'&&typeof value?.title==='string'&&typeof value?.company==='string';
 
 function readVisits(accountId:string):Visit[]{
  try{
-  const value=JSON.parse(localStorage.getItem(storageKey(accountId))||'[]');
+  const value=JSON.parse(sessionStorage.getItem(visitKey(accountId))||'[]');
   return Array.isArray(value)?value.filter(isVisit):[];
  }catch{return [];}
 }
 function writeVisits(accountId:string,visits:Visit[]){
  try{
-  if(visits.length)localStorage.setItem(storageKey(accountId),JSON.stringify(visits));
-  else localStorage.removeItem(storageKey(accountId));
+  if(visits.length)sessionStorage.setItem(visitKey(accountId),JSON.stringify(visits));
+  else sessionStorage.removeItem(visitKey(accountId));
  }catch{}
 }
 const adding=(visits:Visit[],visit:Visit)=>[...visits.filter(other=>other.id!==visit.id),visit].slice(-MAX_VISITS);
-
-export function forgetApplyVisits(accountId:string){writeVisits(accountId,[]);}
 
 export function noteApplyVisit(accountId:string,{id,title,company}:Posting){
  const visit={id,title,company};
@@ -47,11 +45,10 @@ function Check({accountId,token}:{accountId:string;token:string}){
   setVisits(readVisits(accountId));
   const visited=(event:Event)=>{setVisits(current=>adding(current,(event as CustomEvent<Visit>).detail));setAway(true);};
   const returned=()=>{if(document.visibilityState==='visible')setAway(false);};
-  const otherTab=(event:StorageEvent)=>{if(event.key===storageKey(accountId))setVisits(readVisits(accountId));};
-  window.addEventListener(VISITED,visited);window.addEventListener('focus',returned);window.addEventListener('storage',otherTab);
+  window.addEventListener(VISITED,visited);window.addEventListener('focus',returned);
   document.addEventListener('visibilitychange',returned);
   return ()=>{
-   window.removeEventListener(VISITED,visited);window.removeEventListener('focus',returned);window.removeEventListener('storage',otherTab);
+   window.removeEventListener(VISITED,visited);window.removeEventListener('focus',returned);
    document.removeEventListener('visibilitychange',returned);
   };
  },[accountId]);

@@ -9,7 +9,7 @@ import { useProfile } from '@/features/profile/profile-provider';
 import { ApiError } from '@/lib/api/profile';
 import { CareerApiError, importCareer, type CareerPreview, type CareerWorkspace } from '@/lib/api/career';
 import { careerOperation } from '@/lib/api/career-operation';
-import { PENDING_EXTRACTION, forgetExtraction } from './pending-extraction';
+import { pendingExtraction, rememberExtraction, trackExtraction, forgetExtraction } from './pending-extraction';
 import { errorText } from '@/lib/errors';
 import { CareerSetupPage, CareerSetupProgress } from './career-setup-progress';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -40,30 +40,18 @@ const flags = ():Record<Method,boolean> => ({text:false,url:false,document:false
 const messages = ():Record<Method,string> => ({text:'',url:'',document:''});
 const empty = (): Record<Method,Draft> => ({text:{text:''},url:{text:''},document:{text:''}});
 
-const PENDING_TTL=2*60*60*1000;
-type PendingExtraction={owner:string;body:string;key:string;method:Method;draft:Draft;at:number};
-export function pendingExtraction(owner:string):PendingExtraction|null{
- try{
-  const value=JSON.parse(window.sessionStorage.getItem(PENDING_EXTRACTION)||'null') as PendingExtraction|null;
-  if(value&&value.owner===owner&&Date.now()-value.at<PENDING_TTL&&typeof value.body==='string'&&typeof value.key==='string'&&methods.some(m=>m.id===value.method)&&typeof value.draft?.text==='string')return value;
-  if(value)forgetExtraction();
- }catch{}
- return null;
-}
-function rememberExtraction(value:PendingExtraction){try{window.sessionStorage.setItem(PENDING_EXTRACTION,JSON.stringify(value));}catch{}}
-
 export function CareerGoal({replacing=false}:{replacing?:boolean}={}) {
  const {confirm,dialog}=useConfirm();
  const { token, account } = useProfile(); const owner=account?.id||'';
  const router=useRouter();const {jd,chooseJD}=useCareerSession();
  const [resume]=useState(()=>typeof window!=='undefined'?pendingExtraction(owner):null);
- const [method,setMethod] = useState<Method>(()=>resume?resume.method:typeof window!=='undefined'&&new URLSearchParams(window.location.search).has('job_url')?'url':'text');
- const [drafts,setDrafts] = useState(()=>{const values=empty();if(jd)values.text={text:jd.text};if(resume)values[resume.method]=resume.draft;return values;});
+ const [method,setMethod] = useState<Method>(()=>resume?.input?.method??(typeof window!=='undefined'&&new URLSearchParams(window.location.search).has('job_url')?'url':'text'));
+ const [drafts,setDrafts] = useState(()=>{const values=empty();if(jd)values.text={text:jd.text};if(resume?.input)values[resume.input.method]=resume.input.draft;return values;});
  const [url,setUrl] = useState(()=>typeof window!=='undefined'?new URLSearchParams(window.location.search).get('job_url')||'':''); const [file,setFile] = useState<File>();
  const [errors,setErrors] = useState(messages),[importing,setImporting] = useState(flags),[ready,setReady] = useState(flags);
  const [extracting,setExtracting]=useState(Boolean(resume)),[extractError,setExtractError]=useState('');
  const [tasks,setTasks]=useState<ProgressTask[]>([]);
- const extractController=useRef<AbortController|null>(null),extractKey=useRef<{body:string;key:string}|null>(resume&&{body:resume.body,key:resume.key});
+ const extractController=useRef<AbortController|null>(null),extractKey=useRef<{body:string;key:string}|null>(resume?.input?{body:resume.input.body,key:resume.key}:null);
  const controllers = useRef<Record<Method,AbortController|null>>({text:null,url:null,document:null}),requests = useRef<Record<Method,number>>({text:0,url:0,document:0}),activeMethod = useRef(method); const input = useRef<HTMLInputElement>(null);
  activeMethod.current=method;
  const active = methods.find(m=>m.id===method)!; const draft=drafts[method];
@@ -72,7 +60,7 @@ export function CareerGoal({replacing=false}:{replacing?:boolean}={}) {
  const hasWork=Boolean(url||file||Object.values(drafts).some(d=>d.text));
  const work = useRef(hasWork); work.current=hasWork&&!extracting;
  useEffect(()=>()=>{for(const id of ['url','document'] as const){requests.current[id]++;controllers.current[id]?.abort();}extractController.current?.abort();},[]);
- useEffect(()=>{if(resume&&token)void runExtraction(resume.body);},[token]);
+ useEffect(()=>{if(resume&&token)void runExtraction(resume.key,resume.input?.body,resume.operationId);},[token]);
  useEffect(()=>{
   function unload(event:BeforeUnloadEvent){if(work.current){event.preventDefault();event.returnValue='';}}
   function link(event:MouseEvent){
@@ -122,18 +110,29 @@ export function CareerGoal({replacing=false}:{replacing?:boolean}={}) {
   if(!token||extracting||!draft.text.trim()||tooLong)return;
   const body=JSON.stringify({text:draft.text,source_url:draft.preview?.source_url||null,source_kind:method});
   if(extractKey.current?.body!==body)extractKey.current={body,key:crypto.randomUUID()};
-  rememberExtraction({owner,body,key:extractKey.current.key,method,draft,at:Date.now()});
-  await runExtraction(body);
+  rememberExtraction(owner,extractKey.current.key,{body,method,draft});
+  await runExtraction(extractKey.current.key,body);
  }
- async function runExtraction(body:string){
-  if(!token||!extractKey.current)return;
+ async function runExtraction(key:string,body?:string,operationId?:string){
+  if(!token)return;
   extractController.current?.abort();const abort=new AbortController();extractController.current=abort;
   setExtracting(true);setExtractError('');setTasks([]);
   try{
-   await careerOperation<CareerWorkspace>('/workspace/jd',token,{signal:abort.signal,method:'POST',headers:{'Idempotency-Key':extractKey.current.key},body},job=>setTasks(job.tasks||[]));
+   const options = operationId ? {signal:abort.signal} : {signal:abort.signal,method:'POST',headers:{'Idempotency-Key':key},body};
+   await careerOperation<CareerWorkspace>('/workspace/jd',token,options,job=>{
+    if(abort.signal.aborted)return;
+    trackExtraction(key,job.operation_id);
+    setTasks(job.tasks||[]);
+   },operationId);
    if(abort.signal.aborted)return;
-   forgetExtraction();chooseJD(null);router.push('/career-goal/chat?source=jd');
-  }catch(cause){if(!abort.signal.aborted){forgetExtraction();setTasks(cause instanceof CareerApiError?cause.tasks||[]:[]);setExtractError(errorText(cause,'We couldn’t read a career goal from this description. Try again.'));}}
+   forgetExtraction(key);chooseJD(null);router.push('/career-goal/chat?source=jd');
+  }catch(cause){
+   if(abort.signal.aborted)return;
+   forgetExtraction(key);
+   setTasks(body&&cause instanceof CareerApiError?cause.tasks||[]:[]);
+   setExtractError(body ? errorText(cause,'We couldn’t read a career goal from this description. Try again.')
+    : 'We couldn’t reconnect. Check your career goal before submitting the description again.');
+  }
   finally{if(!abort.signal.aborted)setExtracting(false);}
  }
  async function clear(){

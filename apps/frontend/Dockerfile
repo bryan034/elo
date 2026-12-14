@@ -17,8 +17,11 @@ CMD ["npm", "run", "dev", "--workspace", "apps/frontend", "--", "--hostname", "0
 FROM dependencies AS build
 COPY apps/frontend apps/frontend
 ARG NEXT_PUBLIC_GOOGLE_CLIENT_ID
+ARG NEXT_PUBLIC_ELO_PRODUCTION
 ENV NEXT_PUBLIC_GOOGLE_CLIENT_ID=$NEXT_PUBLIC_GOOGLE_CLIENT_ID NEXT_TELEMETRY_DISABLED=1
-RUN npm run build --workspace apps/frontend && npm prune --omit=dev
+RUN npm run build --workspace apps/frontend \
+    && if [ "$NEXT_PUBLIC_ELO_PRODUCTION" = "1" ]; then (cd apps/frontend && node scripts/check-browser-build.mjs); fi \
+    && npm prune --omit=dev
 
 FROM node:24.22.3-bookworm-slim AS production
 WORKDIR /repo

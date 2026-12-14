@@ -2,7 +2,7 @@
 
 NGINX routes pages to Next.js and public API paths to the owning services. It translates browser cookies and tab markers into API credentials and blocks private routes. Development publishes NGINX on loopback.
 
-The [production override](../../docs/production.md) publishes only Caddy. Its dedicated ingress network connects to NGINX. Caddy terminates HTTPS and replaces incoming forwarding headers. NGINX trusts only the edge container for the client address used by per-IP limits. Restart the gateway after replacing the edge or application containers to refresh resolved addresses.
+The [production override](../../docs/production.md) publishes only Caddy. Its dedicated ingress network connects to NGINX. Caddy terminates HTTPS, sets host-only HSTS for one day, returns private, non-cacheable API responses, blocks development routes and replaces incoming forwarding headers. NGINX trusts only the edge container for the client address used by per-IP limits. Restart the gateway after replacing the edge or application containers to refresh resolved addresses.
 
 The active config forwards `/_next/hmr` and `/_next/webpack-hmr` WebSocket upgrades to Next.js for
 the opt-in [Docker development setup](../docker/README.md#hot-reload-during-development).
@@ -49,6 +49,6 @@ python3.12 infrastructure/testing/gateway_browser_session_smoke.py
 ```
 
 This uses disposable Docker resources with synthetic upstreams and removes them on
-exit. It needs Docker plus the `nginx:alpine` and `python:3.12-slim` images.
+exit. It verifies the Caddy response headers and development route restrictions over an isolated HTTP listener. It needs Docker plus the `caddy:2-alpine`, `nginx:alpine` and `python:3.12-slim` images.
 
 The gateway limits account access to three requests per second per IP. Password recovery allows three requests per minute. Career imports and CV uploads each allow two requests per minute in their own buckets. The gateway allows a short burst in each bucket and returns HTTP 429 when a request exceeds it.
