@@ -13,25 +13,29 @@ skinparam databaseBackgroundColor #EFF6FA
 
 actor "User browser" as Browser
 cloud "Model APIs\nOpenAI Python SDK, OpenRouter defaults\nIndependent service settings" as Models
-cloud "Public research\nOpenAI Responses API\nnative web_search, GPT-6 Luna" as Research
+cloud "Public research\nOpenAI Responses API\nnative web search" as Research
+cloud "OpenAI Decisions API\nOptional routing and input checks" as Decisions
+cloud "Public job pages and posting APIs" as Postings
+cloud "Google Calendar" as Google
+cloud "Public iCloud calendar feeds" as Apple
 cloud "Live employer job boards\nGreenhouse / Lever / Ashby" as Boards
 cloud "Google sign-in (optional)\nSMTP email provider" as Identity
 cloud "Stripe\nCheckout and customer portal" as Stripe
 
 node "Docker Compose — elo-profile (local) or elo-production" {
-  node "Caddy (production only)\nPublic IPv4 TCP 80 and 443" as Edge
-  node "NGINX gateway\nLocal only 127.0.0.1:${GATEWAY_PORT:-8080}\nJoins web and backend networks" as Gateway
+  node "Caddy (production only)\ningress network · TCP 80 and 443" as Edge
+  node "NGINX gateway\nLocal binding 127.0.0.1:${GATEWAY_PORT:-8080}\nJoins web and backend networks" as Gateway
   package "web network" {
     node "Next.js frontend\nReact / TypeScript\nPage routes and assets" as Web
   }
   package "backend network — service-to-service HTTP" {
-    node "Profile\n/api/v1/profile\nAccounts, Premium access, extra weeks, background and declarations" as Profile
+    node "Profile\n/api/v1/profile\nAccounts, billing and week tokens\nBackground and skill declarations" as Profile
     node "CV\n/api/v1/cv\nEvidence, extraction, review and conversations" as CV
-    node "Career\n/api/v1/career\nCanonical goal, discovery and public research" as Career
+    node "Career\n/api/v1/career\nGoal, discovery, research and Pip" as Career
     node "Assessment\n/api/v1/assessments\nEvaluations and roadmap closing plans" as Assessment
     node "Roadmap\n/api/v1/roadmaps\nAdviser, plans, sessions and progress\nOwner-scoped plan visibility" as Roadmap
     node "Jobs\n/api/v1/jobs\nLive search and self-reported applications" as Jobs
-    node "Socials\n/api/v1/socials\nApplications, expert chats and pilot credits" as Socials
+    node "Socials\n/api/v1/socials\nExpert listings, connections and messages\nBookings, credits and reports" as Socials
     node "Dashboard\n/api/v1/dashboard\nStateless progress aggregation" as Dashboard
   }
   package "database network — internal: true" {
@@ -42,16 +46,18 @@ node "Docker Compose — elo-profile (local) or elo-production" {
       database "elo_assessment\nAssessment-owned" as AssessmentDB
       database "elo_roadmap\nRoadmap-owned" as RoadmapDB
       database "elo_jobs\nJobs-owned application snapshots" as JobsDB
-      database "elo_socials\nApplications, listings, bookmarks, connections, messages, schedules, wallets and reports" as SocialsDB
+      database "elo_socials\nSocials-owned" as SocialsDB
     }
-    node "One-shot database initialisers\nmongodb-career-init\nmongodb-planning-init\nmongodb-jobs-init\nmongodb-socials-init" as Init
+    node "One-shot database initialisers\nmongodb-career-init (Career + CV)\nmongodb-planning-init (Assessment + Roadmap)\nmongodb-jobs-init\nmongodb-socials-init" as Init
   }
+  artifact "certificates + caddy_config\nProduction only" as CaddyData
   artifact "profile_data\nPersistent MongoDB files" as Data
 }
 
 Browser --> Gateway : Local HTTP
 Browser --> Edge : Production HTTPS
-Edge --> Gateway : Private ingress
+Edge --> Gateway : HTTP over ingress
+Edge --> CaddyData
 Browser --> Stripe : Hosted Checkout and customer portal
 Stripe --> Edge : Signed production billing webhooks
 Gateway --> Web : Non-API routes
@@ -68,47 +74,32 @@ Profile --> ProfileDB
 CV --> CVDB
 Career --> CareerDB
 Assessment --> AssessmentDB
-cloud "Google Calendar and iCloud public feeds" as Calendars
-Roadmap --> Calendars : Optional busy reads and linked session updates
 Roadmap --> RoadmapDB
-Assessment --> Career : Goal expectations, interview research and interview-prep suggestions
-Roadmap --> Assessment : Evaluation freshness, internal closing plans and completed task skill points
-Roadmap --> Profile : Session, planning inputs, practice evidence and paid week spends
-Profile --> Assessment : Legacy input-change acknowledgement
-CV --> Assessment : Legacy input-change acknowledgement
-Career --> Assessment : Legacy input-change acknowledgement
-Career --> Roadmap : Pip helper roadmap read, task actions, task curation and adviser messages
-Career --> Jobs : Pip helper applications read and status actions
 Jobs --> JobsDB
-Socials --> Profile : Session, onboarding, private work email verification
-Socials --> Career : Goal skills, role and field
 Socials --> SocialsDB
 Init --> Mongo : Bootstrap service users / databases
 Mongo --> Data
 CV --> Models
 Career --> Models
 Assessment --> Models
-Roadmap --> Models : Adviser, generation and optional OpenAI Decisions checks
+Roadmap --> Models
+CV --> Decisions : Interview input
+Career --> Decisions : Pip routing
+Roadmap --> Decisions : Adviser routing
+Roadmap --> Google : Busy times and optional session sync
+Roadmap --> Apple : Read busy times
+Career --> Postings : URL imports
 Career --> Research
 Jobs --> Boards
 Profile --> Identity
 Profile --> Stripe : Checkout, portal and subscriptions API
 
 legend bottom
-  Source: compose.yaml, gateway/nginx.conf and service implementations.
-  Service HTTP dependencies: service-api-dependencies.mmd.
-  Home calls domain APIs; it does not use the Dashboard aggregation API.
-  Each data owner has a separate database and credentials; foreign reads use HTTP.
-  Dashboard has no database. MongoDB Atlas remains a production proposal.
-  Profile bootstrap uses MongoDB's init-profile.js mount.
-  CV persists parsed extraction state in cv_extraction_states for restart recovery.
-  Roadmap outline/week state is nested in workspaces.planner.
-  Gateway rejects /internal/ and unknown /api/ paths.
-  Review is a scaffold: no ASGI app, Compose service or gateway route.
-  Jobs builds external search links for the browser; the server does not fetch those sites.
-  Public listings remain transient; saved application snapshots are private.
-  Synthetic tests do not establish live-model quality or deployed readiness.
-  Collection / embedded schemas: sibling mongodb_*.mmd files.
-  Historical PostgreSQL reference: reference/dockerised-mvp.puml (unchanged).
+  Local HTTP goes to NGINX. Production publishes only Caddy.
+  NGINX blocks /internal/ and unknown /api/ paths.
+  Seven services join both backend and database networks. Dashboard joins backend only.
+  MongoDB runs init-profile.js on first startup. Other databases use one-shot initialisers.
+  Production UI disables new Google Calendar connections. Existing links can still sync.
+  See service-api-dependencies.mmd for HTTP calls between services.
 endlegend
 @enduml

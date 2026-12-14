@@ -1,4 +1,4 @@
-flowchart LR
+flowchart TB
     Profile[Profile]
     CV[CV]
     Career[Career]
@@ -6,26 +6,30 @@ flowchart LR
     Roadmap[Roadmap]
     Jobs[Jobs]
     Socials[Socials]
-    Dashboard[Dashboard API]
+    Dashboard["Dashboard API<br/>(stateless)"]
 
-    Profile -->|Validate matched CV item, version and skill evidence| CV
-    CV -->|Session, manual evidence and confirmed additions| Profile
-    CV -->|Exact confirmed goal and selection revision| Career
+    Profile -->|Validate matched evidence| CV
+    CV -->|Session and declarations<br/>Save skill additions| Profile
+    CV -->|Confirmed goal and selection| Career
     Career -->|Session and onboarding| Profile
-    Career -->|Saved CV evidence and versions| CV
-    Profile -->|Evaluation inputs changed| Assessment
-    CV -->|Evaluation inputs changed| Assessment
-    Career -->|Evaluation inputs changed| Assessment
-    Assessment -->|Session, background and declarations| Profile
-    Assessment -->|Selected evidence and versions| CV
-    Assessment -->|Goal expectations, interview research and interview-prep suggestions| Career
-    Roadmap -->|Session, planning inputs, confirmed practice evidence writes and paid week spends| Profile
-    Roadmap -->|Evaluation, context, freshness, internal roadmap Assessment and completed task skill points| Assessment
-    Jobs -->|Session; declarations for recommended ranking| Profile
-    Jobs -->|Current goal for recommended ranking only| Career
-    Jobs -->|Selected CV skills for recommended ranking only| CV
-    Socials -->|Session, onboarding and private work email codes| Profile
-    Socials -->|Current goal skills, role and field for expert recommendations| Career
-    Dashboard -->|Session and background validation| Profile
-    Dashboard -->|Passive progress and baseline snapshots| Roadmap
-    Dashboard -->|Passive Evaluation snapshot| Assessment
+    Career -->|Saved CV evidence| CV
+    Career -->|Pip · workspace and task help<br/>Task changes and adviser chat| Roadmap
+    Career -->|Pip · tracked applications<br/>Status changes| Jobs
+
+    Profile -.->|Inputs changed| Assessment
+    CV -.->|Inputs changed| Assessment
+    Career -.->|Inputs changed| Assessment
+    Assessment -->|Session and profile evidence| Profile
+    Assessment -->|Selected evidence| CV
+    Assessment -->|Goal and skill expectations<br/>Interview research and prep| Career
+    Roadmap -->|Session and planning inputs<br/>Practice evidence and week spends| Profile
+    Roadmap -->|Evaluation and freshness<br/>Closing plans and skill points| Assessment
+
+    Jobs -->|Session and onboarding<br/>Declarations for ranking| Profile
+    Jobs -->|Recommended ranking only| Career
+    Jobs -->|Recommended ranking only| CV
+    Socials -->|Session, plan and onboarding<br/>Work email verification| Profile
+    Socials -->|Goal for expert matching| Career
+    Dashboard -->|Session and background| Profile
+    Dashboard -->|Progress and baseline| Roadmap
+    Dashboard -->|Evaluation snapshot| Assessment

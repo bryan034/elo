@@ -535,7 +535,9 @@ class ChatAction {
     +Date lease_until?
 }
 
-class users {
+class users["elo_profile.accounts"] {
+    +StripeBilling billing?
+    +WeekTokens week_tokens?
     +CapabilityDeclaration[] capability_declarations
     +Integer declarations_version
 }
@@ -545,6 +547,7 @@ class CvConfirmation {
     +Integer goal_version
     +Integer selection_version
     +String projection_hash
+    +String goal_hash
     +Date confirmed_at
 }
 
@@ -574,6 +577,8 @@ CvItem *-- SkillClaim : source-scoped attribution
 CvItem *-- Evidence : bounded excerpts
 cv_conversations *-- ChatMessage : retained bounded segments
 ChatMessage *-- ChatAction : independent outcomes and exact retries
+users *-- StripeBilling : billing
+users *-- WeekTokens : week_tokens
 users *-- CapabilityDeclaration : Profile-owned manual evidence
 CapabilityDeclaration *-- Contribution : preserves explanations
 CapabilityDeclaration *-- CvReference : explicit attachment
@@ -707,15 +712,21 @@ class DailyAllocation {
     +Integer order
 }
 class CalendarLink {
-    +String credentials
+    +String credentials [encrypted OAuth credentials or feed URLs]
     +Object[] selected
-    +String destination
+    +Boolean edit
+    +String destination? [writable Google calendar]
     +DatePair[] busy
-    +Object published
-    +Date synced_at
-    +String error
+    +Map published [event key to PublishedSession]
+    +Date synced_at?
+    +String error?
 }
-calendar_connections *-- CalendarLink
+class PublishedSession {
+    +String hash [title and time fingerprint]
+    +String etag
+}
+calendar_connections *-- CalendarLink : google or apple
+CalendarLink *-- PublishedSession : published
 note for CalendarLink "Encrypted credentials, chosen provider calendars, busy intervals and session fingerprints. Separate from roadmap snapshots."
 class roadmaps {
     +PlanningPreferences preferences
@@ -939,7 +950,13 @@ class WeeklyTaskBlock {
     +String week_start
     +Date start_date
     +Date end_exclusive
-    +String[] task_ids
+    +String status [preview or accepted]
+    +Integer revision
+    +EditableRoadmapTask[] tasks?
+    +EditableRoadmapTask[] unplaced
+    +String[] task_ids?
+    +String replaces_block_id?
+    +String[] replaced_task_ids?
 }
 RoadmapOutline *-- RoutineRule
 note for RoadmapOutline "The Roadmap workspace retains preview, accepted revision and accepted outline history; accepted week blocks refer to its revision. Each outline contains projected weekly objectives; previews contain carry decisions, target explanations and reviewed objective changes. Legacy accepted month blocks remain readable."
@@ -1164,14 +1181,14 @@ class RoadmapPlannerState {
     +Object active?
     +FirstWeek first_week?
     +String[] confirmed_evidence
-    +Object outline_candidate?
-    +Object outline_active?
-    +Object[] outline_history
+    +RoadmapOutline outline_candidate?
+    +RoadmapOutline outline_active?
+    +RoadmapOutline[] outline_history
     +String first_outline_operation? [free-plan outline limit]
     +QuizUsage quiz_usage?
-    +Object week_candidate?
-    +Object[] week_blocks
-    +Object[] week_history
+    +WeeklyTaskBlock week_candidate?
+    +WeeklyTaskBlock[] week_blocks
+    +WeeklyTaskBlock[] week_history
     +Object[] month_blocks [legacy accepted coverage]
 }
 class FirstWeek {
@@ -1182,6 +1199,10 @@ class FirstWeek {
     +Object error?
 }
 roadmap_workspaces *-- RoadmapPlannerState
+RoadmapPlannerState *-- PlannerConfig : config
+RoadmapPlannerState *-- RoadmapOutline : preview, active and history
+RoadmapPlannerState *-- WeeklyTaskBlock : preview, accepted and history
+WeeklyTaskBlock --> RoadmapOutline : outline_id and revision
 RoadmapPlannerState *-- FirstWeek : first_week
 class QuizUsage {
     +String month [Singapore calendar month]
