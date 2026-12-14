@@ -149,3 +149,16 @@
  .expert-page .expert-form { padding: 18px; }
  .expert-body input:not([type=checkbox]) { font-size: 16px; }
 }
+
+@media (max-width: 600px) {
+ .expert-heading { margin-bottom: 16px; }
+ .expert-back { min-height: 44px; margin-bottom: 4px; }
+ .expert-heading h1, .expert-result h1 { font-size: 28px; line-height: 1.15; }
+ .expert-page h2 { font-size: 20px; }
+ .expert-page .expert-form, .expert-preview { border-radius: var(--phone-radius); }
+ .expert-layout:not(.is-review) .expert-preview { display: none; }
+ .expert-preview .network-cover { display: none; }
+ .expert-body textarea { font-size: 16px; }
+ .expert-choices button { min-height: 44px; }
+ .expert-actions .btn { min-height: 44px; }
+}

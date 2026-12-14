@@ -8,6 +8,7 @@ import { useProfile } from './profile-provider';
 import { PlanUsage } from './plan-usage';
 import { statuses, studyYearLabel } from './types';
 import { ProfileForm } from './profile-form';
+import '@/styles/settings.css';
 
 function NameLines({ name }: { name: string }) {
  const words = name.trim().split(/\s+/);

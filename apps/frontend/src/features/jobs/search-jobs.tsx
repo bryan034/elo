@@ -47,6 +47,7 @@ function JobSearch({accountId,token}:{accountId:string;token:string}){
  const [applied,setApplied]=useState<{keywords:string;choices:Choices;sort:'recommended'|'newest'}|null>(null);
  const defaultsApplied=useRef(false),filtersTouched=useRef(false);
  const [draft,setDraft]=useState('');
+ const [filtersOpen,setFiltersOpen]=useState(false);
  const [choices,setChoices]=useState(NO_CHOICES);
  const [options,setOptions]=useState<FilterOptions|null>(null);
  const [items,setItems]=useState<Posting[]>([]);const [total,setTotal]=useState(0);const [cursor,setCursor]=useState<string|null>(null);
@@ -167,8 +168,10 @@ function JobSearch({accountId,token}:{accountId:string;token:string}){
   </div>
   {trackerError&&<p className="small" role="alert">{trackerError}</p>}
   {applied&&<div className="job-panel job-find-layout">
-   <div className="job-search-panel" aria-label="Filters" role="group">
+   <div className={`job-search-panel${filtersOpen?' is-open':''}`} aria-label="Filters" role="group">
     <h2>Filters</h2>
+    <button type="button" className="job-filter-toggle" aria-expanded={filtersOpen} aria-controls="job-filter-body" onClick={()=>setFiltersOpen(open=>!open)}>Filters</button>
+    <div className="job-filter-body" id="job-filter-body">
     <div className="job-filters">
      <CheckGroup legend="Job type" options={options?.job_types} names={JOB_TYPES} selected={choices.jobTypes} onChange={jobTypes=>change({jobTypes})}/>
      <CheckGroup legend="Industry" options={options?.industries} names={INDUSTRIES} selected={choices.industries} onChange={industries=>change({industries})}/>
@@ -193,6 +196,7 @@ function JobSearch({accountId,token}:{accountId:string;token:string}){
      </div>
     </div>
     <p className="small">Change filters or sort, then choose Find jobs.</p>
+    </div>
    </div>
    <div className="job-results">
     <div className="job-results-summary" aria-live="polite">

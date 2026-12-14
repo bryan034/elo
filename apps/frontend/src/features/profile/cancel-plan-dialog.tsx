@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef } from 'react';
+import '@/styles/settings.css';
 
 type Props = { date: string; busy: boolean; error: string; onConfirm: () => void; onClose: () => void };
 

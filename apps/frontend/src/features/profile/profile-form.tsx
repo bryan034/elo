@@ -10,6 +10,7 @@ import { EducationFields, editorFrom, educationPayload, type EducationEditor } f
 import type { Institution } from './types';
 import { statuses, type Category, type OccupationalStatus, type Profile, type SchoolCategory } from './types';
 import { errorText } from '@/lib/errors';
+import '@/styles/settings.css';
 
 export function ProfileForm({ initialSetup = false, onSaved, onCancel }: {
   initialSetup?: boolean; onSaved?: () => void; onCancel?: () => void;
