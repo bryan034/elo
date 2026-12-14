@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PENDING_EXTRACTION } from './pending-extraction';
 import { CareerGoal } from './career-goal';
 import {CareerSessionProvider} from './career-session';
 const push=vi.fn();
@@ -165,6 +166,7 @@ describe('extracting a career goal',()=>{
   vi.mocked(careerOperation).mockImplementationOnce(()=>new Promise(()=>{})).mockResolvedValueOnce({} as never);
   const first=renderPage(<><a href="/dashboard">Home</a><CareerGoal/></>);type();
   fireEvent.click(screen.getByRole('button',{name:'Extract career goal'}));
+  expect(JSON.stringify([Object.entries(sessionStorage),Object.entries(localStorage)])).not.toContain('Backend engineer');
   expect(screen.getByText(/You can leave this page while Pip keeps working/)).toBeVisible();
   fireEvent.click(screen.getByRole('link',{name:'Home'}));
   expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -176,7 +178,18 @@ describe('extracting a career goal',()=>{
   expect(calls).toHaveLength(2);
   expect((calls[1][2].headers as Record<string,string>)['Idempotency-Key']).toBe((calls[0][2].headers as Record<string,string>)['Idempotency-Key']);
   expect(calls[1][2].body).toBe(calls[0][2].body);
-  expect(sessionStorage.getItem('elo-career-extraction')).toBeNull();
+  expect(sessionStorage.getItem(PENDING_EXTRACTION)).toBeNull();
+ });
+ it('resumes a previously accepted operation without a stored draft or another submission',async()=>{
+  const operationId='c'.repeat(32);
+  sessionStorage.setItem(PENDING_EXTRACTION,JSON.stringify({owner:'',at:Date.now(),operationId}));
+  vi.mocked(careerOperation).mockClear().mockResolvedValueOnce({} as never);
+  renderPage(<CareerGoal/>);
+  await waitFor(()=>expect(sessionStorage.getItem(PENDING_EXTRACTION)).toBeNull());
+  const call=vi.mocked(careerOperation).mock.calls[0];
+  expect(call[4]).toBe(operationId);
+  expect(call[2].body).toBeUndefined();
+  expect(call[2].method).toBeUndefined();
  });
 });
 

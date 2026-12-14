@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { careerApi, CareerApiError, type CareerWorkspace, type DiscoverySession, type WorkspaceProgress } from '@/lib/api/career';
 import type { CareerOperation } from '@/lib/api/career-operation';
 import { researchUnderway } from './discovery-research-progress';
-import { PENDING_EXTRACTION, forgetExtraction } from './pending-extraction';
+import { pendingExtraction, trackExtraction, forgetExtraction } from './pending-extraction';
 
 export type GoalActivity = 'working' | 'done' | null;
 type Result = 'working' | 'idle' | 'failed';
@@ -26,22 +26,22 @@ function write(owner: string, value: GoalActivity) {
  } catch {}
 }
 
-function pending(owner: string): { body: string; key: string } | null {
- try {
-  const value = JSON.parse(window.sessionStorage.getItem(PENDING_EXTRACTION) || 'null');
-  return value?.owner === owner && typeof value.body === 'string' && typeof value.key === 'string' && !rejected.has(value.key) ? value : null;
- } catch { return null; }
-}
-
-// Replays an extraction the user walked away from, using its idempotency key, until it succeeds or fails.
 async function extraction(owner: string, token: string, pathname: string, signal: AbortSignal): Promise<Result> {
- const job = pending(owner);
- if (!job) return 'idle';
+ const job = pendingExtraction(owner);
+ if (!job || rejected.has(job.key)) return 'idle';
  if (pathname === '/career-goal/job-description') return 'working';
  try {
-  const value = await careerApi<CareerWorkspace | CareerOperation>('/workspace/jd', token, { signal, method: 'POST', headers: { 'Idempotency-Key': job.key, Prefer: 'respond-async' }, body: job.body });
-  if ('operation_id' in value && value.status !== 'succeeded') return 'working';
-  forgetExtraction();
+  const value = job.input && !job.operationId
+   ? await careerApi<CareerWorkspace | CareerOperation>('/workspace/jd', token, {
+    signal, method: 'POST', headers: { 'Idempotency-Key': job.key, Prefer: 'respond-async' }, body: job.input.body,
+   })
+   : await careerApi<CareerOperation>(`/workspace/operations/${job.operationId}`, token, { signal });
+  if (signal.aborted) return 'idle';
+  if ('operation_id' in value && value.status !== 'succeeded') {
+   trackExtraction(job.key, value.operation_id);
+   return 'working';
+  }
+  forgetExtraction(job.key);
   return 'idle';
  } catch (cause) {
   if (!(cause instanceof CareerApiError) || !cause.tasks?.length) throw cause;

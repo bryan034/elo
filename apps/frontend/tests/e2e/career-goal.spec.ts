@@ -133,7 +133,7 @@ test('Evaluation waits for a reviewed CV and the Evaluate skills click, then han
 });
 
 test('a paused JD extraction shows the processing screen at once, survives navigation and reaches the saved goal without a 409 loop',async({page})=>{
- await workspace(page);let complete=false;const keys:string[]=[];
+ await workspace(page);let complete=false;const keys:string[]=[];let reads=0;
  const operation={operation_id:'e'.repeat(32),status:'waiting_quota',retry_after:1,result:null,tasks:jdTasks('read_jd')};
  await page.route('**/api/v1/career/**',route=>{
   const path=new URL(route.request().url()).pathname;
@@ -142,7 +142,12 @@ test('a paused JD extraction shows the processing screen at once, survives navig
    if(keys.length>1&&key!==keys[0])return route.fulfill({status:409,json:careerFixture(route.request().url(),{code:'operation_in_progress',detail:'An operation is already running.'})});
    return route.fulfill({status:202,json:careerFixture(route.request().url(),operation)});
   }
-  if(path.includes('/workspace/operations/'))return route.fulfill({json:careerFixture(route.request().url(),complete?{...operation,status:'succeeded',retry_after:null,result:prepared()}:operation)});
+  if(path.includes('/workspace/operations/')){
+   expect(path).toBe('/api/v1/career/workspace/operations/'+operation.operation_id);
+   expect(route.request().method()).toBe('GET');
+   reads++;
+   return route.fulfill({json:careerFixture(route.request().url(),complete?{...operation,status:'succeeded',retry_after:null,result:prepared()}:operation)});
+  }
   if(path.endsWith('/context/assessment'))return route.fulfill({json:careerFixture(route.request().url(),{status:'no_cv',cv_uploaded:false,skills_evaluated:false})});
   return route.fulfill({json:careerFixture(route.request().url(),complete?prepared():{phase:'empty',review:null,current:{goal:null},exploration_id:null})});
  });
@@ -161,20 +166,26 @@ test('a paused JD extraction shows the processing screen at once, survives navig
  await page.getByRole('navigation').getByRole('link',{name:'Career Goal',exact:true}).click();
  await expect(page.getByRole('region',{name:'Skills needed'})).toBeVisible();
  await expect(activeTask).toHaveAttribute('aria-current','step');
- await expect.poll(()=>keys.length).toBeGreaterThan(1);expect(new Set(keys).size).toBe(1);
+ await expect.poll(()=>reads).toBeGreaterThan(0);
+ expect(keys).toHaveLength(1);
+ const stored=await page.evaluate(()=>JSON.stringify([Object.entries(localStorage),Object.entries(sessionStorage)]));
+ expect(stored).not.toContain('Synthetic analyst position');
+ expect(stored).toContain(operation.operation_id);
+ const previousReads=reads;
  page.on('dialog',dialog=>{throw new Error(`Unexpected dialog: ${dialog.message()}`);});
  await page.goto('/profile');
  await page.goto('/career-goal');
  await expect(page.getByRole('region',{name:'Skills needed'})).toBeVisible();
  await expect(activeTask).toHaveAttribute('aria-current','step');
- expect(keys.length).toBeGreaterThan(1);expect(new Set(keys).size).toBe(1);
+ expect(reads).toBeGreaterThan(previousReads);expect(keys).toHaveLength(1);
  await page.setViewportSize({width:390,height:844});
  await page.screenshot({path:test.info().outputPath('paused-extraction-mobile.png'),fullPage:true});
  complete=true;
  await expect(page).toHaveURL(/\/career-goal\/chat\?source=jd$/);
  await expectGoalFindings(page.getByRole('log'),'Analyst');
  await expect(page.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
- expect(new Set(keys).size).toBe(1);
+ expect(keys).toHaveLength(1);
+ expect(await page.evaluate(()=>sessionStorage.getItem('elo.career.operation'))).toBeNull();
  await page.getByRole('button',{name:'← Career Goal',exact:true}).click();
  await expect(page).toHaveURL(/\/career-goal$/);
  await expect(page.getByRole('heading',{name:'Analyst',exact:true})).toBeVisible();

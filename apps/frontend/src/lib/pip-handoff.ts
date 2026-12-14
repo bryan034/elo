@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 
 export type PipHandoffTarget = 'career_goal_chat' | 'career_discovery_chat';
 
-const storageKey = 'elo.pip.handoff';
+let pending: { target: PipHandoffTarget; message: string; created: number } | null = null;
 const lifetimeMs = 2 * 60 * 1000;
 const handoffEvent = 'elo:pip-handoff';
 
@@ -10,29 +10,26 @@ export function isPipHandoffTarget(target: string): target is PipHandoffTarget {
  return target === 'career_goal_chat' || target === 'career_discovery_chat';
 }
 
+export function clearPipHandoff() {
+ pending = null;
+}
+
 export function storePipHandoff(target: PipHandoffTarget, message: string) {
- try { sessionStorage.setItem(storageKey, JSON.stringify({ target, message, created_at: new Date().toISOString() })); } catch { return; }
+ pending = { target, message, created: Date.now() };
  window.dispatchEvent(new Event(handoffEvent));
 }
 
 export function takePipHandoff(target: PipHandoffTarget): string | null {
- try {
-  const saved: unknown = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null');
-  if (!saved || typeof saved !== 'object' || !('target' in saved) || !('message' in saved) || !('created_at' in saved)) {
-   sessionStorage.removeItem(storageKey);
-   return null;
-  }
-  const age = typeof saved.created_at === 'string' ? Date.now() - Date.parse(saved.created_at) : NaN;
-  const fresh = age >= 0 && age <= lifetimeMs;
-  if (saved.target !== target) {
-   if (!fresh) sessionStorage.removeItem(storageKey);
-   return null;
-  }
-  sessionStorage.removeItem(storageKey);
-  return fresh && typeof saved.message === 'string' && saved.message.trim() ? saved.message.trim() : null;
- } catch {
+ if (!pending) return null;
+ const age = Date.now() - pending.created;
+ if (age < 0 || age > lifetimeMs) {
+  clearPipHandoff();
   return null;
  }
+ if (pending.target !== target) return null;
+ const message = pending.message.trim();
+ clearPipHandoff();
+ return message || null;
 }
 
 /** Delivers a handoff for this chat on mount and whenever Pip stores one while the chat is already open. */

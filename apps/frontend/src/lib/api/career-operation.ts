@@ -13,11 +13,13 @@ function pause(milliseconds:number,signal?:AbortSignal|null){
  });
 }
 
-export async function careerOperation<T>(path:string,token:string,options:RequestInit,onProgress:(job:CareerOperation)=>void):Promise<T>{
+export async function careerOperation<T>(path:string,token:string,options:RequestInit,onProgress:(job:CareerOperation)=>void,operationId?:string):Promise<T>{
  const headers=new Headers(options.headers);
  headers.set('Prefer','respond-async');
  if(!headers.has('Idempotency-Key'))headers.set('Idempotency-Key',crypto.randomUUID());
- let value=await careerApi<T|CareerOperation>(path,token,{...options,headers:Object.fromEntries(headers)});
+ const value=operationId
+  ? await retryCareerRead(()=>careerApi<CareerOperation>(`/workspace/operations/${operationId}`,token,{signal:options.signal}),options.signal)
+  : await careerApi<T|CareerOperation>(path,token,{...options,headers:Object.fromEntries(headers)});
  if(!value||typeof value!=='object'||!('operation_id' in value))return value as T;
  let job=value as CareerOperation;
  while(job.status!=='succeeded'){

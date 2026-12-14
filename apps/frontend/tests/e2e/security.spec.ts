@@ -30,13 +30,20 @@ test('browser login keeps its credential in an HttpOnly cookie and only stores t
  await expect(page).toHaveURL(/\/onboarding$/);
  const stored = await page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
  expect(stored).not.toContain(secret);
+ expect(stored).not.toContain('synthetic@example.test');
+ expect(stored).not.toContain('Synthetic passphrase');
  expect(JSON.parse((await page.evaluate(() => sessionStorage.getItem('elo.session')))!)).toEqual(expect.objectContaining({ marker }));
  const cookie = (await context.cookies()).find(item => item.name === 'elo_session');
  expect(cookie).toEqual(expect.objectContaining({ httpOnly: true, secure: true, sameSite: 'Strict' }));
  await page.reload();
  await expect(page.getByRole('heading', { name: 'Where are you right now?' })).toBeVisible();
  expect(reads).toBeGreaterThan(2);
+ await page.evaluate(() => {
+  sessionStorage.setItem('elo.job-apply-visits.synthetic-cookie-account', 'private');
+  sessionStorage.setItem('elo.career.operation', 'private');
+ });
  await page.getByRole('button', { name: 'Exit setup' }).click();
+ expect(await page.evaluate(() => JSON.stringify(Object.entries(sessionStorage)))).not.toContain('private');
  await expect.poll(async () => (await context.cookies()).some(item => item.name === 'elo_session')).toBe(false);
 });
 

@@ -60,6 +60,31 @@ class ProductionTest(unittest.TestCase):
                 if value:
                     self.assertNotIn(value, ' '.join(errors))
 
+    def test_rejects_unexpected_frontend_inputs_without_printing_them(self):
+        errors = list(check(render('production', AUTH_MODE='email', GOOGLE_CLIENT_ID='private-synthetic')))
+        self.assertTrue(errors)
+        self.assertNotIn('private-synthetic', ' '.join(errors))
+        model = render('production')
+        del model['services']['frontend']['build']['args']['NEXT_PUBLIC_GOOGLE_CALENDAR_COMING_SOON']
+        self.assertEqual(list(check(model)), [])
+        for section in ('args', 'environment', 'secrets', 'build_secrets', 'development', 'calendar'):
+            with self.subTest(section=section):
+                model = render('production')
+                frontend = model['services']['frontend']
+                if section == 'args':
+                    frontend['build']['args']['NEXT_PUBLIC_PRIVATE_KEY'] = 'private-synthetic'
+                elif section == 'calendar':
+                    frontend['build']['args']['NEXT_PUBLIC_GOOGLE_CALENDAR_COMING_SOON'] = 'private-synthetic'
+                elif section == 'development':
+                    del frontend['build']['args']['NEXT_PUBLIC_ELO_PRODUCTION']
+                elif section == 'build_secrets':
+                    frontend['build']['secrets'] = ['private-synthetic']
+                else:
+                    frontend[section] = {'PRIVATE_KEY': 'private-synthetic'}
+                errors = list(check(model))
+                self.assertTrue(errors)
+                self.assertNotIn('private-synthetic', ' '.join(errors))
+
     def test_billing_origin_must_match_the_front_door(self):
         settings = dict(STRIPE_SECRET_KEY='sk_live_synthetic', STRIPE_WEBHOOK_SECRET='whsec_synthetic',
                         STRIPE_PREMIUM_PRICE_ID='price_month', STRIPE_WEEK_PRICE_ID='price_week',

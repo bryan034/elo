@@ -1,10 +1,14 @@
 {$ELO_DOMAIN} {
   header {
+    Strict-Transport-Security "max-age=86400"
     X-Content-Type-Options nosniff
-    Referrer-Policy strict-origin-when-cross-origin
+    ?Referrer-Policy strict-origin-when-cross-origin
     X-Frame-Options DENY
     -Server
   }
+  header /api/* >Cache-Control "private, no-store"
+  @development path /api/v1/*/dev/* /api/v1/profile/auth/local-accounts /api/v1/profile/auth/local-accounts/
+  respond @development 404
   reverse_proxy gateway:80 {
     header_up -X-Real-IP
     header_up -Forwarded

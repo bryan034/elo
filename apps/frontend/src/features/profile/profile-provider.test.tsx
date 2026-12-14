@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { storePipHandoff, takePipHandoff } from '@/lib/pip-handoff';
 import { ProfileProvider, useProfile } from './profile-provider';
 import { WorkspaceGuard } from '@/features/auth/workspace-guard';
 const replace=vi.hoisted(()=>vi.fn());
@@ -39,14 +40,29 @@ beforeEach(()=>{
   return new Response(JSON.stringify(value));
  }));
 });
-afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
+afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();vi.unstubAllEnvs();});
+test('production refuses development auth before restoring a stored account',async()=>{
+ vi.stubEnv('NEXT_PUBLIC_ELO_PRODUCTION','1');
+ sessionStorage.setItem('elo.session',JSON.stringify({marker:'synthetic',epoch:'1'}));
+ localStorage.setItem('elo.access-epoch','1');
+ render(<ProfileProvider><Probe/></ProfileProvider>);
+ await waitFor(()=>expect(screen.getByTestId('loading')).toHaveTextContent('false'));
+ expect(requests.some(url=>url.endsWith('/auth/session'))).toBe(false);
+ expect(screen.getByTestId('account')).toHaveTextContent('signed out');
+});
 test('discards legacy browser bearers before an unavailable configuration request can retain them',()=>{
  sessionStorage.setItem('elo.session',JSON.stringify({token:'legacy-bearer',epoch:'1'}));
  sessionStorage.setItem('elo.pending-logout','legacy-bearer');
+ localStorage.setItem('elo.job-apply-visits.previous','private');
+ localStorage.setItem('elo.job-apply-visits.other','private');
+ localStorage.setItem('unrelated','keep');
+ for(const key of ['elo.access-email','elo.pip.handoff','elo-career-extraction']) sessionStorage.setItem(key,'private');
  vi.stubGlobal('fetch',vi.fn(()=>new Promise<Response>(()=>{})));
  render(<ProfileProvider><Probe/></ProfileProvider>);
  expect(sessionStorage.getItem('elo.session')).toBeNull();
  expect(sessionStorage.getItem('elo.pending-logout')).toBeNull();
+ expect(JSON.stringify([Object.entries(localStorage),Object.entries(sessionStorage)])).not.toContain('private');
+ expect(localStorage.getItem('unrelated')).toBe('keep');
  expect(vi.mocked(fetch).mock.calls.every(([,init])=>!JSON.stringify(init).includes('legacy-bearer'))).toBe(true);
 });
 test('signed-out entry never loads a private profile; registration and logout clear state',async()=>{
@@ -77,7 +93,11 @@ test('failed logout stays locked across remount and offers termination retry',as
  await waitFor(()=>expect(screen.getByTestId('loading')).toHaveTextContent('false'));
  fireEvent.click(screen.getByText('Create',{exact:true}));
  await waitFor(()=>expect(screen.getByTestId('profile')).toHaveTextContent('Private course'));
+ storePipHandoff('career_goal_chat','Private message');
+ for(const key of ['elo.career.operation','elo.tour','elo.job-apply-visits.synthetic-id']) sessionStorage.setItem(key,'private');
  failedLogout=true;fireEvent.click(screen.getByText('Logout',{exact:true}));
+ expect(takePipHandoff('career_goal_chat')).toBeNull();
+ expect(JSON.stringify(Object.entries(sessionStorage))).not.toContain('private');
  await screen.findByText(/We couldn’t finish signing you out/);
  first.unmount();requests=[];
  render(<ProfileProvider><Probe/></ProfileProvider>);
