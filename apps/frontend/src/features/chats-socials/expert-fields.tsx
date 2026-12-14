@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Icon } from '@/components/ui/icon';
-import type { ChatSkill, ExpertApplication } from '@/lib/api/socials';
+import { DISCUSSION_TOPICS_LIMIT, type ChatSkill, type ExpertApplication, type ExpertDetails } from '@/lib/api/socials';
 import { ExpertIdentity } from './expert-identity';
 import type { ExpertForm } from './use-expert-application';
 
@@ -15,15 +15,17 @@ export function hasLongPrefill(values: ExpertForm) {
 
 type Fields = { values: ExpertForm; update: (change: Partial<ExpertForm>) => void };
 
-export function ListingPreview({ values, skills }: { values: ExpertForm; skills: ChatSkill[] }) {
+export function ListingPreview({ details, skills, hasExperience }: { details: ExpertDetails; skills: ChatSkill[]; hasExperience: boolean }) {
+ const { name, role, field, organisation, discussion_topics, bio, linkedin_url } = details;
  const person = {
-  ...values, name: values.name.trim(), years_experience: values.years_experience === '' ? null : Number(values.years_experience),
-  skills: skills.filter(skill => values.skill_ids.includes(skill.id)),
+  name, role, field, organisation, discussion_topics, bio,
+  years_experience: hasExperience ? details.years_experience : null,
+  skills: details.skill_ids.flatMap(id => skills.find(skill => skill.id === id) ?? []),
  };
  return <aside className="expert-preview" aria-labelledby="listing-title">
   <h2 id="listing-title">What members will see</h2>
   <ExpertIdentity person={person}/>
-  {values.linkedin_url.trim() && <span className="small">LinkedIn · {values.linkedin_url.trim()}</span>}
+  {linkedin_url && <span className="small">LinkedIn · {linkedin_url}</span>}
   <p>Once approved, your listing will show a work email badge. Your email, mobile number and qualifications stay private.</p>
  </aside>;
 }
@@ -37,7 +39,7 @@ function validLinkedIn(value: string) {
  } catch { return false; }
 }
 
-export function AboutFields({ values, update, skills }: Fields & { skills: ChatSkill[] }) {
+export function AboutFields({ values, update }: Fields) {
  return <>
   <div className="expert-inputs">
    {publicFields.map(([id, label, placeholder]) => <label key={id}>{label}
@@ -57,7 +59,13 @@ export function AboutFields({ values, update, skills }: Fields & { skills: ChatS
      }}/>
    </label>
   </div>
-  <DiscussionSkills skills={skills} selected={values.skill_ids} select={skill_ids => update({ skill_ids })}/>
+  <div className="expert-topics">
+   <label htmlFor="expert-topics">What can you talk about?</label>
+   <p id="expert-topic-hint">Aim for 1–2 lines.</p>
+   <textarea id="expert-topics" aria-describedby="expert-topic-hint" rows={2} maxLength={DISCUSSION_TOPICS_LIMIT}
+    placeholder="I can help with SQL interviews and moving into data analytics."
+    value={values.discussion_topics} onChange={event => update({ discussion_topics: event.target.value })}/>
+  </div>
   <BioField value={values.bio} change={bio => update({ bio })}/>
   <label>Qualifications or certifications (optional)
    <input maxLength={160} value={values.qualification} placeholder="Only the elo team will see this" onChange={event => update({ qualification: event.target.value })}/>
@@ -75,7 +83,7 @@ export function DiscussionSkills({ skills, selected, select }: { skills: ChatSki
  const [expanded, setExpanded] = useState(false);
  const visible = expanded ? skills : skills.filter((item, index) => index < 12 || selected.includes(item.id));
  return <fieldset className="expert-topics">
-   <legend>What can you talk about?</legend>
+   <legend>Skills for matching</legend>
    <div><p>Choose up to four skills to help members find you.</p><span aria-live="polite">{selected.length} of 4</span></div>
    <div className="expert-choices">
     {visible.map(skill => {

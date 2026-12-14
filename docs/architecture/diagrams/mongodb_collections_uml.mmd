@@ -41,6 +41,7 @@ class cvs["elo_ingestion.cvs"] {
     +Map skill_level_failures [source_fingerprint_and_retry_backoff]
     +CvItem[] items
     +Map skill_level_reviews [item_id_to_fingerprinted_ratings]
+    +Object skill_rating_versions? [base_and_latest_rating_only_versions]
     +Object corrections
     +Clarification[] clarifications
     +Object review_policy_snapshot? [item_v1_for_all_accounts]
@@ -514,6 +515,7 @@ class SocialsExpert["elo_socials.experts"] {
   bool active
   bool verified?
   string bio?
+  string discussion_topics?
   bool accepting?
   WeeklyTime weekly?
   int settings_version?

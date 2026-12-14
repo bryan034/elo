@@ -10,8 +10,8 @@ All routes below are under `/api/v1/socials`.
 ## Apply to host chats
 
 - `GET /expert-application/status` returns only the signed-in member's status.
-- `GET /expert-application` returns their application and skill choices.
-- `PUT /expert-application` saves a draft or revises a declined application.
+- `GET /expert-application` returns their application and the skill registry.
+- `PUT /expert-application` saves a draft or revises a declined application, including optional discussion topics.
 - `POST /expert-application/work-email/code` requests a code at the saved work address.
 - `POST /expert-application/work-email/verify` confirms the latest code.
 - `POST /expert-application/submit` submits the reviewed version with adult attestation.

@@ -2,9 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import type { Profile } from '@/features/profile/types';
 import { changeExpertApplication, loadExpertApplication, SocialsError, type ApplicationChange, type ExpertApplication, type ExpertDetails } from '@/lib/api/socials';
 
-export type ExpertForm = Omit<ExpertDetails, 'years_experience' | 'linkedin_url' | 'mobile' | 'work_email'> & {
- years_experience: string; linkedin_url: string; work_email: string; mobile: string;
-};
+export type ExpertForm = Record<Exclude<keyof ExpertDetails, 'skill_ids'>, string>;
+
+function savedTopics({ details, skills }: ExpertApplication) {
+ if (!details) return '';
+ return details.discussion_topics ?? details.skill_ids.map(id => skills.find(skill => skill.id === id)?.name).filter(Boolean).join(', ');
+}
 
 export function initialValues(saved: ExpertApplication, name: string, employment: Profile['employment']): ExpertForm {
  const data = saved.details;
@@ -12,15 +15,19 @@ export function initialValues(saved: ExpertApplication, name: string, employment
   bio: data?.bio ?? '', qualification: data?.qualification ?? '',
   name: data?.name ?? name, role: data?.role ?? employment?.role ?? '', field: data?.field ?? employment?.industry ?? '',
   organisation: data?.organisation ?? employment?.employer ?? '', years_experience: data ? String(data.years_experience) : '',
-  linkedin_url: data?.linkedin_url ?? '', skill_ids: data?.skill_ids ?? [], work_email: data?.work_email ?? '', mobile: data?.mobile ?? '',
+  linkedin_url: data?.linkedin_url ?? '', discussion_topics: savedTopics(saved), work_email: data?.work_email ?? '', mobile: data?.mobile ?? '',
  };
 }
 
-export function detailsOf(values: ExpertForm): ExpertDetails {
+export function detailsOf(values: ExpertForm, saved: ExpertApplication): ExpertDetails {
+ const topics = values.discussion_topics.trim();
+ const unchanged = topics === savedTopics(saved) ? saved.details : null;
  return {
   bio: values.bio.trim(), qualification: values.qualification.trim(),
   name: values.name.trim(), role: values.role.trim(), field: values.field.trim(), organisation: values.organisation.trim(),
-  years_experience: Number(values.years_experience), linkedin_url: values.linkedin_url.trim() || null, skill_ids: values.skill_ids,
+  years_experience: Number(values.years_experience), linkedin_url: values.linkedin_url.trim() || null,
+  discussion_topics: unchanged ? unchanged.discussion_topics ?? null : topics || null,
+  skill_ids: unchanged?.skill_ids ?? [],
   work_email: values.work_email.trim().toLowerCase() || null, mobile: values.mobile.replace(/[\s()-]/g, '') || null,
  };
 }
@@ -28,7 +35,7 @@ export function detailsOf(values: ExpertForm): ExpertDetails {
 function sameDetails(left: ExpertDetails, right: ExpertDetails | null) {
  return right && (Object.keys(left) as (keyof ExpertDetails)[]).every(key => key === 'skill_ids'
   ? left.skill_ids.length === right.skill_ids.length && left.skill_ids.every((id, index) => id === right.skill_ids[index])
-  : left[key] === right[key]);
+  : (left[key] ?? null) === (right[key] ?? null));
 }
 
 type NextAction = Exclude<ApplicationChange, { action: 'save' }>;

@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Icon } from '@/components/ui/icon';
 import { InfoTip } from '@/components/ui/workspace-ui';
 import type { SkillLevel } from '@/lib/api/assessment';
@@ -62,6 +62,7 @@ function useResults(cv: CvDetail) {
 export function ExtractedResults({ cv, skillLevels, onBack, children }: { cv: CvDetail; skillLevels?: SkillLevel[] | null; onBack: () => void; children?: React.ReactNode }) {
  const { skills, experiences, status, answered, skippedCount } = useResults(cv);
  const [pickedId, setPickedId] = useState<string>(skills[0]?.id ?? '');
+ const detailRef = useRef<HTMLElement>(null);
  const picked = skills.find(skill => skill.id === pickedId) ?? skills[0];
  const added = skills.filter(skill => skill.origin === 'add').length, removed = skills.filter(skill => skill.origin === 'rem').length;
  const fromCv = skills.length - added - removed;
@@ -82,7 +83,14 @@ export function ExtractedResults({ cv, skillLevels, onBack, children }: { cv: Cv
  const chip = (skill: ResultSkill) => {
   const shown = levelOf(skill);
   return <li key={skill.id}><button type="button" className={`ws-sc results-sc is-${skill.origin}`} aria-pressed={picked?.id === skill.id}
-   aria-label={`${skill.name}, ${skill.origin === 'rem' ? ORIGIN.rem.label.toLowerCase() : shown ? `${shown.estimated ? 'estimated level' : 'level'} ${formatLevel(shown.level)} out of 10` : 'not rated'}${skill.origin === 'add' ? ', added in review' : ''}`} onClick={() => setPickedId(skill.id)}>
+   aria-label={`${skill.name}, ${skill.origin === 'rem' ? ORIGIN.rem.label.toLowerCase() : shown ? `${shown.estimated ? 'estimated level' : 'level'} ${formatLevel(shown.level)} out of 10` : 'not rated'}${skill.origin === 'add' ? ', added in review' : ''}`}
+   onClick={event => {
+    setPickedId(skill.id);
+    if (event.detail > 0 && detailRef.current && getComputedStyle(detailRef.current).position === 'static') {
+     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+     requestAnimationFrame(() => detailRef.current?.scrollIntoView?.({ behavior: reduced ? 'instant' : 'smooth', block: 'nearest' }));
+    }
+   }}>
    {skill.origin === 'add' ? `+ ${skill.name}` : skill.name}
    {skill.origin !== 'rem' && <span className={`lv${shown ? '' : ' unrated'}`}>{shown ? formatLevel(shown.level) : '–'}</span>}
   </button></li>;
@@ -102,7 +110,7 @@ export function ExtractedResults({ cv, skillLevels, onBack, children }: { cv: Cv
      <ul className="ws-sc-list">{group.items.map(chip)}</ul>
     </section>) : <p className="ws-sub">No skills were found in this CV.</p>}
    </section>
-   {picked && <aside className="ws-panel results-detail" aria-label={picked.name}>
+   {picked && <aside ref={detailRef} className="ws-panel results-detail" aria-label={picked.name}>
     <div className="results-detail-head"><h2>{picked.name}</h2>{levelOf(picked) && <p className="results-score">{formatLevel(levelOf(picked)!.level)}<small> / 10</small></p>}</div>
     <span className={`results-origin is-${picked.origin}`}>{ORIGIN[picked.origin].label}</span>
     {sources.length > 0 && <div>

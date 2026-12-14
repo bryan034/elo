@@ -128,6 +128,32 @@ describe('saved CV conversation', () => {
   expect(screen.queryByRole('button',{name:'Continue review'})).not.toBeInTheDocument();
   expect(screen.queryByRole('button',{name:'Review profile summary'})).not.toBeInTheDocument();
  });
+ it('toggles the mobile review topics checklist open and closed without hiding desktop controls', async () => {
+  const question = {id:'q1',item_id:'one',title:'Dashboard',question:'What did you build?'};
+  vi.mocked(cvApi.openConversation).mockResolvedValue(conversation({
+   purpose:'skills_profile',active_question:question,messages:[message('m1',question.question)],
+   interview:{status:'reviewing',reviewed_items:0,total_items:2,estimates:[],topics:[
+    {id:'one',title:'Dashboard',status:'current'},{id:'two',title:'Internship',status:'pending'},
+   ]},
+  }));
+  render(<CvConversationPanel {...props()} purpose="skills_profile" autoReview/>);
+  const topics = await screen.findByRole('group',{name:'Review topics'});
+  const toggle = within(topics).getByRole('button',{name:'Topics (0/2)'});
+  expect(toggle).toHaveClass('cv-topics-toggle');
+  expect(toggle).toHaveAttribute('aria-expanded','false');
+  expect(topics).toHaveClass('cv-topic-checklist');
+  expect(topics).not.toHaveClass('is-mobile-open');
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded','true');
+  expect(topics).toHaveClass('is-mobile-open');
+  for (const name of ['Skip Dashboard','Skip Internship','Skip all remaining']) {
+   expect(within(topics).getByRole('button',{name})).toBeEnabled();
+  }
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded','false');
+  expect(topics).not.toHaveClass('is-mobile-open');
+  expect(within(topics).getByRole('button',{name:'Skip all remaining'})).toBeEnabled();
+ });
  it('shows topic progress and the profile button only after completion', async () => {
   const options=props();
   const reviewing=conversation({purpose:'skills_profile',interview:{status:'reviewing',reviewed_items:1,total_items:2,estimates:[],topics:[{id:'one',title:'First experience',status:'reviewed'},{id:'two',title:'Second experience',status:'current'}]},active_question:{id:'q1',item_id:'two',title:'Second experience',question:'What did you do?'},messages:[message('m1','What did you do?')]});

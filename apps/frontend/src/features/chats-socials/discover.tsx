@@ -43,7 +43,7 @@ export function Discover() {
  const recommended = new Set(active ? [] : data.recommendations.map(item => item.expert_id));
  const filtered = experts.filter(item => !recommended.has(item.id)
   && (!field || item.field === field) && (!skill || item.skills.some(topic => topic.id === skill))
-  && [item.name, item.role, item.organisation, item.field, ...item.skills.map(topic => topic.name)].join(' ').toLowerCase().includes(text));
+  && [item.name, item.role, item.organisation, item.field, item.discussion_topics, ...item.skills.map(topic => topic.name)].join(' ').toLowerCase().includes(text));
 
  return <>
   {!active && <Recommendations/>}

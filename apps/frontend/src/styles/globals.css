@@ -208,7 +208,7 @@ h2, h3{font-family:var(--font-heading);letter-spacing:-.02em}
 .access-page :focus-visible{outline:3px solid var(--blue);outline-offset:4px}
 @media(max-width:800px){.access-main{grid-template-columns:1fr;padding:34px 22px;gap:32px}.access-preview{display:none}.access-intro h1{font-size:36px}.access-card{padding:26px}.access-header{padding:22px}.access-intro>p{font-size:15px}}
 
-.access-google{display:grid;gap:14px;margin:20px 0}.access-form input[autocomplete="one-time-code"]{font-size:28px;letter-spacing:.4em;text-align:center}.setup-actions{display:flex;gap:12px;flex-wrap:wrap}
+.access-google{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin:20px 0}.access-form input[autocomplete="one-time-code"]{font-size:28px;letter-spacing:.4em;text-align:center}.setup-actions{display:flex;gap:12px;flex-wrap:wrap}
 
 .goal-intro{padding:24px;display:flex;align-items:center;gap:18px;margin-bottom:24px;background:linear-gradient(115deg,var(--gbg),var(--white) 80%)}
 .goal-intro h2{font-size:23px;letter-spacing:-.035em;margin-bottom:6px}.goal-intro>.pill{margin-left:auto;white-space:nowrap}
@@ -559,3 +559,24 @@ button.profile-tile-billing{border:0;text-align:left;font:inherit;cursor:pointer
 @media(max-width:600px){.buy-week-dialog{inset:auto 0 0;width:100%;max-width:none;max-height:90dvh;margin:0;padding:64px 20px calc(16px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0}.buy-week-dialog h2{font-size:28px}.buy-week-stepper button{width:44px;height:44px}}
 @container workspace (max-width:720px){.profile-hero{grid-template-columns:1fr}.profile-hero-identity{padding:22px}.profile-plan{padding:22px}.profile-usage{grid-template-columns:1fr}.profile-usage-cell+.profile-usage-cell{border-left:0;border-top:1px solid var(--line)}.profile-detail{padding:22px}.profile-tiles{grid-template-columns:1fr}.profile-tile{min-height:120px}}
 @container workspace (max-width:600px){.profile-detail+.profile-detail{border-left:0;border-top:1px solid var(--line)}}
+
+.access-card p,.agent-bubble p,.cv-chat-bubble p{overflow-wrap:anywhere}
+.workspace-lock>.card{max-height:calc(100dvh - 32px);overflow-y:auto}
+@media(min-width:601px){
+  .confirm-dialog-veil,.unretrieved-dialog-veil,.premium-dialog-veil{
+    padding:max(16px,var(--safe-top)) max(16px,var(--safe-right)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,var(--safe-left))
+  }
+}
+@media(max-width:820px){
+  :is(.access-form,.onboarding-fields,.school-browser,.education-fields,.profile-editor,.planning-card,
+      .goal-panel,.cv-form,.cv-workspace,.job-search-form,.job-filters,.job-link-form,.job-card details form,
+      .socials-form,.network-search,.network-filters,.network-threads,.network-settings)
+  :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([autocomplete="one-time-code"]),select,textarea){
+    font-size:16px
+  }
+}
+@media(max-width:480px){
+  .profile-editor-school-heading,.school-browser .pagination,.profile-usage-foot,.buy-week-quantity{flex-wrap:wrap;gap:8px}
+  .profile-detail dl>div{grid-template-columns:minmax(0,1fr);gap:2px}
+  .planning-preferences>.btn.ghost,.access-card .access-form .btn{white-space:normal;text-align:center;height:auto;min-height:44px;padding-block:10px}
+}

@@ -34,7 +34,7 @@ Every step has its own route; Pip chats is shown on Home. The provider opens the
 
 ## Highlights
 
-Each step highlights the first visible element matching its selectors, usually a `data-tour` attribute on the page. Without one, for example when the page shows a different state, the card is centred. A target that appears or moves later is followed. The card fades in unless reduced motion is requested. At 820px and narrower the card is a sheet at the bottom of the screen, or at the top when the highlight is low on the page.
+Each step highlights the first visible element matching its selectors, usually a `data-tour` attribute on the page. A target that appears or moves later is followed. The card fades in unless reduced motion is requested. On desktop the card stays centred when there is no target. At widths up to 820px or heights up to 500px, the card becomes a scrollable sheet. It leaves room for the beginning of the highlighted section and the device's safe area. Each step starts at the top of the card.
 
 The values in the Skills needed and study session cards are labelled **Example** and are not the user's data.
 

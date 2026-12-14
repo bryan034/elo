@@ -147,3 +147,20 @@
  .wo-chev{position:relative}
  .wo-chev::after{content:"";position:absolute;inset:-11px}
 }
+@media (max-width:820px){
+ .wo-area:has(.wo-limit){margin-top:76px}
+ .wo-limit{display:contents}
+ .wo-limit::before{content:"";position:absolute;inset-inline:0;bottom:inherit;border-top:inherit}
+ .wo-limit em{top:-68px}
+}
+@media (max-width:480px){
+ .wo-prio li{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}
+ .wo-name{overflow-wrap:anywhere}
+ .wo-prio b{grid-column:2;grid-row:1}
+ .wo-track{grid-column:1/-1}
+ .wo-area,.wo-xs{gap:2px}
+ .wo-day-top{gap:2px}
+ .wo-tag,.wo-val,.wo-limit em{font-size:10px;line-height:1.2}
+ .wo-tag{padding-inline:2px;letter-spacing:-.03em}
+ .wo-val{max-width:100%;white-space:normal;text-align:center;min-height:2lh;align-content:end}
+}

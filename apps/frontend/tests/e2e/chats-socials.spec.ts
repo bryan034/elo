@@ -58,6 +58,8 @@ test('a Free applicant can resume, verify, submit, revise and reach the inbox', 
  await page.setViewportSize({ width: 390, height: 844 });
  const path = '/api/v1/socials/expert-application';
  let state: ExpertApplication = { status: 'none', version: 0, details: null, email_verified: false, challenge: null, reason: null, skills };
+ const topics = 'I help career switchers prepare for SQL interviews and tell stories with Power BI.';
+ const matched = ['language.sql', 'tool.power_bi'];
  const verificationIds: string[] = [];
  let sent = 0;
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
@@ -80,7 +82,9 @@ test('a Free applicant can resume, verify, submit, revise and reach the inbox', 
   if (action === '') {
    expect(request.method()).toBe('PUT');
    const changed = state.details?.organisation !== body.details.organisation || state.details?.work_email !== body.details.work_email;
-   state = { ...state, status: 'draft', details: body.details, version: state.version + 1, reason: null,
+   expect(body.details.discussion_topics).toBe(topics);
+   expect(body.details.skill_ids).toEqual(state.details ? matched : []);
+   state = { ...state, status: 'draft', details: { ...body.details, skill_ids: matched }, version: state.version + 1, reason: null,
     challenge: changed ? null : state.challenge, email_verified: !changed && state.email_verified };
   } else if (action === '/work-email/code') {
    sent++;
@@ -114,9 +118,12 @@ test('a Free applicant can resume, verify, submit, revise and reach the inbox', 
  await page.getByLabel('Years of experience').fill('5');
  await page.getByLabel('How can you help members?').fill('I can review a portfolio project.');
  await page.getByLabel('Qualifications or certifications').fill('Private certificate');
- for (const skill of skills.slice(0, 4)) await page.getByRole('button', { name: skill.name, exact: true }).click();
- await expect(page.getByRole('button', { name: 'Java', exact: true })).toBeDisabled();
- await expect(page.getByText('4 of 4')).toBeVisible();
+ const answer = page.getByRole('textbox', { name: 'What can you talk about?' });
+ await expect(answer).toHaveAccessibleDescription('Aim for 1–2 lines.');
+ await expect(answer).toHaveAttribute('rows', '2');
+ await expect(answer).toHaveAttribute('maxlength', '240');
+ await expect(page.getByRole('button', { name: 'SQL', exact: true })).toHaveCount(0);
+ await answer.fill(topics);
  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
  await page.getByRole('button', { name: 'Save and exit' }).click();
  await expect(page.getByRole('link', { name: 'Continue application' })).toBeVisible();
@@ -130,7 +137,7 @@ test('a Free applicant can resume, verify, submit, revise and reach the inbox', 
  const pip = await page.getByRole('button', { name: 'Open Pip', exact: true }).boundingBox();
  const tabbar = await page.getByRole('navigation', { name: 'Main sections' }).boundingBox();
  expect(pip!.y + pip!.height).toBeLessThanOrEqual(tabbar!.y);
- expect(state.details).toMatchObject({ work_email: 'analyst@company.test', mobile: '+6580000000', skill_ids: skills.slice(0, 4).map(skill => skill.id) });
+ expect(state.details).toMatchObject({ work_email: 'analyst@company.test', mobile: '+6580000000', discussion_topics: topics, skill_ids: matched });
  await page.getByLabel('Verification code').fill('999999');
  await page.getByRole('button', { name: 'Verify and continue' }).click();
  await expect(page.locator('form').getByRole('alert')).toContainText('didn’t match');
@@ -143,6 +150,8 @@ test('a Free applicant can resume, verify, submit, revise and reach the inbox', 
  expect(verificationIds[0]).toBe(verificationIds[1]);
  const preview = page.getByRole('complementary', { name: 'What members will see' });
  await expect(preview).toContainText('Analyst at Synthetic Studio');
+ await expect(preview).toContainText(topics);
+ await expect(preview.getByRole('list', { name: 'Discussion skills' })).toHaveCount(0);
  await expect(preview).not.toContainText('analyst@company.test');
  await expect(preview).not.toContainText('80000000');
  await expect(preview).toContainText('I can review a portfolio project.');
@@ -156,6 +165,7 @@ test('a Free applicant can resume, verify, submit, revise and reach the inbox', 
  state = { ...state, status: 'declined', version: state.version + 1, reason: 'Check your job title.' };
  await page.getByRole('button', { name: 'Check status' }).click();
  await expect(page.getByText('Check your job title.')).toBeVisible();
+ await expect(answer).toHaveValue(topics);
  await page.getByLabel('Job title').fill('Lead Analyst');
  await page.getByRole('button', { name: 'Save and continue' }).click();
  await page.getByRole('button', { name: 'Continue to review' }).click();
@@ -179,7 +189,7 @@ test('clearing a private phone number survives Back and Save and exit while a co
  let draft: ExpertApplication = {
   status: 'draft', version: 7, email_verified: false, reason: null, skills,
   details: { bio: '', qualification: '', name: 'Synthetic Member', role: 'Analyst', field: 'Data', organisation: 'Synthetic Studio',
-   years_experience: 5, linkedin_url: null, skill_ids: [], work_email: 'member@company.test', mobile: '+6580000000' },
+   years_experience: 5, linkedin_url: null, skill_ids: ['language.sql'], work_email: 'member@company.test', mobile: '+6580000000' },
   challenge: { challenge_id: 'pending', masked_email: 'm***@company.test', resend_at: new Date(Date.now() + 60_000).toISOString(),
    expires_at: new Date(Date.now() + 600_000).toISOString() },
  };
@@ -198,6 +208,9 @@ test('clearing a private phone number survives Back and Save and exit while a co
  await expect(page.getByRole('button', { name: /Resend in/ })).toBeDisabled();
  await page.getByLabel('Mobile number (optional)').clear();
  await page.getByRole('button', { name: 'Back', exact: true }).click();
+ await expect(page.getByLabel('What can you talk about?')).toHaveValue('SQL');
+ const preview = page.getByRole('complementary', { name: 'What members will see' });
+ await expect(preview.getByRole('list', { name: 'Discussion skills' })).toHaveText('SQL');
  await page.getByRole('button', { name: 'Save and exit' }).click();
  await page.getByRole('link', { name: 'Continue application' }).click();
  await expect(page.getByLabel('Mobile number (optional)')).toHaveValue('');
@@ -206,6 +219,8 @@ test('clearing a private phone number survives Back and Save and exit while a co
  await page.getByRole('button', { name: 'Save and exit' }).click();
  await expect(page.getByRole('link', { name: 'Continue application' })).toBeVisible();
  expect(draft.details?.mobile).toBeNull();
+ expect(draft.details?.skill_ids).toEqual(['language.sql']);
+ expect(draft.details?.discussion_topics).toBeNull();
 });
 
 test('recovers unsaved edits after a lost response and a concurrent change without overwriting other fields', async ({ page }) => {
@@ -234,7 +249,7 @@ test('recovers unsaved edits after a lost response and a concurrent change witho
  await page.getByLabel('Years of experience').fill('5');
  await page.getByLabel('How can you help members?').fill('I can review a portfolio project.');
  await page.getByLabel('Qualifications or certifications').fill('Private certificate');
- await page.getByRole('button', { name: 'SQL', exact: true }).click();
+ await page.getByLabel('What can you talk about?').fill('Getting your first role in analytics.');
  await save.click();
  await expect(page.locator('form').getByRole('alert')).toContainText('couldn’t confirm');
  await page.getByLabel('Job title').fill('Lead Analyst');
@@ -246,13 +261,13 @@ test('recovers unsaved edits after a lost response and a concurrent change witho
  await save.click();
  await expect(page.getByLabel('Work email', { exact: true })).toBeVisible();
  expect(state.version).toBe(3);
- expect(state.details).toMatchObject({ role: 'Lead Analyst', field: 'Analytics', skill_ids: ['language.sql'] });
+ expect(state.details).toMatchObject({ role: 'Lead Analyst', field: 'Analytics', discussion_topics: 'Getting your first role in analytics.', skill_ids: [] });
 });
 
 test('members can filter by skill and field without duplicating the recommended expert', async ({ page }) => {
  await signIn(page);
  const colleagues: Expert[] = [
-  { ...expert, verified: true, years_experience: 6, skills: [skills[0], skills[2]] },
+  { ...expert, verified: true, years_experience: 6, discussion_topics: 'Ask me about SQL and Power BI projects.', skills: [skills[0], skills[2]] },
   { ...expert, id: 'designer', field: 'Design', role: 'Designer', name: 'Synthetic Designer', open_slots: 0, skills: [skills[3]] },
  ];
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
@@ -264,6 +279,13 @@ test('members can filter by skill and field without duplicating the recommended 
  await page.goto('/chats-socials');
  await expect(page.getByText('Synthetic can discuss SQL and Power BI.')).toBeVisible();
  await expect(page.getByText('Work email verified')).toHaveCount(1);
+ await expect(page.getByText('Ask me about SQL and Power BI projects.')).toBeVisible();
+ await expect(page.getByRole('list', { name: 'Discussion skills' })).toHaveText('Tableau');
+ const search = page.getByRole('searchbox', { name: 'Search experts' });
+ await search.fill('projects');
+ await expect(page.getByRole('status')).toContainText('1 expert');
+ await expect(page.getByText('Ask me about SQL and Power BI projects.')).toBeVisible();
+ await search.clear();
  await page.getByRole('button', { name: 'Filters' }).click();
  await page.getByRole('combobox', { name: 'Skill' }).selectOption('language.sql');
  await page.getByRole('button', { name: 'Show results' }).click();
@@ -521,7 +543,8 @@ test('only a reviewer can see the queue and decline with feedback or approve the
   return route.fulfill({ json: {
    ...item, status: 'submitted', skills, email_verified_at: slot.starts_at, expert_id: null, reason: null,
    details: { ...item, field: expert.field, years_experience: 5, skill_ids: [skills[0].id], linkedin_url: null,
-    mobile: null, bio: 'I can help with SQL.', qualification: 'Private certificate', work_email: 'work@company.test' },
+    mobile: null, bio: 'I can help with SQL.', discussion_topics: 'Preparing for database interviews.',
+    qualification: 'Private certificate', work_email: 'work@company.test' },
   } });
  });
  await page.route('**' + base + '/*/decision', route => {
@@ -542,6 +565,7 @@ test('only a reviewer can see the queue and decline with feedback or approve the
  operator = true;
  await page.reload();
  await expect(page.getByText('Private certificate')).toBeVisible();
+ await expect(page.getByText('Preparing for database interviews.')).toBeVisible();
  await page.getByRole('button', { name: 'Decline' }).click();
  const decline = page.getByRole('button', { name: 'Decline and send feedback' });
  await expect(decline).toBeDisabled();
@@ -583,6 +607,10 @@ test('a Free expert can edit their listing and publish weekly times from the mob
  await page.goto('/chats-socials');
  await expect(page.getByText('Verified expert', { exact: true })).toBeVisible();
  await page.getByRole('button', { name: 'Edit expert profile' }).click();
+ for (const skill of skills.slice(1, 4)) await page.getByRole('button', { name: skill.name, exact: true }).click();
+ await expect(page.getByRole('button', { name: 'Java', exact: true })).toBeDisabled();
+ await expect(page.getByText('4 of 4')).toBeVisible();
+ for (const skill of skills.slice(1, 4)) await page.getByRole('button', { name: skill.name, exact: true }).click();
  await page.getByLabel('How can you help members?').fill('I can help with SQL.');
  await page.getByRole('button', { name: 'Save expert profile' }).click();
  await expect(page.getByText('I can help with SQL.')).toBeVisible();

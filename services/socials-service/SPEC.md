@@ -54,10 +54,13 @@ by the last read. Repeat the same request ID and body after a lost response.
 Treat versions as opaque integers. A new application starts from version zero
 and receives a fresh version after its first save. Refresh on a stale write.
 
-1. Read `GET /expert-application`. Use the supplied registry of skill IDs
-   and names. Save `details` with `PUT /expert-application`. Public fields
+1. Read `GET /expert-application`. Save `details` with `PUT /expert-application`. Public fields
    are name, role, field, organisation, years of experience, optional LinkedIn
-   profile, optional bio and zero to four distinct skills. Private fields
+   profile, optional bio, optional discussion topics and up to four distinct skills.
+   Send `discussion_topics` as free text (one or two lines recommended,
+   up to 240 characters after trimming) with `skill_ids: []`. Socials derives
+   skills from a nonblank answer. If the answer is blank or absent, Socials
+   keeps the supplied IDs so older drafts retain their selections. Private fields
    are work email, optional qualifications and an optional international
    mobile number for backup chat contact. All private fields can be omitted
    on the first step. The regular Profile is unchanged.
@@ -81,8 +84,8 @@ permissions as the rest of the pilot. The queue
 `GET /operator/expert-applications` shows up to 100 oldest submissions first,
 excluding the operator's own application. It includes no private contact
 fields. Read `GET /operator/expert-applications/{account_id}` for review.
-Compare the employer, work email domain, role and any supporting LinkedIn
-profile. A verified work mailbox shows control of that address. The badge
+Compare the employer, work email domain, role, discussion topics and any
+supporting LinkedIn profile. A verified work mailbox shows control of that address. The badge
 does not certify job title or skill level.
 
 Send the reviewed version and a fresh mutation ID to
@@ -124,8 +127,8 @@ any stale number for an inactive listing.
 `GET /expert/listing` identifies the listing from the signed-in account.
 Only the assigned, active host can write settings, using `expected_version`
 and a UUID `mutation_id`. `PUT /expert/listing` updates bio, experience and
-discussion skills. Reviewed identity, organisation, verification and the
-private application remain unchanged.
+skills used for matching. The reviewed discussion text, identity, organisation,
+verification and private application remain unchanged.
 
 `PUT /expert/availability` sets `accepting` and an optional `weekly` rule.
 A pause blocks new requests and hides discovery matches. Existing connections,
@@ -139,7 +142,15 @@ current offer before claiming an unheld time and honours existing holds.
 
 ## Discovery and connections
 
-The directory supports search by name, role, organisation, field or skill.
+The directory supports search by name, role, organisation, field, discussion
+topics or skill. Members see the complete approved answer even when no skill
+matches. Listings without an answer show the selected skills.
+
+When saving an application, Socials matches names and aliases in the shared
+skill registry and keeps the first four distinct, unambiguous IDs in mention
+order. In sentences, use capitalised Excel and React or their longer aliases,
+and use "software testing" for testing. Standalone list items can use any case.
+
 Field and skill filters also include recommended profiles. A bookmark is
 private to its Premium member. Each member and listing pair has one
 connection, independent of bookmarks and coffee chat credits. Members send a

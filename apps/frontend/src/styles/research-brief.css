@@ -79,6 +79,11 @@
  .brief-plus{transition:transform .2s}
  .brief .brief-sources a{transition:background-color .3s,box-shadow .3s}
 }
+@media (max-width:820px){
+ .brief-cite{margin-inline:2px}
+ .brief-cite+.brief-cite{margin-inline-start:6px}
+ .brief-cite::after{inset:-8px -4px;width:auto;height:auto;transform:none}
+}
 @media (max-width:640px){
  .brief-difficulty{padding:20px}
  .brief-card{padding:20px}
@@ -86,4 +91,9 @@
  .brief .brief-question button{padding:18px 20px}
  .brief-prep{margin:0 20px 20px}
  .brief .brief-sources a{gap:12px}
+}
+@media (max-width:480px){
+ .brief .brief-sources a{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px}
+ .brief-source-site{grid-column:2;overflow-wrap:anywhere}
+ .brief .brief-sources svg{grid-column:3;grid-row:1 / span 2}
 }

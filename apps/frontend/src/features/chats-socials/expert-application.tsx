@@ -69,7 +69,7 @@ function ExpertEditor({ initial, name, employment, token, refresh }: Applicant &
  const heading = useRef<HTMLHeadingElement>(null);
  const title = useRef<HTMLHeadingElement>(null);
  const previousStep = useRef(step);
- const details = detailsOf(values);
+ const details = detailsOf(values, saved);
  const sameMailbox = details.work_email === saved.details?.work_email && details.organisation === saved.details?.organisation;
  const verified = sameMailbox && saved.email_verified;
  const challenge = sameMailbox && !verified ? saved.challenge : null;
@@ -97,9 +97,7 @@ function ExpertEditor({ initial, name, employment, token, refresh }: Applicant &
   const next = initialValues(latest, name, employment);
   if (keepEdits) {
    for (const key of Object.keys(values) as (keyof ExpertForm)[]) {
-    if (key === 'skill_ids') {
-     if (JSON.stringify(values[key]) !== JSON.stringify(previous[key])) next.skill_ids = values.skill_ids;
-    } else if (values[key] !== previous[key]) next[key] = values[key];
+    if (values[key] !== previous[key]) next[key] = values[key];
    }
   }
   setValues(next);
@@ -148,7 +146,7 @@ function ExpertEditor({ initial, name, employment, token, refresh }: Applicant &
     </div>
     {saved.status === 'declined' && <div className="expert-feedback" role="status"><strong>Changes requested</strong><p>{saved.reason}</p></div>}
     <fieldset className="expert-body" disabled={busy || stale}>
-     {step === 1 && <AboutFields values={values} update={update} skills={saved.skills}/>}
+     {step === 1 && <AboutFields values={values} update={update}/>}
      {step === 2 && <>
       <ContactFields values={values} update={update} verified={verified}/>
       {challenge && <CodeField key={challenge.challenge_id} challenge={challenge} code={code} setCode={value => { setCode(value); clearError(); }}
@@ -193,7 +191,7 @@ function ExpertEditor({ initial, name, employment, token, refresh }: Applicant &
      </div>
     </div>
    </form>
-   <ListingPreview values={values} skills={saved.skills}/>
+   <ListingPreview details={details} skills={saved.skills} hasExperience={values.years_experience !== ''}/>
   </div>
  </>;
 }

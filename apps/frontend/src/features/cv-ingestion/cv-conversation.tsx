@@ -6,7 +6,7 @@ import { BrandLogo } from '@/components/ui/brand-logo';
 import { ChatInput } from '@/components/ui/chat-input';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState, type FormEvent, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type Dispatch, type SetStateAction } from 'react';
 import { cvApi, CvApiError } from '@/lib/api/cv';
 import type { ActiveQuestion, ConversationAction, ConversationDecision, ConversationInput, ConversationMessage, CvConversation, CvDetail, InterviewTopic } from './types';
 import { errorText } from '@/lib/errors';
@@ -87,6 +87,8 @@ export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSumma
  const [unconfirmedMessage, setUnconfirmedMessage] = useState<ConversationInput | null>(null);
  const [checkingReturn, setCheckingReturn] = useState(false);
  const [skipping, setSkipping] = useState<{scope: 'topic' | 'all' | 'chat'; id?: string} | null>(null);
+ const [topicsOpen, setTopicsOpen] = useState(false);
+ const topicListId = useId();
  const [railWidth, setRailWidth] = useState(() => {try {const saved = Number(window.localStorage.getItem('elo-cv-rail-width')); return saved >= RAIL_MIN && saved <= RAIL_MAX ? saved : RAIL_DEFAULT;} catch {return RAIL_DEFAULT;}});
  const resizeRail = useCallback((width: number) => {const next = Math.min(RAIL_MAX, Math.max(RAIL_MIN, Math.round(width))); setRailWidth(next); try {window.localStorage.setItem('elo-cv-rail-width', String(next));} catch {}}, []);
  const lifetime = useRef(new AbortController()), openKey = useRef(crypto.randomUUID()), newestId = useRef<string | null>(null), scrollArea = useRef<HTMLDivElement>(null), chatPanel = useRef<HTMLElement>(null), composer = useRef<HTMLTextAreaElement>(null), nearBottom = useRef(true);
@@ -349,13 +351,17 @@ export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSumma
    {Array.from({length:progress.total_items},(_,index)=>{const topic=progress.topics?.[index];const done=topic?covered(topic.status):index<progress.reviewed_items;return <span key={topic?.id??index} title={topic?`${topic.title}: ${topicStatus(topic, question)}`:undefined} className={topic?.status==='deferred'?'skipped':done?'covered':topic?.status==='current'?'current':''}/>;})}
   </div>}
   <p className="cv-review-percent">{`${reviewPercent}% of your experience reviewed`}{reviewComplete&&!finishingReview?' · Review complete':progress.status==='paused'?' · Paused':''}</p>
+  {progress.topics?.length ? <button type="button" className="cv-topics-toggle" aria-expanded={topicsOpen} aria-controls={topicListId} onClick={() => setTopicsOpen(open => !open)}>
+   {unverifiedTopics.length > 0 && <span aria-label="Unverified sections" role="img">!</span>}
+   Topics ({progress.reviewed_items}/{progress.total_items})
+  </button> : null}
  </div>;
  const confirmSkip = (title: string, body: string, action: string, onConfirm: () => void) => <div className="cv-skip-confirm" role="group" aria-label={title}><p><strong>{title}</strong></p><p>{body}</p><div><button type="button" className="btn pri sm" disabled={!canSkip} onClick={onConfirm}>{action}</button><button type="button" className="btn sm" onClick={() => setSkipping(null)}>Keep reviewing</button></div></div>;
- const topicsBlock = progress?.topics ? <div className="cv-topic-checklist" role="group" aria-label="Review topics">
+ const topicsBlock = progress?.topics ? <div className={`cv-topic-checklist${topicsOpen ? ' is-mobile-open' : ''}`} role="group" aria-label="Review topics">
   <div className="cv-topic-head"><h3>Topics</h3>{canSkip && remainingTopics.length > 0 && <button type="button" className="cv-skip-link" aria-expanded={skipping?.scope === 'all'} onClick={() => setSkipping(skipping?.scope === 'all' ? null : {scope: 'all'})}>Skip all remaining</button>}</div>
   {skipping?.scope === 'all' && confirmSkip(remainingTopics.length === 1 ? 'Skip the last remaining topic?' : `Skip all ${remainingTopics.length} remaining topics?`, `Pip will use your CV as written for ${remainingTopics.length === 1 ? 'it' : 'them'} and finish the review. Your saved answers stay.`, 'Skip all', () => {setSkipping(null); void send('Skip all remaining topics.', 'skip_remaining');})}
   {progressBlock}
-  <ol>{progress.topics.map(topic=>{const done=covered(topic.status),now=topic.status==='current',skipped=topic.status==='deferred',warn=topic.validation==='unverified',confirming=skipping?.scope==='topic'&&skipping.id===topic.id;return <li key={topic.id} className={`${skipped?'is-skipped':done?'is-done':now?'is-now':''}${warn?' is-warning':''}${confirming?' is-confirming':''}`.trim()} aria-current={now?'step':undefined}>
+  <ol id={topicListId}>{progress.topics.map(topic=>{const done=covered(topic.status),now=topic.status==='current',skipped=topic.status==='deferred',warn=topic.validation==='unverified',confirming=skipping?.scope==='topic'&&skipping.id===topic.id;return <li key={topic.id} className={`${skipped?'is-skipped':done?'is-done':now?'is-now':''}${warn?' is-warning':''}${confirming?' is-confirming':''}`.trim()} aria-current={now?'step':undefined}>
    <span className="cv-topic-mark" aria-hidden="true">{warn?'!':done&&!skipped&&<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5 9-10"/></svg>}</span>
    <span><strong>{topic.title}</strong><small>{topicStatus(topic, question)}</small>{warn&&<small className="cv-topic-warning">Warning · could not be verified. Best explained in the chat.</small>}{warn&&<span className="cv-visually-hidden"> · warning, could not be verified</span>}</span>
    {canSkip && !done && !confirming && <button type="button" className="cv-skip-link" aria-label={`Skip ${topic.title}`} onClick={() => setSkipping({scope: 'topic', id: topic.id})}>Skip</button>}

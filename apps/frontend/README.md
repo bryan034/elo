@@ -7,6 +7,10 @@ briefings use the same visual system. Fonts are bundled in `public/fonts/` with
 the Inter OFL licence; no runtime font request is needed. The browser tab icon uses the supplied `public/brand/elo-app-icon.svg`, referenced by the root layout metadata. See the
 [design guide](../../docs/design/README.md) for tokens and asset provenance.
 
+On phones Pip sits above the tabs. Full-screen chats use their own composer. Side chats open as bottom sheets up to 600px wide, and dock beside the page above 1100px.
+
+Below 900px, **Topics** opens the CV review checklist, including verification warnings and controls to skip or revisit topics. Calendar opens in Day view at widths up to 640px. Selecting a date or session by touch reveals its details below the calendar when the panels stack.
+
 ## Screens and data
 
 | URL | Status |
@@ -27,7 +31,7 @@ the Inter OFL licence; no runtime font request is needed. The browser tab icon u
 | `/cv` | **Skills Profile**: summary-first evidence, CV upload-to-review, guided manual intake, interpreted clarification and correction/reconciliation |
 | `/jobs` | **Search Jobs** (off behind the `jobs` feature flag): search and filter Singapore listings, apply on the employer's site and track self-reported applications; see the [feature README](src/features/jobs/README.md) |
 | `/chats-socials` | Network with an Expert, Pip navigation and live match suggestions, Premium directory, goal-based recommendations, search, skill and field filters, private bookmarks, connections, direct messages, coffee chats, host profile and availability controls, expert inbox and team review |
-| `/chats-socials/apply` | Save an expert application, verify work email, review, submit and check status from Network with an Expert or My profile |
+| `/chats-socials/apply` | Save an expert application with optional discussion topics, verify work email, review, submit and check status from Network with an Expert or My profile |
 | `/calendar` | Day, week and month views, connected busy times and incremental session downloads |
 | `/settings` | Plan card (Free: upgrade, monthly usage and Buy a week; Premium: next bill and Manage billing), calendar connections, browser theme and a **Give me a tour** replay of [Pip's tour](#pips-tour), accessible from Profile |
 | `/career`, `/reviews` | Matching placeholders for existing reserved routes |
@@ -333,8 +337,7 @@ Numerical scoring remains unavailable pending rubric approval.
 
 Screens follow the "elo — Redesigned Screens" design canvas (sample content only):
 
-- Navigation: Home, Career Goal, Skills Profile, Roadmap, Search Jobs, then Conversations
-  and Calendar below a divider. Phones get a five-item bottom tab bar.
+- Navigation: Home, Career Goal, Skills Profile, Roadmap, Search Jobs when enabled, then Network with an Expert and Calendar. Phones show four main pages and **More** in the tab bar.
 - Home: dated "Welcome back" hero. While set-up is unfinished it shows the four set-up steps and
   the one step still open; afterwards it shows only the roadmap timeline (milestones, checkpoints, buffer
   to the target date). Below: Today (the day's sessions as a to-do list that ticks tasks done or not done,

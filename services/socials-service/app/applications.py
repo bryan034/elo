@@ -1,18 +1,41 @@
 import logging
+import re
+import unicodedata
 from datetime import UTC, datetime, timedelta
 from time import time_ns
 from uuid import uuid4
 
 from elo_shared.runtime import Problem, digest
+from elo_shared.skills import ALIASES, resolve
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 from starlette.concurrency import run_in_threadpool
 
 from app.schedules import save_revision
-from app.schemas import SKILLS, ApplicationView, ExpertProfile, VerifyEmail
+from app.schemas import MAX_DISCUSSION_SKILLS, SKILLS, ApplicationView, ExpertProfile, VerifyEmail
 
 logger = logging.getLogger(__name__)
 RETENTION = timedelta(days=30)
+SKILL_MENTION = re.compile(
+    r'(?<!\w)(?:' + '|'.join(map(re.escape, sorted(ALIASES, key=len, reverse=True))) + r')(?!\w)',
+    re.IGNORECASE,
+)
+
+
+def discussion_skills(topics):
+    skills = []
+    for phrase in re.split(r'[,;\n]', unicodedata.normalize('NFKC', topics)):
+        phrase = ' '.join(phrase.split())
+        for match in SKILL_MENTION.finditer(phrase):
+            name = match.group()
+            if name != phrase and (name in {'excel', 'react'} or name.casefold() == 'testing'):
+                continue
+            skill_id = resolve(name)
+            if skill_id and skill_id not in skills:
+                skills.append(skill_id)
+                if len(skills) == MAX_DISCUSSION_SKILLS:
+                    return skills
+    return skills
 
 
 def changed():
@@ -24,9 +47,13 @@ def assignment_conflict():
 
 
 def owner_action(command):
+    payload = command.model_dump(mode='json', exclude={'code'})
+    # Keep pre-topic mutation receipts replayable across the rollout.
+    if 'details' in payload and payload['details']['discussion_topics'] is None:
+        del payload['details']['discussion_topics']
     return {
         'id': str(command.mutation_id),
-        'payload': digest([type(command).__name__, command.model_dump(mode='json', exclude={'code'})]),
+        'payload': digest([type(command).__name__, payload]),
     }
 
 
@@ -166,6 +193,8 @@ class Applications:
         if row is None:
             return self.read(account_id)
         details = command.details.model_dump()
+        if details['discussion_topics']:
+            details['skill_ids'] = discussion_skills(details['discussion_topics'])
         old = row.get('details', {})
         if any(old.get(key) != details[key] for key in ('work_email', 'organisation')):
             row.update(verification_id=str(uuid4()), challenge=None, verified_at=None)
@@ -248,6 +277,7 @@ class Applications:
         expert_id = row['expert_id']
         fields = {key: row['details'][key] for key in (*ExpertProfile.model_fields, 'years_experience', 'skill_ids')}
         fields['bio'] = row['details'].get('bio', '')
+        fields['discussion_topics'] = row['details'].get('discussion_topics')
         assignment = {'_id': expert_id, 'account_id': row['_id'], 'verified': True}
         try:
             self.experts.update_one(

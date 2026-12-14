@@ -1,7 +1,7 @@
 import type { Expert } from '@/lib/api/socials';
 import { Avatar, Tags } from './network-people';
 
-type Identity = Pick<Expert, 'name' | 'role' | 'field' | 'organisation' | 'years_experience' | 'skills' | 'bio'>;
+type Identity = Pick<Expert, 'name' | 'role' | 'field' | 'organisation' | 'years_experience' | 'discussion_topics' | 'skills' | 'bio'>;
 
 export function ExpertIdentity({ person }: { person: Identity }) {
  const years = person.years_experience;

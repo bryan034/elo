@@ -45,7 +45,7 @@
  gap: 18px;
  overflow-wrap: anywhere;
 }
-.network-review-list { padding: 16px; gap: 8px; max-height: 68vh; overflow-y: auto; }
+.network-review-list { padding: 16px; gap: 8px; max-height: 68dvh; overflow-y: auto; }
 .network-review-list button {
  text-align: left;
  padding: 12px;
@@ -73,6 +73,10 @@
 .network-review-details a { color: var(--forest); text-decoration: underline; }
 .network-nav:has(a:nth-child(7)) { justify-content: space-between; gap: 6px; }
 .network-nav:has(a:nth-child(7)) .network-saved-tab { margin-left: 0; }
+@media (max-width: 820px) {
+ .network-settings select { font-size: 16px; }
+ .network-review-list button { min-height: 44px; }
+}
 @container socials-page (max-width: 850px) {
  .network-host, .network-review { grid-template-columns: minmax(0, 1fr); }
  .network-host .network-summary { width: min(100%, 420px); }

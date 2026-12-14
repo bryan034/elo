@@ -19,7 +19,8 @@ export function ExpertName({ expert }: { expert: Pick<Expert, 'name' | 'verified
  </span>}</>;
 }
 
-export function Tags({ expert }: { expert: Pick<Expert, 'skills'> }) {
+export function Tags({ expert }: { expert: Pick<Expert, 'skills' | 'discussion_topics'> }) {
+ if (expert.discussion_topics) return <p className="socials-topics">{expert.discussion_topics}</p>;
  return expert.skills.length ? <ul className="socials-skills" aria-label="Discussion skills">
   {expert.skills.map(skill => <li key={skill.id}>{skill.name}</li>)}
  </ul> : null;

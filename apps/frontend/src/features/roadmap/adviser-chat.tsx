@@ -28,7 +28,7 @@ export function AdviserChat({ workspace, emptyFields, text, setText, busy, runni
  const missing = required.filter(item => emptyFields.includes(item.field));
  const next = missing[0];
  const ask = (message?: string) => { scroll.resumeFollow(); send(message); };
- return <SideChatPanel label="Chat with Pip" onKeyDown={event => { if (event.key === 'Escape') close(); }}>
+ return <SideChatPanel label="Chat with Pip" onDismiss={close}>
   <SideChatHeader context={editing ? 'Roadmap changes' : 'Planning'} note={editing ? 'Add or change tasks. You review every change first.' : 'I’ll guide you through the planner and fill it in as we talk.'} onClose={close} />
   {!editing && <SideChatStatus>{missing.length ? <>Still needed: <strong>{missing.map(item => item.label).join(', ')}</strong></> : 'All required details are filled in. Review the planner, then generate your roadmap.'}</SideChatStatus>}
   <ChatLog layout="side" label="Saved planning messages" live="polite" scroll={scroll}>

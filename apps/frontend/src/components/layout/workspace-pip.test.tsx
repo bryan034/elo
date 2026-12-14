@@ -165,6 +165,15 @@ it('closes with Escape or the Close button and returns focus to Pip', async () =
  await waitFor(() => expect(pip()).toHaveFocus());
 });
 
+it('dismisses the side chat when clicking the narrow-screen backdrop', async () => {
+ const region = open();
+ const backdrop = document.querySelector<HTMLElement>('.side-chat-backdrop')!;
+ fireEvent.click(backdrop);
+ expect(region).not.toBeInTheDocument();
+ expect(pip()).toHaveAttribute('aria-expanded', 'false');
+ await waitFor(() => expect(pip()).toHaveFocus());
+});
+
 it('starts a fresh chat when the mascot is clicked after closing', async () => {
  vi.mocked(routePipMessage).mockResolvedValue(answered('Which week?'));
  open();
@@ -600,6 +609,15 @@ it('hides Pip when the dock leaves no room beside the chat', async () => {
  dockLayout(100);
  open();
  await waitFor(() => expect(pipArea()).toHaveAttribute('data-docked', 'no-room'));
+});
+
+it('keeps the default horizontal position when the chat leaves only vertical travel', async () => {
+ dockLayout(124);
+ open();
+ await waitFor(() => expect(pipArea().style.getPropertyValue('--pip-max-x')).toBe('0px'));
+ fireEvent.keyDown(pip(), { key: 'ArrowUp' });
+ expect(pip()).toHaveAttribute('data-dragging', 'false');
+ expect(JSON.parse(localStorage.getItem(preferencesKey)!)).toMatchObject({ position: { x: 1 } });
 });
 
 it('lets the position reach every corner of the area', () => {

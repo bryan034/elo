@@ -89,7 +89,7 @@ export function TaskQuiz({ session, actions, onClose }: { session: Session; acti
 
  const shown = questions.slice(0, Math.min(answers.length + 1, QUIZ_LENGTH));
  const waiting = !problem && (step === 'asking' || step === 'grading');
- return <SideChatPanel label="Check yourself with Pip" overlay className="tm-quiz" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
+ return <SideChatPanel label="Check yourself with Pip" overlay className="tm-quiz" onDismiss={onClose}>
    <SideChatHeader context="Check yourself" note={session.title} onClose={onClose} closeLabel="Close check yourself" />
    <ChatLog layout="side" label="Check yourself with Pip" live="polite">
     <SideChatMessage from="pip">Let’s check what you took from <strong>{session.title}</strong>. I’ll ask three questions, one at a time. Answer from memory, then I’ll review your answers.</SideChatMessage>

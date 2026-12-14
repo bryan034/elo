@@ -38,6 +38,37 @@ const push = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 afterEach(() => vi.unstubAllGlobals());
 
+test('defaults to Day view at exactly 640px viewport width', async () => {
+ vi.stubGlobal('innerWidth', 640);
+ renderWith(data);
+ expect(await screen.findByRole('button', { name: 'Day' })).toHaveAttribute('aria-pressed', 'true');
+ expect(await screen.findByRole('region', { name: 'Day calendar' })).toBeVisible();
+});
+
+test('scrolls the stacked day panel into view when selecting a date below 1100px', async ({ onTestFinished }) => {
+ vi.stubGlobal('innerWidth', 768);
+ vi.stubGlobal('matchMedia', (query: string) => ({
+  matches: query === '(max-width: 1100px)' || query === '(prefers-reduced-motion: reduce)',
+ }));
+ const { container } = renderWith(withPlan([session('one', 'Practise SQL joins', '19:30')]));
+ const tile = await screen.findByTitle('19:30–20:15 Practise SQL joins');
+ expect(screen.getByRole('button', { name: 'Week' })).toHaveAttribute('aria-pressed', 'true');
+ const scrollIntoView = vi.fn();
+ const previous = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+ Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { value: scrollIntoView, configurable: true });
+ onTestFinished(() => {
+  if (previous) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', previous);
+  else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+ });
+ fireEvent.click(tile, { detail: 0 });
+ await new Promise(requestAnimationFrame);
+ expect(scrollIntoView).not.toHaveBeenCalled();
+ fireEvent.click(tile, { detail: 1 });
+ await new Promise(requestAnimationFrame);
+ expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ behavior: 'instant', block: 'nearest' });
+ expect(scrollIntoView.mock.contexts[0]).toContainElement(container.querySelector('.cal-panel'));
+});
+
 test('Calendar hatches a blocked-out day', async () => {
  const { container } = renderWith(data);
  await screen.findByText(/You blocked this day out for study/);

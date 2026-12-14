@@ -79,7 +79,7 @@
 .goal-skills-disclosure > summary{ cursor: pointer; font-weight: 600; padding-block: 10px; }
 .goal-skills-disclosure .skill-rank-list{ margin-top: 8px; }
 .agent-starter-prompts{display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px;}
-.refinement-complete{position:fixed;inset:25% max(20px,calc((100vw - 480px)/2)) auto;z-index:50;padding:28px;background:var(--white);border:1px solid var(--line);border-radius:16px;box-shadow:0 0 0 100vmax #11182766;}
+.refinement-complete{position:fixed;inset:25% max(20px,calc((100vw - 480px) / 2)) auto;z-index:50;padding:28px;background:var(--white);border:1px solid var(--line);border-radius:16px;box-shadow:0 0 0 100vmax color-mix(in srgb,var(--hero) 40%,transparent)}
 .agent-message.user{max-width:80%;align-self:flex-end;background:var(--mint-mist,#ecfdf5);}
 
 .career-briefing .goal-header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:20px 28px;padding:24px 28px;margin-bottom:18px;background:var(--fill);color:var(--on-fill);border:0;border-radius:14px}
@@ -144,6 +144,10 @@
 .app .page.goal-chat-screen .agent-compose-row textarea{flex:1;min-width:0;min-height:38px;max-height:calc(5lh + 16px);padding:8px 0;border:0;border-radius:0;background:transparent;box-shadow:none;outline:0;font-size:15px;line-height:1.45}
 .app .page.goal-chat-screen .agent-compose-row>button{position:static;flex:none;width:38px;height:38px;min-height:0;border:0}
 .agent-queue{display:grid;gap:6px;margin:0 0 8px;padding:0;list-style:none}
+@media (max-width:820px), (max-height:700px){
+ .refinement-complete{top:max(16px,12dvh);max-height:calc(88dvh - 16px - env(safe-area-inset-bottom,0px));overflow-y:auto}
+ .agent-queue{max-height:22dvh;overflow-y:auto;overscroll-behavior:contain}
+}
 .agent-queued{display:flex;align-items:center;gap:10px;min-width:0;padding:8px 8px 8px 14px;border:1px solid var(--line);border-radius:16px;background:var(--snow, #f8fafc);opacity:.65}
 .agent-queued:hover, .agent-queued:focus-within{opacity:1}
 .agent-queued-text{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:14px;color:var(--ink)}
@@ -153,20 +157,32 @@
 .agent-queued-remove:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
 @media (max-width:640px){.agent-queued-note{display:none}}
 .goal-chat-footnote{flex:none;margin:0;padding:0 24px max(6px, env(safe-area-inset-bottom));background:var(--white, #fff);text-align:center;font-size:11px;color:var(--slate, var(--mute))}
-@media (max-height:700px){.goal-chat-footnote{display:none}}
+@media (max-width:820px){
+ .app .page.goal-chat-screen .agent-compose-row textarea{font-size:16px}
+ .app .page.goal-chat-screen .agent-compose-row>button{width:44px;height:44px}
+ .agent-queued-remove{width:34px;height:34px}
+}
+@media (max-height:700px), (max-width:700px){
+ .goal-chat-footnote{display:none}
+ .app .page.goal-chat-screen .agent-composer{padding-bottom:calc(10px + env(safe-area-inset-bottom, 0px))}
+}
 @media (max-width:700px){
- .goal-chat-header{padding:8px 14px}
+ .goal-chat-header{padding:calc(8px + env(safe-area-inset-top, 0px)) 14px 8px}
  .goal-chat-logo, .goal-chat-divider{display:none}
+ .career-discovery-page .goal-chat-header .goal-chat-logo{display:inline-flex;align-items:center;min-height:40px;flex:none}
+ .career-discovery-page .goal-chat-header .goal-chat-logo img{width:58px;height:22px}
  .goal-chat-actions .btn{padding:0 10px;font-size:12px}
  .app .page.goal-chat-screen .agent-starter-prompts{flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px}
  .app .page.goal-chat-screen .agent-starter-prompts .chip{flex:none}
  .app .page.on.goal-chat-screen{--chat-gutter:12px}
  .app .page.goal-chat-screen .agent-message{max-width:100%}
  .app .page.goal-chat-screen .agent-message.user{max-width:88%}
- .goal-chat-footnote{display:none}
 }
 
 .career-discovery-page .agent-bubble h2{margin:0 0 8px;font-size:16px}
+@media (max-width:480px){
+ .app .page.goal-chat-screen .agent-compose-row textarea:placeholder-shown{min-height:calc(2lh + 16px)}
+}
 @media (max-width:700px){
  .career-discovery-page .goal-chat-header{flex-wrap:wrap}
  .career-discovery-page .goal-chat-title{width:100%}
@@ -205,7 +221,7 @@
 .goal-findings{display:grid;gap:10px;min-width:0}
 .findings-header h2{margin:0;font-size:18px;font-weight:600;letter-spacing:-.01em;overflow-wrap:anywhere}
 .findings-header p{margin:2px 0 0;font-size:13px;color:var(--slate)}
-.findings-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:0}
+.findings-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:8px;margin:0}
 .findings-tiles>div{padding:10px 12px;border-radius:12px;background:var(--cloud)}
 .findings-tiles dt{font-size:11px;color:var(--slate)}
 .findings-tiles dd{margin:0;font-size:16px;font-weight:600;overflow-wrap:anywhere}
@@ -260,6 +276,10 @@
 .findings-review{margin:0;padding:10px 12px;border:1px solid var(--warn-line);border-radius:10px;background:var(--warn-bg);font-size:13px}
 .findings-review a{text-decoration:underline}
 .goal-tabs button{position:relative}
+@media (max-width:600px){
+ .goal-editor .goal-tabs{align-items:stretch;gap:4px}
+ .goal-editor .goal-tabs button{flex-direction:column;min-width:0;min-height:40px;padding:8px 2px;font-size:12px;white-space:normal;overflow-wrap:anywhere}
+}
 .goal-tab-badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:500;color:var(--slate)}
 .goal-tab-badge::before{content:"";width:10px;height:10px;border:2px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:goal-tab-spin .8s linear infinite}
 .goal-tab-dot{width:8px;height:8px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 2px var(--white)}

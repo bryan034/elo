@@ -19,6 +19,7 @@
 .socials-list { display: grid; gap: 12px; }
 .socials-skills { display: flex; align-items: center; flex-wrap: wrap; min-width: 0; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .socials-skills li { border-radius: 16px; background: var(--soft); padding: 5px 10px; font-size: 13px; color: var(--ink); }
+.socials-topics { margin: 0; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .socials-proof { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 500; color: var(--forest-ink); }
 #expert-inbox { scroll-margin-top: var(--top-offset); }
 #expert-inbox + button { flex-shrink: 0; }
@@ -54,8 +55,8 @@
 }
 
 .socials-dialog::backdrop { background: var(--soft2); backdrop-filter: brightness(.65); }
-.socials-dialog header { padding: 20px; border-bottom: 1px solid var(--line); }
-.socials-dialog > form { padding: 20px; }
+.socials-dialog header { padding: 20px; padding-inline-end: max(20px, var(--safe-right)); border-bottom: 1px solid var(--line); }
+.socials-dialog > form { padding: 20px; padding-inline-end: max(20px, var(--safe-right)); }
 .socials-form { display: grid; gap: 14px; }
 .socials-form fieldset { min-width: 0; padding: 0; border: 0; }
 .socials-form legend, .socials-form > label { font-size: 14px; }
@@ -91,6 +92,9 @@
  .socials-booking header { align-items: flex-start; flex-direction: column; gap: 8px; }
 }
 
+@media (max-width: 820px) {
+ .socials-form :is(input, select, textarea) { font-size: 16px; }
+}
 @media (min-width: 821px) {
  .app:has(.socials-page) .workspace-pip:not([data-placed]) {
   --pip-size: clamp(46px, 4.4vw, 72px);
@@ -109,10 +113,10 @@
   border-radius: 20px 20px 0 0;
   padding-bottom: env(safe-area-inset-bottom);
  }
+ .socials-dialog { padding-inline: var(--safe-left) var(--safe-right); }
  .socials-dialog header { position: sticky; top: 0; z-index: 1; padding: 12px var(--page-gutter); background: var(--white); }
  .socials-dialog header h2 { font-size: 20px; }
  .socials-dialog > form { padding: var(--phone-card-pad); }
- .socials-form input, .socials-form select, .socials-form textarea { font-size: 16px; }
  .socials-page .btn, .socials-dialog .btn { min-height: 44px; }
  .socials-booking, .socials-panel { padding: var(--phone-card-pad); }
  .socials-followup summary { min-height: 44px; align-content: center; }

@@ -15,6 +15,8 @@ Version = Annotated[int, Field(ge=1)]
 CAREER_ROLE_LIMIT = 160
 ApplicationStatus = Literal['none', 'draft', 'submitted', 'approved', 'declined', 'listed', 'inactive']
 Bio = Annotated[str, StringConstraints(strip_whitespace=True, max_length=260)]
+DiscussionTopics = Annotated[str, StringConstraints(strip_whitespace=True, max_length=240)]
+MAX_DISCUSSION_SKILLS = 4
 Experience = Annotated[int, Field(strict=True, ge=0, le=100)]
 WorkEmail = Annotated[str, StringConstraints(strip_whitespace=True, max_length=254, pattern=r'^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$')]
 Mobile = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r'^\+[1-9][0-9]{6,14}$')]
@@ -64,6 +66,7 @@ SKILLS = {item['id']: ChatSkill(id=item['id'], name=item['names'][0]) for item i
 
 class Expert(ExpertProfile):
     bio: Bio
+    discussion_topics: DiscussionTopics | None = None
     accepting: bool
     id: Identifier
     open_slots: int
@@ -224,7 +227,7 @@ class ReadReceipt(Contract):
 
 
 class DiscussionSkills(Contract):
-    skill_ids: Annotated[list[str], Field(max_length=4)]
+    skill_ids: Annotated[list[str], Field(max_length=MAX_DISCUSSION_SKILLS)]
 
     @field_validator('skill_ids')
     @classmethod
@@ -271,9 +274,15 @@ class Availability(ListingMutation):
 class ApplicationDetails(ExpertProfile, DiscussionSkills):
     years_experience: Experience
     bio: Bio = ''
+    discussion_topics: DiscussionTopics | None = None
     qualification: Annotated[str, StringConstraints(strip_whitespace=True, max_length=160)] = ''
     work_email: WorkEmail | None = None
     mobile: Mobile | None = None
+
+    @field_validator('discussion_topics')
+    @classmethod
+    def optional_topics(cls, value):
+        return value or None
 
     @field_validator('work_email', mode='before')
     @classmethod

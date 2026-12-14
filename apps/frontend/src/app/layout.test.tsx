@@ -22,6 +22,11 @@ async function renderedTheme() {
 
 beforeEach(() => { cookieTheme = undefined; });
 
+it('lets the layout account for device safe areas at the initial scale', async () => {
+ const { viewport } = await import('./layout');
+ expect(viewport).toEqual({ width: 'device-width', initialScale: 1, viewportFit: 'cover' });
+});
+
 it('server-renders the light theme by default so the first paint does not flash', async () => {
  expect(await renderedTheme()).toBe('light');
 });

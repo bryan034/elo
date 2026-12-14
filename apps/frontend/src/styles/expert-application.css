@@ -4,7 +4,7 @@
  margin: 0 auto;
  color: var(--ink);
 }
-.expert-page :is(input, a, button):focus-visible { outline: 2px solid var(--forest); outline-offset: 3px; }
+.expert-page :is(input, textarea, a, button):focus-visible { outline: 2px solid var(--forest); outline-offset: 3px; }
 .expert-back { display: inline-flex; align-items: center; gap: 4px; color: var(--slate); font-size: 14px; text-decoration: none; margin-bottom: 20px; }
 .expert-back:hover { color: var(--forest); }
 .expert-heading, .expert-buttons, .expert-actions, .expert-steps, .expert-steps li, .expert-choices, .expert-code, .expert-topics > div:first-of-type {
@@ -50,6 +50,7 @@
 .expert-preview > p { margin: 0; font-size: 13px; }
 .expert-preview .network-card { box-shadow: none; }
 .expert-body textarea {
+ box-sizing: border-box;
  width: 100%;
  min-width: 0;
  resize: vertical;
@@ -83,6 +84,7 @@
 }
 .expert-body input::placeholder { color: var(--slate); opacity: .8; }
 .expert-topics legend { padding: 0; font-weight: 600; font-size: 16px; }
+.expert-topics textarea { display: block; margin-top: 7px; }
 .expert-topics > div:first-of-type { justify-content: space-between; gap: 5px; }
 .expert-topics > div:first-of-type span { color: var(--forest-ink); font-size: 13px; font-weight: 500; }
 .expert-choices { margin-top: 12px; gap: 8px; }

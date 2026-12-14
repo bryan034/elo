@@ -10,16 +10,44 @@ export function onSideChatChange(listener: () => void) {
  return () => window.removeEventListener(panelChange, listener);
 }
 
-export function SideChatPanel({ id, label, panelRef, overlay, className, onKeyDown, children }: {
- id?: string; label: string; panelRef?: Ref<HTMLElement>; overlay?: boolean; className?: string; onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void; children: ReactNode;
+export function SideChatPanel({ id, label, panelRef, overlay, className, onDismiss, children }: {
+ id?: string; label: string; panelRef?: Ref<HTMLElement>; overlay?: boolean; className?: string; onDismiss: () => void; children: ReactNode;
 }) {
+ const root = useRef<HTMLDivElement>(null);
  useEffect(() => {
   const notify = () => { window.dispatchEvent(new Event(panelChange)); };
   notify();
   return notify;
  }, []);
+ useEffect(() => {
+  const narrow = window.matchMedia?.('(max-width: 820px)');
+  const focusPanel = () => {
+   if (narrow?.matches && !root.current?.contains(document.activeElement)) root.current?.querySelector('button')?.focus();
+  };
+  focusPanel();
+  narrow?.addEventListener?.('change', focusPanel);
+  return () => narrow?.removeEventListener?.('change', focusPanel);
+ }, []);
+ function onKeyDown(event: KeyboardEvent<HTMLElement>) {
+  if (event.defaultPrevented) return;
+  if (event.key === 'Escape') {
+   event.stopPropagation();
+   onDismiss();
+   return;
+  }
+  if (event.key !== 'Tab' || !window.matchMedia?.('(max-width: 820px)').matches) return;
+  const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
+   'a[href],button:enabled,input:enabled,textarea:enabled,select:enabled,[tabindex="0"]'
+  )).filter(node => node.tabIndex >= 0 && node.getClientRects().length);
+  const first = controls[0], last = controls.at(-1);
+  if (first && last && event.target === (event.shiftKey ? first : last)) {
+   event.preventDefault();
+   (event.shiftKey ? last : first).focus();
+  }
+ }
  const classes = ['side-chat side-chat-dock helper-open', overlay && 'side-chat-overlay', className].filter(Boolean).join(' ');
- return <div className={classes}>
+ return <div className={classes} ref={root}>
+  <div className="side-chat-backdrop" aria-hidden="true" onClick={onDismiss} />
   <section id={id} ref={panelRef} className="adviser-conversation" aria-label={label} onKeyDown={onKeyDown}>{children}</section>
  </div>;
 }

@@ -39,12 +39,12 @@ const advance = (milliseconds = 1600) => act(() => { vi.advanceTimersByTime(mill
 const press = (name: string) => { fireEvent.click(screen.getByRole('button', { name })); advance(); };
 const navigate = (path: string) => act(() => { route.path = path; route.listeners.forEach(listener => listener()); });
 const rect = { top: 100, left: 40, width: 300, height: 120, right: 340, bottom: 220, x: 40, y: 100 } as DOMRect;
-function addAnchor(name: string) {
+function addAnchor(name: string, bounds = rect) {
  const anchor = document.createElement('div');
  anchor.dataset.tour = name;
  anchor.dataset.anchorFixture = '';
- anchor.getClientRects = () => [rect] as unknown as DOMRectList;
- anchor.getBoundingClientRect = () => rect;
+ anchor.getClientRects = () => [bounds] as unknown as DOMRectList;
+ anchor.getBoundingClientRect = () => bounds;
  anchor.scrollIntoView = vi.fn();
  document.body.append(anchor);
  return anchor;
@@ -87,6 +87,94 @@ it('walks all seven steps, visits each page and returns to settings', () => {
  });
  expect(push.mock.calls.map(([path]) => path)).toEqual(['/dashboard', '/career-goal', '/cv', '/career-goal', '/roadmap', '/dashboard', '/settings']);
  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('sets --tour-steps to the filtered step count and resets card scroll on step advance', async () => {
+ complete.skills();
+ render(app);
+ press('Give me a tour');
+ await settle();
+ const dialog = screen.getByRole('dialog');
+ const card = dialog.querySelector<HTMLElement>('.tour-card')!;
+ card.scrollTop = 120;
+ press('Show me around');
+ step(2, 'Pick a direction.', 6);
+ expect(card.scrollTop).toBe(0);
+ const progress = dialog.querySelector<HTMLElement>('.tour-progress')!;
+ const segments = progress.querySelectorAll('i');
+ expect(segments).toHaveLength(6);
+ expect(progress.style.getPropertyValue('--tour-steps')).toBe(String(segments.length));
+});
+
+it('avoids zero-height spotlight collapse on short mobile sheets', ({ onTestFinished }) => {
+ onTestFinished(() => { vi.unstubAllGlobals(); });
+ vi.stubGlobal('matchMedia', (query: string) => ({
+  matches: (query.includes('max-width') && window.innerWidth <= 820) || (query.includes('max-height') && window.innerHeight <= 500),
+ }));
+ vi.stubGlobal('innerWidth', 390);
+ vi.stubGlobal('innerHeight', 640);
+ const rect = new DOMRect(40, 240, 300, 40);
+ const anchor = addAnchor('career-goal', rect);
+ const resize = () => { fireEvent.resize(window); advance(20); };
+ render(app);
+ press('Give me a tour');
+ const dialog = screen.getByRole('dialog');
+ dialog.style.padding = '20px 24px 34px 32px';
+ const card = dialog.querySelector<HTMLElement>('.tour-card')!;
+ const maxHeight = () => parseFloat(card.style.getPropertyValue('--tour-sheet-max-height'));
+ Object.defineProperty(card, 'offsetHeight', { get: () => Math.min(380, maxHeight() || 380, window.innerHeight * 0.7) });
+ const expectSheet = (side: 'top' | 'bottom', available: number) => {
+  const spot = dialog.querySelector<HTMLElement>('.tour-spot')!;
+  expect(spot).toHaveStyle({ top: `${rect.top - 6}px`, height: '52px' });
+  expect(card.classList.contains('is-top')).toBe(side === 'top');
+  expect(maxHeight()).toBe(available);
+  const separation = side === 'top'
+   ? parseFloat(spot.style.top) - (20 + card.offsetHeight)
+   : window.innerHeight - 34 - card.offsetHeight - (parseFloat(spot.style.top) + parseFloat(spot.style.height));
+  expect(separation).toBeGreaterThanOrEqual(16);
+ };
+ press('Show me around');
+ expectSheet('bottom', 304);
+ rect.y = 235;
+ resize();
+ expectSheet('bottom', 309);
+ rect.y = 297;
+ resize();
+ expectSheet('top', 255);
+ rect.y = 410;
+ resize();
+ expectSheet('top', 368);
+ rect.y = 540;
+ resize();
+ expectSheet('top', 498);
+
+ vi.stubGlobal('innerHeight', 844);
+ rect.y = 84;
+ rect.height = 1200;
+ resize();
+ expect(card).not.toHaveClass('is-top');
+ expect(dialog.querySelector('.tour-spot')).toHaveStyle({ top: '78px' });
+
+ vi.stubGlobal('innerWidth', 844);
+ vi.stubGlobal('innerHeight', 390);
+ rect.x = 0;
+ rect.y = 80;
+ rect.width = 844;
+ rect.height = 180;
+ resize();
+ const spot = dialog.querySelector<HTMLElement>('.tour-spot')!;
+ expect(card).not.toHaveClass('is-top');
+ expect(spot).toHaveStyle({ left: '32px', width: '788px' });
+ const spotBottom = parseFloat(spot.style.top) + parseFloat(spot.style.height);
+ expect(spotBottom - rect.top).toBeGreaterThanOrEqual(48);
+ expect(window.innerHeight - 34 - card.offsetHeight - spotBottom).toBeGreaterThanOrEqual(16);
+ expect(maxHeight()).toBeGreaterThan(0);
+
+ anchor.dataset.tour = 'skills-profile';
+ rect.y = 32;
+ rect.height = 40;
+ press('Next');
+ expectSheet('bottom', 262);
 });
 
 it('labels the example visuals', () => {

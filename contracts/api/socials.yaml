@@ -3581,6 +3581,18 @@
             "title": "Bio",
             "default": ""
           },
+          "discussion_topics": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 240
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discussion Topics"
+          },
           "qualification": {
             "type": "string",
             "maxLength": 160,
@@ -4402,6 +4414,18 @@
             "type": "string",
             "maxLength": 260,
             "title": "Bio"
+          },
+          "discussion_topics": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 240
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discussion Topics"
           },
           "accepting": {
             "type": "boolean",

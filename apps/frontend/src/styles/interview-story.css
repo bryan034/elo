@@ -81,8 +81,9 @@
  .story-layout{grid-template-columns:minmax(0,1fr)}
  .story-toc{display:none}
 }
-@media (max-width:760px){
+@media (max-width:820px){
  .story-beat{grid-template-columns:minmax(0,1fr);gap:12px}
+ .story-round-title,.story-section h3{overflow-wrap:anywhere}
 }
 @media (max-width:540px){
  .story-section{grid-template-columns:46px minmax(0,1fr);column-gap:14px}

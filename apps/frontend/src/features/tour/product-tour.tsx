@@ -8,11 +8,13 @@ import '@/styles/tour.css';
 type Box = { top: number; left: number; width: number; height: number };
 type Found = { id: TourStep['id']; box: Box | null; view: string };
 
-const sheetQuery = '(max-width: 820px)';
+const sheetQuery = '(max-width: 820px), (max-height: 500px)';
 const settleLimit = 1500;
 const edge = 12;
 const gap = 16;
 const pad = 6;
+const minHighlight = 48;
+const inset = (value: string) => Math.max(edge, parseFloat(value) || 0);
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
 const matches = (query: string) => window.matchMedia?.(query).matches ?? false;
 const sameBox = (a: Box | null, b: Box | null) => a === b || !!a && !!b && a.top === b.top && a.left === b.left && a.width === b.width && a.height === b.height;
@@ -72,27 +74,39 @@ function useAnchor({ id, anchors, emptyWhen }: TourStep, arrived: boolean) {
  return arrived && found?.id === id ? found : null;
 }
 
-function place(anchor: Box, card: { width: number; height: number }) {
+function placeSheet(anchor: Box, cardHeight: number, dialog: HTMLDialogElement) {
+ const width = dialog.clientWidth || window.innerWidth, height = dialog.clientHeight || window.innerHeight;
+ const padding = getComputedStyle(dialog);
+ const safeTop = inset(padding.paddingTop), safeBottom = height - inset(padding.paddingBottom);
+ const left = Math.max(inset(padding.paddingLeft), anchor.left - pad);
+ const right = Math.min(width - inset(padding.paddingRight), anchor.left + anchor.width + pad);
+ const top = Math.max(0, anchor.top - pad), bottom = Math.min(height, anchor.top + anchor.height + pad);
+ if (right <= left || bottom <= top) return null;
+
+ const reserved = Math.min(bottom - top, minHighlight + 2 * pad);
+ const above = top - safeTop, below = safeBottom - top - reserved;
+ const sheetOnTop = above > below;
+ const maxHeight = Math.max(0, Math.max(above, below) - gap);
+ const spotBottom = sheetOnTop ? bottom : Math.min(bottom, safeBottom - Math.min(cardHeight, maxHeight) - gap);
+ const spot = { top, left, width: right - left, height: spotBottom - top };
+ const cardStyle = { '--tour-sheet-max-height': `${maxHeight}px` } as CSSProperties;
+ return { spot, sheetOnTop, cardStyle };
+}
+
+function place(anchor: Box, card: { width: number; height: number }, dialog: HTMLDialogElement) {
+ if (matches(sheetQuery)) return placeSheet(anchor, card.height, dialog);
  const view = { width: window.innerWidth, height: window.innerHeight };
- let top = anchor.top - pad, bottom = anchor.top + anchor.height + pad;
+ const top = Math.max(pad, anchor.top - pad), bottom = Math.max(top, Math.min(view.height - pad, anchor.top + anchor.height + pad));
  const left = Math.max(pad, anchor.left - pad), right = Math.min(view.width - pad, anchor.left + anchor.width + pad);
- const sheet = matches(sheetQuery);
- const sheetOnTop = sheet && anchor.top > view.height - card.height - edge - gap;
- if (sheet) {
-  if (sheetOnTop) top = Math.max(top, card.height + edge + gap);
-  else bottom = Math.min(bottom, view.height - card.height - edge - gap);
- }
- top = Math.max(pad, top);
- bottom = Math.max(top, Math.min(view.height - pad, bottom));
  const spot: Box = { top, left, width: Math.max(0, right - left), height: bottom - top };
- if (sheet) return { spot, sheetOnTop, position: undefined };
  const x = clamp(left, edge, view.width - card.width - edge), y = clamp(top, edge, view.height - card.height - edge);
  const position = bottom + gap + card.height <= view.height - edge ? { top: bottom + gap, left: x }
   : top - gap - card.height >= edge ? { top: top - gap - card.height, left: x }
   : right + gap + card.width <= view.width - edge ? { top: y, left: right + gap }
   : left - gap - card.width >= edge ? { top: y, left: left - gap - card.width }
   : { top: Math.max(edge, view.height - card.height - edge), left: Math.max(edge, view.width - card.width - edge) };
- return { spot, sheetOnTop, position };
+ const cardStyle: CSSProperties = { position: 'fixed', margin: 0, ...position };
+ return { spot, sheetOnTop: false, cardStyle };
 }
 
 function Example({ kind }: { kind: NonNullable<TourStep['example']> }) {
@@ -117,29 +131,36 @@ export function ProductTour({ steps, index, arrived, onBack, onNext, onSkip }: {
  const heading = useRef<HTMLHeadingElement>(null);
  const found = useAnchor(steps[index], arrived);
  const ready = !!found;
- const [layout, setLayout] = useState<ReturnType<typeof place> | null>(null);
+ const [layout, setLayout] = useState<ReturnType<typeof place>>(null);
 
  useEffect(() => {
   if (dialog.current && !dialog.current.open) dialog.current.showModal();
+  if (ready && card.current) card.current.scrollTop = 0;
   (ready ? heading.current : dialog.current)?.focus({ preventScroll: true });
  }, [id, ready]);
 
  useLayoutEffect(() => {
-  setLayout(found?.box && card.current ? place(found.box, { width: card.current.offsetWidth, height: card.current.offsetHeight }) : null);
+  const update = () => setLayout(found?.box && card.current && dialog.current
+   ? place(found.box, { width: card.current.offsetWidth, height: card.current.offsetHeight }, dialog.current)
+   : null);
+  update();
+  const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+  if (card.current) observer?.observe(card.current);
+  if (dialog.current) observer?.observe(dialog.current);
+  return () => observer?.disconnect();
  }, [found]);
 
  const shown = found?.box ? layout : null;
- const position: CSSProperties | undefined = shown?.position && { position: 'fixed', margin: 0, ...shown.position };
 
  return <dialog ref={dialog} className={`tour${shown ? ' is-anchored' : ''}`} tabIndex={-1} aria-modal="true" aria-labelledby={titleId} aria-describedby={bodyId}
   onCancel={event => { event.preventDefault(); onSkip(); }}
   onKeyDown={event => { if (event.key !== 'Escape') return; event.preventDefault(); event.stopPropagation(); onSkip(); }}
  >
   {shown && <div className="tour-spot" style={shown.spot} aria-hidden="true"/>}
-  <div ref={card} className={`tour-card${ready ? ' is-ready' : ''}${shown?.sheetOnTop ? ' is-top' : ''}`} style={ready ? position : { visibility: 'hidden' }}>
+  <div ref={card} className={`tour-card${ready ? ' is-ready' : ''}${shown?.sheetOnTop ? ' is-top' : ''}`} style={ready ? shown?.cardStyle : { visibility: 'hidden' }}>
    <Image className="tour-pip" src={`/brand/pip-the-sprout.svg?pose=${pose}#${pose}`} alt="" width={88} height={88} unoptimized draggable={false}/>
    <p className="tour-eyebrow">Step {index + 1} of {steps.length}</p>
-   <div className="tour-progress" aria-hidden="true">{steps.map((item, position) => <i key={item.id} className={position <= index ? 'on' : undefined}/>)}</div>
+   <div className="tour-progress" aria-hidden="true" style={{ '--tour-steps': steps.length } as CSSProperties}>{steps.map((item, position) => <i key={item.id} className={position <= index ? 'on' : undefined}/>)}</div>
    <h2 id={titleId} ref={heading} tabIndex={-1}>{title}</h2>
    <p id={bodyId}>{body}</p>
    {example && <Example kind={example}/>}

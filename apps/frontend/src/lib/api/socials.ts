@@ -4,10 +4,11 @@ export type ChatDuration = 30 | 60;
 export type ChatStatus = 'submitting' | 'requested' | 'accepted' | 'declined' | 'expired' | 'slot_unavailable';
 export type ChatSkill = { id: string; name: string };
 export type ApplicationStatus = 'none' | 'draft' | 'submitted' | 'approved' | 'declined' | 'listed' | 'inactive';
+export const DISCUSSION_TOPICS_LIMIT = 240;
 export type ExpertDetails = {
  bio: string; qualification: string;
  name: string; role: string; field: string; organisation: string; years_experience: number;
- linkedin_url: string | null; skill_ids: string[]; work_email: string | null; mobile: string | null;
+ linkedin_url: string | null; discussion_topics?: string | null; skill_ids: string[]; work_email: string | null; mobile: string | null;
 };
 type WorkEmailChallenge = { challenge_id: string; masked_email: string; expires_at: string; resend_at: string };
 export type ExpertApplication = {
@@ -16,7 +17,7 @@ export type ExpertApplication = {
 };
 export type Expert = {
  bio: string; accepting: boolean;
- skills: ChatSkill[]; verified: boolean; years_experience: number | null;
+ discussion_topics?: string | null; skills: ChatSkill[]; verified: boolean; years_experience: number | null;
  id: string; name: string; role: string; field: string; organisation: string; linkedin_url: string | null; open_slots: number;
 };
 export type ChatSlot = { id: string; version: number; starts_at: string; durations: ChatDuration[] };
@@ -65,11 +66,13 @@ const isApplicationSummary = (value: unknown): value is { status: ApplicationSta
 export const isSkill = (value: unknown): value is ChatSkill => isObject(value) && typeof value.id === 'string' && typeof value.name === 'string';
 export const isText = (value: unknown): value is string => typeof value === 'string';
 const isExperience = (value: unknown): value is number => isCount(value) && value <= 100;
+const validTopics = (value: unknown) => value === undefined || value === null
+ || (typeof value === 'string' && [...value].length <= DISCUSSION_TOPICS_LIMIT);
 export const isDetails = (value: unknown): value is ExpertDetails => isObject(value) && isText(value.bio) && isText(value.qualification)
  && isText(value.name) && isText(value.role)
  && isText(value.field) && isText(value.organisation) && isExperience(value.years_experience)
  && (value.linkedin_url === null || isLink(value.linkedin_url)) && isList(value.skill_ids, isText) && value.skill_ids.length <= 4
- && (value.work_email === null || isText(value.work_email)) && (value.mobile === null || isText(value.mobile));
+ && validTopics(value.discussion_topics) && (value.work_email === null || isText(value.work_email)) && (value.mobile === null || isText(value.mobile));
 const isChallenge = (value: unknown): value is WorkEmailChallenge => isObject(value) && isText(value.challenge_id)
  && isText(value.masked_email) && isDate(value.expires_at) && isDate(value.resend_at);
 const isApplication = (value: unknown): value is ExpertApplication => isObject(value) && isApplicationStatus(value.status)
@@ -80,7 +83,7 @@ export const isExpert = (value: unknown): value is Expert => isObject(value) && 
  && typeof value.id === 'string' && typeof value.name === 'string'
  && typeof value.role === 'string' && typeof value.field === 'string' && typeof value.organisation === 'string'
  && (value.linkedin_url === null || isLink(value.linkedin_url)) && isCount(value.open_slots)
- && isList(value.skills, isSkill) && typeof value.verified === 'boolean' && (value.years_experience === null || isExperience(value.years_experience));
+ && validTopics(value.discussion_topics) && isList(value.skills, isSkill) && typeof value.verified === 'boolean' && (value.years_experience === null || isExperience(value.years_experience));
 const isSlot = (value: unknown): value is ChatSlot => isObject(value) && typeof value.id === 'string' && isCount(value.version)
  && isDate(value.starts_at) && isList(value.durations, isDuration) && value.durations.length > 0;
 const isBooking = (value: unknown): value is ChatBooking => isObject(value) && typeof value.id === 'string' && isCount(value.version)

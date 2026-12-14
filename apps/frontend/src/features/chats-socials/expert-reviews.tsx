@@ -20,7 +20,12 @@ function Review({ application, done }: { application: ApplicationReview; done: (
    <div className="network-person"><Avatar name={details.name}/><div><h3>{details.name}</h3><p>{details.role} at {details.organisation}</p></div></div>
    <span className="socials-state is-requested">{status === 'submitted' ? 'Under review' : 'Reviewed'}</span>
   </div>
-  <section><h3>How I can help</h3><p>{details.bio || 'No introduction provided.'}</p><Tags expert={application}/></section>
+  <section>
+   <h3>How I can help</h3>
+   <p>{details.bio || 'No introduction provided.'}</p>
+   {details.discussion_topics && <p className="socials-topics">{details.discussion_topics}</p>}
+   <Tags expert={application}/>
+  </section>
   <section className="network-review-details"><h3>Application details</h3>
    <dl>
     <div><dt>Work email</dt><dd>{details.work_email}<span className="socials-proof"><Icon name="check"/>Verified</span></dd></div>

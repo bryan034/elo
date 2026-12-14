@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import pytest
-from elo_shared.runtime import Problem
+from elo_shared.runtime import Problem, digest
 from pymongo.errors import AutoReconnect
 
 from app import applications
@@ -105,7 +105,7 @@ def test_locked_applicant_verified_submission_and_public_listing(pilot):
 
     command = mutation(partial['version'], details={**DETAILS, 'work_email': ' Applicant@STUDIO.example '})
     draft = ok(call(client, 'PUT', APPLY, body=command))
-    assert draft['details'] == DETAILS
+    assert draft['details'] == {**DETAILS, 'discussion_topics': None}
     assert ok(call(client, 'PUT', APPLY, body=command)) == draft
     altered = {**command, 'details': {**DETAILS, 'role': 'Architect'}}
     assert call(client, 'PUT', APPLY, body=altered).status_code == 409
@@ -135,7 +135,7 @@ def test_locked_applicant_verified_submission_and_public_listing(pilot):
     assert_private(queue)
     assert call(client, 'GET', f'{REVIEWS}/{OWNER}', OTHER).status_code == 403
     review = ok(call(client, 'GET', f'{REVIEWS}/{OWNER}', OPERATOR))
-    assert review['details'] == DETAILS
+    assert review['details'] == {**DETAILS, 'discussion_topics': None}
     assert_private(workspace(client))
     approve = mutation(review['version'], decision='approve')
     assert call(client, 'POST', DECIDE, OTHER, approve).status_code == 403
@@ -161,6 +161,7 @@ def test_locked_applicant_verified_submission_and_public_listing(pilot):
     assert (listing['id'], listing['verified'], listing['years_experience'], listing['open_slots']) == (
         approved['expert_id'], True, 4, 0)
     assert listing['skills'] == [{'id': 'language.sql', 'name': 'SQL'}, {'id': 'tool.power_bi', 'name': 'Power BI'}]
+    assert listing['discussion_topics'] is None
 
     path = f'/experts/{listing["id"]}/slots'
     offer = ok(call(client, 'POST', '/operator' + path, OPERATOR, slot_body()))
@@ -174,6 +175,61 @@ def test_locked_applicant_verified_submission_and_public_listing(pilot):
     assert ok(call(client, 'GET', path, OTHER)) == [offer]
     assert_private(ok(call(client, 'POST', '/bookings', OTHER, booking)))
     assert_private(ok(call(client, 'GET', '/expert/requests')))
+
+
+def test_discussion_skills_distinguish_ambiguous_words_from_technical_topics():
+    assert applications.discussion_skills('How to excel in interviews and react to feedback.') == []
+    assert applications.discussion_skills('Testing a new career path.') == []
+    assert applications.discussion_skills('I teach Excel, React and software testing.') == [
+        'tool.excel', 'framework.react', 'practice.testing']
+    assert applications.discussion_skills('excel, testing, react') == [
+        'tool.excel', 'practice.testing', 'framework.react']
+
+
+@pytest.mark.parametrize(('topics', 'expected'), [
+    ('Moving from finance into design.\nHow to put together a portfolio.', []),
+    ('JavaScript, NoSQL and React.js (ReactJS).\nI also use K8s, Amazon Web Services and Python.',
+     ['language.javascript', 'framework.react', 'tool.kubernetes', 'cloud.aws']),
+])
+def test_only_reviewed_topics_are_public_and_work_email_remains_private(pilot, topics, expected):
+    client, _, database, mail = pilot
+    details = {'role': 'Developer', 'discussion_topics': topics}
+    draft = save(client, **details, skill_ids=[])
+    assert draft['details']['skill_ids'] == expected
+    assert ok(call(client, 'GET', APPLY)) == draft
+    assert call(client, 'POST', SUBMIT, body=mutation(draft['version'], adult_attested=True)).status_code == 409
+    verified = verify(client, draft)
+    assert mail.sends == mail.verifications and mail.sends[0][1] == DETAILS['work_email']
+    updated = save(client, verified['version'], **details, skill_ids=['language.java', 'language.sql'])
+    assert updated['details'] == draft['details'] and updated['email_verified']
+    ok(call(client, 'POST', SUBMIT, body=mutation(updated['version'], adult_attested=True)))
+    grant(client, OTHER)
+    assert workspace(client, OTHER)['experts'] == []
+    review = ok(call(client, 'GET', f'{REVIEWS}/{OWNER}', OPERATOR))
+    assert review['details'] == draft['details']
+    receipt = ok(call(client, 'POST', DECIDE, OPERATOR, mutation(review['version'], decision='approve')))
+    stored = database.experts.find_one({'_id': receipt['expert_id']})
+    assert_private(stored)
+    ok(call(client, 'POST', f'/operator/experts/{receipt["expert_id"]}/slots', OPERATOR, slot_body()))
+    public = workspace(client, OTHER)
+    assert_private(public)
+    listing, = public['experts']
+    assert listing['verified'] and listing['discussion_topics'] == topics
+    assert [skill['id'] for skill in listing['skills']] == expected
+    assert public['recommendation']['expert_id'] == receipt['expert_id']
+
+
+def test_replay_draft_saved_before_discussion_topics(pilot):
+    client, _, database, _ = pilot
+    command = mutation(0, details=DETAILS)
+    draft = ok(call(client, 'PUT', APPLY, body=command))
+    database.expert_applications.update_one({'_id': OWNER}, {
+        '$unset': {'details.discussion_topics': ''},
+        '$set': {'last_action.payload': digest(['SaveApplication', command])},
+    })
+    assert ok(call(client, 'PUT', APPLY, body=command)) == draft
+    changed = {**command, 'details': {**DETAILS, 'discussion_topics': 'A different answer'}}
+    assert call(client, 'PUT', APPLY, body=changed).status_code == 409
 
 
 def test_mailbox_proof_tracks_the_applicant_address_and_employer(pilot):
@@ -291,6 +347,7 @@ def test_publication_recovers_without_reactivating_or_overwriting(pilot, monkeyp
         assert call(client, 'POST', DECIDE, OPERATOR, approve).status_code == 503
     saved = database.expert_applications.find_one({'_id': OWNER})
     assert saved['status'] == 'approving' and saved['expert_id']
+    database.expert_applications.update_one({'_id': OWNER}, {'$unset': {'details.discussion_topics': ''}})
     assert database.experts.count_documents({}) == 0
     assert workspace(client)['expert_application_status'] == 'submitted'
     assert call(client, 'POST', DECIDE, OPERATOR,
@@ -298,7 +355,8 @@ def test_publication_recovers_without_reactivating_or_overwriting(pilot, monkeyp
     with monkeypatch.context() as patch:
         patch.setattr(store.applications.records, 'update_one', interrupt)
         assert call(client, 'POST', DECIDE, OPERATOR, approve).status_code == 503
-    assert database.experts.find_one({'account_id': OWNER})['_id'] == saved['expert_id']
+    listing = database.experts.find_one({'account_id': OWNER})
+    assert listing['_id'] == saved['expert_id'] and listing['skill_ids'] == DETAILS['skill_ids']
     path = f'/operator/experts/{saved["expert_id"]}'
     assert call(client, 'PUT', path, OPERATOR, profile_command(organisation='Another')).status_code == 409
     assert ok(call(client, 'PUT', path, OPERATOR, profile_command(active=False)))['id'] == saved['expert_id']

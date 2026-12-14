@@ -85,6 +85,7 @@ def test_unfinished_profile_response_does_not_confirm_a_mailbox():
     {'years_experience': -1}, {'years_experience': True}, {'years_experience': 101},
     {'linkedin_url': 'https://linkedin.com.invalid/in/someone'}, {'mobile': '90000000'},
     {'mobile': '+01'}, {'work_email': 'not-an-address'}, {'work_email': 'İ' * 200 + '@studio.example'},
+    {'discussion_topics': 'X' * 241}, {'discussion_topics': ['SQL']},
     {'verified': True}, {'account_id': 'other'},
 ])
 def test_public_application_input_has_only_supported_values(bad):
@@ -92,6 +93,13 @@ def test_public_application_input_has_only_supported_values(bad):
                'years_experience': 0, 'skill_ids': []}
     with pytest.raises(ValidationError):
         ApplicationDetails.model_validate({**details, **bad})
+
+
+@pytest.mark.parametrize(('topics', 'expected'), [('  \n', None), ('  ' + 'X' * 240 + '  ', 'X' * 240)])
+def test_optional_answer_is_trimmed_before_checking_length(topics, expected):
+    details = ApplicationDetails(name='Test', role='Analyst', field='Data', organisation='Studio',
+                                 years_experience=0, skill_ids=[], discussion_topics=topics)
+    assert details.discussion_topics == expected
 
 
 @pytest.mark.parametrize('code', ['12345', '1234567', '12345x', 123456])

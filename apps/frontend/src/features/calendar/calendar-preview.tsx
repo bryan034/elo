@@ -1,7 +1,7 @@
 "use client";
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useProfile } from '@/features/profile/profile-provider';
 import { AddTaskButton, HOUR, TileText, placeTimed, useSlotDrag } from '@/features/roadmap/calendar-views';
 import { NextStudyDay } from '@/features/roadmap/next-study-day';
@@ -77,7 +77,7 @@ function Mark({ mark }: { mark: DatedMark }) {
 }
 
 type StartTask = ReturnType<typeof useCalendarTaskEditor>['startNew'];
-type GridProps = { days: string[]; today: string; sessions: Session[]; marks: DatedMark[]; blackouts: BlackoutRule[]; busy: Map<string, BusySpan[]>; nowMinute: number | null; selected: string; openId: string | null; lockedWeek: WeekLock; onPick: (day: string, id?: string) => void; onAdd: StartTask | null };
+type GridProps = { days: string[]; today: string; sessions: Session[]; marks: DatedMark[]; blackouts: BlackoutRule[]; busy: Map<string, BusySpan[]>; nowMinute: number | null; selected: string; openId: string | null; lockedWeek: WeekLock; onPick: (event: MouseEvent<HTMLButtonElement>, day: string, id?: string) => void; onAdd: StartTask | null };
 
 function WeekGrid({ days, today, sessions, marks, blackouts, busy, nowMinute, selected, openId, lockedWeek, onPick, onAdd }: GridProps) {
  const scroller = useRef<HTMLDivElement>(null);
@@ -98,10 +98,10 @@ function WeekGrid({ days, today, sessions, marks, blackouts, busy, nowMinute, se
  const columns = { gridTemplateColumns: `56px repeat(${days.length},minmax(0,1fr))` };
  const hasToday = days.includes(today);
  return <div className="cal-week">
-  <div className="cal-week-head" style={columns}><span />{days.map(day => <button key={day} type="button" className={`cal-head${day === today ? ' is-today' : ''}${day === selected ? ' is-selected' : ''}`} aria-current={day === today ? 'date' : undefined} aria-pressed={day === selected} aria-label={longDay(day)} onClick={() => onPick(day)}><small>{weekdayName(day)}</small><b>{dayOfMonth(day)}</b></button>)}</div>
+  <div className="cal-week-head" style={columns}><span />{days.map(day => <button key={day} type="button" className={`cal-head${day === today ? ' is-today' : ''}${day === selected ? ' is-selected' : ''}`} aria-current={day === today ? 'date' : undefined} aria-pressed={day === selected} aria-label={longDay(day)} onClick={event => onPick(event, day)}><small>{weekdayName(day)}</small><b>{dayOfMonth(day)}</b></button>)}</div>
   {allDay && <div className="cal-allday-row" style={columns}><span className="cal-gutter-label">All day</span>{days.map(day => <div key={day} className="cal-allday">
    {marks.filter(mark => mark.date === day).map(mark => <Mark key={`${mark.kind}:${mark.label}`} mark={mark} />)}
-   {untimed.filter(item => item.date === day).map(item => <button key={item.id} type="button" className={`cal-mark is-session ${sessionState(item)}`} onClick={() => onPick(day, item.id)}>{item.title}</button>)}
+   {untimed.filter(item => item.date === day).map(item => <button key={item.id} type="button" className={`cal-mark is-session ${sessionState(item)}`} onClick={event => onPick(event, day, item.id)}>{item.title}</button>)}
   </div>)}</div>}
   {locks.length > 0 && <div className="cal-week-locks" style={columns}>{locks.map(run => <PipPlanLock key={run.from} label={lockLabel(run.firstWeek, run.lastWeek)} style={{ gridColumn: `${run.from + 2} / ${run.to + 3}` }} />)}</div>}
   <div className="cal-week-frame">
@@ -115,7 +115,7 @@ function WeekGrid({ days, today, sessions, marks, blackouts, busy, nowMinute, se
       {spans.map(([start, end], index) => <div key={index} className="rv-cal-blackout" role="img" aria-label={`Blocked out ${spanText(start, end)}`} style={{ top: top(start), height: top(end) - top(start) }} />)}
       {(busy.get(day) ?? NO_BUSY).map(span => <div key={span.start} className="cal-busy" role="img" aria-label={busyLabel(span)} style={{ top: top(span.start), height: top(span.end) - top(span.start) }}>{span.end - span.start >= 30 && 'Busy'}</div>)}
       {placeTimed(timed.filter(item => item.date === day)).map(({ session: item, start, end, lane, lanes }) => { const height = Math.max((end - start) / 60 * HOUR - 3, 18);
-       return <button key={item.id} type="button" className={`rv-cal-ev cal-session ${sessionState(item)}${item.checkpoint_key ? ' cp' : ''}${end - start < 30 ? ' short' : ''}${item.id === openId ? ' is-open' : ''}`} title={`${clockRange(item.start_time!, item.duration_minutes)} ${item.title}`} onClick={() => onPick(day, item.id)}
+       return <button key={item.id} type="button" className={`rv-cal-ev cal-session ${sessionState(item)}${item.checkpoint_key ? ' cp' : ''}${end - start < 30 ? ' short' : ''}${item.id === openId ? ' is-open' : ''}`} title={`${clockRange(item.start_time!, item.duration_minutes)} ${item.title}`} onClick={event => onPick(event, day, item.id)}
         style={{ top: top(start) + 1, height, left: `calc(${lane / lanes * 100}% + 3px)`, width: `calc(${100 / lanes}% - 6px)` }}>
         <TileText session={item} height={height} />
        </button>; })}
@@ -149,7 +149,7 @@ function DayList({ day, today, sessions, marks, busy, blocked, locked }: { day: 
  </div>;
 }
 
-type MonthProps = { busy: Map<string, BusySpan[]>; focus: string; today: string; sessions: Session[]; marks: DatedMark[]; startDay: number; lockedWeek: WeekLock; selected: string; onPick: (day: string, id?: string) => void; onAdd: StartTask | null };
+type MonthProps = { busy: Map<string, BusySpan[]>; focus: string; today: string; sessions: Session[]; marks: DatedMark[]; startDay: number; lockedWeek: WeekLock; selected: string; onPick: (event: MouseEvent<HTMLButtonElement>, day: string, id?: string) => void; onAdd: StartTask | null };
 
 function MonthGrid({ busy, focus, today, sessions, marks, startDay, lockedWeek, selected, onPick, onAdd }: MonthProps) {
  const viewed = monthKey(focus);
@@ -166,12 +166,12 @@ function MonthGrid({ busy, focus, today, sessions, marks, startDay, lockedWeek, 
      const room = Math.max(MONTH_CHIPS - dayMarks.length - Number(busy.has(date)), 1);
      const hidden = items.length - room;
      return <div key={date} className={`${cellClass}${locked ? ' locked' : ''}`} aria-current={date === today ? 'date' : undefined}>
-      <button type="button" className="rv-daylink" aria-label={`Show ${fullDate(date)}`} aria-pressed={date === selected} onClick={() => onPick(date)}
+      <button type="button" className="rv-daylink" aria-label={`Show ${fullDate(date)}`} aria-pressed={date === selected} onClick={event => onPick(event, date)}
        onDoubleClick={onAdd && date >= today ? () => onAdd(date) : undefined} />
       <div className="rv-cell-top"><time className="rv-cell-num" dateTime={date}>{dayOfMonth(date)}</time>{items.length > 0 && <span className="rv-cell-hours">{done.length && done.length < items.length ? `${shortLength(minutesOf(done))} / ` : ''}{shortLength(minutesOf(items))}</span>}</div>
       {dayMarks.map(mark => mark.kind === 'checkpoint' ? <span key={`${mark.kind}:${mark.label}`} className="rv-flag"><Star /><span className="rv-vh">Checkpoint: </span><span className="rv-flag-text">{mark.label}</span></span> : <span key={`${mark.kind}:${mark.label}`} className={`rv-chip cal-chip is-${mark.kind}`} title={`${markKinds[mark.kind]}: ${mark.label}`}>{mark.label}</span>)}
       {busy.has(date) && <span className="rv-chip cal-chip" title={busy.get(date)?.map(busyLabel).join(', ')}>Busy</span>}
-      {items.slice(0, room).map(item => <button key={item.id} type="button" className={`rv-chip${isDone(item) ? ' done' : item.missed ? ' miss' : ''}`} title={item.start_time ? `${item.start_time} ${item.title}` : item.title} onClick={() => onPick(date, item.id)}>{isDone(item) ? `✓ ${item.title}` : item.title}</button>)}
+      {items.slice(0, room).map(item => <button key={item.id} type="button" className={`rv-chip${isDone(item) ? ' done' : item.missed ? ' miss' : ''}`} title={item.start_time ? `${item.start_time} ${item.title}` : item.title} onClick={event => onPick(event, date, item.id)}>{isDone(item) ? `✓ ${item.title}` : item.title}</button>)}
       {hidden > 0 && <span className="rv-more">+{hidden} more</span>}
      </div>; })}</div>
    </div>; });
@@ -210,7 +210,10 @@ export function CalendarPreview() {
  const [focus, setFocus] = useState<string | null>(null);
  const [monthSelection, setMonthSelection] = useState<string | null>(null);
  const [openId, setOpenId] = useState<string | null>(null);
- useEffect(() => { const now = localToday(); setDeviceToday(now); setFocus(now); if (window.innerWidth < 640) setView('Day'); }, []);
+ const railPanel = useRef<HTMLDivElement>(null);
+ const monthReveal = useRef<number | undefined>(undefined);
+ useEffect(() => () => window.clearTimeout(monthReveal.current), [view, focus]);
+ useEffect(() => { const now = localToday(); setDeviceToday(now); setFocus(now); if (window.innerWidth <= 640) setView('Day'); }, []);
  const roadmap = useSection(loadRoadmap, token), goal = useSection(loadGoal, token);
  const retryRoadmap = roadmap.retry, retryApplications = applications.retry;
  const { busy: busyTimes, failed: busyFailed } = useBusyTimes(token, retryRoadmap);
@@ -244,7 +247,18 @@ export function CalendarPreview() {
  const blackouts = planner?.config.blackouts ?? [];
  const selected = view === 'Month' ? monthSelection ?? focus : focus;
  const pick = (day: string, id?: string) => { setFocus(day); setMonthSelection(null); setOpenId(id ?? null); };
- const pickMonth = (day: string, id?: string) => { setMonthSelection(day); setOpenId(id ?? null); };
+ const pickMonth = (day: string, id?: string) => {
+  window.clearTimeout(monthReveal.current);
+  setMonthSelection(day);
+  setOpenId(id ?? null);
+ };
+ const revealPanel = () => {
+  const rail = railPanel.current?.parentElement;
+  if (rail && getComputedStyle(rail).position !== 'sticky') {
+   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+   requestAnimationFrame(() => railPanel.current?.scrollIntoView?.({ behavior: reduced ? 'instant' : 'smooth', block: 'nearest' }));
+  }
+ };
  const changeView = (next: View) => {
   if (next !== 'Month' && monthSelection) { setFocus(monthSelection); setMonthSelection(null); }
   setView(next);
@@ -306,14 +320,21 @@ export function CalendarPreview() {
   <div className="cal-layout">
    <div className="cal-main">
     <section className={`cal-card cal-board is-${view.toLowerCase()}`} aria-label={`${view} calendar`}>
-     {view === 'Month' ? <MonthGrid busy={busyDays} focus={focus} today={today} sessions={sessions} marks={marks} startDay={startDay} lockedWeek={lockedWeek} selected={selected} onPick={pickMonth} onAdd={onAdd} />
-      : view === 'Week' ? <WeekGrid days={week} today={today} sessions={sessions} marks={marks} blackouts={blackouts} busy={busyDays} nowMinute={nowMinute} selected={focus} openId={openId} lockedWeek={lockedWeek} onPick={pick} onAdd={onAdd} />
+     {view === 'Month' ? <MonthGrid busy={busyDays} focus={focus} today={today} sessions={sessions} marks={marks} startDay={startDay} lockedWeek={lockedWeek} selected={selected} onPick={(event, day, id) => {
+      pickMonth(day, id);
+      if (!event.detail) return;
+      if (!id && onAdd && day >= today) monthReveal.current = window.setTimeout(revealPanel, 400);
+      else revealPanel();
+     }} onAdd={onAdd} />
+      : view === 'Week' ? <WeekGrid days={week} today={today} sessions={sessions} marks={marks} blackouts={blackouts} busy={busyDays} nowMinute={nowMinute} selected={focus} openId={openId} lockedWeek={lockedWeek} onPick={(event, day, id) => { pick(day, id); if (event.detail) revealPanel(); }} onAdd={onAdd} />
       : <DayList day={focus} today={today} sessions={sessions} marks={marks} busy={busyDays.get(focus) ?? NO_BUSY} blocked={!!plan && blocked} locked={plan ? lockedWeek(focus) : null} />}
     </section>
     {planner && !sessions.length && (view !== 'Day' || plan) && <p className="cal-hint">{plan ? 'Your study sessions appear here once your first week is planned.' : 'Your study sessions appear here once you have a roadmap.'} <Link href="/roadmap">{plan ? 'Open your roadmap' : 'Plan your roadmap'}</Link></p>}
    </div>
    <aside className="cal-rail" aria-label="Selected and upcoming days">
-    {view !== 'Day' && <DayPanel day={selected} today={today} sessions={sessions} marks={marks} busy={busyDays.get(selected) ?? NO_BUSY} blocked={blocked} locked={lockedWeek(selected)} openId={openId} onOpen={setOpenId} />}
+    {view !== 'Day' && <div ref={railPanel}>
+     <DayPanel day={selected} today={today} sessions={sessions} marks={marks} busy={busyDays.get(selected) ?? NO_BUSY} blocked={blocked} locked={lockedWeek(selected)} openId={openId} onOpen={setOpenId} />
+    </div>}
     {view === 'Day' && sessions.length > 0 && <NextStudyDay sessions={sessions} day={focus} today={today} onDay={pick} onTask={item => router.push(roadmapDay(item.date, item.id))} />}
     {exportable && <>
      <button type="button" className="cal-export" disabled={exportState.working} onClick={() => void download()}>{exportState.working ? 'Preparing file…' : 'Add sessions to my calendar (.ics)'}</button>

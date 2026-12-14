@@ -9,6 +9,7 @@ def expert_view(expert, open_slots):
     skills = [SKILLS[key] for key in expert.get('skill_ids', []) if key in SKILLS]
     return Expert(id=expert['_id'], open_slots=open_slots, skills=skills, verified=expert.get('verified', False),
                   years_experience=expert.get('years_experience'), bio=expert.get('bio', ''),
+                  discussion_topics=expert.get('discussion_topics'),
                   accepting=expert.get('accepting', True) and expert['active'], **fields)
 
 
