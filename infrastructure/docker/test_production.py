@@ -33,6 +33,7 @@ class ProductionTest(unittest.TestCase):
         self.assertEqual(set(services['gateway']['networks']), {'ingress', 'web', 'backend'})
         self.assertTrue(model['networks']['database']['internal'])
         self.assertEqual(services['frontend']['build']['target'], 'production')
+        self.assertEqual(services['frontend']['build']['args']['NEXT_PUBLIC_GOOGLE_CALENDAR_COMING_SOON'], 'true')
         self.assertEqual(services['roadmap-service']['environment']['ROADMAP_GOOGLE_REDIRECT_URI'],
                          'https://app.example.org/calendar-oauth.html')
         for name, service in services.items():

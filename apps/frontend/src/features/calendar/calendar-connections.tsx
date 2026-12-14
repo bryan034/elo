@@ -104,7 +104,8 @@ export function CalendarConnections({ heading = true }: { heading?: boolean }) {
 
  const state = load.status === 'ready' ? load.state : null;
  const connected = new Set(state?.connections.map(item => item.provider));
- const listed = PROVIDERS.filter(provider => connected.has(provider) || state?.available.includes(provider));
+ const googleSoon = process.env.NEXT_PUBLIC_GOOGLE_CALENDAR_COMING_SOON === 'true';
+ const listed = PROVIDERS.filter(provider => connected.has(provider) || state?.available.includes(provider) || (provider === 'google' && googleSoon));
 
  const openFlow = (provider: CalendarProvider) => { setNotice(''); setFailure(''); setConfirming(null); setConnecting(provider); };
  const flow = (provider: CalendarProvider, mode: FlowMode, done: string) => connecting === provider && token
@@ -129,17 +130,18 @@ export function CalendarConnections({ heading = true }: { heading?: boolean }) {
     onCancelDisconnect={() => setConfirming(null)}
     onDisconnect={() => void run(`disconnect:${provider}`, () => disconnectCalendar(token!, provider), `${name} disconnected.`, `We couldn’t disconnect ${name}. Try again.`)}
     onRemove={calendar => void run(`remove:${provider}:${calendar.id}`, () => removeCalendar(token!, provider, calendar.id), `${calendar.name} removed.`, `We couldn’t remove ${calendar.name}. Try again.`)} />;
-   const form = flow(provider, 'connect', `${name} connected.`);
-   return <li key={provider} className={`cal-sync-card${form ? ' is-open' : ''}`}>
+   const soon = provider === 'google' && googleSoon;
+   const form = soon ? null : flow(provider, 'connect', `${name} connected.`);
+   return <li key={provider} className={`cal-sync-card${form ? ' is-open' : ''}${soon ? ' is-soon' : ''}`}>
     <div className="cal-sync-head">
      <ProviderLogo provider={provider} />
-     <h4>{name}</h4>
-     {!form && <button type="button" className="btn ghost sm" aria-label={`Connect ${name}`} disabled={busy !== null || flowWorking} onClick={() => openFlow(provider)}>Connect</button>}
+     <h4>{soon ? `${name} (coming soon)` : name}</h4>
+     {!form && <button type="button" className="btn ghost sm" aria-label={`Connect ${name}`} disabled={soon || busy !== null || flowWorking} onClick={() => openFlow(provider)}>Connect</button>}
     </div>
     {form}
    </li>;
   })}</ul>}
-  {state && state.available.length === 0 && state.connections.length === 0 && <p className="cal-sync-note">Calendar connections aren’t available right now.</p>}
+  {state && listed.length === 0 && <p className="cal-sync-note">Calendar connections aren’t available right now.</p>}
   <p className="cal-sync-live" role="status" aria-live="polite">{notice}</p>
   {failure && <p className="cal-sync-error" role="alert">{failure}</p>}
  </section>;

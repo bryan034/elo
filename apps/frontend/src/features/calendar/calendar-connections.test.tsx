@@ -28,7 +28,16 @@ const mount = () => render(<ProfileProvider><CalendarConnections /></ProfileProv
 const posts = (path: string) => calls.filter(call => call.method === 'POST' && call.path === path);
 
 beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => undefined));
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+test.each([['google', 'apple'], ['apple']])('greys out Google as coming soon when flagged (available: %s)', async (...available) => {
+ vi.stubEnv('NEXT_PUBLIC_GOOGLE_CALENDAR_COMING_SOON', 'true');
+ serve({ 'GET /': () => ({ ...idle, available }) });
+ mount();
+ expect(await screen.findByRole('heading', { name: 'Google Calendar (coming soon)' })).toBeVisible();
+ expect(screen.getByRole('button', { name: 'Connect Google Calendar' })).toBeDisabled();
+ expect(screen.getByRole('button', { name: 'Connect Apple iCloud Calendar' })).toBeEnabled();
+});
 
 test('explains what elo reads and offers both providers before anything is connected', async () => {
  serve({ 'GET /': () => idle });
