@@ -30,3 +30,79 @@
 @media(max-width:480px){.theme-options{gap:10px}.theme-option{padding:9px}.theme-preview{padding:8px 9px 8px 36px}.theme-preview::before{width:25px}.theme-preview::after{left:7px;top:8px;width:11px;height:11px}.theme-option-hint{display:none}.settings-home .cal-sync{min-width:0;padding:12px}.settings-card{padding:16px}.plan-banner .profile-plan-action{width:100%;min-width:0}.cal-sync-flow{min-width:0}}
 @media(prefers-reduced-motion:reduce){.theme-option{transition:none}}
 .settings-card .cal-sync{margin:0;padding:0;border:0;background:transparent}
+
+@media(max-width:600px){
+ .page.on.profile-dashboard,.page.on.settings-home,.billing-stack{gap:12px}
+ .profile-hero,.profile-usage,.profile-details,.profile-plan.plan-banner,.profile-plan.billing-hero,.billing-card,.settings-card,.settings-tour,.profile-development{border-radius:var(--phone-radius)}
+
+ .profile-hero{grid-template-columns:minmax(0,1fr)}
+ .profile-hero .profile-hero-identity{display:flex;flex-direction:column;padding:var(--phone-card-pad)}
+ .profile-hero-top{display:contents}
+ .profile-hero-top h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .profile-hero-name{order:1;margin:0;font-size:28px;line-height:1.15;letter-spacing:-.03em}
+ .profile-hero-name span{display:inline;padding-left:0}
+ .profile-hero-meta{order:2;margin-top:8px}
+ .profile-hero-actions{order:3;flex-wrap:nowrap;margin-top:14px}
+ .profile-hero-actions .btn{flex:1;height:44px;justify-content:center}
+
+ .profile-hero .profile-plan,.profile-plan.plan-banner,.profile-plan.billing-hero{gap:8px;padding:var(--phone-card-pad)}
+ .profile-plan b,.profile-plan.billing-hero b{font-size:20px}
+ .profile-plan .profile-plan-action{width:100%;min-width:0;min-height:48px;margin-top:8px}
+ .billing-hero .profile-plan-action{justify-content:center}
+
+ .profile-usage{grid-template-columns:minmax(0,1fr)}
+ .profile-usage .profile-usage-cell{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:6px 12px;padding:14px var(--phone-card-pad)}
+ .profile-usage-cell>*{grid-column:1 / -1}
+ .profile-usage-cell>.k{grid-column:1;grid-row:1}
+ .profile-usage-cell>strong{grid-column:2;grid-row:1;text-align:right}
+ .profile-usage-foot{font-size:13px}
+ .profile-usage-buy{min-height:44px;margin-left:auto;padding:0 16px;font-size:13px}
+
+ .profile-detail{padding:var(--phone-card-pad)}
+ .profile-detail h2{font-size:20px}
+ .profile-detail dl>div{font-size:15px}
+
+ .profile-tiles{grid-template-columns:minmax(0,1fr);gap:0;overflow:hidden;border:1px solid var(--line);border-radius:var(--phone-radius);background:var(--white)}
+ .profile-tiles .profile-tile{display:grid;grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:"icon title arrow" "icon note arrow";align-content:center;align-items:center;gap:0 12px;width:100%;min-height:68px;padding:12px var(--phone-card-pad);border:0;border-radius:0;background:var(--white);color:var(--ink);text-align:left;transform:none}
+ .profile-tiles .profile-tile+.profile-tile{border-top:1px solid var(--line)}
+ .profile-tiles .profile-tile::before{display:none}
+ .profile-tiles .profile-tile:focus-visible{outline-offset:-3px}
+ .profile-tiles .profile-tile-icon{grid-area:icon}
+ .profile-tiles .profile-tile b{grid-area:title;margin:0}
+ .profile-tiles .profile-tile small{grid-area:note;padding:0;color:var(--slate);font-size:13px}
+ .profile-tiles .profile-tile-arrow{grid-area:arrow;position:static;color:var(--slate)}
+ .profile-footnote{font-size:13px}
+ .profile-development{margin-top:12px;padding:var(--phone-card-pad)}
+
+ .settings-head h1,.billing-head h1,.profile-editor .ptitle h1{font-size:28px;line-height:1.15}
+ .settings-head .btn,.billing-head .btn{min-height:44px}
+ .settings-home .settings-cards{gap:12px}
+ .settings-home .settings-card{padding:var(--phone-card-pad);gap:14px}
+ .settings-home h2{font-size:20px}
+ .settings-card-copy p{font-size:15px}
+ .settings-tour{padding:var(--phone-card-pad);gap:12px}
+ .settings-tour .settings-card-copy{min-width:0;flex-basis:60%}
+ .settings-tour .btn{width:100%;min-height:44px;justify-content:center}
+
+ .billing-card{padding:var(--phone-card-pad)}
+ .billing-card h2{font-size:20px}
+ .billing-card .billing-row p{font-size:15px}
+ .billing-card .btn,.billing-actions .btn{min-height:44px}
+ .billing-stack .billing-offer h2{font-size:24px;line-height:1.2;letter-spacing:-.03em}
+ .billing-offer{margin-top:12px}
+ .billing-offer .premium-plans{margin:16px 0}
+ .billing-offer .premium-plan-free{display:none}
+ .billing-offer .premium-plan-premium{margin-left:0;padding:var(--phone-card-pad);border-radius:var(--phone-radius)}
+
+ .buy-week-dialog,.cancel-plan-dialog{inset:auto 0 0;width:100%;max-width:none;max-height:90dvh;margin:0;border-radius:20px 20px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom));overflow-y:auto}
+
+ .profile-editor .profile-editor-hero,.profile-editor .profile-editor-section{padding:var(--phone-card-pad);border-radius:var(--phone-radius)}
+ .profile-editor-section legend{margin-bottom:16px;font-size:20px}
+ .profile-editor :is(input[type=text],input[type=number],input[type=date],select,textarea){font-size:16px}
+ .profile-editor-description{font-size:15px}
+ .profile-editor .planning-preferences{margin-top:8px}
+}
+@media(max-width:820px){
+ .profile-editor-actions{bottom:calc(var(--tabbar-height) + env(safe-area-inset-bottom))}
+ .profile-editor-actions>div{justify-content:flex-start}
+}

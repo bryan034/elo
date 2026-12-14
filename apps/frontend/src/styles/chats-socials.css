@@ -107,3 +107,23 @@
   --pip-edge: max(4px, env(safe-area-inset-right));
  }
 }
+
+@media (max-width: 600px) {
+ .socials-dialog {
+  inset: auto 0 0;
+  width: 100%;
+  height: auto;
+  max-height: 90dvh;
+  overflow-y: auto;
+  border-inline-start: 0;
+  border-radius: 20px 20px 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+ }
+ .socials-dialog header { position: sticky; top: 0; z-index: 1; padding: 12px var(--page-gutter); background: var(--white); }
+ .socials-dialog header h2 { font-size: 20px; }
+ .socials-dialog > form { padding: var(--phone-card-pad); }
+ .socials-form input, .socials-form select, .socials-form textarea { font-size: 16px; }
+ .socials-page .btn, .socials-dialog .btn { min-height: 44px; }
+ .socials-booking, .socials-panel { padding: var(--phone-card-pad); }
+ .socials-followup summary { min-height: 44px; align-content: center; }
+}

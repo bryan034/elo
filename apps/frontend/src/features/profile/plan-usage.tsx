@@ -34,9 +34,9 @@ function Cell({ label, usage }: { label: string; usage: Usage<MonthlyAllowance> 
    <strong>{Math.min(usage.allowance.used, usage.allowance.monthly_limit)} of {usage.allowance.monthly_limit} used</strong>
    <Meter used={usage.allowance.used} limit={usage.allowance.monthly_limit} />
   </>}
-  <div className="profile-usage-foot">
-   <small>{usage.state === 'ready' && usage.allowance ? `Resets ${singaporeDayMonth(usage.allowance.resets_at)}` : ' '}</small>
-  </div>
+  {usage.state === 'ready' && usage.allowance && <div className="profile-usage-foot">
+   <small>Resets {singaporeDayMonth(usage.allowance.resets_at)}</small>
+  </div>}
  </div>;
 }
 
