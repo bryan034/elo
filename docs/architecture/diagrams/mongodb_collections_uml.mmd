@@ -6,7 +6,8 @@ class users["elo_profile.accounts (logical users)"] {
     +String owner [existing auth namespace]
     +String name
     +String email
-    +String auth_provider
+    +String provider
+    +Boolean email_verified?
     +String account_type? [manual grant]
     +String premium_trial_through? [inclusive Singapore date]
     +StripeBilling billing?
@@ -19,7 +20,7 @@ class users["elo_profile.accounts (logical users)"] {
     +SkillsProfile skills_profile? [manual_intake]
 }
 
-class cvs {
+class cvs["elo_ingestion.cvs"] {
     +String _id [opaque UUID]
     +String user_id [account UUID]
     +String file_name
@@ -50,7 +51,7 @@ class cvs {
     +Date updated_at
 }
 
-class career_goals {
+class career_goals["elo_career.career_goals"] {
     +DiscoveryEvidence discovery?
     +String record_type [goal/requirement_review/exploration_draft/exploration_context]
     +Number target_revision?
@@ -92,20 +93,20 @@ class career_goals {
     +Date updated_at
 }
 
-class interview_prep_suggestions {
+class interview_prep_suggestions["elo_career.interview_prep_suggestions"] {
     +String _id [owner:goal_id, one record per goal]
     +Number goal_version
     +String research_id?
     +InterviewSuggestions suggestions [AI predictions for empty interview slots; no raw CV/JD text]
 }
 
-class role_summaries {
+class role_summaries["elo_career.role_summaries"] {
     +String _id [owner:goal_id, one record per goal]
     +Number goal_version
     +RoleSummary summary [short cited bullets for requirements and duties; no raw CV/JD text]
 }
 
-class sub_skill_fills {
+class sub_skill_fills["elo_career.sub_skill_fills"] {
     +String _id [goal_id, one record per goal]
     +String owner
     +String lease [token of the pass holding the goal]
@@ -113,7 +114,7 @@ class sub_skill_fills {
     +Map attempts [per skill version: state done|failed, failures, retry_at]
 }
 
-class research_briefs {
+class research_briefs["elo_career.research_briefs"] {
     +String _id [owner:goal_id:tab, one record per goal and tab]
     +Number format
     +Number goal_version
@@ -121,7 +122,7 @@ class research_briefs {
     +RoleBrief|InterviewBrief brief [v2 short structured tab data; sources numbered 1..N; no raw CV/JD text]
 }
 
-class interview_research {
+class interview_research["elo_career.interview_research"] {
     +OpportunityReport intelligence?
     +Number version
     +String schema_version
@@ -140,7 +141,7 @@ class interview_research {
     +Date updated_at
 }
 
-class skill_gap_analyses {
+class skill_gap_analyses["elo_assessment.skill_gap_analyses"] {
     +String _id [UUID immutable result]
     +String user_id [Profile UUID]
     +String schema_version [assessment-v1]
@@ -164,7 +165,7 @@ users "1" --> "0..*" cvs : owns
 users "1" --> "0..*" career_goals : creates
 users "1" --> "0..*" skill_gap_analyses : receives
 
-cvs "1" --> "0..*" skill_gap_analyses : used in
+cvs "0..*" --> "0..*" skill_gap_analyses : selected evidence via API
 career_goals "1" --> "0..*" skill_gap_analyses : evaluated in
 career_goals "1" --> "0..1" interview_prep_suggestions : prepared for
 career_goals "1" --> "0..1" role_summaries : summarised by
@@ -172,7 +173,23 @@ career_goals "1" --> "0..1" sub_skill_fills : sub-skill passes tracked by
 career_goals "1" --> "0..2" research_briefs : briefed by
 interview_research "0..*" --> "0..*" skill_gap_analyses : referenced by
 
-note for users "Logical account/profile projection of the existing Profile authority, not a new users collection. Physical account records are in elo_profile.accounts; profile_versions, auth_flows, auth_limits, auth_sessions, password_resets, profile_mutations and capability_mutations remain Profile-owned. No collection rename or auth migration."
+class auth_sessions["elo_profile.auth_sessions"] {
+    +String _id [session token digest]
+    +String account_id
+    +String flow
+    +String auth_mode
+    +Boolean revoked
+    +Date expires_at [24 hours]
+}
+class profile_versions["elo_profile.profile_versions"] {
+    +String owner
+    +Integer version
+    +Object profile [full snapshot]
+    +String mutation_id?
+}
+users "1" --> "0..*" auth_sessions : id matches account_id
+users "1" --> "0..*" profile_versions : owner and version
+note for users "Profile also owns auth_flows, auth_limits, password_resets, profile_mutations and capability_mutations."
 note for career_goals "Exactly one goal per account (record_type goal, unique user_id), saved without expiry and edited in place under owner/version CAS; every change merges into it and appends to its capped change log. target_revision rises only on a whole-goal change; each skill carries its own version. Versioned exploration drafts, exploration contexts and temporary structured intake records share this collection and are deleted once merged into the goal; the first goal takes its intake document id. Draft role/field may be unknown; confirmed role/field are required. Drafts retain adaptive topic context, current focus/question, total_turns and latest 30 turns. Structured progress and bounded evidence only; no raw JD/CV text."
 
 note for interview_prep_suggestions "Private, owner-scoped AI fills for interview questions/preparation the saved research left empty; replaced per goal version and research revision. Labelled as AI-generated; never shared and never stored in interview_research."
@@ -184,14 +201,14 @@ note for research_briefs "Private, owner-scoped version 2 briefs retained for th
 
 note for interview_research "Immutable public-context revisions; shared seven-day reuse. Private career_state links constrain user reads. Operational research_contexts holds leases/cache pointers and kind=round_titles one-attempt short-title results; original round names and immutable research remain intact. Public research uses OpenAI native web search. Opportunity Intelligence sends one OpenAI web search request per run. Operational LangGraph checkpoints expire after 24h inactivity; current goals persist. Unavailable acquisition preserves saved goals/research."
 
-class cv_selections {
+class cv_selections["elo_ingestion.cv_selections"] {
     <<operational>>
     +String _id [account UUID]
     +String selected_cv_id?
     +Integer version
 }
 
-class cv_originals {
+class cv_originals["elo_ingestion.cv_originals"] {
     <<operational>>
     +String _id [CV UUID]
     +Binary data
@@ -199,7 +216,7 @@ class cv_originals {
     +Double saved_at
 }
 
-class career_operations {
+class career_operations["elo_career.career_operations"] {
     <<operational>>
     +String _id
     +String user_id
@@ -211,7 +228,7 @@ class career_operations {
     +Date expires_at [TTL_24h]
 }
 
-class career_pip_chats {
+class career_pip_chats["elo_career.career_pip_chats"] {
     <<private>>
     +String _id
     +String user_id
@@ -224,7 +241,7 @@ class career_pip_chats {
     +Date expires_at [TTL_90d_after_last_message]
 }
 
-class cv_upload_capacity {
+class cv_upload_capacity["elo_ingestion.cv_upload_capacity"] {
     <<operational>>
     +String _id [uploads]
     +Integer revision
@@ -233,7 +250,7 @@ class cv_upload_capacity {
     +String blocked?
 }
 
-class cv_extraction_states {
+class cv_extraction_states["elo_ingestion.cv_extraction_states"] {
     <<private>>
     +String _id [CV id, one per CV]
     +Boolean erased? [erased records contain only _id and erased]
@@ -248,7 +265,7 @@ class cv_extraction_states {
 }
 cvs "1" --> "0..1" cv_extraction_states : latest graph state or content-free erasure marker
 
-class cv_conversations {
+class cv_conversations["elo_ingestion.cv_conversations"] {
     <<operational>>
     +String _id [opaque UUID]
     +String user_id [account UUID]
@@ -264,14 +281,28 @@ class cv_conversations {
     +Object interview_memory? [persistent_topics_coverage_focus_question_history]
 }
 
-class career_research_usage {
+class research_contexts["elo_career.research_contexts"] {
+    <<operational>>
+    +String _id
+    +String kind? [discovery, opportunity job or command]
+    +String owner? [private rows]
+    +String goal_id?
+    +Object lease?
+    +String result? [cached public report ID]
+}
+career_state --> research_contexts : active_discovery
+career_state --> interview_research : per-goal research links
+research_contexts --> interview_research : reusable public results
+note for research_contexts "Discovery and opportunity jobs share this collection with research cache entries. LangGraph uses career_checkpoints and career_checkpoint_writes with a 24-hour TTL."
+
+class career_research_usage["elo_career.career_research_usage"] {
     <<operational>>
     +String _id [owner_and_research_run_digest]
     +Integer requests
     +Integer tokens
 }
 
-class career_state {
+class career_state["elo_career.career_state"] {
     +String last_goal_month?
     +GoalDeletionReceipt goal_deletion?
     +String active_discovery? [the account's one discovery chat; null when superseded by JD]
@@ -306,8 +337,10 @@ note for career_state "Automatic goal saving is distinct from explicit CV confir
 note for career_goals "Startup migration keeps each account's selected goal as its one goal and deletes the unselected goals it replaced. The stored-shape upgrade drops the retired (user_id, create_key) index."
 
 class roadmap_assessments["elo_assessment.roadmap_assessments"] {
-    +String owner [Profile UUID]
+    +String _id [same as id]
+    +String user_id [Profile UUID]
     +String id
+    +String request_hash
     +String evaluation_id
     +String evaluation_input_hash
     +String input_hash
@@ -319,10 +352,19 @@ class assessment_workspaces["elo_assessment.workspaces"] {
     <<operational>>
     +String _id [owner UUID]
     +Integer version
-    +Object pending [lease and batch checkpoints]
+    +Object pending? [Evaluation operation]
     +Object result [current captured snapshot]
     +Object[] receipts
 }
+class closing_workspaces["elo_assessment.roadmap_assessment_workspaces"] {
+    <<operational>>
+    +String _id [owner UUID]
+    +Integer version
+    +Object pending? [closing plan lease and batch checkpoint]
+    +Object last_operation?
+}
+users "1" --> "0..1" closing_workspaces : owns
+closing_workspaces --> roadmap_assessments : saves closing plans
 class assessment_skill_chats["elo_assessment.skill_chats"] {
     <<operational>>
     +String _id [owner UUID:skill key]
@@ -346,7 +388,7 @@ class assessment_comparison_snapshots["elo_assessment.comparison_snapshots"] {
     +String saved_at
     +Object captured [inputs, hashes, requirements and evidence from the last Current or Context read]
 }
-class roadmaps {
+class roadmaps["elo_roadmap.roadmaps"] {
     +String _id [immutable plan revision UUID]
     +String user_id
     +String assessment_id
@@ -384,22 +426,25 @@ users --> assessment_skill_chats : owner API
 roadmap_workspaces --> assessment_skill_practice : private Assessment API
 users --> assessment_comparison_snapshots : owner API
 assessment_workspaces --> skill_gap_analyses : current immutable result
-class calendar_connections {
+class calendar_connections["elo_roadmap.calendar_connections"] {
     +String _id
     +int version
-    +CalendarLink google
-    +CalendarLink apple
-    +Date until
+    +CalendarLink google?
+    +CalendarLink apple?
+    +Date until? [sync lease]
 }
-class calendar_exports {
+class calendar_exports["elo_roadmap.calendar_exports"] {
     +String _id
-    +String[] sessions
+    +String[] sessions [downloaded session hashes]
     +int version
 }
-class calendar_tickets {
+class calendar_tickets["elo_roadmap.calendar_tickets"] {
+    +String _id [owner and purpose digest]
+    +int version
     +String owner
-    +String payload
-    +Date expires_at
+    +String nonce? [digest]
+    +String payload? [encrypted until consumed]
+    +Date expires_at [10 minute TTL]
 }
 users --> calendar_connections : owner API
 users --> calendar_exports : owner API
@@ -414,7 +459,7 @@ note for assessment_workspaces "Physical collection: elo_assessment.workspaces; 
 note for roadmap_workspaces "Physical collection: elo_roadmap.workspaces. Outline/week candidates, accepted blocks and histories live under planner, not at the document root. See RoadmapPlannerState in the embedded-object diagram."
 note for roadmaps "Separate Roadmap-owned database with owner-scoped immutable snapshots. Editable tasks retain student changes, status and removals; assignments are a compatibility projection. Earlier records remain readable."
 
-class job_applications {
+class job_applications["elo_jobs.job_applications"] {
     +String _id [owner and posting or link hash]
     +String user_id
     +String posting_id
@@ -455,7 +500,7 @@ class SocialsApplication["elo_socials.expert_applications"] {
   string expert_id?
   date expires_at?
 }
-class SocialsExpert {
+class SocialsExpert["elo_socials.experts"] {
   string _id
   string account_id
   bool active
@@ -494,14 +539,14 @@ class DirectMessage["elo_socials.direct_messages"] {
   bool read
   bool introduction
 }
-class SocialsSchedule {
+class SocialsSchedule["elo_socials.schedules"] {
   string _id
   string expert_id
   date date
   int version
   array slots
 }
-class SocialsWallet {
+class SocialsWallet["elo_socials.wallets"] {
   string _id
   bool enabled
   int credits
@@ -509,7 +554,7 @@ class SocialsWallet {
   array bookings
   object receipts
 }
-class SocialsReport {
+class SocialsReport["elo_socials.reports"] {
   uuid _id
   uuid booking_id
   string reporter_id
