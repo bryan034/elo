@@ -47,11 +47,14 @@ export function TourProvider({ children }: { children: ReactNode }) {
  const steps = tourSteps.filter(step => !tour?.done.includes(step.id));
  const index = steps.findIndex(step => step.id === tour?.current);
 
- function move(to: number) {
-  if (!tour) return;
-  const { id, route } = steps[to];
-  setTour({ ...tour, current: id, left: true });
+ const route = steps[index]?.route;
+
+ useEffect(() => {
   if (route && route !== pathname) router.push(route);
+ }, [route, pathname, router]);
+
+ function move(to: number) {
+  if (tour) setTour({ ...tour, current: steps[to].id, left: true });
  }
 
  function end(finished: boolean) {
@@ -66,6 +69,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
   {tour && !sessionChecking && !sessionError && <ProductTour
    steps={steps}
    index={index}
+   arrived={route === pathname}
    onBack={() => move(index - 1)}
    onNext={() => index === steps.length - 1 ? end(true) : move(index + 1)}
    onSkip={() => end(false)}

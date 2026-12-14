@@ -7,6 +7,8 @@ A guided walkthrough of up to seven steps. Step copy, routes, mascot poses and h
 - **First run:** finishing onboarding stores `elo.tour` in `sessionStorage` for that account. `TourProvider`, mounted in the workspace layout, starts the tour for the matching account and clears the flag when the tour is finished or skipped. Signing in to an existing account and the onboarding preview never set it.
 - **Replay:** **Give me a tour** on `/settings`.
 
+The introduction opens Home (`/dashboard`), on a first run, a replay and **Back**.
+
 Finishing a first-run tour opens `/career-goal`; skipping it (button or Escape) opens `/dashboard`. A tour started from Settings returns to `/settings` either way.
 
 ## Skipped steps
@@ -22,9 +24,17 @@ Steps the account has already completed are left out, and "Step N of M" counts o
 
 The introduction, Home and Pip chats steps always show. The checks run only while a tour is on its introduction; leaving it fixes the list of steps. A check that is still loading or has failed keeps its step.
 
+## Moving between steps
+
+Every step has its own route; Pip chats is shown on Home. The provider opens the route, and returns to it if the browser moves elsewhere during the tour. The screen stays dimmed with no card until the page is open and ready:
+
+- the step's first selector is on screen, or a later one once nothing on the page is marked `data-tour-pending` (Home marks its progress check);
+- or the page has settled without a target (`emptyWhen`: Evaluation on the Career Goal chooser);
+- or 1.5 seconds have passed on the page.
+
 ## Highlights
 
-Each step highlights the first visible element matching its selectors, usually a `data-tour` attribute on the page. Without one, for example when the page shows a different state, the card stays centred. At 820px and narrower the card is a sheet at the bottom of the screen, or at the top when the highlight is low on the page.
+Each step highlights the first visible element matching its selectors, usually a `data-tour` attribute on the page. Without one, for example when the page shows a different state, the card is centred. A target that appears or moves later is followed. The card fades in unless reduced motion is requested. At 820px and narrower the card is a sheet at the bottom of the screen, or at the top when the highlight is low on the page.
 
 The values in the Skills needed and study session cards are labelled **Example** and are not the user's data.
 

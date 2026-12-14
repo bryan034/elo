@@ -2,8 +2,9 @@ export type TourStepId = 'intro' | 'goal' | 'skills' | 'evaluation' | 'roadmap' 
 
 export type TourStep = {
  id: TourStepId;
- route?: string;
+ route: string;
  anchors: string[];
+ emptyWhen?: string;
  pose: string;
  title: string;
  body: string;
@@ -14,7 +15,7 @@ export type TourStep = {
 export const tourSteps: TourStep[] = [
  {
   id: 'intro',
-  anchors: [], pose: 'wave', title: 'Hi, I’m Pip.', next: 'Show me around',
+  route: '/dashboard', anchors: [], pose: 'wave', title: 'Hi, I’m Pip.', next: 'Show me around',
   body: 'elo helps you get job-ready in Singapore. Pick a career goal, see how your skills compare, then follow a weekly study plan built around your time. Let me show you how it fits together.',
  },
  {
@@ -29,7 +30,7 @@ export const tourSteps: TourStep[] = [
  },
  {
   id: 'evaluation',
-  route: '/career-goal', anchors: ['[data-tour="skills-needed"]'], pose: 'thinking', title: 'See where you stand.', next: 'Next', example: 'skill',
+  route: '/career-goal', anchors: ['[data-tour="skills-needed"]'], emptyWhen: '[data-tour="career-goal"]', pose: 'thinking', title: 'See where you stand.', next: 'Next', example: 'skill',
   body: 'Once your goal and skills are ready, I’ll compare them. Each skill shows your level, the target for the role and the evidence behind it.',
  },
  {
@@ -44,7 +45,7 @@ export const tourSteps: TourStep[] = [
  },
  {
   id: 'pip',
-  anchors: ['[data-tour="pip-chats"]', '[data-tour="more"]'], pose: 'thumbs-up', title: 'Find me when you need me.', next: 'Finish tour',
+  route: '/dashboard', anchors: ['[data-tour="pip-chats"]', '[data-tour="more"]'], pose: 'thumbs-up', title: 'Find me when you need me.', next: 'Finish tour',
   body: 'Tap me on any page to ask what you can do there. Open Pip chats in the sidebar to return to a conversation. On your phone, it’s under More.',
  },
 ];

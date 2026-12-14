@@ -2,6 +2,7 @@
 .tour[open]{display:grid;place-items:center;grid-template-columns:minmax(0,1fr)}
 .tour::backdrop{background:transparent}
 .tour.is-anchored{background:transparent}
+.tour:focus{outline:none}
 .tour-spot{position:fixed;border-radius:14px;outline:3px solid var(--mint);box-shadow:0 0 0 200vmax color-mix(in srgb,var(--black) 55%,transparent);pointer-events:none}
 .tour-card{z-index:1;width:min(380px,100%);max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;padding:22px;border:1px solid var(--line);border-radius:20px;background:var(--white)}
 .tour-pip{display:block;width:88px;height:88px;margin-bottom:8px}
@@ -36,5 +37,6 @@
   .tour-actions>.btn,.tour-skip{min-height:44px}
 }
 @media(prefers-reduced-motion:no-preference){
-  .tour-spot{transition:top .2s ease,left .2s ease,width .2s ease,height .2s ease}
+  .tour-card.is-ready{animation:tour-card-in .18s ease-out}
 }
+@keyframes tour-card-in{from{opacity:0}}

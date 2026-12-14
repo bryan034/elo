@@ -4,9 +4,14 @@ import { TourProvider, useTour } from './tour-provider';
 import { isTourPending, markTourPending } from './tour-storage';
 
 const push = vi.hoisted(() => vi.fn());
-const route = vi.hoisted(() => ({ path: '/settings' }));
+const router = vi.hoisted(() => ({ push: (path: string) => push(path) }));
+const route = vi.hoisted(() => ({ path: '/settings', listeners: new Set<() => void>() }));
 const session = vi.hoisted(() => ({ account: { id: 'synthetic' }, token: 'synthetic-token', sessionChecking: false, sessionError: '' }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push }), usePathname: () => route.path }));
+vi.mock('next/navigation', async () => {
+ const { useSyncExternalStore } = await import('react');
+ const subscribe = (listener: () => void) => { route.listeners.add(listener); return () => { route.listeners.delete(listener); }; };
+ return { useRouter: () => router, usePathname: () => useSyncExternalStore(subscribe, () => route.path) };
+});
 vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => session }));
 const data = vi.hoisted(() => ({ goal: vi.fn(), skills: vi.fn(), evaluation: vi.fn(), roadmap: vi.fn() }));
 vi.mock('@/lib/api/workspace-summary', () => ({ loadGoal: data.goal, loadSkills: data.skills, loadRoadmap: data.roadmap }));
@@ -30,27 +35,41 @@ function Replay() {
  return <button type="button" onClick={() => startTour('settings')}>Give me a tour</button>;
 }
 const app = <TourProvider><Replay/></TourProvider>;
-const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const advance = (milliseconds = 1600) => act(() => { vi.advanceTimersByTime(milliseconds); });
+const press = (name: string) => { fireEvent.click(screen.getByRole('button', { name })); advance(); };
+const navigate = (path: string) => act(() => { route.path = path; route.listeners.forEach(listener => listener()); });
+const rect = { top: 100, left: 40, width: 300, height: 120, right: 340, bottom: 220, x: 40, y: 100 } as DOMRect;
+function addAnchor(name: string) {
+ const anchor = document.createElement('div');
+ anchor.dataset.tour = name;
+ anchor.dataset.anchorFixture = '';
+ anchor.getClientRects = () => [rect] as unknown as DOMRectList;
+ anchor.getBoundingClientRect = () => rect;
+ anchor.scrollIntoView = vi.fn();
+ document.body.append(anchor);
+ return anchor;
+}
 const step = (number: number, title: string, total = 7) => {
  expect(screen.getByText(`Step ${number} of ${total}`)).toBeVisible();
  expect(screen.getByRole('heading', { name: title })).toHaveFocus();
  expect(screen.getByRole('dialog', { name: title })).toHaveAttribute('aria-modal', 'true');
 };
 const script = [
- ['Hi, I’m Pip.', 'Show me around', null],
+ ['Hi, I’m Pip.', 'Show me around', '/dashboard'],
  ['Pick a direction.', 'Next', '/career-goal'],
  ['Show me what you can do.', 'Next', '/cv'],
  ['See where you stand.', 'Next', '/career-goal'],
  ['Make a plan that fits your week.', 'Next', '/roadmap'],
  ['Pick up where you left off.', 'Next', '/dashboard'],
- ['Find me when you need me.', 'Finish tour', null],
+ ['Find me when you need me.', 'Finish tour', '/dashboard'],
 ] as const;
 
 beforeEach(() => {
+ vi.useFakeTimers();
  route.path = '/settings';
  Object.assign(session, { account: { id: 'synthetic' }, sessionChecking: false, sessionError: '' });
  push.mockReset();
- push.mockImplementation((path: string) => { route.path = path; });
+ push.mockImplementation((path: string) => { route.path = path; route.listeners.forEach(listener => listener()); });
  Object.values(data).forEach(load => load.mockReset());
  nothingDone();
 });
@@ -63,10 +82,10 @@ it('walks all seven steps, visits each page and returns to settings', () => {
  expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
  script.forEach(([title, next, path], index) => {
   step(index + 1, title);
-  if (path) expect(push).toHaveBeenLastCalledWith(path);
+  expect(route.path).toBe(path);
   press(next);
  });
- expect(push.mock.calls.map(([path]) => path)).toEqual(['/career-goal', '/cv', '/career-goal', '/roadmap', '/dashboard', '/settings']);
+ expect(push.mock.calls.map(([path]) => path)).toEqual(['/dashboard', '/career-goal', '/cv', '/career-goal', '/roadmap', '/dashboard', '/settings']);
  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
@@ -105,7 +124,7 @@ it.each([
  if (action === 'Escape') fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
  else press(action);
  expect(screen.queryByRole('dialog')).toBeNull();
- expect(push).toHaveBeenCalledExactlyOnceWith(destination);
+ expect(push.mock.calls.map(([path]) => path)).toEqual(['/dashboard', destination]);
  expect(isTourPending('synthetic')).toBe(false);
 });
 
@@ -134,29 +153,112 @@ it('steps aside while the session is being checked and resumes on the same step'
  expect(screen.queryByRole('dialog')).toBeNull();
  session.sessionChecking = false;
  view.rerender(<TourProvider><Replay/></TourProvider>);
+ advance();
  step(2, 'Pick a direction.');
 });
 
-it('highlights an anchor that appears after navigation and stays centred without one', () => {
- vi.useFakeTimers();
- const rect = { top: 100, left: 40, width: 300, height: 120, right: 340, bottom: 220, x: 40, y: 100 } as DOMRect;
+it.each(['first-run', 'settings'])('opens Home for the introduction of a %s tour and on Back to it', source => {
+ route.path = source === 'settings' ? '/settings' : '/career-goal';
+ if (source === 'first-run') markTourPending('synthetic');
+ render(app);
+ if (source === 'settings') press('Give me a tour');
+ expect(push).toHaveBeenCalledExactlyOnceWith('/dashboard');
+ step(1, 'Hi, I’m Pip.');
+ press('Show me around');
+ press('Back');
+ expect(route.path).toBe('/dashboard');
+ step(1, 'Hi, I’m Pip.');
+});
+
+it('shows a step’s card only once its page is open', () => {
+ render(app);
+ press('Give me a tour');
+ push.mockImplementation(() => {});
+ press('Show me around');
+ expect(push).toHaveBeenLastCalledWith('/career-goal');
+ addAnchor('career-goal');
+ advance(10_000);
+ const dialog = screen.getByRole('dialog');
+ expect(screen.queryByRole('heading')).toBeNull();
+ expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
+ expect(dialog.querySelector('.tour-spot')).toBeNull();
+ expect(dialog).toHaveFocus();
+ navigate('/career-goal');
+ advance(20);
+ step(2, 'Pick a direction.');
+ expect(dialog).toHaveClass('is-anchored');
+});
+
+it('returns to the step’s page if the browser moves elsewhere', () => {
  render(app);
  press('Give me a tour');
  press('Show me around');
+ navigate('/settings');
+ advance();
+ expect(route.path).toBe('/career-goal');
+ step(2, 'Pick a direction.');
+});
+
+it('waits for the target, then shows the card already highlighting it', async () => {
+ render(app);
+ press('Give me a tour');
+ fireEvent.click(screen.getByRole('button', { name: 'Show me around' }));
+ advance(100);
+ expect(screen.queryByRole('heading')).toBeNull();
+ const anchor = addAnchor('career-goal');
+ await settle();
+ advance(20);
+ step(2, 'Pick a direction.');
+ expect(screen.getByRole('dialog').querySelector('.tour-spot')).toHaveStyle({ top: '94px', left: '34px', width: '312px', height: '132px' });
+ expect(anchor.scrollIntoView).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ behavior: 'instant' }));
+});
+
+it('centres the card when no target appears and highlights one that arrives late', async () => {
+ render(app);
+ press('Give me a tour');
+ fireEvent.click(screen.getByRole('button', { name: 'Show me around' }));
+ advance(1400);
+ expect(screen.queryByRole('heading')).toBeNull();
+ advance(200);
+ step(2, 'Pick a direction.');
  const dialog = screen.getByRole('dialog');
  expect(dialog).not.toHaveClass('is-anchored');
- const anchor = document.createElement('div');
- anchor.dataset.tour = 'career-goal';
- anchor.dataset.anchorFixture = '';
- anchor.getClientRects = () => [rect] as unknown as DOMRectList;
- anchor.getBoundingClientRect = () => rect;
- const scrollIntoView = vi.fn();
- anchor.scrollIntoView = scrollIntoView;
- document.body.append(anchor);
- act(() => { vi.advanceTimersByTime(200); });
+ addAnchor('career-goal');
+ await settle();
+ advance(20);
  expect(dialog).toHaveClass('is-anchored');
- expect(dialog.querySelector('.tour-spot')).toHaveStyle({ top: '94px', left: '34px', width: '312px', height: '132px' });
- expect(scrollIntoView).toHaveBeenCalledOnce();
+});
+
+it('holds Home’s fallback target while the page is still loading', async () => {
+ Object.values(complete).forEach(finish => finish());
+ render(app);
+ press('Give me a tour');
+ await settle();
+ const pending = document.createElement('p');
+ pending.dataset.tourPending = '';
+ pending.dataset.anchorFixture = '';
+ document.body.append(pending);
+ addAnchor('home-today');
+ fireEvent.click(screen.getByRole('button', { name: 'Show me around' }));
+ advance(100);
+ expect(screen.queryByRole('heading')).toBeNull();
+ const preferred = addAnchor('home-next');
+ await settle();
+ advance(20);
+ step(2, 'Pick up where you left off.', 3);
+ expect(preferred.scrollIntoView).toHaveBeenCalledOnce();
+});
+
+it('shows Evaluation without waiting when Career Goal has no goal to compare', () => {
+ render(app);
+ press('Give me a tour');
+ press('Show me around');
+ press('Next');
+ addAnchor('career-goal');
+ fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+ advance(20);
+ step(4, 'See where you stand.');
+ expect(screen.getByRole('dialog')).not.toHaveClass('is-anchored');
 });
 
 it.each([
