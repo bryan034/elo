@@ -7,10 +7,11 @@ import pytest
 from elo_shared.competence_scale import SCALE_VERSION
 from app.conversation import interview
 from app.domain.service import detail
+from app.schemas.cv import ItemMutation
 from app.domain.skill_levels import apply_skill_level_reviews, coverage, pending_sources, ratable, rating_failure, rating_ready, review_source, validate_level_review
 from tests.conftest import stored_when
 from tests.test_conversation_security import PREFIX, settled
-from tests.test_cv_interview import send, start_two_topics
+from tests.test_cv_interview import fact, send, start_two_topics
 
 METADATA = {'provider': 'synthetic', 'model': 'fixture', 'prompt_version': 'cv-skill-levels-1', 'schema_version': '1'}
 
@@ -205,6 +206,58 @@ def test_fast_reply_waits_for_the_previous_topics_rating_without_pausing(harness
     assert [call['task'] for call in provider.calls].count('cv_interview_interpret') == 1
     assert list(service.cv.get('owner-a', cv['id'])['skill_level_reviews']) == [first]
     assert len(rater.calls) == 1
+
+
+@pytest.mark.parametrize('outcome', ['rated', 'failed', 'edited'])
+def test_fast_factual_answer_survives_only_the_previous_topics_rating(harness, outcome, monkeypatch):
+    client, app, *_ = harness
+    cv, chat, provider = start_two_topics(harness)
+    rating, release = Event(), Event()
+    rater = Rater(fail=outcome == 'failed')
+
+    rate = interview.InterviewHarness.rate_pending_skill_levels
+
+    async def busy(self, owner, conversation):
+        rating.set()
+        assert await asyncio.to_thread(release.wait, 5)
+        return await rate(self, owner, conversation)
+
+    monkeypatch.setattr(interview.InterviewHarness, 'rate_pending_skill_levels', busy)
+    provider.rate_skill_levels = rater
+    first = chat['active_question']['item_id']
+    chat = send(client, chat, 'Skip this topic.', command='skip_topic', item_id=first)
+    active = chat['active_question']
+    text = 'I personally wrote the SQL queries for my dataset.'
+    provider.evaluation = {'intent': 'answer', 'reply': 'Thanks for clarifying.',
+        'actions': [{'kind': 'clarify', 'item_id': active['item_id'], 'question_id': active['id'], 'excerpt': text}],
+        'interpretations': [{'item_id': active['item_id'], 'resolution': 'partial',
+            'review_evidence': [fact('personal_contribution', text, 'Wrote the queries', attribution='personal')],
+            'remaining_uncertainties': [active.get('uncertainty', 'claim')]}]}
+    try:
+        assert rating.wait(5)
+        response = client.post(f"{PREFIX}/{chat['id']}/messages", json={
+            'mutation_id': str(uuid4()), 'expected_revision': chat['revision'], 'text': text})
+        assert response.status_code == 200
+        assert response.json()['messages'][-1]['actions'][0]['status'] == 'pending'
+        if outcome == 'edited':
+            service = app.state.conversations.cv
+            doc = service.get('owner-a', cv['id'])
+            service.edit('owner-a', cv['id'], first, ItemMutation(
+                expected_version=doc['version'], mutation_id=uuid4(), action='update', title='Changed elsewhere'))
+    finally:
+        release.set()
+    saved = settled(client, chat['id'])
+    actions = [a for m in saved['messages'][len(chat['messages']):] for a in m['actions']]
+    doc = app.state.conversations.cv.get('owner-a', cv['id'])
+    answers = [q['answer'] for q in doc['clarifications'] if q['id'] == active['id']]
+    if outcome == 'edited':
+        assert actions[0]['status'] == 'stale'
+        assert text not in answers
+        assert first in doc['skill_level_reviews']
+    else:
+        assert [(a['kind'], a['status']) for a in actions] == [('route', 'saved'), ('clarify', 'saved')]
+        assert answers == [text]
+        assert first in doc['skill_level_failures' if outcome == 'failed' else 'skill_level_reviews']
 
 
 def test_skipped_topics_are_rated_from_the_cv(harness):

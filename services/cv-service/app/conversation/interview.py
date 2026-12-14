@@ -59,6 +59,14 @@ def is_side_question(text):
         r"^(?:why|what|how|when|where|who|can|could|would|is|are|do|does|please explain)\b", text, re.I))
 
 
+def record_rating_version(document):
+    """Track only the uninterrupted run of rating writes. Any other CV mutation breaks the chain."""
+    version = document['version']
+    previous = document.get('skill_rating_versions') or {}
+    base = previous['base'] if previous.get('latest') == version else version
+    document['skill_rating_versions'] = {'base': base, 'latest': version + 1}
+
+
 def fallback_acknowledgement(command, just_completed):
     """Reply to the person's last answer or skip when the planner gave no acknowledgement before its next question."""
     if command not in {None, 'skip'}: return None
@@ -405,13 +413,20 @@ class InterviewHarness:
             stored = service.get(owner, identifier)
             saved_route = action_in(stored, route['id'])
             if '_interview_action_ids' not in saved_route:
-                await service.check_snapshot(app, account, conversation, route['_snapshot'])
+                snapshot = route['_snapshot']
+                ratings = document.get('skill_rating_versions')
+                if (ratings and ratings['latest'] == document['version']
+                        and ratings['base'] <= snapshot['cv_version'] < document['version']):
+                    snapshot = {**snapshot, 'cv_version': document['version']}
+                    route = {**route, '_snapshot': snapshot}
+                await service.check_snapshot(app, account, conversation, snapshot)
                 actions = self.turn_actions(conversation, route, result, evaluated['metadata'], document,
                                             self.turn_questions(owner, conversation, route))
                 def stage(current):
                     saved = action_in(current, route['id'])
                     service.check_lease(saved, token)
                     if '_interview_action_ids' in saved: return
+                    saved['_snapshot'] = snapshot
                     saved['_interview_action_ids'] = [a['id'] for a in actions]
                     action_message(current, route['id'])['actions'].extend(actions)
                 stored = await run_in_threadpool(service.update, owner, identifier, stage)
@@ -834,6 +849,7 @@ class InterviewHarness:
                 except Exception:
                     at = now()
                     def record_failure(target):
+                        record_rating_version(target)
                         saved = target.setdefault('skill_level_failures', {})
                         for source in batch:
                             saved[source['item_id']] = rating_failure(source, saved.get(source['item_id'], {}), at)
@@ -843,6 +859,7 @@ class InterviewHarness:
                         'skill-level-failure', record_failure, record_history=False)
                     break
                 def store(target):
+                    record_rating_version(target)
                     target.setdefault('skill_level_reviews', {}).update(deepcopy(reviews))
                     for item_id in reviews: target.get('skill_level_failures', {}).pop(item_id, None)
                 document = await run_in_threadpool(service.cv.mutate, owner, document['_id'],
