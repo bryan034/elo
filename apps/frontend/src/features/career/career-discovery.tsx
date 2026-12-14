@@ -225,7 +225,7 @@ function ResearchCard({session}:{session:DiscoverySession|null}){
  if(session&&researchUnderway(session))return null;
  if(session?.status==='failed')return <section className="discovery-research idle" aria-label="Research"><strong>Research could not finish</strong><p>Choose a direction again to retry. Your answers are kept.</p></section>;
  if(session?.stage==='awaiting_direction')return <section className="discovery-research idle" aria-label="Research"><strong>No research yet</strong><p>Choose a direction to start full research. Pip only did a quick scan to suggest these three.</p></section>;
- return <section className="discovery-research idle" aria-label="Research"><strong>Research starts later</strong><p>Once all six topics are covered, Pip suggests three directions. Research starts when you choose one.</p></section>;
+ return <section className="discovery-research idle later" aria-label="Research"><strong>Research starts later</strong><p>Once all six topics are covered, Pip suggests three directions. Research starts when you choose one.</p></section>;
 }
 
 function DiscoveryGoalCompletion({session}:{session:DiscoverySession}){

@@ -49,7 +49,7 @@
 .role-missing p{margin:0;font-size:14.5px;color:var(--slate)}
 
 .role-toc{position:sticky;top:28px;align-self:start;font-size:13.5px}
-.role-toc p{margin:0 0 10px;font-size:11px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--slate)}
+.role-toc p{margin:0 0 10px;font-size:12px;font-weight:500;color:var(--slate)}
 .brief .role-toc ol{margin:0;padding:0;list-style:none}
 .role-toc a{display:block;padding:7px 0 7px 12px;border-left:2px solid var(--haze);color:var(--slate);text-decoration:none}
 .role-toc a:hover{color:var(--ink)}
@@ -81,4 +81,14 @@
  .role-row dt,.role-row dd{grid-column:1}
  .role-columns{grid-template-columns:minmax(0,1fr)}
  .role-box{padding:20px}
+}
+@media (max-width:600px){
+ .brief{gap:24px}
+ .brief .role-chapter{gap:4px;padding:24px 0}
+ .brief .role-chapter:first-child{padding-top:0}
+ .brief .role-chapter h3{margin-bottom:8px;font-size:20px;line-height:1.25;letter-spacing:-.02em}
+ .role-chapter-body{gap:16px}
+ .brief .role-checks li{font-size:15px}
+ .role-box{padding:var(--phone-card-pad);border-radius:var(--phone-radius)}
+ .role-voice-pair{border-radius:var(--phone-radius)}
 }

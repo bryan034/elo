@@ -59,7 +59,7 @@
 .career-discovery-page .discovery-layout{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 300px}
 .app .page.career-discovery-page .discovery-layout>.agent-workspace{min-width:0}
 .discovery-rail{min-height:0;overflow-y:auto;padding:28px 24px;border-left:1px solid var(--line);background:var(--white)}
-.discovery-rail h2{margin:0 0 16px;font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--slate)}
+.discovery-rail h2{margin:0 0 16px;font-size:14px;font-weight:600;color:var(--slate)}
 .discovery-progress{height:6px;margin-bottom:8px;overflow:hidden;border-radius:99px;background:var(--cloud)}
 .discovery-progress i{display:block;height:100%;border-radius:99px;background:var(--mint);transition:width .3s}
 .discovery-topics{display:grid;gap:10px;margin:22px 0}
@@ -81,7 +81,7 @@
 .discovery-directions ul.discovery-direction-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0;padding:0;list-style:none}
 .discovery-direction{display:flex;flex-direction:column;gap:6px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--white);font-size:13px;line-height:1.5;color:var(--slate)}
 .discovery-direction h3{margin:0;font-size:15px;font-weight:500;color:var(--ink)}
-.discovery-direction h4{margin:8px 0 0;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--forest)}
+.discovery-direction h4{margin:8px 0 0;font-size:12px;font-weight:600;color:var(--forest)}
 .discovery-direction-points{display:grid;gap:4px;margin:0;padding:0 0 0 16px;list-style:disc}
 .discovery-direction-points li{margin:0;padding-left:2px}
 .discovery-direction-action{display:flex;margin-top:auto;padding-top:12px}
@@ -131,4 +131,44 @@
 @container workspace (max-width:640px){
  .route-cards{grid-template-columns:minmax(0,1fr)}
  .route-card-stage{height:220px;min-height:220px;padding:20px 14px 0}
+}
+@media (max-width:600px){
+ .page.goal-chooser{padding-bottom:0}
+ .goal-chooser-head{margin:0 0 24px;text-align:left}
+ .goal-chooser-head h1{font-size:28px;line-height:1.15;letter-spacing:-.03em}
+ .goal-chooser-head p{margin-top:8px;font-size:15px;line-height:1.5}
+ .route-cards{gap:12px}
+ .route-card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:var(--phone-card-pad);border-radius:var(--phone-radius)}
+ .route-card:hover,.route-card:focus-visible{transform:none}
+ .route-card::after{content:"";width:8px;height:8px;border-top:2px solid var(--slate);border-right:2px solid var(--slate);transform:rotate(45deg)}
+ .route-card-copy{gap:4px;padding:0}
+ .route-card-title{font-size:18px;line-height:1.25;letter-spacing:-.02em}
+ .route-card-text{line-height:1.5}
+ .route-card .route-card-stage{display:none}
+
+ .route-crumb{margin-bottom:12px}
+ .route-crumb a{display:inline-flex;align-items:center;min-height:44px}
+ .jd-route-steps{padding:var(--phone-card-pad);border-radius:var(--phone-radius)}
+ .jd-route-steps ol{gap:12px}
+ .jd-route-switch{border-radius:var(--phone-radius)}
+ .jd-route-switch .btn{min-height:44px;align-items:center}
+
+ .career-discovery-page .goal-chat-actions .btn{min-height:44px;height:44px}
+ .discovery-rail{padding:10px 16px 12px}
+ .discovery-rail h2{margin-bottom:8px}
+ .discovery-progress{margin-bottom:4px}
+ .discovery-topics{display:flex;gap:8px;margin:8px 0 0;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}
+ .discovery-topics::-webkit-scrollbar{display:none}
+ .discovery-topic{flex:none;gap:8px;max-width:80%;padding:6px 12px;border:1px solid var(--line);border-radius:999px;scroll-snap-align:start}
+ .discovery-topic dd{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .discovery-research{margin-top:8px;padding:12px}
+ .discovery-research.later{display:none}
+ .discovery-resume h2{font-size:20px}
+ .discovery-resume-actions .btn{flex:1 1 100%;min-height:44px}
+ .discovery-direction{border-radius:var(--phone-radius)}
+ .discovery-direction .btn{min-height:44px;font-size:14px}
+ .discovery-more{min-height:44px}
+ .discovery-dialog-veil{place-items:end stretch;padding:0}
+ .discovery-dialog{max-width:none;max-height:90dvh;overflow-y:auto;padding-bottom:calc(24px + env(safe-area-inset-bottom));border-radius:var(--phone-radius) var(--phone-radius) 0 0}
+ .discovery-dialog-actions .btn{flex:1 1 auto;min-height:44px}
 }
