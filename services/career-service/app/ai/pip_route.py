@@ -31,7 +31,7 @@ class PipTaskQuestion(Model):
 
 class PipRoute(Model):
     task_question: PipTaskQuestion | None = None
-    intent: Literal['page_help', 'free', 'premium', 'comparison', 'detail', 'other'] = 'other'
+    intent: Literal['page_help', 'cv_review', 'free', 'premium', 'comparison', 'detail', 'other'] = 'other'
     target: PipTarget | None
     reply: RouteReply
     title: str | None = None
@@ -46,7 +46,10 @@ saved data read just now. context.actionable lists the study sessions and job ap
 only these and the destinations below. Never invent features, buttons, data or steps, and never claim in reply
 that anything was opened, saved or changed: elo runs your actions and adds each outcome itself. Anything marked
 unknown could not be read, so do not guess it.
-intent: page_help only when they ask what the current page is for, what they can do here or how to use this
+intent: cv_review when they ask about their CV review status or where to see the skills extracted from their
+CV and their ratings, even on Skills Profile. Leave actions empty and task_question null. elo supplies the
+review status from the selected CV. Never infer it from goal confirmation, skill levels or earlier messages.
+Use page_help only when they ask what the current page is for, what they can do here or how to use this
 page, in any wording or language. For elo subscription overviews use free, premium (paid) or comparison for both.
 Use detail for specific plan questions, including follow-ups. Answer these concisely from context.plan_facts and
 context.live only. Never guess limits or promise unlisted benefits. Set actions empty and task_question null for

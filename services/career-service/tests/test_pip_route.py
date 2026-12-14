@@ -22,7 +22,7 @@ from app.main import create_app
 from app.schemas.cv_confirmation import ConfirmCvGoal
 from app.schemas.pip import DESTINATIONS, PipTarget
 from app.workflows import pip_context, pip_route
-from tests.pip_upstreams import Services, session, today, workspace
+from tests.pip_upstreams import CVS, Services, session, today, workspace
 
 OWNER = '11111111-1111-4111-8111-111111111111'
 ROUTE = '/api/v1/career/pip/route'
@@ -341,6 +341,43 @@ def test_the_model_sees_live_data_read_with_the_owner_token():
     assert all(request.headers['authorization'] == AUTH['Authorization'] for request in services.requests)
     zones = [request.url.params['time_zone'] for request in services.requests if 'roadmaps' in request.url.path]
     assert zones == ['Asia/Singapore']
+
+
+def test_pip_uses_the_active_cv_review_in_the_reply_and_saved_chat(monkeypatch):
+    reviewed = {**CVS['cvs'][0], 'effective_version': 7, 'profile_reviewed_effective_version': 7}
+    services = Services(cv={**CVS, 'cvs': [{**CVS['cvs'][0], 'id': 'other'}, reviewed]})
+    ai = FakeAI(PipRoute(intent='cv_review', target=None, reply='Your CV is saved, but its review is still pending.'))
+    decisions, _ = decisions_client(monkeypatch, answers('page_help'))
+    with client(ai, services, decisions_client=decisions) as http:
+        message = 'Where can I see the skills you pulled from my CV and review how you rated them?'
+        body = http.post(ROUTE, json={'message': message, 'path': '/cv'}, headers=AUTH).json()
+        assert 'review is complete' in body['reply'] and 'pending' not in body['reply']
+        assert 'Skills Profile' in body['reply'] and 'View details' in body['reply']
+        assert body['destination'] is None and not body['actions']
+        saved = http.get(f'/api/v1/career/pip/chats/{body["chat"]["id"]}', headers=AUTH).json()
+        assert saved['messages'][-1]['content'] == body['reply']
+    assert 'review is complete' in sent_context(ai)['live']
+
+
+def test_skills_profile_still_answers_individual_skill_questions():
+    ai = FakeAI(PipRoute(target=None, reply='Practise joining the two tables on customer ID.'))
+    body = routed(ask(ai, 'How can I improve my SQL?', path='/cv'))
+    assert body['reply'] == ai.output.reply and body['destination'] is None
+
+
+@pytest.mark.parametrize('source,expected', [
+    (CVS, 'needs review'),
+    ({**CVS, 'cvs': [{**CVS['cvs'][0], 'profile_reviewed_effective_version': None}]}, 'needs review'),
+    ({**CVS, 'cvs': [{**CVS['cvs'][0], 'status': 'processing'}]}, 'couldn’t confirm'),
+    ({**CVS, 'selection': {'cv_id': None}}, 'couldn’t confirm'),
+    ({'cvs': [], 'selection': {'cv_id': None}}, 'Upload a CV'),
+    (503, 'couldn’t confirm'),
+])
+def test_cv_review_status_never_assumes_a_completed_review(source, expected):
+    ai = FakeAI(PipRoute(intent='cv_review', target='skills_profile', reply='Your review is complete.'))
+    body = routed(ask(ai, 'Has my CV been reviewed?', Services(cv=source), path='/dashboard'))
+    assert expected in body['reply'] and 'review is complete' not in body['reply']
+    assert body['destination'] == DESTINATIONS[PipTarget.skills_profile].model_dump(mode='json')
 
 
 @pytest.mark.parametrize('failure', [500, 401, httpx.ConnectError('synthetic'), {'unexpected': True}])

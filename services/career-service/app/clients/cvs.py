@@ -85,9 +85,9 @@ class CvClient:
         rows = body['cvs']
         selected_id = body['selection']['cv_id']
         selected = next((row for row in rows if row['id'] == selected_id), None)
-        review_needed = None if selected is None else (selected['status'] == 'ready'
-            and selected.get('profile_reviewed_effective_version') != selected['effective_version'])
-        return bool(rows), review_needed
+        if selected is None or selected['status'] != 'ready':
+            return bool(rows), None
+        return True, selected.get('profile_reviewed_effective_version') != selected['effective_version']
 
     async def list(self, token):
         try:

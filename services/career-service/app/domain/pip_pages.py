@@ -493,6 +493,18 @@ def help_reply(page):
     return f'{page.explanation}\n\nHere you can:\n{lines}'
 
 
+def cv_review_reply(facts):
+    if facts.has_cv is False:
+        return 'Upload a CV on Skills Profile to see the skills I find and start your review.'
+    if facts.cv_review_needed is None:
+        return 'I couldn’t confirm your review status. On Skills Profile, look under “Your CV” for the latest details.'
+    if facts.cv_review_needed:
+        return ('Your active CV still needs review. On Skills Profile, choose View details to see the skills I found '
+            'or Review CV to go through them with me.')
+    return ('Your CV review is complete for the active version. On Skills Profile, choose View details under Your CV '
+        'to see the skills I found. Select a skill on Skills Profile to see its rating and the evidence behind it.')
+
+
 def offer_for(page, facts):
     chosen = page.next_task(facts)
     suggestion = next((item for item in page.suggestions if item.id == chosen), None)

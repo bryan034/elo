@@ -8,7 +8,7 @@ from app.ai.errors import AIError
 from app.ai.routing import chat_models
 from app.clients.decisions import DecisionsError, DecisionsVerdict
 from app.domain.pip_network import NETWORK_REPLIES, network_guide, network_reply, network_target
-from app.domain.pip_pages import PAGES, PipFacts, help_reply, offer_for
+from app.domain.pip_pages import PAGES, PipFacts, cv_review_reply, help_reply, offer_for
 from app.domain.pip_plans import PLAN_FACTS, plan_reply
 from app.schemas.pip import DESTINATIONS, PipRouteView, PipTarget
 from app.workflows.pip_context import actionable
@@ -132,6 +132,9 @@ async def route(request, account, message, *, page=None, verdict=None, facts=Pip
     chosen = await model_route(request, account, message, page, live, facts, history)
     intent = getattr(chosen, 'intent', None)
     target = getattr(chosen, 'target', None)
+    if intent == 'cv_review':
+        view = PipRouteView(reply=cv_review_reply(facts), destination=elsewhere(PipTarget.skills_profile, page))
+        return view, 'Check CV review and skill ratings', [], None
     if target in NETWORK_REPLIES:
         return network_reply(target, facts), DESTINATIONS[target].label, [], None
     if question_kind == 'detail' or intent == 'detail':

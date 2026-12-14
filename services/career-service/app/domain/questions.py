@@ -28,7 +28,7 @@ def opportunity_findings(research):
     return [{**finding,'category':category} for category,result in (research.get('intelligence') or {}).get('categories',{}).items() for finding in result.get('findings',[])]
 
 
-def facts_for(route,goal,research,include_evidence=False):
+def facts_for(route,goal,research,include_evidence=False,*,job_description_only=False):
     facts=[];links={};truncated=False
     def add(kind,data,source_ids=()):
         if not data:return
@@ -40,7 +40,16 @@ def facts_for(route,goal,research,include_evidence=False):
         add('job_details',{k:goal[k] for k in keys if goal.get(k)})
     if topic in ('skills','preparation','overview'):
         items,_=select_items(goal.get('skills',[]),route.terms,None)
-        for v in items:add('jd_skill',{k:v[k] for k in ('name','category','priority','priority_origin','origin','group_id','group_operator','required_proficiency','required_experience_months','context',*(['evidence','priority_evidence'] if include_evidence else [])) if v.get(k) is not None})
+        for v in items:
+            keys=('name','category','priority','priority_origin','origin','group_id','group_operator',
+                  'required_proficiency','required_experience_months','context')
+            if include_evidence or job_description_only:keys+=('evidence','priority_evidence')
+            data={k:v[k] for k in keys if v.get(k) is not None}
+            if job_description_only:
+                quotes=dict.fromkeys(item['evidence'] for item in v.get('learning_items',[])
+                                     if item.get('importance_origin')=='stated' and item.get('evidence'))
+                if quotes:data['stated_evidence']=list(quotes)
+            add('jd_skill',data)
     if topic in ('requirements','overview'):
         items,cut=select_items(goal.get('non_skill_requirements',[]),route.terms);truncated|=cut
         for v in items:add('jd_requirement',{k:v[k] for k in ('category','description','priority','group_id','group_operator','minimum_months','maximum_months','completion_status') if v.get(k) is not None})

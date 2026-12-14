@@ -64,8 +64,13 @@ async def cv_facts(client, token):
     has_cv, review_needed = await client.overview(token)
     if not has_cv:
         return {'has_cv': False}, ['CV: none uploaded.']
-    review = '' if review_needed is None else f' Selected CV still needs review: {yes_no(review_needed)}.'
-    return {'has_cv': True, 'cv_review_needed': review_needed}, [f'CV: saved.{review}']
+    if review_needed is None:
+        review = 'Selected CV review status: unknown.'
+    elif review_needed:
+        review = 'Selected CV still needs review: yes.'
+    else:
+        review = 'Selected CV review is complete for the current version.'
+    return {'has_cv': True, 'cv_review_needed': review_needed}, [f'CV: saved. {review}']
 
 
 def skill_lines(context):

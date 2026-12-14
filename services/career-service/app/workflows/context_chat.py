@@ -67,6 +67,9 @@ async def semantic_chat(request,account,row,body):
         history=[m.model_copy(update={'content':m.content[:400]}) for m in body.conversation[-6:]]
         plan=ContextPlan.model_validate((await generate('context_route',{'index':index},history,validate=validate)).model_dump())
         validate(plan)
+        if plan.job_description_only and plan.topic not in ('edit','off_topic'):
+            topic=plan.topic if plan.topic in ('skills','requirements','role') else 'overview'
+            plan=plan.model_copy(update={'topic':topic,'item_refs':[ref for ref in plan.item_refs if ref[0] in ('s','c')]})
         if plan.topic=='career_guidance' and not refining:plan=plan.model_copy(update={'topic':'off_topic'})
         title={**index['goal'],**({'related_locations':plan.related_locations} if plan.related_locations else {})}
         return {'plan':plan,'title':title,'skills':[str(s.get('name'))[:80] for s in goal.get('skills',[])[:20] if s.get('name')]}
@@ -74,6 +77,16 @@ async def semantic_chat(request,account,row,body):
     async def retrieve(state):
         plan=state['plan']
         if plan.topic in ('edit','off_topic','career_guidance') or plan.clarification:return state
+        if plan.job_description_only:
+            workspace=row['workspace']
+            goal={}
+            if workspace.get('kind')=='jd':
+                goal=await thread(store.goal,account,workspace['review_id'],(*GOAL_FIELDS['overview'],'metadata_origins'))
+                for field,origin in goal.get('metadata_origins',{}).items():
+                    if origin=='user':goal.pop(field,None)
+            facts,links,partial=selected_facts(plan,goal,{})
+            title={key:goal[key] for key in state['title'] if key in goal}
+            return {**state,'title':title,'facts':facts,'links':links,'partial':partial,'queries':[],'needs_search':False}
         topics=list(dict.fromkeys([plan.topic,*plan.related_topics,*[PREFIXES[ref[0]][0] for ref in plan.item_refs]]))
         if 'overview' in topics:topics=['overview']
         goal={};research={}
@@ -144,6 +157,7 @@ async def semantic_chat(request,account,row,body):
             await thread(repo.check,account,body.session_id,body.expected_version)
             return {'result':JDReply(reply=result.reply,proposed_skills=None),'needs_search':False}
         def missing():
+            if plan.job_description_only:return 'I could not find that detail in the saved job description.'
             return 'I could not verify that detail in the public sources retrieved for this goal. What would you like to clarify or research next?' if search_count else MISSING
         if not state.get('facts'):
             if search_count<len(state.get('queries',[])):
@@ -158,8 +172,9 @@ async def semantic_chat(request,account,row,body):
                     raise citation_error('unsupported_money_figure')
         @structured_node
         async def answer_facts(_):
-            result=await generate(stage,{'goal':state['title'],'facts':state['facts'],'partial':state['partial']},
-                                  question=plan.resolved_question,validate=validate)
+            context={'goal':state['title'],'facts':state['facts'],'partial':state['partial']}
+            if plan.job_description_only:context['job_description_only']=True
+            result=await generate(stage,context,question=plan.resolved_question,validate=validate)
             validate(result)
             return result
         try:result=await answer_facts({})

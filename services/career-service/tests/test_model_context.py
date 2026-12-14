@@ -13,6 +13,7 @@ from app.ai.context_contracts import ContextPlan
 from app.ai.qa_contracts import FocusedAnswer
 from app.ai.routing import ModelRouter
 from app.ai.usage import input_tokens
+from app.schemas.analysis import LearningItem
 from app.domain.context import context_index,selected_facts,merge_projection,token_count,INDEX_TOKENS,FACT_TOKENS
 from tests.test_workspace import flow,ingest,wait,BASE,headers
 from tests.test_focused_questions import ask
@@ -100,6 +101,71 @@ def test_simple_semantic_question_uses_the_model_and_only_selected_facts(flow):
     assert [v.stage for v in context.calls]==['context_route','context_answer']
     payload=json.loads(context.calls[-1].context)
     assert [f['data']['name'] for f in payload['facts']]==['SQL'] and 'index' not in payload
+
+
+def test_job_description_only_uses_nested_employer_quotes_without_research(flow):
+    quote='Strong SQL skills including joins, CTEs and window functions.'
+    original=flow[2].generate
+    async def extract(request,*args,**kwargs):
+        result=await original(request,*args,**kwargs)
+        if request.stage=='jd_extraction':
+            result.data.skills[0].learning_items=[
+                LearningItem(item_id='queries',name='Query techniques',importance='high',
+                             importance_origin='stated',reason='Required',evidence=quote),
+                LearningItem(item_id='indexes',name='Index design',importance='low',
+                             importance_origin='inferred',reason='Useful',evidence='Invented example')]
+        return result
+    flow[2].generate=extract
+    ingest(flow,'SQL is required. '+quote)
+    current=wait(flow)
+    before=len(flow[3].calls)
+    context=enable_context(flow,plan(job_description_only=True,missing=True,research_focus='role_details',
+        related_topics=['interview_skills'],item_refs=['s0','i0'],resolved_question='Which SQL techniques are listed?'))
+    result=ask(flow,current,'Which SQL techniques are explicitly listed? Use only the job description.')
+    assert result.status_code==200,result.text
+    assert len(flow[3].calls)==before
+    assert [call.stage for call in context.calls]==['context_route','context_answer']
+    payload=json.loads(context.calls[-1].context)
+    assert payload['job_description_only'] is True
+    assert {fact['kind'] for fact in payload['facts']}=={'jd_skill'}
+    assert quote in str(payload['facts']) and 'Invented example' not in str(payload)
+
+
+def test_job_description_only_does_not_search_when_answer_is_missing(flow):
+    ingest(flow);current=wait(flow)
+    before=len(flow[3].calls)
+    context=enable_context(flow,plan(job_description_only=True))
+    generate=context.generate
+    async def missing(request,*args,**kwargs):
+        result=await generate(request,*args,**kwargs)
+        if request.stage=='context_answer':
+            result.data=FocusedAnswer(status='not_found',reply='Unknown')
+        return result
+    context.generate=missing
+    response=ask(flow,current,'Does the posting specify a SQL dialect? Use only the posting.')
+    assert response.status_code==200,response.text
+    assert len(flow[3].calls)==before and len(context.calls)==2
+    assert 'job description' in response.json()['reply'].lower()
+
+
+def test_job_description_only_preserves_indices_and_excludes_other_sources():
+    goal={'skills':[{'name':'Python','origin':'market_research'},
+                    {'name':'Excel','origin':'employer','correction':'user'},
+                    {'name':'SQL','origin':'employer','evidence':'Use SQL.',
+                     'priority':'required','priority_origin':'generated_guidance'},
+                    {'name':'Java','origin':'employer'}]}
+    facts,_,_=selected_facts(plan(job_description_only=True,item_refs=['s0','s1','s2']),goal,{})
+    assert [f['data']['name'] for f in facts]==['SQL']
+    assert facts[0]['data']=={'name':'SQL','origin':'employer','evidence':'Use SQL.'}
+
+
+def test_job_description_only_takes_priority_over_refine_guidance(flow):
+    ingest(flow);current=wait(flow)
+    context=enable_context(flow,plan(topic='career_guidance',job_description_only=True))
+    response=ask(flow,current,'Based only on this JD, what skill should I focus on?',mode='refine')
+    assert response.status_code==200,response.text
+    assert [call.stage for call in context.calls]==['context_route','context_answer']
+    assert json.loads(context.calls[-1].context)['job_description_only']
 
 
 def test_followup_comparison_uses_the_model_with_multiple_topics_without_keyword_matching(flow):

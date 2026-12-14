@@ -50,20 +50,41 @@ def selected_documents(plan,goal,research):
     return goal,research
 
 
+def employer_items(items):
+    for item in items:
+        if item.get('origin')!='employer' or item.get('correction')=='user':
+            continue
+        if item.get('priority_origin') not in (None,'employer'):
+            item={k:v for k,v in item.items() if k not in ('priority','priority_evidence','priority_origin')}
+        yield item
+
+
 def selected_facts(plan,goal,research):
     goal,research=selected_documents(plan,goal,research)
+    if plan.job_description_only:
+        research={}
+        goal={**goal,'skills':list(employer_items(goal.get('skills',[]))),
+              'non_skill_requirements':list(employer_items(goal.get('non_skill_requirements',[])))}
     topics=list(dict.fromkeys([plan.topic,*plan.related_topics,*[PREFIXES[ref[0]][0] for ref in plan.item_refs]]))
     if 'overview' in topics:topics=['overview']
     facts=[];budgeted=[];links={};partial=False;seen=set()
     for topic in topics:
         if topic in ('edit','off_topic'):continue
-        values,sources,cut=facts_for(QuestionRoute(topic=topic),goal,research,plan.include_evidence);partial|=cut
+        values,sources,cut=facts_for(QuestionRoute(topic=topic),goal,research,plan.include_evidence,
+                                     job_description_only=plan.job_description_only)
+        partial|=cut
         for value in values:
             digest=json.dumps([value['kind'],value['data']],sort_keys=True,default=str)
             if digest in seen:continue
             seen.add(digest)
             ref=f'f{len(facts)+1}';item={**value,'ref':ref}
-            if value['kind']!='jd_skill':
+            if value['kind']=='jd_skill':
+                quotes=item['data'].pop('stated_evidence',[])
+                for quote in quotes:
+                    if token_count([*budgeted,quote])>FACT_TOKENS:partial=True;continue
+                    budgeted.append(quote)
+                    item['data'].setdefault('stated_evidence',[]).append(quote)
+            else:
                 if token_count([*budgeted,item])>FACT_TOKENS:partial=True;continue
                 budgeted.append(item)
             facts.append(item);links[ref]=sources[value['ref']]
