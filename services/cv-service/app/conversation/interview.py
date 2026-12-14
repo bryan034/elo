@@ -159,7 +159,9 @@ class InterviewHarness:
 
     async def process(self, app, account, conversation, route, token):
         service, owner, identifier = self.service, account['id'], conversation['_id']
-        document = service.cv.get(owner, conversation['cv_id'])
+        self.rating_lock = service.skill_rating_lock(owner, conversation['cv_id'])
+        async with self.rating_lock:
+            document = await run_in_threadpool(service.cv.get, owner, conversation['cv_id'])
         if document['operation']['status'] != 'ready' or document.get('candidate'):
             raise CvError('Finish CV processing or source reconciliation before reviewing. Your conversation is saved.', 409)
         prior = conversation.get('interview_memory') or {}
@@ -915,7 +917,9 @@ class InterviewHarness:
             current.update(interview_memory=normalized, interview_progress=progress(normalized, document),
                            active_question=active, interview_targets=targets)
             if active: current['last_item_id'] = active['item_id']
-        saved = await run_in_threadpool(self.service.update, account['id'], identifier, save)
-        if not exclude_from_model:
-            await self.rate_skill_levels(account, saved)
+        # A new answer can arrive as soon as the question is visible, while the rater still owns the model slot.
+        async with self.rating_lock:
+            saved = await run_in_threadpool(self.service.update, account['id'], identifier, save)
+            if not exclude_from_model:
+                await self.rate_pending_skill_levels(account['id'], saved)
         return saved

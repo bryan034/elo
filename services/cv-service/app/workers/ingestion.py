@@ -4,14 +4,14 @@ import logging
 from copy import deepcopy
 from elo_shared.leases import leased_thread
 from elo_shared.model_telemetry import operation_scope
-from uuid import UUID, uuid4
+from uuid import uuid4
 from pydantic import ValidationError
 from app.domain.capabilities import effective_fingerprint
 from app.domain.errors import Conflict, CvError
 from app.domain.service import bump, now
 from app.domain.storage import UploadCapacity
 from app.domain.model_usage import ModelUsage, ModelAdmissionError
-from app.domain.extraction_errors import ExtractionFailure, StaleExtraction
+from app.domain.extraction_errors import ExtractionFailure, StaleExtraction, safe_uuid
 from app.domain.extraction_feedback import feedback_for
 from app.domain.extraction_retry import REJECTED_OUTPUT, failure_for_model, should_auto_retry
 from app.domain.reconciliation import candidate_for, affected_sources
@@ -52,18 +52,13 @@ def _diagnostic_path(location, error_type):
     return 'other'
 
 
-def _safe_uuid(value):
-    try: return str(UUID(str(value)))
-    except (ValueError, TypeError, AttributeError): return 'unknown'
-
-
 def _log_invalid_extraction(error, claimed, repair_attempted=False):
     errors = error.errors(include_input=False, include_context=False, include_url=False)
     summary = [(_diagnostic_path(entry.get('loc', ()), entry.get('type')),
                 entry.get('type') if entry.get('type') in _ERROR_TYPES else 'other')
                for entry in errors[:_MAX_DIAGNOSTIC_ERRORS]]
     logger.warning('CV extraction schema invalid cv_id=%s operation_id=%s errors=%s truncated=%s stage=extraction_validation category=schema_validation provider_status_code=None repair_attempted=%s',
-                   _safe_uuid(claimed.get('_id')), _safe_uuid(claimed['operation'].get('id')),
+                   safe_uuid(claimed.get('_id')), safe_uuid(claimed['operation'].get('id')),
                    summary, len(errors) > _MAX_DIAGNOSTIC_ERRORS, repair_attempted)
 
 
@@ -292,7 +287,7 @@ class IngestionWorker:
         failure = document['operation'].get('error') or error
         if failure and failure.get('failure_category') != 'schema_validation':
             logger.warning('CV extraction failed cv_id=%s operation_id=%s stage=%s category=%s provider_status_code=%s repair_attempted=%s provider_reason=%s provider_parameter=%s',
-                _safe_uuid(claimed.get('_id')), _safe_uuid(claimed['operation'].get('id')),
+                safe_uuid(claimed.get('_id')), safe_uuid(claimed['operation'].get('id')),
                 failure.get('failure_stage'), failure.get('failure_category'), failure.get('provider_status_code'), repair_attempted,
                 failure.get('provider_reason'), failure.get('provider_parameter'))
         try:

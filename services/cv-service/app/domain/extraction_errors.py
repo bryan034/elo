@@ -1,5 +1,6 @@
 """Allowlisted extraction diagnostics; never carry provider prose or CV content."""
 from typing import Literal
+from uuid import UUID
 
 FailureStage = Literal['source_read', 'document_parse', 'model_request', 'model_repair',
                        'response_decode', 'content_decode', 'extraction_validation', 'publication']
@@ -12,6 +13,11 @@ ProviderReason = Literal['schema_too_complex', 'schema_rejected', 'structured_ou
     'not_found', 'rate_limit_or_quota', 'provider_unavailable', 'http_error']
 ProviderParameter = Literal['response_format', 'schema', 'model', 'reasoning_effort',
                             'temperature', 'max_tokens', 'messages']
+
+
+def safe_uuid(value):
+    try: return str(UUID(str(value)))
+    except (ValueError, TypeError, AttributeError): return 'unknown'
 
 
 class ExtractionFailure(ValueError):

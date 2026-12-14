@@ -117,15 +117,19 @@ def test_repair_recovers_overlong_quotes_and_conflicting_dates(harness, monkeypa
     saved = app.state.repository.get('owner-a', queued['id'])
     assert all(key not in saved for key in ('original', 'parsed', 'candidate', 'feedback', 'validation_error'))
     assert not any('Synthetic University' in record.message for record in caplog.records)
+    [notice] = [record.message for record in caplog.records if 'CV extraction repair' in record.message]
+    assert queued['id'] in notice and 'string_too_long' in notice and 'items[0].description' in notice
+    assert 'Project Finch' not in notice and 'DDDD' not in notice and 'guidance' not in notice
 
 
-def test_valid_first_pass_needs_no_repair(harness, monkeypatch):
+def test_valid_first_pass_needs_no_repair(harness, monkeypatch, caplog):
     _, valid = candidates()
     client, app, queued, calls = setup_provider(harness, monkeypatch, [valid])
     app.state.worker.run_once()
     result = read_result(client, queued)
     assert result['status'] == 'ready' and result['extraction']['repair_attempts'] == 0
     assert len(calls) == 1
+    assert 'CV extraction repair' not in caplog.text
 
 
 @pytest.mark.parametrize('failure', ['schema', 'evidence'])
@@ -145,7 +149,7 @@ def test_failed_repair_is_bounded_and_cannot_publish(harness, monkeypatch, failu
     assert result['items'] == [] and result['extraction_version'] == 0
 
 
-def test_evidence_failure_also_receives_source_specific_repair(harness, monkeypatch):
+def test_evidence_failure_also_receives_source_specific_repair(harness, monkeypatch, caplog):
     _, valid = candidates()
     invalid = deepcopy(valid)
     invalid['items'][1]['skill_names'] = ['Python', 'Invented skill']
@@ -154,6 +158,7 @@ def test_evidence_failure_also_receives_source_specific_repair(harness, monkeypa
     assert read_result(client, queued)['status'] == 'ready'
     feedback = json.loads(calls[1]['messages'][1]['content'])['validation_feedback']
     assert feedback[0]['field'] == 'items[1]' and feedback[0]['issue'] == 'literal_skill'
+    assert 'literal_skill' in caplog.text and 'items[1]' in caplog.text and 'Invented skill' not in caplog.text
 
 
 def repeated_review_candidates():
@@ -176,6 +181,16 @@ def review_graph(responses):
         return frozenset((ref['block_id'], ref['excerpt']) for ref in pending)
     graph = ExtractionHarness('synthetic-id', lambda: {'blocks': blocks}, model, lambda _: None, checkpointer=saver(), thread_id='synthetic-quote-test', verify_evidence=verify)
     return graph, calls
+
+
+def test_repair_log_redacts_untrusted_field_names_and_invalid_identifiers(caplog):
+    _, valid = candidates()
+    invalid = deepcopy(valid)
+    invalid['items'][0]['private field name'] = 'private value'
+    graph, _ = review_graph([invalid, valid])
+    assert graph.run()['repair_attempts'] == 1
+    assert 'extra_forbidden' in caplog.text and 'cv_id=unknown' in caplog.text
+    assert 'synthetic-id' not in caplog.text and 'private' not in caplog.text
 
 
 def test_distinct_review_evidence_shares_normalized_field_without_repair():

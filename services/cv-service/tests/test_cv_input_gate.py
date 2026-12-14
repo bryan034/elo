@@ -590,11 +590,11 @@ def test_filtered_turn_skips_skill_level_rating(harness, monkeypatch, mock_decis
     _, chat, provider = start(harness)
     provider.evaluation = evaluate
     rated = []
-    original = InterviewHarness.rate_skill_levels
-    async def recording(self, account, conversation):
+    original = InterviewHarness.rate_pending_skill_levels
+    async def recording(self, owner, conversation):
         rated.append(conversation['_id'])
-        return await original(self, account, conversation)
-    monkeypatch.setattr(InterviewHarness, 'rate_skill_levels', recording)
+        return await original(self, owner, conversation)
+    monkeypatch.setattr(InterviewHarness, 'rate_pending_skill_levels', recording)
     bodies = iter([envelope('nonsense'), envelope()])
     app.state.decisions_client, _ = mock_decisions(handler=lambda req: httpx.Response(200, json=next(bodies)))
     chat = send(client, chat, 'asdfghjkl')

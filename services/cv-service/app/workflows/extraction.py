@@ -1,17 +1,19 @@
 """One extraction plus at most one repair. Each state change is saved, so an interrupted run resumes."""
+import logging
 from typing import Any, TypedDict
 from langgraph.graph import StateGraph, START, END
 from langsmith import tracing_context
 from pydantic import ValidationError
 from app.domain.capabilities import validate_extraction, validate_other_information, evidence_requiring_semantic_check
 from app.schemas.cv import Extraction
-from app.domain.extraction_errors import ExtractionFailure
+from app.domain.extraction_errors import ExtractionFailure, safe_uuid
 from app.domain.model_usage import ModelAdmissionError
 from app.domain.extraction_feedback import feedback_for
 from app.domain.review_context import prepare_review_items
 from app.domain.partial_validation import salvage
 
 WORKFLOW_VERSION = 'cv-extraction-6'
+logger = logging.getLogger(__name__)
 
 
 class ExtractionState(TypedDict, total=False):
@@ -72,7 +74,10 @@ class ExtractionHarness:
                 if kept is None: raise
                 return {'items': kept.items, 'other_information': kept.other_information,
                         'partial_notices': kept.notices, 'unretrieved': kept.unretrieved, 'needs_repair': False}
-            return {'feedback': feedback_for(error), 'needs_repair': True}
+            feedback = feedback_for(error)
+            logger.warning('CV extraction repair cv_id=%s issues=%s', safe_uuid(self.cv_id),
+                           [(item['issue'], item['field']) for item in feedback])
+            return {'feedback': feedback, 'needs_repair': True}
         return {'items': items, 'other_information': other, 'needs_repair': False}
 
     def _prepare_review(self, state):

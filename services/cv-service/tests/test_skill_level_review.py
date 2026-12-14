@@ -1,12 +1,15 @@
 """Review-time skill levels: rated by the model per skill, including skipped topics, from conclusive evidence."""
 import asyncio
 import time
+from threading import Event
+from uuid import uuid4
 import pytest
 from elo_shared.competence_scale import SCALE_VERSION
 from app.conversation import interview
 from app.domain.service import detail
 from app.domain.skill_levels import apply_skill_level_reviews, coverage, pending_sources, ratable, rating_failure, rating_ready, review_source, validate_level_review
 from tests.conftest import stored_when
+from tests.test_conversation_security import PREFIX, settled
 from tests.test_cv_interview import send, start_two_topics
 
 METADATA = {'provider': 'synthetic', 'model': 'fixture', 'prompt_version': 'cv-skill-levels-1', 'schema_version': '1'}
@@ -162,6 +165,45 @@ def test_overlapping_skill_ratings_grade_each_source_once(harness, monkeypatch):
     asyncio.run(concurrent_ratings())
     stored = service.cv.get('owner-a', cv['id'])
     assert len(stored['skill_level_reviews']) == 2
+    assert len(rater.calls) == 1
+
+
+def test_fast_reply_waits_for_the_previous_topics_rating_without_pausing(harness, monkeypatch):
+    client, app, *_ = harness
+    cv, chat, provider = start_two_topics(harness)
+    rating, release, interpreting = Event(), Event(), Event()
+    rater = Rater()
+
+    def busy(context):
+        rating.set()
+        assert release.wait(5)
+        return rater(context)
+
+    provider.rate_skill_levels = busy
+    first = chat['active_question']['item_id']
+    chat = send(client, chat, 'Skip this topic.', command='skip_topic', item_id=first)
+    assert chat['active_question']['item_id'] != first
+    service = app.state.conversations
+    route = service.route
+
+    def track_turn(*args):
+        interpreting.set()
+        return route(*args)
+
+    try:
+        assert rating.wait(5)
+        monkeypatch.setattr(service, 'route', track_turn)
+        response = client.post(f"{PREFIX}/{chat['id']}/messages", json={
+            'mutation_id': str(uuid4()), 'expected_revision': chat['revision'], 'text': 'Why are you asking?'})
+        assert response.status_code == 200
+        assert response.json()['messages'][-1]['actions'][0]['status'] == 'pending'
+        assert not interpreting.wait(.3)
+    finally:
+        release.set()
+    saved = settled(client, chat['id'])
+    assert saved['interview']['status'] == 'reviewing' and saved['active_question'] == chat['active_question']
+    assert [call['task'] for call in provider.calls].count('cv_interview_interpret') == 1
+    assert list(service.cv.get('owner-a', cv['id'])['skill_level_reviews']) == [first]
     assert len(rater.calls) == 1
 
 
