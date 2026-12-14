@@ -23,7 +23,6 @@ function subscribeToMotionPreference(notify: () => void) {
  return () => media.removeEventListener('change', notify);
 }
 
-// On phones the launcher stays docked, so it cannot be moved.
 const isDocked = () => window.matchMedia?.('(min-width: 821px)').matches === false;
 const prefersReducedMotion = () => window.matchMedia(motionQuery).matches;
 const serverReducedMotion = () => true;

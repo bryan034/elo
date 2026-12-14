@@ -2,7 +2,7 @@
 
 Next.js App Router, React, TypeScript, and a Node.js runtime.
 
-The UI uses the supplied Elo logo and seven-colour palette (Ink, Mint, Snow, Mint Mist, Cloud, Slate and White, defined in `src/styles/elo-theme.css`), with tints only of those colours. Workspace pages use a persistent left sidebar and compact content introductions; mobile navigation expands from a Menu button. Shared navigation, forms, chat and saved-goal
+The UI uses the supplied Elo logo and seven-colour palette (Ink, Mint, Snow, Mint Mist, Cloud, Slate and White, defined in `src/styles/elo-theme.css`), with tints only of those colours. Workspace pages use a persistent left sidebar and compact content introductions; phones use a compact top bar and a bottom tab bar with a More sheet. Shared navigation, forms, chat and saved-goal
 briefings use the same visual system. Fonts are bundled in `public/fonts/` with
 the Inter OFL licence; no runtime font request is needed. The browser tab icon uses the supplied `public/brand/elo-app-icon.svg`, referenced by the root layout metadata. See the
 [design guide](../../docs/design/README.md) for tokens and asset provenance.
