@@ -18,10 +18,10 @@ function Review({ application, done }: { application: ApplicationReview; done: (
  return <article className="network-review-box">
   <div className="network-split">
    <div className="network-person"><Avatar name={details.name}/><div><h3>{details.name}</h3><p>{details.role} at {details.organisation}</p></div></div>
-   <span className="socials-state is-requested">{status === 'submitted' ? 'Under review' : 'Reviewed'}</span>
+   <span className={status === 'submitted' ? 'socials-state is-requested' : 'socials-state'}>{status === 'submitted' ? 'Under review' : 'Reviewed'}</span>
   </div>
   <section><h3>How I can help</h3><p>{details.bio || 'No introduction provided.'}</p><Tags expert={application}/></section>
-  <section className="network-review-details"><h3>Application details</h3>
+  <section className="network-review-details"><h3><Icon name="lock"/>Application details</h3>
    <dl>
     <div><dt>Work email</dt><dd>{details.work_email}<span className="socials-proof"><Icon name="check"/>Verified</span></dd></div>
     <div><dt>Verified on</dt><dd>{chatTime(application.email_verified_at)}</dd></div>
@@ -88,8 +88,8 @@ export function ExpertReviews() {
   {state.status === 'loading' && <CardSkeleton label="Loading queue"/>}
   {state.status === 'error' && <p role="alert">{state.message}</p>}
   {state.status === 'ready' && (current ? <div className="network-review">
-   <div className="network-review-list">
-    <h3>Pending review ({items.length})</h3>
+   <div className="network-review-list" role="group" aria-labelledby="pending-reviews">
+    <h3 id="pending-reviews">Pending review ({items.length})</h3>
     {items.map(item => <button type="button" className="network-person" key={item.account_id} aria-pressed={item.account_id === current.account_id}
      onClick={() => { setSelected(item.account_id); setNotice(''); }}>
      <Avatar name={item.name}/><span><strong>{item.name}</strong><small>{item.role} at {item.organisation}</small></span>
