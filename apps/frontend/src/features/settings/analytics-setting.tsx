@@ -5,7 +5,7 @@ import { privacySettings, savePrivacySettings, type PrivacyChange, type PrivacyS
 import { errorText } from '@/lib/errors';
 
 const SWITCHES = [
- { field: 'analytics_enabled', label: 'Share usage analytics', hint: 'Pages you visit, clicks and time on each page, to improve elo. Never used for ads.' },
+ { field: 'analytics_enabled', label: 'Share usage analytics', hint: 'Pages you view, what you click and time on each page, kept on elo’s own server in Singapore. No cookies. Never used for ads.' },
  { field: 'marketing_emails', label: 'Email me elo news and offers', hint: 'Account and sign-in emails always send.' },
 ] as const;
 

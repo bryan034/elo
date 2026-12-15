@@ -12,7 +12,7 @@ it.each([true,false])('shows the saved choices %s',async enabled=>{
  const analytics=await screen.findByRole('switch',{name:'Share usage analytics'});
  const marketing=screen.getByRole('switch',{name:'Email me elo news and offers'});
  expect(screen.getByRole('heading',{name:'Privacy and email'})).toBeInTheDocument();
- expect(analytics).toHaveAccessibleDescription('Pages you visit, clicks and time on each page, to improve elo. Never used for ads.');
+ expect(analytics).toHaveAccessibleDescription('Pages you view, what you click and time on each page, kept on elo’s own server in Singapore. No cookies. Never used for ads.');
  expect(marketing).toHaveAccessibleDescription('Account and sign-in emails always send.');
  expect((analytics as HTMLInputElement).checked).toBe(enabled);
  expect((marketing as HTMLInputElement).checked).toBe(!enabled);
