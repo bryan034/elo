@@ -34,3 +34,7 @@ MongoDB stores only private application snapshots and status history. Listing av
 Only an excerpt and an unordered word index are held transiently, not the full description, and users read the full job on the employer's site. See [SPEC.md](SPEC.md) for the rules and [Commercial terms](SPEC.md#commercial-terms) for what is still unconfirmed.
 
 See the [contract](../../contracts/api/jobs.yaml), [tests](tests/README.md) and [setup](../../docs/setup.md#jobs-service).
+
+## Account deletion
+
+Private `DELETE /internal/v1/jobs/account` (called by Profile) erases the owner's application records.

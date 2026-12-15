@@ -90,7 +90,7 @@ export function ProfileDashboard({ openBuyWeek = false, checkoutReturn = false }
       </Link>
       {token && <ExpertTile key={token} token={token} />}
     </nav>
-    <p className="profile-footnote">To delete your account or get a copy of your data, email <a className="text-link" href={`mailto:${LEGAL_CONTACT}`}>{LEGAL_CONTACT}</a> from your account’s email address. We finish within 30 days.</p>
+    <p className="profile-footnote"><Link className="text-link" href="/settings">Delete your account in Settings</Link>. For a copy of your data, email <a className="text-link" href={`mailto:${LEGAL_CONTACT}`}>{LEGAL_CONTACT}</a> from your account’s email address. We reply within 30 days.</p>
     {developmentToolsEnabled && <section className="profile-development" aria-label="Development tools"><div><span className="chip">Development</span><h3>Walk through the welcome experience.</h3><p>Preview every question again. Preview answers won’t change your saved profile.</p></div><Link className="btn ghost" href="/onboarding/preview">Preview onboarding</Link></section>}
   </section>;
 }

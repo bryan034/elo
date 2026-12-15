@@ -320,3 +320,7 @@ content. Source grounding and unrelated-task rejection still apply.
 
 Career Goal skills include whole-number planning targets and tier-based `importance_points`. Career combines the role and tier with skill-specific experience and the depth called for in duties or linked research. Overlapping evidence counts once. The employer's required proficiency can set a floor, or cap a skill the duties barely use. See [role competence targets](SPECIFICATION.md#role-competence-targets).
 Each goal skill also lists up to 8 `sub_skills` written by the Career model (name and `essential`/`important`/`supporting` importance); elo adds ids, canonical skill ids and targets below the skill's target, and goal edits cannot change their importance. Skills that have none (older goals, skills the user adds or renames) are filled in the background after a save or when the goal is read; see [the specification](SPECIFICATION.md#sub-skills).
+
+## Account deletion
+
+Private `DELETE /internal/v1/career/account` (called by Profile) erases the owner's goals, chats, research runs and checkpoints; shared public research stays.

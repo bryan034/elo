@@ -86,7 +86,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
         ] },
       ] },
       { heading: '9. Suspension and closure', blocks: [
-        'You can stop using elo at any time, and ask us to delete your account as the Privacy Policy explains. We may suspend or close any account, including one that breaks these terms or puts others at risk. We will give notice where it is reasonable to do so.',
+        'You can stop using elo at any time, and delete your account in Settings whenever you like, as the Privacy Policy explains. We may suspend or close any account, including one that breaks these terms or puts others at risk. We will give notice where it is reasonable to do so.',
       ] },
       { heading: '10. elo\'s property', blocks: [
         'elo\'s software, design, text and brand belong to us or our licensors. We give you a personal, non-transferable right to use elo under these terms.',
@@ -255,7 +255,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
             ['Inactive accounts', 'Deleted after 2 years without sign-in, after 30 days\' email warning'],
           ],
         } },
-        'Deleting a CV or goal also deletes the evaluations and roadmaps made from it. elo warns you before this happens. When you ask us to delete your account, we delete or anonymise your data within 30 days and confirm by email, except records the law requires us to keep.',
+        'Deleting a CV or goal also deletes the evaluations and roadmaps made from it. elo warns you before this happens. When you delete your account in Settings, we delete your data in every part of elo straight away; the copy in our backup is replaced within 30 days. If you ask us by email instead, we finish within 30 days and confirm by email. We keep only records the law requires, and a short record of the deletion: a random account ID, how old the account was, whether it had Premium, when it was deleted and any feedback you choose to leave. That record does not include your name or email.',
       ] },
       { heading: '10. How we protect it', blocks: [
         { list: [
@@ -275,7 +275,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
           '**Withdraw consent:** see section 5.',
           '**Marketing:** opt in or out at any time in Settings, or with the unsubscribe link.',
           '**Analytics:** switch it off at any time in Settings. Collection stops from then on; past analytics is not linked to your account and is deleted after 12 months.',
-          '**Deletion:** delete CVs, goals, saved jobs and calendar connections in the app. To delete your account, email elosupportsg@gmail.com from your account\'s email address. We finish within 30 days and confirm by email.',
+          '**Deletion:** delete CVs, goals, saved jobs and calendar connections in the app. To delete your account, use Delete account in Settings: it permanently deletes your account and its data straight away. You can also email elosupportsg@gmail.com from your account\'s email address, and we finish within 30 days.',
           '**Copy of your data:** ask us for a copy of the data you gave us.',
           '**Complaints:** contact our Data Protection Officer first. You may also complain to Singapore\'s Personal Data Protection Commission (PDPC).',
         ] },

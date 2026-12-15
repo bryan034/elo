@@ -99,3 +99,7 @@ A failed planner step offers Skip and continue without resubmitting saved answer
 See [skip recovery](INTERVIEW.md#skips-uncertain-ownership-and-recovery).
 
 Guided review also invites a quoted 1–10 skill self-rating as a rough baseline within its existing question budget; evidence-based assessment takes precedence. See [the interview policy](INTERVIEW.md#skill-self-ratings-during-review).
+
+## Account deletion
+
+Private `DELETE /internal/v1/cv/account` (called by Profile) erases the owner's CVs, original uploads, extraction state and conversations.

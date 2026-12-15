@@ -51,4 +51,7 @@ python3.12 infrastructure/testing/gateway_browser_session_smoke.py
 This uses disposable Docker resources with synthetic upstreams and removes them on
 exit. It verifies the Caddy response headers and development route restrictions over an isolated HTTP listener. It needs Docker plus the `caddy:2-alpine`, `nginx:alpine` and `python:3.12-slim` images.
 
+`/api/v1/profile/account` (account deletion) waits up to 120 seconds for every service.
+`/api/v1/profile/account-feedback` accepts 16 KiB without a session and shares the account access limit.
+
 The gateway limits account access to three requests per second per IP. Password recovery allows three requests per minute. Career imports and CV uploads each allow two requests per minute in their own buckets. The gateway allows a short burst in each bucket and returns HTTP 429 when a request exceeds it.

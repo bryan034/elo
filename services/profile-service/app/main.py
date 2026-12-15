@@ -16,6 +16,7 @@ from app.api.v1.accounts import router as account_router
 from app.api.v1.billing import router as billing_router
 from app.api.v1.expert_email import router as expert_email_router
 from app.api.v1.week_tokens import router as week_token_router
+from app.api.v1.account_deletion import router as account_deletion_router
 from app.clients.assessment import notify_inputs_changed
 from app.clients.stripe_billing import BillingProviderError, StripeBilling
 from app.core.billing import payments_enabled, stripe_settings
@@ -69,6 +70,7 @@ def create_app(repository=None, accounts=None, mailer=None, capabilities=None):
     app = FastAPI(title="elo profile API", version="0.1.0", description="Verified email/password accounts, optional Google, and revocable owner-scoped sessions.", lifespan=lifespan)
     app.include_router(router)
     app.include_router(account_router)
+    app.include_router(account_deletion_router)
     app.include_router(billing_router)
     app.include_router(week_token_router)
     app.include_router(expert_email_router)

@@ -6,6 +6,7 @@ import { clearApplyVisits } from '@/features/jobs/visit-storage';
 import { forgetExtraction, pendingExtraction } from '@/features/career/pending-extraction';
 import { clearPendingTour } from '@/features/tour/tour-storage';
 import { clearPipHandoff } from '@/lib/pip-handoff';
+import { GOODBYE_TOKEN } from '@/lib/api/account';
 import { errorText } from '@/lib/errors';
 import { PREMIUM_REQUIRED_EVENT } from '@/lib/api/premium';
 import { isAccessEnd, isWeekTokenBalance } from '@/lib/api/week-access';
@@ -22,7 +23,7 @@ type Session = {
  completeAccess: (input: Credentials) => Promise<boolean>;
  verifyEmail: (code: string) => Promise<boolean>; resendVerification: () => Promise<void>;
  cancelAccess: () => void;
- signOut: () => void; retryLogout: () => void; reload: () => void; retrySession: () => Promise<void>; refreshSession: () => Promise<void>; setProfile: (profile: Profile) => boolean;
+ signOut: () => void; forgetDeletedAccount: (feedbackToken: string) => void; retryLogout: () => void; reload: () => void; retrySession: () => Promise<void>; refreshSession: () => Promise<void>; setProfile: (profile: Profile) => boolean;
 };
 const Context = createContext<Session | null>(null);
 const SESSION = 'elo.session';
@@ -101,6 +102,16 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   window.google?.accounts.id.disableAutoSelect();
   if (old) { sessionStorage.setItem(PENDING, old); void retryLogout(); }
  }, [cancelAccess, clear, retryLogout]);
+ const forgetDeletedAccount = useCallback((feedbackToken: string) => {
+  validation.current?.controller.abort(); validation.current = null; activeToken.current = undefined;
+  window.google?.accounts.id.disableAutoSelect();
+  const epoch = localStorage.getItem(EPOCH);
+  localStorage.clear(); sessionStorage.clear();
+  if (epoch) localStorage.setItem(EPOCH, epoch);
+  nextEpoch();
+  sessionStorage.setItem(GOODBYE_TOKEN, feedbackToken);
+  window.location.assign('/goodbye');
+ }, []);
  const validateSession = useCallback((refreshProfile = false, mask = true): Promise<void> => {
   const checkedToken = activeToken.current; const checkedAccount = currentAccount.current;
   if (!checkedToken || !checkedAccount) return Promise.resolve();
@@ -293,7 +304,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   const timer = expiry === null ? undefined : window.setTimeout(() => { if (activeToken.current === token) signOut(); }, Math.max(0, expiry));
   return () => { clearInterval(poll); if (timer !== undefined) clearTimeout(timer); };
  }, [token, account, signOut, validateSession]);
- return <Context.Provider value={{ mode, googleEnabled, developmentToolsEnabled, paymentsEnabled, legalVersions, verification, token, account, profile, categories, loading, configError, loadError, logoutError, sessionError, sessionChecking, beginAccess, completeAccess, verifyEmail, resendVerification, cancelAccess, signOut, retryLogout, reload, retrySession, refreshSession, setProfile: acceptProfile }}>{children}</Context.Provider>;
+ return <Context.Provider value={{ mode, googleEnabled, developmentToolsEnabled, paymentsEnabled, legalVersions, verification, token, account, profile, categories, loading, configError, loadError, logoutError, sessionError, sessionChecking, beginAccess, completeAccess, verifyEmail, resendVerification, cancelAccess, signOut, forgetDeletedAccount, retryLogout, reload, retrySession, refreshSession, setProfile: acceptProfile }}>{children}</Context.Provider>;
 }
 export function useProfile() {
  const session = useContext(Context); if (!session) throw new Error('ProfileProvider is required.'); return session;

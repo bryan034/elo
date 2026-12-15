@@ -6,7 +6,7 @@ from typing import Annotated
 from uuid import UUID
 
 import httpx
-from elo_shared.runtime import BodyLimit, ErrorView, Problem, Upstream, authenticated
+from elo_shared.runtime import BodyLimit, ErrorView, Problem, Upstream, authenticated, session_owner
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -126,6 +126,10 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
     @app.get('/health', include_in_schema=False)
     async def health():
         return {'status': 'ok'}
+
+    @app.delete('/internal/v1/socials/account', status_code=204, include_in_schema=False)
+    def delete_account(socials: Store, account_id: Annotated[str, Depends(session_owner)]):
+        socials.delete_account(account_id)
 
     @app.get(f'{PREFIX}/workspace', response_model=Workspace)
     async def workspace(request: Request, account: Account, socials: Store):
