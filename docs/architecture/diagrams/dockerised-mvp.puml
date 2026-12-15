@@ -35,7 +35,7 @@ node "Docker Compose — elo-profile (local) or elo-production" {
     node "Assessment\n/api/v1/assessments\nEvaluations and roadmap closing plans" as Assessment
     node "Roadmap\n/api/v1/roadmaps\nAdviser, plans, sessions and progress\nOwner-scoped plan visibility" as Roadmap
     node "Jobs\n/api/v1/jobs\nLive search and self-reported applications" as Jobs
-    node "Socials\n/api/v1/socials\nExpert listings, connections and messages\nBookings, credits and reports" as Socials
+    node "Socials\n/api/v1/socials\nMember profiles, expert listings and messages\nConnections, bookings and reports" as Socials
     node "Dashboard\n/api/v1/dashboard\nStateless progress aggregation" as Dashboard
   }
   node "Umami\nAnalytics, third-party\nDashboard 127.0.0.1:${UMAMI_DASHBOARD_PORT:-3001}\nJoins backend and database networks" as Umami

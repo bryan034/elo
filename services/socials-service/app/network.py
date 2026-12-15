@@ -4,6 +4,7 @@ from elo_shared.runtime import Problem, digest
 from pymongo.errors import DuplicateKeyError
 
 from app.listings import require_accepting
+from app.profiles import is_member_id
 from app.schedules import RETRIES, busy, save_revision
 from app.schemas import Connection, IncomingConnection
 
@@ -33,7 +34,8 @@ def replayed(row, command):
 
 
 class Network:
-    def __init__(self, database):
+    def __init__(self, database, profiles):
+        self.profiles = profiles
         self.saved = database.saved_experts
         self.connections = database.connections
         self.experts = database.experts
@@ -53,13 +55,26 @@ class Network:
             collection.create_index([('member_id', 1), ('expert_id', 1)], unique=True)
         self.connections.create_index([('expert_account_id', 1), ('status', 1)])
 
-    def summary(self, account_id, visible_ids, host):
-        member = {'member_id': account_id, 'expert_id': {'$in': visible_ids}}
+    def summary(self, account_id, experts, suggestions, *, enabled, peer_access):
         received = {'expert_account_id': account_id, 'status': {'$in': ['pending', 'connected']}}
+        if not peer_access:
+            received['peer'] = {'$ne': True}
+        inbox = [incoming(row) for row in self.connections.find(received)]
+        if not enabled:
+            return {'incoming': inbox, 'saved_expert_ids': [], 'connections': [],
+                    'members': [], 'saved_members': [], 'connected_members': []}
+
+        visible = {expert['_id'] for expert in experts}
+        saved = self.saved.distinct('expert_id', {'member_id': account_id})
+        outgoing = self.connections.find({'member_id': account_id})
+        connections = [view(row) for row in outgoing if row['expert_id'] in visible or row.get('peer')]
+        connected = [item.expert_id for item in connections
+                     if item.status in ('pending', 'connected') and is_member_id(item.expert_id)]
+        directory = self.profiles.directory(account_id, suggestions, [key for key in saved if is_member_id(key)], connected)
+        visible.update(item.id for item in directory['saved_members'])
         return {
-            'saved_expert_ids': [row['expert_id'] for row in self.saved.find(member)] if visible_ids else [],
-            'connections': [view(row) for row in self.connections.find(member)] if visible_ids else [],
-            'incoming': [incoming(row) for row in self.connections.find(received)] if host else [],
+            **directory, 'incoming': inbox, 'connections': connections,
+            'saved_expert_ids': [key for key in saved if key in visible],
         }
 
     def save(self, member_id, expert_id, saved):
@@ -73,14 +88,15 @@ class Network:
             self.saved.delete_one(match)
         return {'saved': saved}
 
-    def change(self, account, expert, command):
+    def change(self, account, target, command):
         if command.action == 'request':
-            require_accepting(expert)
-        pair = {'member_id': account['id'], 'expert_id': expert['_id']}
+            require_accepting(target)
+        pair = {'member_id': account['id'], 'expert_id': target['_id']}
         for _ in range(RETRIES):
             previous = self.connections.find_one(pair)
             row = dict(previous) if previous else {
-                **pair, '_id': str(uuid4()), 'expert_account_id': expert['account_id'],
+                **pair, '_id': str(uuid4()), 'expert_account_id': target['account_id'],
+                'peer': is_member_id(target['_id']),
                 'version': 0, 'status': 'withdrawn',
             }
             if replayed(row, command):
@@ -97,17 +113,19 @@ class Network:
                 return view(row)
         raise busy()
 
-    def decide(self, account_id, connection_id, command):
+    def decide(self, account_id, connection_id, command, peer_access):
         for _ in range(RETRIES):
             previous = self.connections.find_one({'_id': str(connection_id), 'expert_account_id': account_id})
             if previous is None:
                 raise Problem('Connection request not found.', 404, 'connection_not_found')
+            if previous.get('peer') and not peer_access:
+                raise Problem('Networking access is required.', 403, 'access_required')
             row = dict(previous)
             if replayed(row, command):
                 return incoming(row)
             if row['status'] != 'pending':
                 raise conflict()
-            if command.decision == 'accept' and not self.experts.find_one(
+            if command.decision == 'accept' and not row.get('peer') and not self.experts.find_one(
                 {'_id': row['expert_id'], 'account_id': account_id, 'active': True}, {'_id': 1},
             ):
                 raise Problem('This listing is paused.', 403, 'expert_inactive')

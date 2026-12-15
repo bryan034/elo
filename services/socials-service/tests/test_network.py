@@ -1,5 +1,5 @@
 from tests.test_bookings import (
-    DIRECTORY_ID, EXPERT, OPERATOR, OTHER, OWNER, call, expert, grant, key, ok, race, stack, workspace,
+    DIRECTORY_ID, EXPERT, OPERATOR, OTHER, OWNER, call, expert, key, ok, race, set_access, stack, workspace,
 )
 
 SAVE = f'/experts/{DIRECTORY_ID}/saved'
@@ -39,7 +39,7 @@ def test_only_the_owner_sees_saved_experts_and_only_while_entitled(stack):
     assert workspace(client)['saved_expert_ids'] == [DIRECTORY_ID]
     ok(call(client, 'PUT', SAVE, body={'saved': False}))
     assert workspace(client)['saved_expert_ids'] == []
-    grant(client, enabled=False)
+    set_access(client, enabled=False)
     assert call(client, 'POST', CONNECT, body=change()).status_code == 403
 
 

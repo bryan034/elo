@@ -98,6 +98,200 @@
         ]
       }
     },
+    "/api/v1/socials/profile": {
+      "get": {
+        "summary": "Own Profile",
+        "operationId": "own_profile_api_v1_socials_profile_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Save Profile",
+        "operationId": "save_profile_api_v1_socials_profile_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveProfile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/socials/expert/listing": {
       "get": {
         "summary": "Own Listing",
@@ -3421,17 +3615,12 @@
               "enabled"
             ],
             "title": "Access"
-          },
-          "credits": {
-            "type": "integer",
-            "title": "Credits"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "access",
-          "credits"
+          "access"
         ],
         "title": "Access"
       },
@@ -3445,12 +3634,6 @@
           "enabled": {
             "type": "boolean",
             "title": "Enabled"
-          },
-          "credits": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Credits",
-            "default": 0
           }
         },
         "additionalProperties": false,
@@ -3899,10 +4082,6 @@
             ],
             "title": "Meeting Url"
           },
-          "credits": {
-            "type": "integer",
-            "title": "Credits"
-          },
           "prep_done": {
             "type": "boolean",
             "title": "Prep Done"
@@ -3928,7 +4107,6 @@
           "status",
           "question",
           "meeting_url",
-          "credits",
           "prep_done",
           "notes",
           "member_name"
@@ -4398,6 +4576,19 @@
             ],
             "title": "Linkedin Url"
           },
+          "photo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 524288,
+                "pattern": "^data:image/jpeg;base64,"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo"
+          },
           "bio": {
             "type": "string",
             "maxLength": 260,
@@ -4689,6 +4880,156 @@
           "member_name"
         ],
         "title": "IncomingConnection"
+      },
+      "Member": {
+        "properties": {
+          "headline": {
+            "type": "string",
+            "maxLength": 220,
+            "title": "Headline"
+          },
+          "experiences": {
+            "items": {
+              "$ref": "#/components/schemas/MemberExperience"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Experiences"
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 524288,
+                "pattern": "^data:image/jpeg;base64,"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo"
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "headline",
+          "experiences",
+          "photo",
+          "id",
+          "name"
+        ],
+        "title": "Member"
+      },
+      "MemberExperience": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Role"
+          },
+          "company": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Company"
+          },
+          "dates": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Dates"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Description"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "role",
+          "company",
+          "dates",
+          "description"
+        ],
+        "title": "MemberExperience"
+      },
+      "MemberProfile": {
+        "properties": {
+          "headline": {
+            "type": "string",
+            "maxLength": 220,
+            "title": "Headline"
+          },
+          "experiences": {
+            "items": {
+              "$ref": "#/components/schemas/MemberExperience"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Experiences"
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 524288,
+                "pattern": "^data:image/jpeg;base64,"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo"
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "discoverable": {
+            "type": "boolean",
+            "title": "Discoverable"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "headline",
+          "experiences",
+          "photo",
+          "id",
+          "name",
+          "discoverable",
+          "version"
+        ],
+        "title": "MemberProfile"
       },
       "MessagePage": {
         "properties": {
@@ -5022,6 +5363,61 @@
         ],
         "title": "SaveApplication"
       },
+      "SaveProfile": {
+        "properties": {
+          "headline": {
+            "type": "string",
+            "maxLength": 220,
+            "title": "Headline"
+          },
+          "experiences": {
+            "items": {
+              "$ref": "#/components/schemas/MemberExperience"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Experiences"
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 524288,
+                "pattern": "^data:image/jpeg;base64,"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo"
+          },
+          "discoverable": {
+            "type": "boolean",
+            "title": "Discoverable"
+          },
+          "adult_attested": {
+            "type": "boolean",
+            "title": "Adult Attested",
+            "default": false
+          },
+          "expected_version": {
+            "type": "integer",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Expected Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "headline",
+          "experiences",
+          "photo",
+          "discoverable",
+          "expected_version"
+        ],
+        "title": "SaveProfile"
+      },
       "SendMessage": {
         "properties": {
           "mutation_id": {
@@ -5225,6 +5621,19 @@
             ],
             "title": "Goal Role"
           },
+          "goal_company": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Company"
+          },
           "goal_available": {
             "type": "boolean",
             "title": "Goal Available"
@@ -5283,9 +5692,26 @@
             ],
             "title": "Access"
           },
-          "credits": {
-            "type": "integer",
-            "title": "Credits"
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "saved_members": {
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            },
+            "type": "array",
+            "title": "Saved Members"
+          },
+          "connected_members": {
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            },
+            "type": "array",
+            "title": "Connected Members"
           },
           "experts": {
             "items": {
@@ -5323,6 +5749,7 @@
         "type": "object",
         "required": [
           "goal_role",
+          "goal_company",
           "goal_available",
           "recommendation",
           "recommendations",
@@ -5331,7 +5758,9 @@
           "connections",
           "incoming",
           "access",
-          "credits",
+          "members",
+          "saved_members",
+          "connected_members",
           "experts",
           "bookings",
           "expert_inbox",

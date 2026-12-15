@@ -286,9 +286,8 @@ Profile account. Uploading a file never changes the selected CV. Choose a ready
 CV explicitly before using its versioned capability input.
 
 CV uploads accept files up to 2 MiB. The gateway allows 3 MiB for the multipart request. PDF/DOCX parsing is bounded; OCR is not included.
-New originals stay in the private `cv_originals` collection until CV or account deletion.
-Owners can download the file shown in Skills Profile. Earlier originals keep their 24-hour
-expiry. Expired files leave their structured extraction and bounded evidence available.
+Originals are kept in the private `cv_originals` collection for the documented retry window
+and then removed. Structured extraction and bounded evidence are kept.
 
 Installations that used the retired `cv_uploads` volume do not copy its files into
 MongoDB. An upload still queued or processing at the upgrade fails, and the user
@@ -676,7 +675,7 @@ Blank `UMAMI_WEBSITE_ID` keeps analytics off. The gateway publishes only the tra
 
 Set `SOCIALS_DB_PASSWORD` in `infrastructure/docker/.env` before starting or rebuilding the stack. Generate a separate value with `openssl rand -hex 24`. The `mongodb-socials-init` job creates the scoped `elo_socials` user on both new and existing MongoDB volumes.
 
-Set `SOCIALS_REVIEWER_EMAILS` to a comma-separated list of verified account email addresses allowed to review expert applications. Leave it blank for no reviewers. Recreate the Socials container after changing it. This permission does not grant general operator access.
+To enable expert application review, set `SOCIALS_REVIEWER_EMAILS` in the same file to comma-separated verified login addresses, for example `reviewer@example.test,second@example.test`. Blank disables review. Socials trims entries and compares them case-insensitively with the current verified login email. Work emails on applications never grant access. Recreate `socials-service` after changing the list. [Reviewer access](../services/socials-service/SPEC.md#application-review) excludes the other pilot operations.
 
 ## Optional calendar sync
 

@@ -17,12 +17,12 @@ Browser → **NGINX gateway** (`127.0.0.1:${GATEWAY_PORT:-8080}`) → Next.js fr
 | Service (folder under `services/`) | API prefix | Database | Status | Owns |
 |---|---|---|---|---|
 | `profile-service` | `/api/v1/profile` | `elo_profile` | Live | Accounts, email/OTP, sessions, Stripe Premium access and bought roadmap weeks, onboarding, background, planning defaults, manual skill declarations |
-| `cv-service` | `/api/v1/cv` | `elo_ingestion` | Live | Saved CVs and private original uploads, extraction, clarification, private CV conversations, CV selection |
+| `cv-service` | `/api/v1/cv` | `elo_ingestion` | Live | Saved CVs and temporary original uploads, extraction, clarification, private CV conversations, CV selection |
 | `career-service` | `/api/v1/career` | `elo_career` | Live | Canonical goal + chat, JD extraction, public research, discovery, Opportunity Intelligence, CV confirmation stamp |
 | `assessment-service` | `/api/v1/assessments` | `elo_assessment` | Live | Evaluation (immutable versioned skill-gap comparisons) and roadmap Assessment (closing plans) |
 | `roadmap-service` | `/api/v1/roadmaps` | `elo_roadmap` | Live | Study settings, adviser chat, LLM roadmaps, timed sessions, progress |
 | `jobs-service` | `/api/v1/jobs` | `elo_jobs` | Live | Live Singapore employer-board search, self-reported application tracking |
-| `socials-service` | `/api/v1/socials` | `elo_socials` | Pilot | Member and expert profiles, photos, availability, coffee-chat bookings, follow-up and reports |
+| `socials-service` | `/api/v1/socials` | `elo_socials` | Pilot | Member profiles, expert listings, connections, messages, coffee-chat bookings, follow-up and reports |
 | `dashboard-service` | `/api/v1/dashboard` | none (stateless) | Backend only | Progress aggregation from Roadmap/Assessment |
 | `review-service` | `/api/v1/reviews`, `/api/v1/review-schedules` | — | Scaffold | Planned pace reviews; not routed by the gateway (404); the only service allowed an empty test suite |
 
@@ -33,7 +33,7 @@ Service-to-service dependencies (through APIs only, forwarding the owner's revoc
 - Career → Profile (session/onboarding), Career → CV (saved CV evidence), Career → Roadmap/Jobs (best-effort live reads, owner-authorised task and application-status writes, and Roadmap-page adviser messages for the Pip helper)
 - Assessment → Profile/CV/Career (including interview-prep reads); Profile/CV/Career → Assessment (legacy inputs-changed acknowledgement); Roadmap → Assessment (including internal roadmap Assessment) and Profile (including confirmed practice evidence writes and bought-week spends); Dashboard → Profile/Roadmap/Assessment
 - Jobs → Profile (session and declarations); recommended ranking also reads Career (current goal) and CV (selected skills)
-- Socials → Profile (session and onboarding), Career (current goal for expert recommendations)
+- Socials → Profile (session and onboarding), Career (current goal for expert and member matching)
 - Full table and rationale: [service boundaries](docs/architecture/service-boundaries.md). Private `/internal/v1` routes are never exposed by the gateway.
 
 MongoDB 8.2 runs locally with one-shot `mongodb-*-init` containers that run `infrastructure/mongodb/init-*.js`. Production DB proposal is MongoDB Atlas, external to containers.

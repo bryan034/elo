@@ -13,12 +13,12 @@ from app.listings import Listings, expert_view, require_accepting
 from app.matching import match_experts
 from app.messages import Messages
 from app.network import Network
+from app.profiles import Profiles, is_member_id
 from app.schedules import RETRIES, Schedules, busy, save_revision, view_slot
 from app.schemas import Access, Booking, Report, ReportReceipt
 
 logger = logging.getLogger(__name__)
 UNPUBLISHED = ('submitting', 'slot_unavailable')
-REFUNDED = ('declined', 'expired', 'slot_unavailable')
 
 
 def missing_booking():
@@ -42,7 +42,7 @@ def booking_view(booking, *, for_expert=False):
 
 
 def new_wallet(account_id):
-    return {'_id': account_id, 'enabled': False, 'credits': 0, 'bookings': [], 'receipts': {}}
+    return {'_id': account_id, 'enabled': True, 'bookings': [], 'receipts': {}}
 
 
 def get_booking(wallet, booking_id):
@@ -53,9 +53,8 @@ def advance_booking(wallet, booking_id, status):
     updated = deepcopy(wallet)
     booking = get_booking(updated, booking_id)
     booking.update(status=status, version=booking['version'] + 1)
-    if status in REFUNDED:
-        updated['credits'] += booking['credits']
-        booking['release_pending'] = status != 'slot_unavailable'
+    if status in ('declined', 'expired'):
+        booking['release_pending'] = True
     return updated, booking
 
 
@@ -65,7 +64,8 @@ def order_by_time(bookings):
 
 class Socials:
     def __init__(self, database):
-        self.network = Network(database)
+        self.profiles = Profiles(database)
+        self.network = Network(database, self.profiles)
         self.messages = Messages(database)
         self.wallets = database.wallets
         self.experts = database.experts
@@ -75,6 +75,7 @@ class Socials:
         self.reports = database.reports
 
     def ensure_indexes(self):
+        self.profiles.ensure_indexes()
         self.network.ensure_indexes()
         self.messages.ensure_indexes()
         self.wallets.create_index('bookings.id')
@@ -88,6 +89,8 @@ class Socials:
         self.reports.create_index('created_at')
 
     def put_expert(self, expert_id, command):
+        if is_member_id(expert_id):
+            raise Problem('Choose another listing ID.', 422, 'reserved_id')
         expert = self.applications.put_expert(expert_id, command)
         return expert_view(expert, len(self.schedules.open_slots([expert])))
 
@@ -108,7 +111,7 @@ class Socials:
 
     def access(self, account_id):
         wallet = self.wallets.find_one({'_id': account_id}) or new_wallet(account_id)
-        return Access(access='enabled' if wallet['enabled'] else 'locked', credits=wallet['credits'])
+        return Access(access='enabled' if wallet['enabled'] else 'locked')
 
     def delete_account(self, account_id):
         """Erase the member's own records and listing, and remove them from other people's chats."""
@@ -119,14 +122,16 @@ class Socials:
         for row in list(self.wallets.find({'bookings.expert_account_id': account_id}, {'_id': 1})):
             self.forget_expert(row['_id'], account_id)
         listings = [expert['_id'] for expert in self.experts.find({'account_id': account_id}, {'_id': 1})]
-        self.network.delete_account(account_id, listings)
+        profile = self.profiles.records.find_one({'account_id': account_id}, {'_id': 1})
+        self.network.delete_account(account_id, listings + ([profile['_id']] if profile else []))
+        self.profiles.records.delete_one({'account_id': account_id})
         self.schedules.collection.delete_many({'expert_id': {'$in': listings}})
         self.experts.delete_many({'account_id': account_id})
         self.applications.records.delete_one({'_id': account_id})
         self.reports.delete_many({'reporter_id': account_id})
 
     def forget_expert(self, member_id, expert_account_id):
-        """Cancel and refund a member's upcoming chats with a departed expert, and drop the expert's details."""
+        """Cancel a member's upcoming chats with a departed expert, and drop the expert's details."""
         for _ in range(RETRIES):
             previous = self.wallets.find_one({'_id': member_id})
             if previous is None:
@@ -136,7 +141,6 @@ class Socials:
                 if booking['expert_account_id'] != expert_account_id:
                     continue
                 if booking['status'] in ('submitting', 'requested', 'accepted') and booking['starts_at'] > datetime.now(UTC):
-                    updated['credits'] += booking['credits']
                     booking.update(status='declined', release_pending=False, version=booking['version'] + 1)
                 booking.update(expert_name='Deleted account', meeting_url=None)
             if updated == previous or save_revision(self.wallets, previous, updated):
@@ -151,39 +155,44 @@ class Socials:
             if existing is not None:
                 return self.access(account_id)
             wallet['enabled'] = command.enabled
-            wallet['credits'] += command.credits
             wallet['receipts'][key] = {'payload': payload}
             if save_revision(self.wallets, previous, wallet):
-                return Access(access='enabled' if wallet['enabled'] else 'locked', credits=wallet['credits'])
+                return Access(access='enabled' if wallet['enabled'] else 'locked')
         raise busy()
 
+    def peer_access(self, account):
+        return not self.wallets.find_one({'_id': account['id'], 'enabled': False}, {'_id': 1})
+
     def network_enabled(self, account):
-        return account_type(account) == 'premium' and not self.wallets.find_one(
-            {'_id': account['id'], 'enabled': False}, {'_id': 1},
-        )
+        return account_type(account) == 'premium' and self.peer_access(account)
+
+    def conversations(self, account):
+        allowed = self.peer_access(account)
+        return self.messages.conversations(account['id'], allowed and account_type(account) == 'premium', allowed)
 
     def require_network(self, account):
         if account_type(account) != 'premium':
-            raise Problem('Expert networking is available with Premium.', 402, PREMIUM_REQUIRED)
-        if not self.network_enabled(account):
+            raise Problem('Starting a conversation or booking a chat requires Premium.', 402, PREMIUM_REQUIRED)
+        if not self.peer_access(account):
             raise Problem('Your networking access is paused. Contact the elo team.', 403, 'access_required')
 
     def workspace(self, account, goal: dict | None):
         account_id = account['id']
-        current = self.wallets.find_one({'_id': account_id})
-        enabled = account_type(account) == 'premium' and (current is None or current['enabled'])
-        wallet = current or new_wallet(account_id)
+        wallet = self.wallets.find_one({'_id': account_id}) or new_wallet(account_id)
+        enabled = account_type(account) == 'premium' and wallet['enabled']
         experts = self.listings.directory(account_id, self.network) if enabled else []
         counts = Counter(expert_id for expert_id, _ in self.schedules.open_slots(experts))
         eligible = [expert for expert in experts if expert.get('accepting', True)]
         suggestions = match_experts(eligible, counts, goal if enabled else None)
         status = self.applications.read(account_id, summary=True)
         host = status in ('approved', 'listed', 'inactive')
+        photos = self.profiles.photos(experts)
+        network = self.network.summary(account_id, experts, suggestions, enabled=enabled, peer_access=wallet['enabled'])
         return {
-            **self.network.summary(account_id, [expert['_id'] for expert in experts], host),
+            **network,
             'access': 'enabled' if enabled else 'locked',
-            'credits': wallet['credits'],
-            'experts': [expert_view(expert, counts[expert['_id']]) for expert in experts],
+            'experts': [expert_view(expert, counts[expert['_id']], photos.get(expert['account_id']))
+                        for expert in experts],
             **suggestions.model_dump(),
             'bookings': [booking_view(booking) for booking in reversed(wallet['bookings'])],
             'expert_inbox': host,
@@ -194,14 +203,19 @@ class Socials:
         participant = self.messages.participant(account['id'], connection_id)
         if participant[1] == 'member':
             self.require_network(account)
+        elif participant[0].get('peer') and not self.peer_access(account):
+            raise Problem('Your networking access is paused.', 403, 'access_required')
         return participant
 
-    def network_expert(self, account, expert_id):
+    def network_target(self, account, expert_id, *, removing=False):
         self.require_network(account)
-        expert = self.expert(expert_id)
-        if expert['account_id'] == account['id']:
-            raise Problem('Choose another expert.', 403, 'self_connection')
-        return expert
+        if is_member_id(expert_id):
+            target = self.profiles.target(expert_id, removing=removing)
+        else:
+            target = self.expert(expert_id)
+        if target['account_id'] == account['id']:
+            raise Problem('Choose another person.', 403, 'self_connection')
+        return target
 
     def slots(self, account, expert_id):
         self.require_network(account)
@@ -213,17 +227,12 @@ class Socials:
         account_id = account['id']
         for _ in range(RETRIES):
             previous = self.wallets.find_one({'_id': account_id})
-            if previous is None:
-                raise Problem('You need more chat credits for this duration.', 409, 'insufficient_credits')
-            updated = deepcopy(previous)
+            updated = deepcopy(previous) if previous else new_wallet(account_id)
             key, payload, existing = mutation_key(updated, 'request', command)
             if existing is not None:
                 return booking_view(self.finish_submission(account_id, existing['booking_id']))
             if not updated['enabled']:
                 raise Problem('Your networking access is paused. Contact the elo team.', 403, 'access_required')
-            credits = command.duration_minutes // 30
-            if updated['credits'] < credits:
-                raise Problem('You need more chat credits for this duration.', 409, 'insufficient_credits')
             expert = self.expert(command.expert_id, member_id=account_id)
             require_accepting(expert)
             schedule, slot = self.schedules.resolve(expert, command.slot_id)
@@ -236,13 +245,12 @@ class Socials:
                 'id': booking_id, 'version': 1, 'expert_id': expert['_id'], 'expert_name': expert['name'],
                 'expert_account_id': expert['account_id'], 'starts_at': slot['starts_at'],
                 'duration_minutes': command.duration_minutes, 'status': 'submitting',
-                'question': command.question, 'meeting_url': None, 'credits': credits, 'prep_done': False,
+                'question': command.question, 'meeting_url': None, 'prep_done': False,
                 'notes': '', 'member_name': account['name'][:120], 'slot_id': slot['id'],
                 'slot_version': command.slot_version, 'release_pending': False,
             }
             updated['bookings'].append(booking)
             updated['receipts'][key] = {'payload': payload, 'booking_id': booking_id}
-            updated['credits'] -= credits
             if save_revision(self.wallets, previous, updated):
                 return booking_view(self.finish_submission(account_id, booking_id))
         raise busy()

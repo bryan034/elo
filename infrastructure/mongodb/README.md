@@ -8,7 +8,7 @@ Profile's existing `accounts` collection is the logical `users` authority, retai
 
 Services access foreign records through authenticated APIs. CV IDs remain UUID strings; Career's internal CV projection also accepts existing ObjectId references without remapping. Career-owned goal/research identities remain ObjectIds. There is no account or CV-ID migration.
 
-Socials owns member and expert profiles, schedules, bookings, and reports in `elo_socials`. The `mongodb-socials-init` job creates its scoped database user.
+Socials owns member profiles and photos, expert listings, connections, messages, schedules, bookings and reports in `elo_socials`. The `mongodb-socials-init` job creates its scoped database user.
 
 ## Canonical goal and historical compatibility
 
