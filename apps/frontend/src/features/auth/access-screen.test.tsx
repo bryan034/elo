@@ -75,6 +75,7 @@ test('an email that is already registered offers sign-in with the email kept',as
  render(<AccessScreen intent="register"/>);
  fireEvent.change(screen.getByLabelText('Email address'),{target:{value:'synthetic@example.test'}});
  fireEvent.change(screen.getByLabelText('Password'),{target:{value:'Test123!'}});
+ fireEvent.change(screen.getByLabelText('Confirm password'),{target:{value:'Test123!'}});
  acceptDocuments();
  await waitFor(()=>expect(screen.getByRole('button',{name:/^Create account/})).toBeEnabled());
  fireEvent.click(screen.getByRole('button',{name:/^Create account/}));
@@ -100,10 +101,12 @@ test('registration blocks a password until every rule is met',async()=>{
  expect(password).toHaveAttribute('maxlength','128');
  for (const value of ['Test12!','test123!','Test1234']) {
   fireEvent.change(password,{target:{value}});
+  fireEvent.change(screen.getByLabelText('Confirm password'),{target:{value}});
   expect(screen.getByRole('button',{name:/^Create account/})).toBeDisabled();
  }
  expect(screen.getByText('1 special character')).not.toHaveClass('met');
  fireEvent.change(password,{target:{value:'Test123!'}});
+ fireEvent.change(screen.getByLabelText('Confirm password'),{target:{value:'Test123!'}});
  for (const rule of ['At least 8 characters','1 capital letter','1 special character']) expect(screen.getByText(rule)).toHaveClass('met');
  await waitFor(()=>expect(screen.getByRole('button',{name:/^Create account/})).toBeEnabled());
  fireEvent.click(screen.getByRole('button',{name:/^Create account/}));
@@ -145,6 +148,7 @@ test('registration stays blocked until both documents are ticked, then sends wha
  render(<AccessScreen intent="register"/>);
  fireEvent.change(screen.getByLabelText('Email address'),{target:{value:'synthetic@example.test'}});
  fireEvent.change(screen.getByLabelText('Password'),{target:{value:'Test123!'}});
+ fireEvent.change(screen.getByLabelText('Confirm password'),{target:{value:'Test123!'}});
  const create=screen.getByRole('button',{name:/^Create account/});
  const terms=screen.getByRole('checkbox',{name:/13 or older/});
  const privacy=screen.getByRole('checkbox',{name:/I have read the Privacy Policy/});
@@ -209,4 +213,27 @@ test('forgot password sits beside the password field on sign in only',async()=>{
  render(<AccessScreen intent="register"/>);
  await screen.findByLabelText('Password');
  expect(screen.queryByRole('link',{name:'Forgot password?'})).not.toBeInTheDocument();
+});
+
+test('registration needs the password typed twice and says when they differ',async()=>{
+ navigation.pathname='/register';
+ access.completeAccess.mockResolvedValue(false);
+ render(<AccessScreen intent="register"/>);
+ fireEvent.change(screen.getByLabelText('Email address'),{target:{value:'synthetic@example.test'}});
+ fireEvent.change(screen.getByLabelText('Password'),{target:{value:'Test123!'}});
+ acceptDocuments();
+ const confirm=screen.getByLabelText('Confirm password');
+ fireEvent.change(confirm,{target:{value:'Test123'}});
+ expect(screen.getByText('Passwords don’t match.')).toBeInTheDocument();
+ expect(confirm).toHaveAttribute('aria-invalid','true');
+ expect(screen.getByRole('button',{name:/^Create account/})).toBeDisabled();
+ fireEvent.change(confirm,{target:{value:'Test123!'}});
+ expect(screen.queryByText('Passwords don’t match.')).not.toBeInTheDocument();
+ await waitFor(()=>expect(screen.getByRole('button',{name:/^Create account/})).toBeEnabled());
+});
+
+test('sign-in has no confirm password field',async()=>{
+ render(<AccessScreen intent="login"/>);
+ await screen.findByLabelText('Password');
+ expect(screen.queryByLabelText('Confirm password')).not.toBeInTheDocument();
 });

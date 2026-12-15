@@ -106,6 +106,7 @@ test('email-only registration accepts a non-Gmail address and verifies OTP witho
  await expect(page.getByText('Or continue with Google')).toHaveCount(0);
  await page.getByRole('textbox',{name:'Email address'}).fill('synthetic-user@outlook.com');
  await page.getByLabel('Password',{exact:true}).fill('Synthetic passphrase 2026!');
+ await page.getByLabel('Confirm password',{exact:true}).fill('Synthetic passphrase 2026!');
  await expect(page.getByRole('button',{name:'Create account',exact:true})).toBeDisabled();
  await acceptLegalDocuments(page);
  await page.getByRole('checkbox',{name:/news and offers/}).check();
@@ -140,6 +141,7 @@ test('signing in with an unused email moves to create account with the email fil
  await expect(page.getByLabel('Password',{exact:true})).toBeFocused();
  await expect(page.getByLabel('Password',{exact:true})).toHaveValue('');
  await page.getByLabel('Password',{exact:true}).fill('Synthetic passphrase 2026!');
+ await page.getByLabel('Confirm password',{exact:true}).fill('Synthetic passphrase 2026!');
  await acceptLegalDocuments(page);
  await expect(page.getByRole('button',{name:'Create account',exact:true})).toBeEnabled();
  expect(intents.at(-1)).toBe('register');
