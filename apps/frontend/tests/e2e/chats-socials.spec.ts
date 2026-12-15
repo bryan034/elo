@@ -665,6 +665,8 @@ test('review selected CV experience, crop a private photo and publish only the e
   canvas.height = 450;
   return canvas.toDataURL().split(',')[1];
  });
+ await dialog.getByLabel('Upload a photo').setInputFiles({ name: 'large.png', mimeType: 'image/png', buffer: Buffer.alloc(2 * 1024 * 1024 + 1) });
+ await expect(dialog.getByText('Choose a JPEG, PNG or WebP up to 2 MB.')).toBeVisible();
  await dialog.getByLabel('Upload a photo').setInputFiles({ name: 'sample.png', mimeType: 'image/png', buffer: Buffer.from(image, 'base64') });
  await dialog.getByLabel('Zoom').press('ArrowRight');
  await dialog.getByRole('button', { name: 'Use photo' }).click();

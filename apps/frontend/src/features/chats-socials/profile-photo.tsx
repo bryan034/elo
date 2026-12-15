@@ -24,8 +24,8 @@ export function ProfilePhoto({ change, cancel }: { change: (photo: string | null
   if (!file) return;
   setError('');
   setImage(undefined);
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
-   setError('Choose a JPEG, PNG or WebP up to 5 MB.');
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 2 * 1024 * 1024) {
+   setError('Choose a JPEG, PNG or WebP up to 2 MB.');
    return;
   }
   setLoading(true);
@@ -42,7 +42,7 @@ export function ProfilePhoto({ change, cancel }: { change: (photo: string | null
 
  return <div className="socials-form">
   <label>Upload a photo<input type="file" disabled={loading} accept="image/jpeg,image/png,image/webp" onChange={e => void open(e.target.files?.[0])}/></label>
-  <p className="small">JPEG, PNG or WebP up to 5 MB. Only the cropped photo is saved.</p>
+  <p className="small">JPEG, PNG or WebP up to 2 MB. Only the cropped photo is saved.</p>
   {error && <p role="alert">{error}</p>}
   {image && <>
    <canvas className="profile-crop" aria-label="Cropped profile photo" ref={canvas} width="400" height="400"/>
