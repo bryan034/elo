@@ -13,7 +13,7 @@ from elo_shared.dev_sample import run_sample,sample_mutation
 from elo_shared.plans import account_type
 from elo_shared.runtime import application,authenticated,Problem,begin,launch,stamp,digest
 from app.calendars.repository import Calendars
-from app.calendars.routes import load_busy, register_calendars
+from app.calendars.routes import load_busy, register_calendars, revoke_google
 from app.calendars.sync import background_sync, planning_intervals
 from app.planning.calendar_busy import calendar_busy
 from app.clients.decisions import DecisionsClient
@@ -39,7 +39,7 @@ from app.schemas.roadmap import DashboardSource
 ROADMAP_CONTEXT_BYTES=250000
 
 def create_app(store=None,upstream=None,model=None,clock=None):
-    app=application('elo Roadmap Adviser API','ROADMAP',store=store,upstream=upstream,model=model,max_context_bytes=ROADMAP_CONTEXT_BYTES)
+    app=application('elo Roadmap Adviser API','ROADMAP',store=store,upstream=upstream,model=model,max_context_bytes=ROADMAP_CONTEXT_BYTES,before_purge=revoke_google)
     app.state.clock=clock or (lambda:datetime.now(timezone.utc))
     app.state.stamp_tasks=stamp_generation_times
     shared_lifespan=app.router.lifespan_context

@@ -4,7 +4,7 @@ from threading import Lock
 from time import monotonic
 from urllib.parse import urlsplit
 
-from stripe import RequestsClient, SignatureVerificationError, StripeClient, StripeError
+from stripe import InvalidRequestError, RequestsClient, SignatureVerificationError, StripeClient, StripeError
 
 from app.core.billing import StripeSettings
 from app.domain.billing import CheckoutAttempt, PendingWeekCheckout, SubscriptionState, WeekCheckout
@@ -103,6 +103,13 @@ class StripeBilling:
             options={'idempotency_key': f'elo-customer-{account_id}'},
         )
         return customer.id
+
+    def delete_customer(self, customer: str) -> None:
+        try:
+            self.client.v1.customers.delete(customer)
+        except InvalidRequestError as error:
+            if error.code != 'resource_missing':
+                raise
 
     def create_checkout(self, customer: str, account_id: str, attempt: CheckoutAttempt) -> tuple[str, str]:
         price = attempt.price_id

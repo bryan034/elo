@@ -1,7 +1,8 @@
 """Recoverable owner-scoped erasure across CV records, files and conversations."""
 from copy import deepcopy
 from time import time
-from app.domain.errors import Conflict, Missing
+from app.domain.errors import Conflict, Missing, CvError
+from elo_shared.owner_data import delete_owner_data
 
 
 class CvDeletion:
@@ -28,6 +29,22 @@ class CvDeletion:
             self._finish(previous)
             return {'cv_id': identifier, 'deleted': True,
                     'selection': self.repository.selection(owner)}
+
+    def delete_account(self, owner):
+        """Erase every CV, original upload, extraction state and conversation the account owns."""
+        collection = self.repository.collection
+        identifiers = [str(row['_id']) for row in collection.find({'user_id': owner}, {'_id': 1})]
+        for identifier in identifiers:
+            with self.files.lock(identifier):
+                self.repository.extraction_states.erase(identifier)
+                try: self.files.remove(identifier)
+                except OSError:
+                    raise CvError('Part of elo isn’t responding right now. Try again in a moment.', 503) from None
+        deleted = delete_owner_data(collection.database, owner, keep=('cv_upload_capacity',))
+        self.capacity.ensure()
+        released = self.capacity.reset_deleted_owner(owner, identifiers)
+        if released: deleted['cv_upload_capacity'] = released
+        return deleted
 
     def _finish(self, record):
         owner, identifier = record['user_id'], record['_id']

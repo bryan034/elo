@@ -8,7 +8,7 @@ APP=Path(__file__).resolve().parents[1]/'app'
 GATE_KEYS={'freshness','ready','stale','availability'}
 UNTYPED_OBJECTS_ALLOWED={'assessment','context','goal','cv'}
 READ_ONLY_UNTIMED_PLAN={'Plan','Task','Schedule'}
-SHARED_RUNTIME_ROUTES={'/health'}
+SHARED_RUNTIME_ROUTES={'/health','/internal/v1/roadmaps/account'}
 
 
 def modules():

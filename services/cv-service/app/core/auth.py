@@ -8,6 +8,21 @@ from app.domain.review_policy import effective_policy, validate_policy
 bearer = HTTPBearer(auto_error=False)
 
 
+async def session_account_id(request: Request, credentials):
+    """The verified account id, without requiring finished onboarding."""
+    if credentials is None: raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
+    try:
+        session = await request.app.state.profile_client.get('/api/v1/profile/auth/session',
+            headers={'Authorization': 'Bearer ' + credentials.credentials})
+        if session.status_code == 401: raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
+        identifier = session.json().get('id') if session.status_code == 200 else None
+    except (httpx.HTTPError, ValueError, AttributeError) as exc:
+        raise HTTPException(503, 'Part of elo isn’t responding right now. Try again in a moment.') from exc
+    if not isinstance(identifier, str) or not identifier:
+        raise HTTPException(503, 'Part of elo isn’t responding right now. Try again in a moment.')
+    return identifier
+
+
 async def current_account(request: Request, credentials):
     if credentials is None: raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
     headers = {'Authorization': 'Bearer ' + credentials.credentials}

@@ -39,6 +39,10 @@ services:
       MONGODB_DATABASE: elo_profile
       CV_SERVICE_URL: http://cv-service:8000
       ASSESSMENT_SERVICE_URL: http://assessment-service:8000
+      CAREER_SERVICE_URL: http://career-service:8000
+      ROADMAP_SERVICE_URL: http://roadmap-service:8000
+      JOBS_SERVICE_URL: http://jobs-service:8000
+      SOCIALS_SERVICE_URL: http://socials-service:8000
     depends_on:
       mongodb:
         condition: service_healthy

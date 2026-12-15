@@ -9,8 +9,11 @@ from pydantic import ValidationError
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
-from elo_shared.dev_reset import dev_reset_enabled, reset_owner_data
+from elo_shared.dev_reset import dev_reset_enabled
+from elo_shared.owner_data import delete_owner_data
 from app.api.v1.dependencies import owner, plan
+from app.core.auth import session_account_id
+from app.repositories.account_deletion import delete_account_data
 from app.dev_sample import save_sample_goal
 from app.ai.adapter import AIAdapter
 from app.ai.config import AISettings
@@ -248,12 +251,21 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
     @app.get('/health', include_in_schema=False)
     async def health(): return {'status':'ok'}
 
+    @app.delete('/internal/v1/career/account', status_code=204, include_in_schema=False)
+    async def delete_account(request: Request, account: str = Depends(session_account_id)):
+        store = request.app.state.goal_store
+        if store is None: raise HTTPException(503, NOT_AVAILABLE)
+        for tasks in (request.app.state.brief_tasks, request.app.state.role_summary_tasks):
+            for key in [key for key in tasks if account in str(key)]:
+                tasks.pop(key).cancel()
+        await run_in_threadpool(delete_account_data, store.db, account)
+
     if dev_reset_enabled():
         @app.post('/api/v1/career/dev/reset', include_in_schema=False)
         async def dev_reset(request: Request, account: str = Depends(owner)):
             store = request.app.state.goal_store
             if store is None: raise HTTPException(503, NOT_AVAILABLE)
-            return {'deleted': await run_in_threadpool(reset_owner_data, store.db, account)}
+            return {'deleted': await run_in_threadpool(delete_owner_data, store.db, account)}
 
         @app.post('/api/v1/career/dev/sample', include_in_schema=False)
         async def dev_sample(request: Request, account: str = Depends(owner)):

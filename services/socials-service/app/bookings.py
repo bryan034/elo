@@ -110,6 +110,39 @@ class Socials:
         wallet = self.wallets.find_one({'_id': account_id}) or new_wallet(account_id)
         return Access(access='enabled' if wallet['enabled'] else 'locked', credits=wallet['credits'])
 
+    def delete_account(self, account_id):
+        """Erase the member's own records and listing, and remove them from other people's chats."""
+        wallet = self.wallets.find_one({'_id': account_id}) or new_wallet(account_id)
+        for booking in wallet['bookings']:
+            self.schedules.release(booking)
+        self.wallets.delete_one({'_id': account_id})
+        for row in list(self.wallets.find({'bookings.expert_account_id': account_id}, {'_id': 1})):
+            self.forget_expert(row['_id'], account_id)
+        listings = [expert['_id'] for expert in self.experts.find({'account_id': account_id}, {'_id': 1})]
+        self.network.delete_account(account_id, listings)
+        self.schedules.collection.delete_many({'expert_id': {'$in': listings}})
+        self.experts.delete_many({'account_id': account_id})
+        self.applications.records.delete_one({'_id': account_id})
+        self.reports.delete_many({'reporter_id': account_id})
+
+    def forget_expert(self, member_id, expert_account_id):
+        """Cancel and refund a member's upcoming chats with a departed expert, and drop the expert's details."""
+        for _ in range(RETRIES):
+            previous = self.wallets.find_one({'_id': member_id})
+            if previous is None:
+                return
+            updated = deepcopy(previous)
+            for booking in updated['bookings']:
+                if booking['expert_account_id'] != expert_account_id:
+                    continue
+                if booking['status'] in ('submitting', 'requested', 'accepted') and booking['starts_at'] > datetime.now(UTC):
+                    updated['credits'] += booking['credits']
+                    booking.update(status='declined', release_pending=False, version=booking['version'] + 1)
+                booking.update(expert_name='Deleted account', meeting_url=None)
+            if updated == previous or save_revision(self.wallets, previous, updated):
+                return
+        raise busy()
+
     def set_access(self, account_id, command):
         for _ in range(RETRIES):
             previous = self.wallets.find_one({'_id': account_id})

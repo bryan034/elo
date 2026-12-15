@@ -37,6 +37,16 @@ class Network:
         self.saved = database.saved_experts
         self.connections = database.connections
         self.experts = database.experts
+        self.messages = database.direct_messages
+
+    def delete_account(self, account_id, listing_ids):
+        involved = {'$or': [{'member_id': account_id}, {'expert_account_id': account_id},
+                            {'expert_id': {'$in': listing_ids}}]}
+        channels = [identifier for row in self.connections.find(involved)
+                    for identifier in (row.get('channel', row['_id']), *row.get('past_channels', ()))]
+        self.messages.delete_many({'channel': {'$in': channels}})
+        self.connections.delete_many(involved)
+        self.saved.delete_many({'$or': [{'member_id': account_id}, {'expert_id': {'$in': listing_ids}}]})
 
     def ensure_indexes(self):
         for collection in (self.saved, self.connections):
@@ -76,6 +86,8 @@ class Network:
             if replayed(row, command):
                 return view(row)
             if command.action == 'request' and row['status'] == 'withdrawn':
+                if 'channel' in row:
+                    row['past_channels'] = [*row.get('past_channels', []), row['channel']]
                 row.update(member_name=account['name'][:120], status='pending', channel=str(uuid4()))
             elif command.action == 'withdraw' and row['status'] == 'pending':
                 row['status'] = 'withdrawn'
