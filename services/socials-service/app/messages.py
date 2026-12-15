@@ -29,22 +29,30 @@ class Messages:
         self.messages = database.direct_messages
         self.connections = database.connections
         self.experts = database.experts
+        self.profiles = database.member_profiles
 
     def ensure_indexes(self):
         self.messages.create_index([('channel', 1), ('_id', -1)])
         self.messages.create_index([('channel', 1), ('sender', 1), ('mutation_id', 1)], unique=True)
         self.messages.create_index('channel', unique=True, partialFilterExpression={'introduction': True})
 
-    def conversations(self, account_id, member):
+    def conversations(self, account_id, member, peer_access):
         viewers = [{'expert_account_id': account_id}]
         if member:
             viewers.append({'member_id': account_id})
+        if not peer_access:
+            viewers[0]['peer'] = {'$ne': True}
         rows = list(self.connections.find({'$or': viewers, 'status': {'$in': ['pending', 'connected']}}))
         if not rows:
             return []
         listings = {expert['_id']: expert for expert in self.experts.find(
             {'active': True, '_id': {'$in': [row['expert_id'] for row in rows]}}, {'name': 1, 'account_id': 1},
         )}
+        peers = [row['expert_id'] for row in rows if row.get('peer')]
+        if peers:
+            listings.update({row['_id']: row for row in self.profiles.find(
+                {'_id': {'$in': peers}}, {'name': 1, 'account_id': 1},
+            )})
         summaries = {item['_id']: item for item in self.messages.aggregate([
             {'$match': {'channel': {'$in': [channel(row) for row in rows]}}},
             {'$sort': {'channel': 1, '_id': -1}},
@@ -74,9 +82,14 @@ class Messages:
             '_id': str(connection_id), 'status': {'$in': ['pending', 'connected']},
             '$or': [{'expert_account_id': account_id}, {'member_id': account_id}],
         })
-        if not row or not self.experts.find_one(
-            {'_id': row['expert_id'], 'active': True, 'account_id': row['expert_account_id']}, {'_id': 1},
-        ):
+        if not row:
+            raise missing()
+        target = {'_id': row['expert_id'], 'account_id': row['expert_account_id']}
+        if row.get('peer'):
+            listing = self.profiles.find_one(target, {'_id': 1})
+        else:
+            listing = self.experts.find_one({**target, 'active': True}, {'_id': 1})
+        if not listing:
             raise missing()
         return row, 'expert' if row['expert_account_id'] == account_id else 'member'
 
@@ -108,7 +121,7 @@ class Messages:
             except DuplicateKeyError:
                 existing = self.messages.find_one(key)
                 if not existing:
-                    raise Problem('Wait for the expert to accept your request.', 409, 'connection_pending') from None
+                    raise Problem('Wait for your request to be accepted.', 409, 'connection_pending') from None
         if existing['text'] != command.text:
             raise Problem('This message has changed. Try sending again.', 409, 'mutation_reused')
         return message_view(existing, viewer)

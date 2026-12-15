@@ -476,13 +476,11 @@ The previous C-series captioned recording uses synthetic models and the pre-inte
 
 See the [Jobs test guide](../services/jobs-service/tests/README.md). Tests use synthetic listings on `mongomock`, plus disposable real MongoDB when `MONGODB_TEST_URI` is set. Contract tests compare the complete generated OpenAPI document. No test calls a live job provider. `compose.test.yaml` disables provider access via the synthetic-test flag. Live-search tests inject changing provider responses and verify that no catalogue writes occur.
 
-## Network with an Expert
+## Network
 
-Socials tests use standalone MongoDB via `MONGODB_TEST_URI` for plan and role checks, private bookmarks, matching, connections, messages, application review, weekly availability, concurrent booking, credit settlement and interruption recovery. The [networking browser tests](../apps/frontend/tests/e2e/chats-socials.spec.ts) cover these flows with synthetic API responses, including delayed replies, mobile navigation, Pip links and confirmed chats in Roadmap. The [side chat tests](../apps/frontend/tests/e2e/side-chat-reflow.spec.ts) check the shared Premium dialog and docked layout.
+Socials tests use standalone MongoDB via `MONGODB_TEST_URI` for plan and role checks, private profiles, publication, photo validation, bookmarks, goal matching, connections, messages, reviewer permissions, weekly availability, concurrent booking and interruption recovery. The [networking browser tests](../apps/frontend/tests/e2e/chats-socials.spec.ts) cover these flows with synthetic API responses, including delayed replies, mobile navigation, Pip links and confirmed chats in Roadmap. The [side chat tests](../apps/frontend/tests/e2e/side-chat-reflow.spec.ts) check the shared Premium dialog and docked layout.
 
-The Docker stack configures no operators, so the operator steps below need `socials-service` run with `SOCIALS_OPERATOR_ACCOUNT_IDS` set.
-
-For a local end-to-end check, use separate synthetic Free, Premium and operator accounts, a disposable mail inbox for verification codes and an isolated database. Check that Free visitors see the upgrade dialog, the Premium directory follows changes to Career Goal, and only the assigned host can accept an introduction. Have an operator return an application for revision and approve the resubmission. Check the host’s listing and inbox, book a weekly slot with a test credit, then reopen a saved Pip recommendation and follow its profile and message links.
+For a local end-to-end check, use separate synthetic Free, Premium and reviewer accounts, a disposable mail inbox for verification codes and an isolated database. Set `SOCIALS_REVIEWER_EMAILS` to the reviewer's verified login email. Publish a Free member's profile and check that a Premium viewer with a matching goal can connect. Confirm the recipient can reply and hiding the profile removes it from discovery and bookmarks. Have a reviewer return an expert application for revision and approve the resubmission. Check the host’s listing and inbox, book a weekly slot, then reopen a saved Pip recommendation and follow its profile and message links.
 
 ## Assessment and Roadmap adviser
 

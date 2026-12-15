@@ -7,7 +7,7 @@ from uuid import UUID
 
 import httpx
 from elo_shared.runtime import BodyLimit, ErrorView, Problem, Upstream, authenticated, session_owner
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pymongo import MongoClient
@@ -20,7 +20,7 @@ from app.schemas import (
     Access, AccessUpdate, ApplicationDecision, ApplicationMutation, ApplicationQueueItem, ApplicationSummary,
     ApplicationView, Availability, Booking, Bookmark, ChangeConnection, Connection, DecideApplication, DecideChat,
     Conversation, DecideConnection, DirectMessage, EditListing, Expert, ExpertUpdate, FollowUp, HostListing, Identifier, IncomingConnection,
-    MessageId, MessagePage, ReadMessages, ReadReceipt, Report, SendMessage,
+    MemberProfile, MessageId, MessagePage, ReadMessages, ReadReceipt, Report, SaveProfile, SendMessage,
     ReportCreate, ReportReceipt, RequestChat, ReviewApplication, SaveApplication, Slot, SlotCreate,
     SubmitApplication, VerifyEmail, Workspace,
 )
@@ -28,12 +28,30 @@ from app.work_email import WorkEmailClient
 
 logger = logging.getLogger(__name__)
 PREFIX = '/api/v1/socials'
+PROFILE = f'{PREFIX}/profile'
 APPLICATION = f'{PREFIX}/expert-application'
 CONVERSATIONS = f'{PREFIX}/conversations'
 REVIEWS = f'{PREFIX}/operator/expert-applications'
 NETWORK_ERRORS = {402: {'model': ErrorView, 'description': 'Premium required'}}
 EMAIL_ERRORS = {429: {'model': ErrorView, 'description': 'Too Many Requests'}}
 Account = Annotated[dict, Depends(authenticated)]
+
+
+class SocialsBodyLimit(BodyLimit):
+    async def __call__(self, scope, receive, send):
+        if scope['type'] != 'http' or scope['path'].rstrip('/') != PROFILE:
+            return await super().__call__(scope, receive, send)
+        size = 0
+
+        async def bounded():
+            nonlocal size
+            message = await receive()
+            size += len(message.get('body', b''))
+            if size > 768 * 1024:
+                raise HTTPException(413, 'The profile exceeds 768 KiB.')
+            return message
+
+        await self.app(scope, bounded, send)
 
 
 def get_socials(request: Request):
@@ -49,6 +67,17 @@ Store = Annotated[Socials, Depends(get_socials)]
 def operator(request: Request, account: Account):
     if account['id'] not in request.app.state.operators:
         raise Problem('An elo operator account is required.', 403, 'operator_required')
+
+
+def can_review(request, account):
+    email = account.get('email')
+    return (account.get('email_verified') is True and isinstance(email, str)
+            and email.strip().casefold() in request.app.state.reviewers)
+
+
+def reviewer(request: Request, account: Account):
+    if not can_review(request, account):
+        raise Problem('Reviewer access is required.', 403, 'reviewer_required')
 
 
 async def recovery(store: Socials, stop: asyncio.Event):
@@ -83,6 +112,10 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
                     operator_ids if operator_ids is not None else
                     (value.strip() for value in os.getenv('SOCIALS_OPERATOR_ACCOUNT_IDS', '').split(',') if value.strip())
                 )
+                application.state.reviewers = frozenset(
+                    value.strip().casefold() for value in os.getenv('SOCIALS_REVIEWER_EMAILS', '').split(',')
+                    if value.strip()
+                )
                 if active_store is not None:
                     await run_in_threadpool(active_store.ensure_indexes)
                     if recover:
@@ -102,7 +135,7 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
     app = FastAPI(title='elo Chats & Socials API', version='0.1.0', lifespan=lifespan,
                   responses={status: {'model': ErrorView, 'description': description}
                              for status, description in errors.items()})
-    app.add_middleware(BodyLimit)
+    app.add_middleware(SocialsBodyLimit)
 
     @app.middleware('http')
     async def private_response(request, call_next):
@@ -148,7 +181,15 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
             except TimeoutError:
                 pass
         result = await run_in_threadpool(socials.workspace, account, goal)
-        return {**result, 'operator': account['id'] in request.app.state.operators}
+        return {**result, 'operator': can_review(request, account)}
+
+    @app.get(PROFILE, response_model=MemberProfile)
+    def own_profile(account: Account, socials: Store):
+        return socials.profiles.own(account)
+
+    @app.put(PROFILE, response_model=MemberProfile)
+    def save_profile(command: SaveProfile, account: Account, socials: Store):
+        return socials.profiles.own(account, command)
 
     @app.get(f'{PREFIX}/expert/listing', response_model=HostListing)
     def own_listing(account: Account, socials: Store):
@@ -190,23 +231,23 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
 
     @app.put(f'{PREFIX}/experts/{{expert_id}}/saved', response_model=Bookmark, responses=NETWORK_ERRORS)
     def save_expert(expert_id: Identifier, command: Bookmark, account: Account, socials: Store):
-        expert = socials.network_expert(account, expert_id)
+        target = socials.network_target(account, expert_id, removing=not command.saved)
         if command.saved:
-            require_accepting(expert)
+            require_accepting(target)
         return socials.network.save(account['id'], expert_id, command.saved)
 
     @app.post(f'{PREFIX}/experts/{{expert_id}}/connection', response_model=Connection, responses=NETWORK_ERRORS)
     def change_connection(expert_id: Identifier, command: ChangeConnection, account: Account, socials: Store):
-        expert = socials.network_expert(account, expert_id)
-        return socials.network.change(account, expert, command)
+        target = socials.network_target(account, expert_id, removing=command.action == 'withdraw')
+        return socials.network.change(account, target, command)
 
     @app.post(f'{PREFIX}/connections/{{connection_id}}/decision', response_model=IncomingConnection)
     def decide_connection(connection_id: UUID, command: DecideConnection, account: Account, socials: Store):
-        return socials.network.decide(account['id'], connection_id, command)
+        return socials.network.decide(account['id'], connection_id, command, socials.peer_access(account))
 
     @app.get(CONVERSATIONS, response_model=list[Conversation])
     def conversations(account: Account, socials: Store):
-        return socials.messages.conversations(account['id'], socials.network_enabled(account))
+        return socials.conversations(account)
 
     @app.get(f'{CONVERSATIONS}/{{connection_id}}/messages', response_model=MessagePage, responses=NETWORK_ERRORS)
     def messages(connection_id: UUID, account: Account, socials: Store, before: MessageId | None = None):
@@ -252,15 +293,15 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
     def set_access(member_id: Identifier, command: AccessUpdate, socials: Store):
         return socials.set_access(member_id, command)
 
-    @app.get(REVIEWS, response_model=list[ApplicationQueueItem], dependencies=[Depends(operator)])
+    @app.get(REVIEWS, response_model=list[ApplicationQueueItem], dependencies=[Depends(reviewer)])
     def review_queue(account: Account, socials: Store):
         return socials.applications.queue(account['id'])
 
-    @app.get(f'{REVIEWS}/{{account_id}}', response_model=ReviewApplication, dependencies=[Depends(operator)])
+    @app.get(f'{REVIEWS}/{{account_id}}', response_model=ReviewApplication, dependencies=[Depends(reviewer)])
     def review_application(account_id: Identifier, socials: Store):
         return socials.applications.review(account_id)
 
-    @app.post(f'{REVIEWS}/{{account_id}}/decision', response_model=ApplicationDecision, dependencies=[Depends(operator)])
+    @app.post(f'{REVIEWS}/{{account_id}}/decision', response_model=ApplicationDecision, dependencies=[Depends(reviewer)])
     def decide_application(account_id: Identifier, command: DecideApplication, account: Account, socials: Store):
         return socials.applications.decide(account_id, account['id'], command)
 

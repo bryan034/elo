@@ -14,6 +14,8 @@ CREDENTIAL = 'a' * 64
 UPSTREAM = '''from http.server import BaseHTTPRequestHandler, HTTPServer
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.command == 'PUT':
+            self.rfile.read(int(self.headers['Content-Length']))
         if self.path == '/api/v1/profile/billing/webhook':
             body = self.rfile.read(int(self.headers.get('Content-Length', '0')))
             authenticated = (self.headers.get('Stripe-Signature') == 'synthetic-signature'
@@ -26,6 +28,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b'{}')
     do_POST = do_GET
+    do_PUT = do_GET
     def log_message(self, *args):
         pass
 HTTPServer(('0.0.0.0', 8000), Handler).serve_forever()
@@ -56,7 +59,7 @@ def verify(base):
     cookie = {'Cookie': f'elo_session={MARKER}.{CREDENTIAL}'}
     browser = {'X-Elo-Browser': '1', 'X-Elo-Session': MARKER}
     for prefix in ['profile', 'profile/billing', 'career/', 'cv', 'assessments', 'roadmaps', 'dashboard', 'jobs',
-                   'socials/expert-application', 'socials/expert-application/status',
+                   'socials/profile', 'socials/expert-application', 'socials/expert-application/status',
                    'socials/expert-application/work-email/code', 'socials/operator/expert-applications']:
         path = '/api/v1/' + prefix
         assert request(path, cookie) == 401, f'{prefix}: cookie alone authenticated'
@@ -66,6 +69,9 @@ def verify(base):
         assert request(path, {'Authorization': 'Bearer ' + CREDENTIAL}) == 200, f'{prefix}: explicit bearer failed'
         assert request(path, {**browser, 'Authorization': 'Bearer ' + CREDENTIAL}) == 401, f'{prefix}: browser bearer override authenticated'
         assert request(path, {**browser, **cookie}, 'POST') == 200, f'{prefix}: matched mutation failed'
+    profile = '/api/v1/socials/profile'
+    assert request(profile, {**browser, **cookie}, 'PUT', b'x' * (768 * 1024)) == 200
+    assert request(profile, {**browser, **cookie}, 'PUT', b'x' * (768 * 1024 + 1)) == 413
     application = '/api/v1/socials/expert-application'
     for action in ['work-email/code', 'work-email/verify', 'submit']:
         path = f'{application}/{action}'

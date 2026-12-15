@@ -50,6 +50,14 @@ class ProductionTest(unittest.TestCase):
         self.assertEqual(dev['services']['frontend']['build']['target'], 'development')
         self.assertNotIn('edge', dev['services'])
 
+    def test_only_socials_receives_the_reviewer_allowlist(self):
+        key = 'SOCIALS_REVIEWER_EMAILS'
+        self.assertEqual(render('dev')['services']['socials-service']['environment'][key], '')
+        emails = 'first@example.test,second@example.test'
+        services = render('production', **{key: emails})['services']
+        self.assertEqual({name: service['environment'][key] for name, service in services.items()
+                          if key in service.get('environment', {})}, {'socials-service': emails})
+
     def test_rejects_unsafe_or_incomplete_settings_without_echoing_values(self):
         for key, value in [('ELO_DOMAIN', 'http://localhost'), ('GOOGLE_CLIENT_ID', ''),
                            ('AUTH_MODE', 'local_test'), ('SMTP_SECURITY', 'plain'), ('OTP_HASH_SECRET', 'weak'),

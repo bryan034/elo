@@ -5,11 +5,11 @@ from app.bookings import Socials, new_wallet
 
 def booking(expert_account, status, days):
     return {'id': f'{status}{days}', 'slot_id': 'missing', 'expert_account_id': expert_account, 'status': status,
-            'version': 1, 'credits': 2, 'starts_at': datetime.now(UTC) + timedelta(days=days),
+            'version': 1, 'starts_at': datetime.now(UTC) + timedelta(days=days),
             'expert_name': 'Departing Expert', 'meeting_url': 'https://meet.example.test/room', 'release_pending': False}
 
 
-def test_a_departing_expert_is_removed_and_members_are_refunded(socials_database):
+def test_a_departing_expert_is_removed_and_upcoming_chats_are_cancelled(socials_database):
     database = socials_database
     for name in database.list_collection_names():
         database[name].delete_many({})
@@ -32,6 +32,5 @@ def test_a_departing_expert_is_removed_and_members_are_refunded(socials_database
     for name in ('experts', 'schedules', 'saved_experts', 'connections', 'direct_messages', 'expert_applications', 'reports'):
         assert database[name].count_documents({}) == 0, name
     wallet = database.wallets.find_one({'_id': 'member'})
-    assert wallet['credits'] == 2
     assert [item['status'] for item in wallet['bookings']] == ['declined', 'accepted']
     assert {(item['expert_name'], item['meeting_url']) for item in wallet['bookings']} == {('Deleted account', None)}

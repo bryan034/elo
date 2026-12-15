@@ -513,6 +513,18 @@ class expert_email_challenges["elo_profile.expert_email_challenges"] {
   date resend_at
   date expires_at
 }
+class MemberProfile["elo_socials.member_profiles"] {
+  string _id
+  string account_id
+  int version
+  string name
+  string headline
+  MemberExperience[] experiences
+  string photo?
+  bool discoverable
+  bool adult_attested?
+  string[] match_keys?
+}
 class SocialsApplication["elo_socials.expert_applications"] {
   string _id
   string status
@@ -551,6 +563,7 @@ class SocialConnection["elo_socials.connections"] {
   string expert_id
   string expert_account_id
   string member_name
+  bool peer?
   uuid channel
   string status
   int version
@@ -577,7 +590,6 @@ class SocialsSchedule["elo_socials.schedules"] {
 class SocialsWallet["elo_socials.wallets"] {
   string _id
   bool enabled
-  int credits
   int version
   array bookings
   object receipts
@@ -590,20 +602,24 @@ class SocialsReport["elo_socials.reports"] {
   datetime created_at
 }
 users "1" --> "0..*" expert_email_challenges : short-lived work email proof
+users "1" --> "0..1" MemberProfile : edits
+MemberProfile "0..1" --> "0..*" SavedExpert : bookmarked profile
+MemberProfile "0..1" --> "0..*" SocialConnection : peer recipient
+note for MemberProfile "Opaque public ID. Unique account_id. Indexed role and company keys for published profiles."
 users "1" --> "0..1" SocialsApplication : applies to host
 SocialsApplication "0..1" --> "0..1" SocialsExpert : publishes after approval
 note for expert_email_challenges "Opaque keyed ID per account and verification context. TTL on expires_at. A successful proof replaces the code hash."
 note for SocialsApplication "Private account key, versioned draft and review. Drafts and declines expire after 30 days. The listing ID is reserved before publication."
 users "1" --> "0..*" SocialsExpert : assigned account
 users "1" --> "0..*" SavedExpert : privately saves
-SocialsExpert "1" --> "0..*" SavedExpert : bookmarked listing
+SocialsExpert "0..1" --> "0..*" SavedExpert : bookmarked listing
 users "1" --> "0..*" SocialConnection : requests
-SocialsExpert "1" --> "0..*" SocialConnection : decides
+SocialsExpert "0..1" --> "0..*" SocialConnection : decides
 SocialConnection "1" --> "0..*" DirectMessage : current channel
 users "1" --> "0..1" SocialsWallet : owns
 SocialsExpert "1" --> "0..*" SocialsSchedule : publishes
 SocialsWallet "1" --> "0..*" SocialsReport : embedded booking
 note for SocialsSchedule "elo_socials schedules. One document per expert and Singapore date."
-note for SocialsWallet "elo_socials wallets. A single versioned write reserves credits and records the booking intent."
+note for SocialsWallet "elo_socials wallets. A versioned document holds access, bookings, private notes and retry receipts."
 
 note for roadmap_workspaces "Milestones embed dated checkpoints with reached timestamps. Editable tasks retain original wording, skill links, anytime dates, structured notes, optional self-ratings and backlog move timestamps. Session rows and free-time proposals are derived on read. Tasks and batch moves use workspace CAS and mutation receipts. Task curation receipts include the outcome returned on replay."
