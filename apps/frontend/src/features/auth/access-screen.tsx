@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { useProfile } from '@/features/profile/profile-provider';
 import { LegalConsent, NO_CONSENT } from '@/features/legal/legal-consent';
 import { ApiError, profileApi } from '@/lib/api/profile';
-import { authorizeLinkedIn } from '@/lib/auth/linkedin-sign-in';
+import { authorizeLinkedIn, SignInCancelled } from '@/lib/auth/linkedin-sign-in';
 import { GoogleSignIn } from '@/lib/auth/google-sign-in';
 import { LinkedInIcon } from './provider-icons';
 import type { LegalChoice } from '@/lib/api/legal';
@@ -99,6 +99,7 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
    }
    setPassword(''); setConfirm('');
   } catch (e) {
+   if (e instanceof SignInCancelled) return;
    const status = e instanceof ApiError ? e.status : 0;
    if (intent === 'login' && status === 404) {
     pendingEmail = { email: provider ? '' : email, provider, destination: '/register', expires: Date.now() + 60_000 }; cancelAccess(); router.push('/register');
@@ -151,7 +152,7 @@ function VerificationForm() {
  <label htmlFor="verification-code">Verification code</label><input id="verification-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/[^0-9]/g,''))} required disabled={busy}/>
  <p className="small">{expired ? 'This code has expired. Request another code.' : 'Your code is valid for 10 minutes.'}</p>
  <button className="btn pri" disabled={busy||code.length!==6||expired}>{busy?'Please wait…':'Verify email'}</button></form>
- <button type="button" className="btn ghost" disabled={busy||seconds>0} onClick={()=>void resend()}>{seconds>0?`Resend code in ${seconds}s`:'Resend code'}</button>
+ <button type="button" className="btn ghost access-resend" disabled={busy||seconds>0} onClick={()=>void resend()}>{seconds>0?`Resend code in ${seconds}s`:'Resend code'}</button>
  {error&&<p role="alert" className="error">{error}</p>}{message&&<p role="status" className="success">{message}</p>}
  <p className="small access-switch"><Link href="/login" className="text-link" onClick={cancelAccess}>Cancel and sign in again</Link></p></>;
 }

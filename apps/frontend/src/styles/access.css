@@ -9,6 +9,7 @@
 .access-provider-row{ display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
 .access-mismatch{ margin: -4px 0 0; font-size: 11.5px; font-weight: 600; color: var(--ink); }
 .access-field input[aria-invalid=true]{ border-color: var(--ink); }
+.access-card .access-resend{ margin-top: 12px; }
 .access-wait{ display: flex; align-items: center; gap: 12px; margin: 14px 0 0; padding: 12px 14px; border-radius: 14px; background: var(--mint-mist); border: 1px solid var(--mint-line); }
 .access-wait-dot{ flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--mint-line); border-top-color: var(--forest); animation: access-spin .8s linear infinite; }
 .access-wait-text{ display: grid; gap: 2px; flex: 1; min-width: 0; font-size: 13px; color: var(--ink); }

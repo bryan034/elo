@@ -1,5 +1,9 @@
 import type { LinkedInStart, LinkedInCallback } from '@/lib/api/profile';
 
+export class SignInCancelled extends Error {
+ constructor() { super('LinkedIn sign-in cancelled.'); }
+}
+
 export async function authorizeLinkedIn(start: (signal: AbortSignal) => Promise<LinkedInStart>, signal: AbortSignal): Promise<LinkedInCallback> {
  if (!window.BroadcastChannel) throw new Error('Use a newer browser to sign in with LinkedIn, or continue with email.');
  const popup = window.open('', '_blank', 'popup,width=520,height=720');
@@ -23,24 +27,36 @@ export async function authorizeLinkedIn(start: (signal: AbortSignal) => Promise<
   const channel = new BroadcastChannel('elo-linkedin-' + state);
   let timeout: ReturnType<typeof setTimeout>;
   let cancel: () => void;
+  let watcher: ReturnType<typeof setInterval>;
+  let closeTimer: () => void = () => {};
   try {
    return await new Promise<LinkedInCallback>((resolve, reject) => {
-    cancel = () => reject(new Error('LinkedIn sign-in cancelled.'));
+    cancel = () => reject(new SignInCancelled());
     signal.addEventListener('abort', cancel);
     timeout = setTimeout(() => reject(new Error('LinkedIn sign-in timed out. Try again.')), 600_000);
     channel.onmessage = ({ origin, data }) => {
      if (origin !== window.location.origin || data?.state !== state) return;
+     if (data.denied === true) {
+      reject(new SignInCancelled());
+      return;
+     }
      if (typeof data.code !== 'string' || !data.code || data.code.length > 4096) {
       reject(new Error('LinkedIn didn’t grant access. Try again or use email.'));
       return;
      }
      resolve({ code: data.code, state });
     };
+    let closing: ReturnType<typeof setTimeout> | undefined;
+    watcher = setInterval(() => {
+     if (popup.closed && !closing) closing = setTimeout(() => reject(new SignInCancelled()), 1500);
+    }, 500);
+    closeTimer = () => { clearInterval(watcher); clearTimeout(closing); };
     popup.location.replace(url);
    });
   } finally {
    channel.close();
    clearTimeout(timeout!);
+   closeTimer();
    signal.removeEventListener('abort', cancel!);
   }
  } finally { popup.close(); }

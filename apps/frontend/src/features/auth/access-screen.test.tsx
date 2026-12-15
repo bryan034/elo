@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { ApiError } from '@/lib/api/profile';
+import { authorizeLinkedIn, SignInCancelled } from '@/lib/auth/linkedin-sign-in';
 import { AccessScreen, EntryPage } from './access-screen';
 
 const access = vi.hoisted(()=>({
@@ -12,7 +13,7 @@ const access = vi.hoisted(()=>({
 }));
 const navigation = vi.hoisted(()=>({pathname:'/login',push:vi.fn()}));
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>access}));
-vi.mock('@/lib/auth/linkedin-sign-in',()=>({authorizeLinkedIn:vi.fn().mockResolvedValue({code:'synthetic-code',state:'synthetic-state'})}));
+vi.mock('@/lib/auth/linkedin-sign-in',()=>({authorizeLinkedIn:vi.fn().mockResolvedValue({code:'synthetic-code',state:'synthetic-state'}),SignInCancelled:class extends Error{}}));
 vi.mock('next/navigation',()=>({usePathname:()=>navigation.pathname,useRouter:()=>({replace:vi.fn(),push:navigation.push})}));
 
 beforeEach(()=>{
@@ -175,6 +176,21 @@ test('LinkedIn registration needs no consent boxes and sends no acceptance',asyn
   expect(linkedin).toBeEnabled();
   fireEvent.click(linkedin);
   await waitFor(()=>expect(access.completeAccess).toHaveBeenCalledWith({linkedin:{code:'synthetic-code',state:'synthetic-state'}}));
+ } finally { Object.assign(access,{linkedinEnabled:false}); }
+});
+
+test('cancelling LinkedIn sign-in clears the waiting card and shows no error',async()=>{
+ Object.assign(access,{linkedinEnabled:true,beginLinkedIn:vi.fn()});
+ vi.mocked(authorizeLinkedIn).mockRejectedValueOnce(new SignInCancelled());
+ navigation.pathname='/register';
+ try {
+  render(<AccessScreen intent="register"/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Continue with LinkedIn'}));
+  await waitFor(()=>expect(authorizeLinkedIn).toHaveBeenCalled());
+  await waitFor(()=>expect(screen.queryByText('Finishing account access…')).not.toBeInTheDocument());
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(access.completeAccess).not.toHaveBeenCalled();
+  expect(screen.getByRole('button',{name:'Continue with LinkedIn'})).toBeEnabled();
  } finally { Object.assign(access,{linkedinEnabled:false}); }
 });
 
