@@ -172,3 +172,20 @@ it('groups by Singapore day and formats relative times', () => {
  expect(inAppPath('//x.com')).toBeNull();
  expect(inAppPath('javascript:alert(1)')).toBeNull();
 });
+
+it('closes only on a deliberate right swipe, including over a notification', async () => {
+ const onClose = vi.fn();
+ load([make('a', 'network', 1)]);
+ render(<Harness onClose={onClose}/>);
+ const item = await screen.findByRole('button', { name: /^Unread:\s*Title a/ });
+ function swipe(clientX: number, clientY: number) {
+  fireEvent.touchStart(item, { touches: [{ identifier: 1, clientX: 100, clientY: 100 }] });
+  fireEvent.touchEnd(item, { changedTouches: [{ identifier: 1, clientX, clientY }] });
+ }
+ swipe(20, 100);
+ swipe(125, 100);
+ swipe(180, 260);
+ expect(onClose).not.toHaveBeenCalled();
+ swipe(190, 110);
+ expect(onClose).toHaveBeenCalledTimes(1);
+});
