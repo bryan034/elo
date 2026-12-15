@@ -19,7 +19,7 @@ export function LegalConsent({ value, onChange, marketing, disabled }: {
   onClick={event => { event.currentTarget.focus(); setReading(doc); }}>{legalDocuments[doc].title} <span aria-hidden="true">↗</span></button>;
  const row = (doc: LegalDocumentId, text: ReactNode) => {
   const locked = !opened[doc] && !value[doc];
-  return <label className={`legal-row${locked ? ' locked' : ''}`}>
+  return <label className={`legal-row required${locked ? ' locked' : ''}${value[doc] ? ' done' : ''}`}>
    <input type="checkbox" checked={value[doc]} disabled={disabled || locked} onChange={event => onChange({ ...value, [doc]: event.target.checked })}
     aria-labelledby={`${id}-${doc}`} aria-describedby={locked ? `${id}-${doc}-hint` : undefined}/>
    <span>

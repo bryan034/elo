@@ -46,6 +46,17 @@ function DeleteAccountDialog({ premium, paid, token, onDeleted, onClose }: {
  </dialog>;
 }
 
+export function DeleteAccountLink({ className }: { className?: string }) {
+ const { account, token, paymentsEnabled, forgetDeletedAccount } = useProfile();
+ const [open, setOpen] = useState(false);
+ if (!account || !token) return null;
+ return <>
+  <button type="button" className={className} aria-haspopup="dialog" onClick={() => setOpen(true)}>Delete account</button>
+  {open && <DeleteAccountDialog premium={account.account_type === 'premium'} paid={paymentsEnabled !== false} token={token}
+   onDeleted={forgetDeletedAccount} onClose={() => setOpen(false)} />}
+ </>;
+}
+
 export function DeleteAccount() {
  const { account, token, paymentsEnabled, forgetDeletedAccount } = useProfile();
  const [open, setOpen] = useState(false);

@@ -1,9 +1,9 @@
 .legal-consent{display:grid;gap:12px;min-width:0}
 .legal-consent .legal-row{display:flex;align-items:flex-start;gap:14px;padding:16px;border:1px solid var(--line);border-radius:14px;font-size:14px;font-weight:400;line-height:1.55;text-align:left;cursor:pointer}
 .legal-consent .legal-row input[type=checkbox]{flex:none;width:20px;height:20px;margin:1px 0 0;padding:0;accent-color:var(--ink);cursor:pointer}
-.legal-consent .legal-row.locked{background:var(--mint-mist);border-color:var(--mint-line);color:color-mix(in srgb,var(--slate) 80%,var(--white));cursor:default}
+.legal-consent .legal-row.required:not(.done){background:var(--warn-bg);border-color:var(--warn-line-strong)}
+.legal-consent .legal-row.locked{cursor:default}
 .legal-consent .legal-row.locked input[type=checkbox]{opacity:.5;cursor:default}
-.legal-consent .legal-row.locked .legal-link{color:color-mix(in srgb,var(--forest) 80%,var(--white))}
 .legal-row-hint{display:block;margin-top:4px;font-size:13px}
 .legal-optional{color:var(--slate)}
 .legal-link{display:inline;padding:0;border:0;background:none;color:var(--forest);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
