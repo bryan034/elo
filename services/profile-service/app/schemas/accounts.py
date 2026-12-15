@@ -46,6 +46,7 @@ class AccountView(BaseModel):
     account_type: AccountType = 'free'
     week_tokens: int = 0
     premium_acc_access: date | None = None
+    premium_welcome: bool = False
     cv_review_scope: Literal['item'] = 'item'
     cv_review_policy_version: Literal[1] = 1
 

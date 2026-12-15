@@ -9,7 +9,7 @@ from app.domain.billing import effective_account_type, premium_acc_access, week_
 from app.core.mail import normalize_email
 from app.core.passwords import PASSWORD_RULES, hasher, meets_password_rules, password_matches
 from app.core.security import digest, keyed, now
-from app.repositories.billing import WeekTokenRepository
+from app.repositories.billing import PremiumInviteRepository, WeekTokenRepository
 from app.repositories.expert_email import ExpertEmailRepository
 from app.repositories.verification import VerificationRepository
 from app.repositories.password_reset import PasswordResetRepository
@@ -258,8 +258,11 @@ class AccountRepository:
             raise HTTPException(401, 'Verify your email and sign in again.')
         if session.get('credential_hash') != account.get('password_hash'):
             raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
+        account = PremiumInviteRepository(self.accounts).claim(account)
         account = WeekTokenRepository(self.accounts).grant_monthly(account, self.billing_livemode)
-        return {**account, 'account_type': effective_account_type(account, self.billing_livemode),
+        plan = effective_account_type(account, self.billing_livemode)
+        return {**account, 'account_type': plan,
+                'premium_welcome': plan == 'premium' and account.get('premium_welcome') == 'pending',
                 'week_tokens': week_token_balance(account), 'premium_acc_access': premium_acc_access(account),
                 'expires_at': session['expires_at'].replace(tzinfo=now().tzinfo)}
 

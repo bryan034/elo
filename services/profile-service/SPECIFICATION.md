@@ -10,6 +10,10 @@ The Profile container's [operator command](../../docs/production.md#complimentar
 
 Profile computes access on each session and billing read. An active trial blocks both types of checkout and the monthly Free week grant. Expiry requires no scheduled job and leaves manual entitlements, billing state, saved work and bought weeks intact.
 
+## Invited Premium
+
+The operator command stores normalized emails in `premium_invites`. The next session check of a verified account with that email sets `premium_trial_through` to `9999-12-31` and `premium_welcome` to `pending`, once per account, unless its Stripe subscription is active, incomplete or awaiting payment. The session reports `premium_welcome: true` until the owner dismisses it. `uninvite` deletes the invite and ends the access it granted.
+
 ## Premium subscriptions
 
 Stripe owns recurring billing. Profile owns the subscription state that Elo uses

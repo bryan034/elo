@@ -15,6 +15,11 @@
       "title": "Cv Review Policy Version",
       "type": "integer"
     },
+    "premium_welcome": {
+      "default": false,
+      "title": "Premium Welcome",
+      "type": "boolean"
+    },
     "cv_review_scope": {
       "const": "item",
       "default": "item",

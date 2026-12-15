@@ -1,6 +1,6 @@
 # Pip's tour
 
-A guided walkthrough of up to seven steps. Step copy, routes, mascot poses and highlight targets are in `tour-steps.ts`; the state and navigation are in `tour-provider.tsx`; the coach card is `product-tour.tsx`, styled by `src/styles/tour.css`.
+A guided walkthrough of up to seven steps. Step copy, routes, mascot poses and highlight targets are in `tour-steps.ts`; the state and navigation are in `tour-provider.tsx`; the coach card is `product-tour.tsx`, styled by `src/styles/tour.css`. Accounts whose session reports `premium_welcome` see `premium-welcome.tsx` first, and the tour waits until it is dismissed.
 
 ## When it starts
 

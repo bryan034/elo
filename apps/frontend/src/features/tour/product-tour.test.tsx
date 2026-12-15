@@ -13,6 +13,8 @@ vi.mock('next/navigation', async () => {
  return { useRouter: () => router, usePathname: () => useSyncExternalStore(subscribe, () => route.path) };
 });
 vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => session }));
+const api = vi.hoisted(() => vi.fn(async () => ({ ok: true })));
+vi.mock('@/lib/api/profile', () => ({ profileApi: api }));
 const data = vi.hoisted(() => ({ goal: vi.fn(), skills: vi.fn(), evaluation: vi.fn(), roadmap: vi.fn() }));
 vi.mock('@/lib/api/workspace-summary', () => ({ loadGoal: data.goal, loadSkills: data.skills, loadRoadmap: data.roadmap }));
 vi.mock('@/lib/api/assessment', () => ({ assessmentApi: data.evaluation }));
@@ -345,4 +347,28 @@ it('requests nothing while no tour is running', async () => {
  render(app);
  await settle();
  Object.values(data).forEach(load => expect(load).not.toHaveBeenCalled());
+});
+
+it('greets an invited person before the tour, once', async () => {
+ Object.assign(session, { account: { id: 'synthetic', name: 'Synthetic Person', premium_welcome: true } });
+ markTourPending('synthetic');
+ render(app);
+ await settle();
+ expect(screen.getByRole('dialog', { name: 'Thank you, Synthetic Person.' })).toBeVisible();
+ expect(screen.queryByRole('heading', { name: 'Hi, I’m Pip.' })).toBeNull();
+ expect(push).not.toHaveBeenCalled();
+ press('Show me around');
+ await settle();
+ expect(api).toHaveBeenCalledExactlyOnceWith('/premium-welcome/seen', { method: 'POST' }, 'synthetic-token');
+ expect(screen.queryByRole('dialog', { name: 'Thank you, Synthetic Person.' })).toBeNull();
+ expect(push).toHaveBeenCalledWith('/dashboard');
+});
+
+it('offers only a dismissal when no tour is waiting', async () => {
+ Object.assign(session, { account: { id: 'synthetic', name: 'Synthetic Person', premium_welcome: true } });
+ render(app);
+ await settle();
+ press('Got it');
+ expect(screen.queryByRole('dialog')).toBeNull();
+ expect(push).not.toHaveBeenCalled();
 });

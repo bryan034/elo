@@ -6,7 +6,7 @@ assessments and roadmaps can use their saved information. P01–P16 are availabl
 ## Premium billing
 
 The session reports `account_type` as `premium` for an active Stripe Premium
-subscription, a [complimentary trial](../../docs/production.md#complimentary-premium-trials) or a manual grant. Career, CV and Roadmap use that value
+subscription, a [complimentary trial](../../docs/production.md#complimentary-premium-trials), an [email invite](../../docs/production.md#invited-premium-uat-testers) or a manual grant. Career, CV and Roadmap use that value
 for plan limits. Configure Stripe to enable the upgrade and billing portal in
 **My profile → Plan and billing**. See the [Stripe setup guide](../../docs/setup.md#stripe-premium-billing).
 
@@ -20,6 +20,7 @@ for plan limits. Configure Stripe to enable the upgrade and billing portal in
 | `POST /api/v1/profile/billing/resume` | Keep a subscription that is scheduled to cancel. |
 | `POST /api/v1/profile/billing/webhook` | Verify the `Stripe-Signature` header and reconcile the linked account. |
 | `POST /api/v1/profile/billing/interest` | Record a click on a week-token purchase or the Premium waitlist in the `purchase_interest` collection. |
+| `POST /api/v1/profile/premium-welcome/seen` | Dismiss the one-time welcome shown to invited accounts (`premium_welcome` in the session). |
 
 `STRIPE_PAYMENTS_ENABLED=false` (the production default) turns Stripe off: checkout,
 portal, cancellation and webhooks answer 503, `auth-config` reports

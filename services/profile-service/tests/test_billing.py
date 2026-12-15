@@ -2,6 +2,7 @@ import hmac
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
+from io import StringIO
 from datetime import date, datetime, timezone
 from threading import Barrier, Event, Lock
 from time import time
@@ -18,7 +19,7 @@ from app.clients.stripe_billing import StripeBilling
 from app.core.billing import stripe_settings
 from app.domain.billing import extended_access
 from app.main import create_app
-from app.repositories.billing import BillingRepository, TrialRepository
+from app.repositories.billing import BillingRepository, PremiumInviteRepository, TrialRepository
 
 BASE = '/api/v1/profile'
 API_KEY = 'sk_test_synthetic'
@@ -920,3 +921,58 @@ def test_payments_flag_turns_stripe_off_and_records_purchase_clicks(billing, mon
     assert clicks == [{'account_id': account, 'kind': 'week_tokens', 'quantity': 3},
                       {'account_id': account, 'kind': 'premium_waitlist', 'quantity': None}]
     assert stripe.requests == []
+
+
+def test_invited_email_gets_open_ended_premium_and_one_welcome_after_sign_up(billing, monkeypatch):
+    client, _, accounts, mail = billing
+    invites = PremiumInviteRepository(accounts)
+    clock(monkeypatch, 2026, 3, 2)
+    email = 'invited@example.test'
+    invites.add([email])
+    assert list(invites.listing()) == [(email, False)]
+    headers, account = register(client, mail)
+    assert session_plan(client, headers) == 'free'
+    accounts.update_one({'id': account}, {'$set': {'email': email}})
+
+    session = client.get(BASE + '/auth/session', headers=headers).json()
+    assert session['account_type'] == 'premium' and session['premium_welcome'] is True
+    assert list(invites.listing()) == [(email, True)]
+    clock(monkeypatch, 2030, 1, 1)
+    assert client.post(BASE + '/premium-welcome/seen', headers=headers).json() == {'ok': True}
+    session = client.get(BASE + '/auth/session', headers=headers).json()
+    assert session['account_type'] == 'premium' and session['premium_welcome'] is False
+
+    assert invites.remove([email]) == 1
+    session = client.get(BASE + '/auth/session', headers=headers).json()
+    assert session['account_type'] == 'free' and session['premium_welcome'] is False
+    assert not list(invites.listing())
+
+
+def test_invite_waits_while_a_stripe_subscription_is_live(billing):
+    client, _, accounts, mail = billing
+    headers, account = register(client, mail)
+    accounts.update_one({'id': account}, {'$set': {'billing.subscription_state': 'incomplete'}})
+    PremiumInviteRepository(accounts).add([accounts.find_one({'id': account})['email']])
+    assert session_plan(client, headers) == 'free'
+    assert 'premium_welcome' not in accounts.find_one({'id': account})
+
+
+def test_invite_cli_reads_emails_from_stdin(billing, monkeypatch, capsys):
+    client, _, accounts, mail = billing
+    headers, _ = register(client, mail)
+
+    def run(action, lines=''):
+        monkeypatch.setattr('sys.argv', ['premium_trial', action])
+        monkeypatch.setattr('sys.stdin', StringIO(lines))
+        premium_trial.main()
+        return capsys.readouterr().out
+
+    for name in SETTINGS:
+        monkeypatch.delenv(name)
+    with pytest.raises(SystemExit):
+        run('invite', 'first@example.test\nnot-an-email\n')
+    capsys.readouterr()
+    assert run('invited') == ''
+    assert 'Invited 2 email(s)' in run('invite', 'First@example.test\n\nsecond@example.test\nfirst@example.test\n')
+    assert run('invited').splitlines() == ['first@example.test not signed in yet', 'second@example.test not signed in yet']
+    assert 'Removed 2 invite(s) and ended Premium on 0' in run('uninvite', 'first@example.test\nsecond@example.test\n')

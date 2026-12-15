@@ -1,6 +1,7 @@
 """Manage complimentary Premium from the Profile container."""
 import argparse
 import os
+import sys
 from datetime import date
 from getpass import getpass
 from uuid import UUID
@@ -9,7 +10,7 @@ from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
 from app.core.mail import normalize_email
-from app.repositories.billing import TrialRepository
+from app.repositories.billing import PremiumInviteRepository, TrialRepository
 
 
 def main():
@@ -20,10 +21,28 @@ def main():
         command = commands.add_parser(action)
         command.add_argument('account_id', type=UUID)
         command.add_argument('--through', required=True, type=date.fromisoformat, help='Last day in Singapore (YYYY-MM-DD)')
+    commands.add_parser('invite', help='Open-ended Premium for emails read from stdin, one per line.')
+    commands.add_parser('uninvite', help='End invited Premium for emails read from stdin.')
+    commands.add_parser('invited', help='List invited emails and whether they have signed in.')
     args = parser.parse_args()
     try:
         with MongoClient(os.environ['MONGODB_URI'], serverSelectionTimeoutMS=5000) as client:
             trials = TrialRepository(client[os.environ['MONGODB_DATABASE']].accounts)
+            invites = PremiumInviteRepository(trials.accounts)
+            if args.action == 'invited':
+                for email, claimed in invites.listing():
+                    print(email, 'has Premium' if claimed else 'not signed in yet')
+                return
+            if args.action in ('invite', 'uninvite'):
+                emails = sorted({normalize_email(line.strip()) for line in sys.stdin if line.strip()})
+                if not emails:
+                    parser.error('Supply at least one email on stdin.')
+                if args.action == 'invite':
+                    invites.add(emails)
+                    print(f'Invited {len(emails)} email(s). Premium applies when each is verified and signed in.')
+                else:
+                    print(f'Removed {len(emails)} invite(s) and ended Premium on {invites.remove(emails)} account(s).')
+                return
             if args.action == 'lookup':
                 matches = list(trials.lookup(normalize_email(getpass('Verified email (hidden): ').strip())))
                 if not matches:

@@ -175,6 +175,23 @@ elo_prod exec profile-service python -m app.premium_trial revoke ACCOUNT_UUID --
 
 Grants are limited to verified Free accounts with no linked Stripe customer or active trial. Even an abandoned checkout can create a Stripe link. This protects open checkouts and paying users. A Stripe `trialing` subscription does not confer Elo Premium. Do not use the synthetic fixture, development switch or bought-week field for production trials.
 
+## Invited Premium (UAT testers)
+
+Invite people by email, before or after they create an account. Premium has no end date and involves no card or charge. It applies the first time the verified account loads the app with exactly that email, and shows a one-time thank-you popup. An account with a live Stripe subscription is skipped.
+
+Put one email per line in a private file outside the checkout, then:
+
+```sh
+elo_prod exec -T profile-service python -m app.premium_trial invite < /path/to/emails.txt
+elo_prod exec profile-service python -m app.premium_trial invited
+```
+
+When payment becomes required, tell these people first; elo does not notify them. Then end their Premium by passing their emails to `uninvite`:
+
+```sh
+elo_prod exec -T profile-service python -m app.premium_trial uninvite < /path/to/emails.txt
+```
+
 ## Ongoing operations
 
 - Before launch, arrange encrypted off-host database backups, protect the keys separately and restore a sample into an isolated environment. Include all service databases, original uploads, indexes and matching credentials. Record the backup interval, retention, recovery owner and acceptable data loss. A host snapshot alone does not verify database recovery.

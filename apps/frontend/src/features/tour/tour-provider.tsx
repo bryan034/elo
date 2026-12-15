@@ -2,7 +2,9 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { profileApi } from '@/lib/api/profile';
 import { useProfile } from '@/features/profile/profile-provider';
+import { PremiumWelcome } from './premium-welcome';
 import { ProductTour } from './product-tour';
 import { tourSteps, type TourStepId } from './tour-steps';
 import { clearPendingTour, isTourPending } from './tour-storage';
@@ -28,6 +30,8 @@ export function TourProvider({ children }: { children: ReactNode }) {
  const [tour, setTour] = useState<Tour | null>(null);
  const startTour = useCallback((source: TourSource) => setTour(begin(source)), []);
  const settling = !!tour && !tour.left;
+ const [greeted, setGreeted] = useState('');
+ const welcoming = !!account?.premium_welcome && greeted !== account.id;
 
  useEffect(() => {
   setTour(account?.id && isTourPending(account.id) ? begin('first-run') : null);
@@ -47,7 +51,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
  const steps = tourSteps.filter(step => !tour?.done.includes(step.id));
  const index = steps.findIndex(step => step.id === tour?.current);
 
- const route = steps[index]?.route;
+ const route = welcoming ? undefined : steps[index]?.route;
 
  useEffect(() => {
   if (route && route !== pathname) router.push(route);
@@ -64,9 +68,16 @@ export function TourProvider({ children }: { children: ReactNode }) {
   router.push(tour.source === 'settings' ? '/settings' : finished ? '/career-goal' : '/dashboard');
  }
 
+ function greet() {
+  if (!account) return;
+  setGreeted(account.id);
+  if (token) void profileApi('/premium-welcome/seen', { method: 'POST' }, token).catch(() => {});
+ }
+
  return <TourContext.Provider value={startTour}>
   {children}
-  {tour && !sessionChecking && !sessionError && <ProductTour
+  {welcoming && !sessionChecking && !sessionError && <PremiumWelcome name={account.name} touring={!!tour} onContinue={greet} />}
+  {tour && !welcoming && !sessionChecking && !sessionError && <ProductTour
    steps={steps}
    index={index}
    arrived={route === pathname}
