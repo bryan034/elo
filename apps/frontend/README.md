@@ -21,12 +21,13 @@ the Inter OFL licence; no runtime font request is needed. The browser tab icon u
 | `/onboarding` | P13/P14 full-screen question-by-question setup, ending with Enter elo |
 | `/profile` | Name and plan hero (Free: Upgrade to Premium opens the Premium dialog; Premium: Manage billing), Free monthly usage for goal, CV uploads and roadmap weeks, education and employment summary with inline Edit profile, and Plan and billing / Change password tiles |
 | `/profile/buy-week` | Opens the Buy a week dialog on the profile; paid weeks go through Stripe Checkout |
-| `/profile/edit` | Background/employment editing, planning preferences, directory search and save/retry |
+| `/profile/edit` | Background/employment editing, an editable Network profile section with a Preview card popup, planning preferences, directory search and save/retry |
 | `/onboarding/preview` | Development-only replay with fresh, unsaved answers |
 | `/roadmap` | Planner form with an optional chat helper, repeating blackouts and runway, generated roadmap review, timed sessions and revision previews |
 | `/cv` | **Skills Profile**: summary-first evidence, CV upload-to-review, guided manual intake, interpreted clarification and correction/reconciliation |
 | `/jobs` | **Search Jobs** (off behind the `jobs` feature flag): search and filter Singapore listings, apply on the employer's site and track self-reported applications; see the [feature README](src/features/jobs/README.md) |
 | `/chats-socials` | Network, opt-in member cards with cropped photos and editable experience from the selected CV, Pip navigation and live match suggestions, Premium directory, goal-based recommendations, search, skill and field filters, private bookmarks, connections, direct messages, coffee chats, host profile and availability controls, expert inbox and team review |
+| `/chats-socials/profile` | Full-page My profile for the Network card: photo, headline, experience, Discover visibility and a Preview card popup; Back returns to Network |
 | `/chats-socials/apply` | Save an expert application, verify work email, review, submit and check status from Network or My profile |
 | `/calendar` | Day, week and month views, connected busy times and incremental session downloads |
 | `/settings` | Plan card (Free: upgrade, monthly usage and Buy a week; Premium: next bill and Manage billing), calendar connections, browser theme, Privacy and email switches (usage analytics, news and offers) and a **Give me a tour** replay of [Pip's tour](#pips-tour), accessible from Profile |

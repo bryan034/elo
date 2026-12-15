@@ -196,3 +196,28 @@ test('a delayed profile populates the editor before the first edit can be overwr
   await screen.findByText('Profile saved.');
   expect(saved.occupational_status).toBe('employed');
 });
+
+test('saves the Network profile together with the background', async () => {
+  saved = { ...initial, version: 1, occupational_status: 'employed' };
+  const base = globalThis.fetch;
+  const member = { id: 'member_1', name: 'Synthetic', headline: '', photo: null, version: 1, discoverable: false, experiences: [] };
+  const writes: Record<string, unknown>[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.includes('/socials/profile')) {
+      if (init?.method !== 'PUT') return new Response(JSON.stringify(member));
+      writes.push(JSON.parse(init.body as string));
+      return new Response(JSON.stringify({ ...member, headline: writes[0].headline, version: 2 }));
+    }
+    if (url.includes('network-experience')) return new Response(JSON.stringify({ experiences: [] }));
+    return base(url, init);
+  }));
+  render(<ProfileProvider><ProfileForm /></ProfileProvider>);
+  await screen.findByRole('heading', { name: 'Network profile' });
+  expect(screen.getByRole('button', { name: 'Preview card' })).toBeEnabled();
+  fireEvent.change(screen.getByLabelText('Headline'), { target: { value: 'Analytics lead' } });
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save background' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: 'Save background' }));
+  await screen.findByText('Profile saved.');
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0]).toMatchObject({ headline: 'Analytics lead', expected_version: 1, discoverable: false });
+});
