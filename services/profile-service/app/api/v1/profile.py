@@ -9,6 +9,7 @@ from app.schemas.employment import EmploymentOption
 from app.domain.profile import ProfileValidationError, present_profile
 from app.repositories.profile import VersionConflict, MutationConflict
 from app.domain.errors import PeriodNotFound
+from app.domain.legal import PRIVACY_VERSION, TERMS_VERSION
 from app.domain.planning import planning_inputs
 from app.schemas.planning import PeriodCreate, PeriodEdit, PlanningInputs, CalendarDate, DeviceZone
 from app.schemas.profile import ProfilePatch, ProfileView, SchoolCategory
@@ -28,7 +29,8 @@ def auth_config(request: Request):
     return {"mode": settings.mode, "email_password_enabled": True,
             "google_enabled": settings.mode == "google" and bool(settings.google_client_id), "email_verification_required": True,
             "development_tools_enabled": settings.environment == "development",
-            "payments_enabled": request.app.state.payments_enabled}
+            "payments_enabled": request.app.state.payments_enabled,
+            "terms_version": TERMS_VERSION, "privacy_version": PRIVACY_VERSION}
 
 
 @router.post("/premium-welcome/seen", response_model=Done, responses={
