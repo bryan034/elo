@@ -87,3 +87,4 @@
 @media (prefers-reduced-motion: reduce) {
   .notif-it, .notif-x, .notif-clear, .notif-clear span, .notif-b{ transition: none; }
 }
+.visually-hidden.notif-announcer{ position: fixed; top: 0; left: 0; }

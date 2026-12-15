@@ -10,5 +10,5 @@ export function UnreadAnnouncer({ count }: { count: number }) {
   }
   previous.current = count;
  }, [count]);
- return <div className="visually-hidden" aria-live="polite" aria-atomic="true">{message}</div>;
+ return <div className="visually-hidden notif-announcer" aria-live="polite" aria-atomic="true">{message}</div>;
 }
