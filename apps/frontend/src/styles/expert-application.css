@@ -34,7 +34,7 @@
 .expert-steps .done span { background: var(--mint); color: var(--hero); border-color: var(--mint); }
 .expert-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(285px, 34%); gap: 22px; align-items: start; }
 .expert-page .expert-form, .expert-preview, .expert-body, .expert-result { display: grid; gap: 22px; min-width: 0; }
-.expert-page .expert-form, .expert-preview { padding: clamp(20px, 2.5vw, 32px); border-radius: 22px; }
+.expert-page .expert-form, .expert-preview { padding: clamp(20px, 2.5vw, 32px); border-radius: 16px; }
 .expert-page fieldset { padding: 0; border: 0; margin: 0; min-width: 0; }
 .expert-page h2 { font-size: 24px; font-weight: 500; margin: 0; letter-spacing: -.025em; }
 .expert-intro h2:focus { outline: none; }
@@ -48,7 +48,6 @@
 .expert-preview { position: sticky; top: 22px; background: var(--mint-mist); gap: 14px; padding: 22px; overflow-wrap: anywhere; }
 .expert-preview h2 { font-size: 18px; font-weight: 600; }
 .expert-preview > p { margin: 0; font-size: 13px; }
-.expert-preview .network-card { box-shadow: none; }
 .expert-body textarea {
  width: 100%;
  min-width: 0;
@@ -157,7 +156,6 @@
  .expert-page h2 { font-size: 20px; }
  .expert-page .expert-form, .expert-preview { border-radius: var(--phone-radius); }
  .expert-layout:not(.is-review) .expert-preview { display: none; }
- .expert-preview .network-cover { display: none; }
  .expert-body textarea { font-size: 16px; }
  .expert-choices button { min-height: 44px; }
  .expert-actions .btn { min-height: 44px; }

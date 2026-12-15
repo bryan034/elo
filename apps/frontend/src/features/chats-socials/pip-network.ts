@@ -65,13 +65,13 @@ export async function networkAnswer(destination: PipDestination, token: string, 
  const data = await loadSocials(token, signal);
  if (data.access === 'locked') {
   if (target === 'expert_messages' && data.expert_inbox) return { text: 'Open Messages to reply to your connections. You can accept a new introduction from a member there, too.', destination };
-  if (target === 'expert_coffee' && data.bookings.length) return { text: 'You can open existing coffee chats and private notes. New bookings require Premium and chat credits.', destination };
+  if (target === 'expert_coffee' && data.bookings.length) return { text: 'You can open existing coffee chats and private notes. New bookings require Premium.', destination };
   return premium ? { text: 'Your networking access is paused. Contact the elo team for help.', destination }
    : { text: 'Reaching out to experts requires Premium. You can still apply to become an expert on the Free plan.', destination: upgrade };
  }
  if (target === 'expert_matches') return recommendation(data, destination);
  if (target === 'expert_coffee') return {
-  text: `Choose a time in Coffee chats, then send your question. A 30-minute chat costs one credit. You have ${data.credits} chat ${data.credits === 1 ? 'credit' : 'credits'} left.`,
+  text: 'In Coffee chats, choose an expert and request a time. You can include a question. Check Pending for your request and Upcoming for confirmed chats.',
   destination,
  };
 }

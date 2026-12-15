@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/ui/icon';
 import { CardSkeleton, PageSkeleton } from '@/components/ui/workspace-ui';
 import { useProfile } from '@/features/profile/profile-provider';
@@ -39,25 +39,60 @@ function ExpertInbox({ report }: { report: (booking: ChatBooking) => void }) {
  </ExpertListing>;
 }
 
+const chatViews = ['Upcoming', 'Pending', 'Past'] as const;
+type ChatView = typeof chatViews[number];
+const emptyChats: Record<ChatView, string> = {
+ Upcoming: 'No upcoming chats. Confirmed chats will appear here.',
+ Pending: 'You have no requests awaiting a reply.',
+ Past: 'No past chats or closed requests yet.',
+};
+
+function chatView(booking: ChatBooking, now: number): ChatView {
+ if (booking.status === 'requested' || booking.status === 'submitting') return 'Pending';
+ const end = Date.parse(booking.starts_at) + booking.duration_minutes * 60_000;
+ return booking.status === 'accepted' && end > now ? 'Upcoming' : 'Past';
+}
+
+function coffeePath(view: ChatView) {
+ return `${networkPath('coffee')}&view=${view.toLowerCase()}`;
+}
+
 function CoffeeChats({ report }: { report: (booking: ChatBooking) => void }) {
  const { token, data, refresh } = useNetwork();
+ const router = useRouter();
+ const params = useSearchParams();
  const available = data.experts.filter(item => item.open_slots);
+ const now = Date.now();
+ const groups: Record<ChatView, ChatBooking[]> = { Upcoming: [], Pending: [], Past: [] };
+ const byTime = [...data.bookings].sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
+ for (const booking of byTime) groups[chatView(booking, now)].push(booking);
+ groups.Past.reverse();
+ const fragment = typeof window === 'undefined' ? '' : window.location.hash;
+ const linked = data.bookings.find(item => fragment === `#booking-${encodeURIComponent(item.id)}`);
+ const requested = chatViews.find(item => item.toLowerCase() === params.get('view'));
+ const view = requested ?? (linked && chatView(linked, now)) ?? chatViews.find(item => groups[item].length) ?? 'Upcoming';
+
  return <>
   <section aria-labelledby="socials-bookings">
    <div className="network-split">
     <h2 id="socials-bookings">Your coffee chats</h2>
-    <div className="network-actions">
-     <span className="network-plan"><Icon name="chat"/>{data.credits} chat {data.credits === 1 ? 'credit' : 'credits'}</span>
-     <button type="button" className="btn ghost sm" onClick={refresh}>Refresh chats</button>
-    </div>
+    <button type="button" className="btn ghost sm" onClick={refresh}><Icon name="refresh"/>Refresh chats</button>
    </div>
-   {data.bookings.length ? <div className="socials-list">{data.bookings.map(booking =>
-    <BookingDetails key={booking.id} booking={booking} token={token} refresh={refresh} report={() => report(booking)}/>)}</div>
-    : <p className="network-empty">Your chat requests will appear here.</p>}
+   <div className="socials-views" role="group" aria-label="Coffee chat views">
+    {chatViews.map(item => <button key={item} type="button" aria-label={item} aria-pressed={view === item}
+     onClick={() => router.replace(coffeePath(item), { scroll: false })}>
+     {item}<span>{groups[item].length}</span>
+    </button>)}
+   </div>
+   {chatViews.map(item => <div key={item} hidden={view !== item}>
+    {groups[item].length ? <div className="socials-list">{groups[item].map(booking =>
+     <BookingDetails key={booking.id} booking={booking} token={token} refresh={refresh} report={() => report(booking)}/>)}</div>
+     : <p className="network-empty" role="status"><Icon name="chat"/>{emptyChats[item]}</p>}
+   </div>)}
   </section>
   {data.access === 'enabled' && <section>
    <h2>Available for a coffee chat</h2>
-   <p className="small">{!data.credits && 'You have no chat credits available. '}A 30-minute chat costs one credit. All times are in Singapore time.</p>
+   <p className="small">All times are in Singapore time.</p>
    {available.length ? <div className="network-rows">{available.map(item => <ExpertRow key={item.id} expert={item} mode="coffee"/>)}</div>
     : <p className="network-empty">No upcoming times. Check back later.</p>}
   </section>}
@@ -82,6 +117,7 @@ function tabs(data: SocialsWorkspace, unread: number) {
 function Network({ token, premium, data, refresh }: { token: string; premium: boolean; data: SocialsWorkspace; refresh: () => void }) {
  const params = useSearchParams();
  const router = useRouter();
+ const nav = useRef<HTMLElement>(null);
  const [booking, setBooking] = useState<Expert | null>(null);
  const [report, setReport] = useState<ChatBooking | null>(null);
  const [notice, setNotice] = useState('');
@@ -100,6 +136,10 @@ function Network({ token, premium, data, refresh }: { token: string; premium: bo
   router.replace('/chats-socials' + (next.size ? `?${next}` : ''), { scroll: false });
  };
  useEffect(() => {
+  const active = nav.current?.querySelector<HTMLElement>('[aria-current]');
+  if (active && nav.current && nav.current.scrollWidth > nav.current.clientWidth) {
+   nav.current.scrollLeft = active.offsetLeft - (nav.current.clientWidth - active.offsetWidth) / 2;
+  }
   const fragment = window.location.hash;
   if (fragment === '#expert-inbox' || fragment.startsWith('#booking-')) document.getElementById(fragment.slice(1))?.scrollIntoView();
  }, [tab]);
@@ -110,12 +150,12 @@ function Network({ token, premium, data, refresh }: { token: string; premium: bo
 
  return <NetworkContext value={{ token, tab, data, refresh, introductions, refreshInbox: conversations.retry, book: setBooking }}>
   <header className="socials-header network-header">
-   <h1>Network with an Expert</h1>
+   <h1>Network</h1>
    {data.access === 'enabled' && <ApplyLink status={data.expert_application_status}/>}
    {data.expert_application_status === 'approved' && <span className="network-plan"><Icon name="check"/>Verified expert</span>}
   </header>
-  {items.length > 1 && <nav className="network-nav" aria-label="Networking">
-   {items.map(item => <Link key={item.id} className={item.id === 'saved' ? 'network-saved-tab' : undefined} aria-label={item.label} aria-current={tab === item.id ? 'page' : undefined}
+  {items.length > 1 && <nav ref={nav} className="network-nav" aria-label="Networking">
+   {items.map(item => <Link key={item.id} aria-label={item.label} aria-current={tab === item.id ? 'page' : undefined}
     href={item.id === 'discover' && initial === 'expert' ? '/chats-socials?tab=discover' : networkPath(item.id)}
     scroll={false} onClick={() => setNotice('')}>
     <Icon name={item.icon}/><span className="network-full">{item.label}</span><span className="network-short">{item.compact ?? item.label}</span>
@@ -132,10 +172,10 @@ function Network({ token, premium, data, refresh }: { token: string; premium: bo
    {tab === 'review' && data.operator && <ExpertReviews/>}
   </div>
   {selected && !booking && <ProfileDialog expert={selected} close={close}/>}
-  {booking && data.access === 'enabled' && <ChatRequest expert={booking} token={token} credits={data.credits} onClose={() => setBooking(null)} onSaved={chat => {
+  {booking && data.access === 'enabled' && <ChatRequest expert={booking} token={token} onClose={() => setBooking(null)} onSaved={chat => {
    setBooking(null);
    setNotice(chat.status === 'requested' ? 'Request sent. You’ll see the expert’s decision in Coffee chats.' : chatStatus[chat.status]);
-   router.push(networkPath('coffee'));
+   router.push(coffeePath(chatView(chat, Date.now())));
    refresh();
   }}/>}
   {report && <ReportChat booking={report} token={token} close={() => setReport(null)} saved={() => { setReport(null); setNotice('Report sent.'); }}/>}
@@ -145,7 +185,7 @@ function Network({ token, premium, data, refresh }: { token: string; premium: bo
 function SocialsPage({ token, premium }: { token: string; premium: boolean }) {
  const { state, retry } = useSection(loadSocials, token);
  return <div className="page on socials-page">
-  {state.status === 'loading' && <PageSkeleton label="Loading expert network"/>}
+  {state.status === 'loading' && <PageSkeleton label="Loading network"/>}
   {state.status === 'error' && <div className="card socials-panel"><p role="alert">{state.message}</p><button type="button" className="btn ghost sm" onClick={retry}>Try again</button></div>}
   {state.status === 'ready' && <Network token={token} premium={premium} data={state.data} refresh={retry}/>}
  </div>;
@@ -153,7 +193,7 @@ function SocialsPage({ token, premium }: { token: string; premium: boolean }) {
 
 export function ChatsSocials() {
  const { account, token } = useProfile();
- return account && token ? <Suspense fallback={<PageSkeleton label="Loading expert network"/>}>
+ return account && token ? <Suspense fallback={<PageSkeleton label="Loading network"/>}>
   <SocialsPage key={`${account.id}:${token}:${account.account_type}`} token={token} premium={account.account_type === 'premium'}/>
  </Suspense> : null;
 }

@@ -1,23 +1,23 @@
 .network-messages {
  display: grid;
- grid-template-columns: clamp(280px, 31%, 350px) minmax(0, 1fr);
- height: clamp(510px, calc(100dvh - 300px), 780px);
+ grid-template-columns: clamp(275px, 32%, 360px) minmax(0, 1fr);
+ height: clamp(510px, calc(100dvh - 235px), 820px);
  overflow: hidden;
  background: var(--white);
- border-radius: 20px;
+ border-radius: 16px;
  border: 1px solid var(--haze);
  color: var(--ink);
 }
 .network-messages > :only-child { grid-column: 1/-1; margin: auto; border: none; }
 .network-threads { min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--haze); }
-.network-threads h2 { margin: 20px 20px 14px; }
+.network-threads h2 { margin: 22px 20px 16px; }
 .network-threads label, .network-composer {
  display: flex;
  align-items: center;
  gap: 10px;
  padding: 0 14px;
  background: var(--snow);
- border: 1px solid var(--line);
+ border: 1px solid var(--haze);
  border-radius: 99px;
  color: var(--slate);
 }
@@ -35,11 +35,13 @@
  font: inherit;
  font-size: 14px;
 }
-.network-thread-list { overflow-y: auto; padding: 0 10px 12px; }
+.network-thread-list { overflow-y: auto; padding: 4px 10px 12px; }
 .network-thread-list > p { margin: 16px 10px; }
-.network-thread { display: flex; gap: 12px; align-items: center; padding: 15px 11px; border-radius: 16px; color: inherit; text-decoration: none; }
+.network-thread { display: flex; gap: 12px; align-items: center; padding: 16px 12px; border-radius: 10px; color: inherit; text-decoration: none; }
 .network-thread:hover { background: var(--snow); }
-.network-thread[aria-current] { background: var(--mint-mist); }
+.network-thread[aria-current] { background: var(--mint-mist); box-shadow: inset 3px 0 var(--mint); }
+.network-snippet small { color: var(--forest); font-size: 12px; font-weight: 500; }
+.network-start { display: none; }
 .network-thread .network-avatar, .network-thread-body .network-person .network-avatar { width: 45px; height: 45px; font-size: 15px; }
 .network-snippet { display: grid; gap: 6px; flex: 1; min-width: 0; font-size: 14px; }
 .network-snippet > span { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
@@ -74,21 +76,24 @@
  overflow: auto;
  overflow-wrap: anywhere;
 }
+.network-hello > svg { width: 52px; height: 52px; padding: 13px; border-radius: 50%; background: var(--mint-mist); color: var(--forest); }
 .network-hello h3 { font-size: 22px; font-weight: 600; letter-spacing: -.035em; }
 .network-hello p { max-width: 320px; font-size: 15px; color: var(--slate); line-height: 1.5; }
 .network-hello .network-avatar { width: 68px; height: 68px; font-size: 22px; }
-.network-log { flex: 1; overflow-y: auto; padding: 22px 24px; overscroll-behavior: contain; }
+.network-log { flex: 1; overflow-y: auto; padding: 22px 26px; overscroll-behavior: contain; }
 .network-log > button { display: flex; margin: 0 auto 15px; }
-.network-day { text-align: center; font-size: 12px; font-weight: 500; color: var(--slate); }
-.network-bubble { display: flex; align-items: flex-start; gap: 10px; margin-top: 15px; }
+.network-day { display: flex; align-items: center; gap: 16px; font-size: 12px; font-weight: 500; color: var(--slate); }
+.network-day::before, .network-day::after { content: ""; flex: 1; height: 1px; background: var(--haze); }
+.network-log > div + div .network-day { margin-top: 26px; }
+.network-bubble { display: flex; align-items: flex-start; gap: 10px; margin-top: 18px; }
 .network-bubble.mine { justify-content: flex-end; }
 .network-bubble .network-avatar { width: 31px; height: 31px; font-size: 11px; }
-.network-bubble > div { max-width: 78%; }
+.network-bubble > div { max-width: min(78%, 54ch); }
 .network-bubble p {
  position: relative;
  padding: 11px 15px;
  border-radius: 4px 18px 18px;
- background: var(--cloud);
+ background: var(--snow);
  font-size: 14px;
  line-height: 1.55;
  white-space: pre-wrap;
@@ -99,10 +104,10 @@
 .network-messages time { display: block; flex: none; font-size: 11px; color: var(--slate); }
 .network-bubble time { margin: 5px 4px 0; }
 .network-bubble.mine time { text-align: right; }
-.network-thread-body form, .network-invite { padding: 12px 22px 22px; }
-.network-invite { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; font-size: 14px; color: var(--slate); margin: 0; }
+.network-thread-body form, .network-invite { padding: 16px 22px 20px; border-top: 1px solid var(--haze); }
+.network-invite { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; background: var(--snow); overflow-wrap: anywhere; font-size: 14px; color: var(--slate); margin: 0; }
 .network-thread-body form p { margin: 0 0 9px; font-size: 13px; }
-.network-composer { padding: 7px 8px 7px 18px; border-radius: 25px; align-items: flex-end; }
+.network-composer { padding: 7px 8px 7px 16px; background: var(--white); border-color: var(--line); border-radius: 20px; align-items: flex-end; }
 .network-composer textarea { resize: none; line-height: 1.5; max-height: 130px; padding-block: 7px; }
 .network-composer .btn { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; padding: 0; }
 .network-composer .btn:disabled { background: var(--haze); color: var(--slate); opacity: 1; }
@@ -110,6 +115,7 @@
  .network-messages { height: clamp(420px, calc(100dvh - 225px), 670px); grid-template-columns: minmax(0, 1fr); }
  .network-messages:not(.conversation-open) > :nth-child(2), .network-messages.conversation-open .network-threads { display: none; }
  .network-threads { border: 0; }
+ .network-start { display: inline-flex; margin: 0 10px; }
  .network-thread-body header { gap: 8px; padding: 14px 10px; }
  .network-back { display: grid; flex: none; place-items: center; color: var(--ink); width: 29px; height: 40px; }
  .network-thread-body .network-person { gap: 9px; }
@@ -119,7 +125,7 @@
  .network-book.btn { width: 36px; height: 36px; padding: 0; }
  .network-book span { display: none; }
  .network-log, .network-thread-body form, .network-invite { padding: 13px; }
- .network-thread-body form { padding-top: 6px; }
+ .network-thread-body form { padding-block: 10px; }
  .network-composer textarea { font-size: 16px; }
  .network-bubble p { padding: 9px 12px; }
  .network-hello { padding: 15px; gap: 10px; }
@@ -132,5 +138,4 @@
  .network-threads label { min-height: 44px; }
  .network-back { width: 44px; height: 44px; }
  .network-composer .btn, .network-book.btn { width: 44px; height: 44px; }
- .network-settings select { font-size: 16px; }
 }
