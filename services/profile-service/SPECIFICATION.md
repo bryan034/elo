@@ -12,7 +12,7 @@ Profile computes access on each session and billing read. An active trial blocks
 
 ## Invited Premium
 
-The operator command stores normalized emails in `premium_invites`. The next session check of a verified account with that email sets `premium_trial_through` to `9999-12-31` and `premium_welcome` to `pending`, once per account, unless its Stripe subscription is active, incomplete or awaiting payment. The session reports `premium_welcome: true` until the owner dismisses it. `uninvite` deletes the invite and ends the access it granted.
+The operator command stores normalized emails in `premium_invites`, each with a welcome version: `uat` (`--uat`) or `thanks`. The next session check of a verified account with that email sets `premium_trial_through` to `9999-12-31` and `premium_welcome` to `pending`, once per account, unless its Stripe subscription is active, incomplete or awaiting payment. The session reports that version as `premium_welcome` until the owner dismisses it. `uninvite` deletes the invite and ends the access it granted.
 
 ## Premium subscriptions
 

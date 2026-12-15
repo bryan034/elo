@@ -928,23 +928,23 @@ def test_invited_email_gets_open_ended_premium_and_one_welcome_after_sign_up(bil
     invites = PremiumInviteRepository(accounts)
     clock(monkeypatch, 2026, 3, 2)
     email = 'invited@example.test'
-    invites.add([email])
-    assert list(invites.listing()) == [(email, False)]
+    invites.add([email], 'uat')
+    assert list(invites.listing()) == [(email, 'uat', False)]
     headers, account = register(client, mail)
     assert session_plan(client, headers) == 'free'
     accounts.update_one({'id': account}, {'$set': {'email': email}})
 
     session = client.get(BASE + '/auth/session', headers=headers).json()
-    assert session['account_type'] == 'premium' and session['premium_welcome'] is True
-    assert list(invites.listing()) == [(email, True)]
+    assert session['account_type'] == 'premium' and session['premium_welcome'] == 'uat'
+    assert list(invites.listing()) == [(email, 'uat', True)]
     clock(monkeypatch, 2030, 1, 1)
     assert client.post(BASE + '/premium-welcome/seen', headers=headers).json() == {'ok': True}
     session = client.get(BASE + '/auth/session', headers=headers).json()
-    assert session['account_type'] == 'premium' and session['premium_welcome'] is False
+    assert session['account_type'] == 'premium' and session['premium_welcome'] is None
 
     assert invites.remove([email]) == 1
     session = client.get(BASE + '/auth/session', headers=headers).json()
-    assert session['account_type'] == 'free' and session['premium_welcome'] is False
+    assert session['account_type'] == 'free' and session['premium_welcome'] is None
     assert not list(invites.listing())
 
 
@@ -952,7 +952,7 @@ def test_invite_waits_while_a_stripe_subscription_is_live(billing):
     client, _, accounts, mail = billing
     headers, account = register(client, mail)
     accounts.update_one({'id': account}, {'$set': {'billing.subscription_state': 'incomplete'}})
-    PremiumInviteRepository(accounts).add([accounts.find_one({'id': account})['email']])
+    PremiumInviteRepository(accounts).add([accounts.find_one({'id': account})['email']], 'thanks')
     assert session_plan(client, headers) == 'free'
     assert 'premium_welcome' not in accounts.find_one({'id': account})
 
@@ -961,8 +961,8 @@ def test_invite_cli_reads_emails_from_stdin(billing, monkeypatch, capsys):
     client, _, accounts, mail = billing
     headers, _ = register(client, mail)
 
-    def run(action, lines=''):
-        monkeypatch.setattr('sys.argv', ['premium_trial', action])
+    def run(action, lines='', *flags):
+        monkeypatch.setattr('sys.argv', ['premium_trial', action, *flags])
         monkeypatch.setattr('sys.stdin', StringIO(lines))
         premium_trial.main()
         return capsys.readouterr().out
@@ -974,5 +974,7 @@ def test_invite_cli_reads_emails_from_stdin(billing, monkeypatch, capsys):
     capsys.readouterr()
     assert run('invited') == ''
     assert 'Invited 2 email(s)' in run('invite', 'First@example.test\n\nsecond@example.test\nfirst@example.test\n')
-    assert run('invited').splitlines() == ['first@example.test not signed in yet', 'second@example.test not signed in yet']
+    assert run('invited').splitlines() == ['first@example.test thanks not signed in yet', 'second@example.test thanks not signed in yet']
+    run('invite', 'second@example.test\n', '--uat')
+    assert run('invited').splitlines()[1] == 'second@example.test uat not signed in yet'
     assert 'Removed 2 invite(s) and ended Premium on 0' in run('uninvite', 'first@example.test\nsecond@example.test\n')

@@ -181,8 +181,10 @@ Invite people by email, before or after they create an account. Premium has no e
 
 Put one email per line in a private file outside the checkout, then:
 
+There are two popups. `invite --uat` thanks first-round UAT testers (Pip blows a kiss). Plain `invite` is for later Premium grants (Pip holds a thank-you sign).
+
 ```sh
-elo_prod exec -T profile-service python -m app.premium_trial invite < /path/to/emails.txt
+elo_prod exec -T profile-service python -m app.premium_trial invite --uat < /path/to/emails.txt
 elo_prod exec profile-service python -m app.premium_trial invited
 ```
 

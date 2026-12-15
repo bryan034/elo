@@ -349,12 +349,13 @@ it('requests nothing while no tour is running', async () => {
  Object.values(data).forEach(load => expect(load).not.toHaveBeenCalled());
 });
 
-it('greets an invited person before the tour, once', async () => {
- Object.assign(session, { account: { id: 'synthetic', name: 'Synthetic Person', premium_welcome: true } });
+it('greets a UAT tester before the tour, once', async () => {
+ Object.assign(session, { account: { id: 'synthetic', name: 'Synthetic Person', premium_welcome: 'uat' } });
  markTourPending('synthetic');
  render(app);
  await settle();
  expect(screen.getByRole('dialog', { name: 'Thank you, Synthetic Person.' })).toBeVisible();
+ expect(screen.getByRole('img', { name: 'Pip blowing a kiss' })).toBeVisible();
  expect(screen.queryByRole('heading', { name: 'Hi, I’m Pip.' })).toBeNull();
  expect(push).not.toHaveBeenCalled();
  press('Show me around');
@@ -364,11 +365,15 @@ it('greets an invited person before the tour, once', async () => {
  expect(push).toHaveBeenCalledWith('/dashboard');
 });
 
-it('offers only a dismissal when no tour is waiting', async () => {
- Object.assign(session, { account: { id: 'synthetic', name: 'Synthetic Person', premium_welcome: true } });
+it.each([
+ ['uat', 'Pip blowing a kiss', 'Got it'],
+ ['thanks', 'Pip holding a thank you sign', 'Start exploring'],
+])('shows the %s welcome with only a dismissal when no tour is waiting', async (version, pip, dismiss) => {
+ Object.assign(session, { account: { id: 'synthetic', name: 'Synthetic Person', premium_welcome: version } });
  render(app);
  await settle();
- press('Start exploring');
+ expect(screen.getByRole('img', { name: pip })).toBeVisible();
+ press(dismiss);
  expect(screen.queryByRole('dialog')).toBeNull();
  expect(push).not.toHaveBeenCalled();
 });

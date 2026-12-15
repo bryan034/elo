@@ -11,6 +11,7 @@ class users["elo_profile.accounts (logical users)"] {
     +String account_type? [manual grant]
     +String premium_trial_through? [inclusive Singapore date; 9999-12-31 when invited]
     +String premium_welcome? [pending or seen, invited accounts]
+    +String premium_welcome_version? [uat or thanks]
     +StripeBilling billing?
     +WeekTokens week_tokens? [extra roadmap weeks]
     +String premium_acc_access? [exclusive end date, Singapore YYYY-MM-DD]
@@ -190,6 +191,7 @@ class profile_versions["elo_profile.profile_versions"] {
 }
 class premium_invites["elo_profile.premium_invites"] {
     +String _id [invited email]
+    +String welcome [uat or thanks]
     +Date created_at
 }
 class purchase_interest["elo_profile.purchase_interest"] {

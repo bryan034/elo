@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from elo_shared.plans import AccountType
 from app.core.mail import normalize_email
+from app.domain.billing import WelcomeVersion
 
 Secret = Annotated[str, Field(min_length=32, max_length=128, pattern=r'^[A-Za-z0-9_-]+$')]
 
@@ -46,7 +47,7 @@ class AccountView(BaseModel):
     account_type: AccountType = 'free'
     week_tokens: int = 0
     premium_acc_access: date | None = None
-    premium_welcome: bool = False
+    premium_welcome: WelcomeVersion | None = None
     cv_review_scope: Literal['item'] = 'item'
     cv_review_policy_version: Literal[1] = 1
 

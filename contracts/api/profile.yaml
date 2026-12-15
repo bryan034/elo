@@ -2101,9 +2101,19 @@
             "title": "Premium Acc Access"
           },
           "premium_welcome": {
-            "type": "boolean",
-            "title": "Premium Welcome",
-            "default": false
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "uat",
+                  "thanks"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Premium Welcome"
           },
           "cv_review_scope": {
             "type": "string",

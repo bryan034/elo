@@ -262,7 +262,8 @@ class AccountRepository:
         account = WeekTokenRepository(self.accounts).grant_monthly(account, self.billing_livemode)
         plan = effective_account_type(account, self.billing_livemode)
         return {**account, 'account_type': plan,
-                'premium_welcome': plan == 'premium' and account.get('premium_welcome') == 'pending',
+                'premium_welcome': (account.get('premium_welcome_version')
+                                    if plan == 'premium' and account.get('premium_welcome') == 'pending' else None),
                 'week_tokens': week_token_balance(account), 'premium_acc_access': premium_acc_access(account),
                 'expires_at': session['expires_at'].replace(tzinfo=now().tzinfo)}
 

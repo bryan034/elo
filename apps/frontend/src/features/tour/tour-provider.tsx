@@ -76,7 +76,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
 
  return <TourContext.Provider value={startTour}>
   {children}
-  {welcoming && !sessionChecking && !sessionError && <PremiumWelcome name={account.name} touring={!!tour} onContinue={greet} />}
+  {welcoming && !sessionChecking && !sessionError && <PremiumWelcome version={account.premium_welcome!} name={account.name} touring={!!tour} onContinue={greet} />}
   {tour && !welcoming && !sessionChecking && !sessionError && <ProductTour
    steps={steps}
    index={index}

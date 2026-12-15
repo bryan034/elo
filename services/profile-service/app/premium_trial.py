@@ -21,7 +21,8 @@ def main():
         command = commands.add_parser(action)
         command.add_argument('account_id', type=UUID)
         command.add_argument('--through', required=True, type=date.fromisoformat, help='Last day in Singapore (YYYY-MM-DD)')
-    commands.add_parser('invite', help='Open-ended Premium for emails read from stdin, one per line.')
+    invite = commands.add_parser('invite', help='Open-ended Premium for emails read from stdin, one per line.')
+    invite.add_argument('--uat', action='store_true', help='Show the UAT tester welcome instead of the general one.')
     commands.add_parser('uninvite', help='End invited Premium for emails read from stdin.')
     commands.add_parser('invited', help='List invited emails and whether they have signed in.')
     args = parser.parse_args()
@@ -30,15 +31,15 @@ def main():
             trials = TrialRepository(client[os.environ['MONGODB_DATABASE']].accounts)
             invites = PremiumInviteRepository(trials.accounts)
             if args.action == 'invited':
-                for email, claimed in invites.listing():
-                    print(email, 'has Premium' if claimed else 'not signed in yet')
+                for email, welcome, claimed in invites.listing():
+                    print(email, welcome, 'has Premium' if claimed else 'not signed in yet')
                 return
             if args.action in ('invite', 'uninvite'):
                 emails = sorted({normalize_email(line.strip()) for line in sys.stdin if line.strip()})
                 if not emails:
                     parser.error('Supply at least one email on stdin.')
                 if args.action == 'invite':
-                    invites.add(emails)
+                    invites.add(emails, 'uat' if args.uat else 'thanks')
                     print(f'Invited {len(emails)} email(s). Premium applies when each is verified and signed in.')
                 else:
                     print(f'Removed {len(emails)} invite(s) and ended Premium on {invites.remove(emails)} account(s).')

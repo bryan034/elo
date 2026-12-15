@@ -7,6 +7,7 @@ from app.core.security import now
 from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.plans import AccountType, account_type, singapore_month
 
+WelcomeVersion = Literal['uat', 'thanks']
 SubscriptionState = Literal['none', 'active', 'incomplete', 'payment_required']
 
 
