@@ -147,3 +147,8 @@ def test_saved_cv_response_maps_each_skill_to_a_display_group_without_changing_t
     assert set(value.skill_groups) == {skill.name for skill in value.skills}
     assert all(group for group in value.skill_groups.values())
     assert 'skill_groups' not in value.skills[0].model_dump()
+
+
+def test_cv_openapi_matches_service(harness):
+    contract = Path(__file__).resolve().parents[3] / 'contracts/api/cv.yaml'
+    assert json.loads(contract.read_text()) == harness[1].openapi()

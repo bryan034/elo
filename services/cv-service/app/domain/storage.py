@@ -132,7 +132,7 @@ class UploadCapacity:
                 raise CapacityError('You’ve reached the limit of saved CVs. Reuse one of your saved CVs instead.')
             owner_bytes = sum(entry['bytes'] for entry in owner_entries)
             if owner_bytes + byte_count > self.settings.max_original_bytes_per_owner:
-                raise CapacityError('Your upload space is full. Your CVs are safe — try again once older uploads expire.')
+                raise CapacityError('Your upload space is full. Delete a saved CV to free space or choose a smaller file.')
             generation = str(uuid4())
             entries[identifier] = {'owner': owner, 'record': bool(current or existing), 'bytes': byte_count,
                 'generation': generation, 'state': 'pending', 'key': key, 'fingerprint': fingerprint, 'at': timestamp}

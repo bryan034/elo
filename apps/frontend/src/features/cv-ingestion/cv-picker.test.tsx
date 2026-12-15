@@ -4,7 +4,7 @@ import {CvPicker} from './cv-picker';
 import {cvApi,CvApiError} from '@/lib/api/cv';
 import {savedCv} from '../../../tests/fixtures/cv';
 import type {CvSummary} from './types';
-vi.mock('@/lib/api/cv',()=>({cvApi:{rename:vi.fn()},CvApiError:class extends Error{constructor(message:string,public status:number){super(message);}}}));
+vi.mock('@/lib/api/cv',()=>({cvApi:{rename:vi.fn(),download:vi.fn()},CvApiError:class extends Error{constructor(message:string,public status:number){super(message);}}}));
 beforeEach(()=>vi.clearAllMocks());
 
 const cv=(id:string,file_name:string,created_at:string,changes:Partial<CvSummary>={}):CvSummary=>({...savedCv(id),file_name,created_at,...changes});
@@ -125,4 +125,14 @@ it('closes on Escape even after focus has left the menu',()=>{
  fireEvent.keyDown(document.body,{key:'Escape'});
  expect(screen.queryByRole('menu')).toBeNull();
  expect(trigger()).toHaveFocus();
+});
+
+it('handles a missing original without changing the active CV',async()=>{
+ const props=setup([active,other],other.id);
+ vi.mocked(cvApi.download).mockRejectedValue(new CvApiError('Not found',404));
+ fireEvent.click(screen.getByRole('button',{name:'Download CV'}));
+ expect(await screen.findByRole('status')).toHaveTextContent('Original file unavailable');
+ expect(cvApi.download).toHaveBeenCalledWith(other.id,'docx','synthetic',expect.any(AbortSignal));
+ expect(props.makeActive).not.toHaveBeenCalled();
+ expect(screen.getByRole('button',{name:'View details'})).toBeEnabled();
 });

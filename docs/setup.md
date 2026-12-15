@@ -286,8 +286,9 @@ Profile account. Uploading a file never changes the selected CV. Choose a ready
 CV explicitly before using its versioned capability input.
 
 CV uploads accept files up to 2 MiB. The gateway allows 3 MiB for the multipart request. PDF/DOCX parsing is bounded; OCR is not included.
-Originals are kept in the private `cv_originals` collection for the documented retry window
-and then removed. Structured extraction and bounded evidence are kept.
+New originals stay in the private `cv_originals` collection until CV or account deletion.
+Owners can download the file shown in Skills Profile. Earlier originals keep their 24-hour
+expiry. Expired files leave their structured extraction and bounded evidence available.
 
 Installations that used the retired `cv_uploads` volume do not copy its files into
 MongoDB. An upload still queued or processing at the upgrade fails, and the user

@@ -130,6 +130,11 @@ def validate_extraction(payload, blocks, cv_id, semantic_support=frozenset()):
                       'experience_months': item.experience_months, 'context': item.context,
                       'start_date': item.start_date, 'end_date': item.end_date, 'ongoing': item.ongoing,
                       'removed': False, 'supporting_item_ids': [], 'uncertainties': item.uncertainties})
+        if item.kind == 'experience':
+            for field in ('role', 'company'):
+                value = getattr(item, field)
+                if value and any(evidence_matches(value, source_text[ref['id']]) for ref in evidence):
+                    items[-1][field] = value
     if len({item['id'] for item in items}) != len(items):
         raise EvidenceValidationError('Pip couldn’t finish this. Try again.', 'duplicate_claim')
     for index, parsed in enumerate(extraction.items):

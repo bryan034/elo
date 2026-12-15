@@ -178,7 +178,7 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
  }
  async function deleteCv(cv:CvList['cvs'][number]){
   if(busy)return;
-  if(!await confirm({title:`Delete ${cv.file_name}?`,body:`This permanently removes its extraction, corrections, clarifications and CV conversations, and cannot be undone. Manual skills and existing analyses and roadmaps stay.${premium?'':' It also doesn’t restore this month’s Free upload allowance, so your next upload is available next calendar month.'}`,confirmLabel:'Delete CV',cancelLabel:'Keep CV',tone:'danger'}))return;
+  if(!await confirm({title:`Delete ${cv.file_name}?`,body:`This permanently removes the original file, extraction, corrections, clarifications and CV conversations, and cannot be undone. Manual skills and existing analyses and roadmaps stay.${premium?'':' It also doesn’t restore this month’s Free upload allowance, so your next upload is available next calendar month.'}`,confirmLabel:'Delete CV',cancelLabel:'Keep CV',tone:'danger'}))return;
   const body={expected_version:cv.version};setBusy(`delete:${cv.id}`);setError('');setNotice('');
   try{
    const result=await cvApi.delete(cv.id,{...body,mutation_id:getKey({operation:'delete',id:cv.id,...body})},token,lifetime.current.signal);
@@ -297,6 +297,9 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
  const resetsOn=allowance?new Date(allowance.resets_at).toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'Asia/Singapore'}):'';
  const monthlyLimit=allowance?.monthly_limit??1;
  const formats=policy?policy.formats.map(f=>f.toUpperCase()).join(' or '):'';
+ const fileHandling=policy?.original_retention_hours != null
+  ? `We keep your original file private for ${policy.original_retention_hours} hours. Your extracted text stays saved until you delete this CV or your account.`
+  : 'We keep your original file and extracted text private until you delete this CV or your account.';
  const uploadContent=<section key="upload-panel" className="card pad cv-upload-panel" ref={uploadRegion} tabIndex={-1} aria-label="Upload your CV">{policy?<><form className="cv-form" onSubmit={upload}>
   {list?.cvs.length?<p className="ws-section-eyebrow">Replace</p>:null}
   <h2>{file?'CV selected':list?.cvs.length?'Upload a new CV':'Upload your CV'}</h2>
@@ -309,8 +312,8 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
    {allowanceUsed?<button type="button" className="btn pri sm skills-drop-choose" disabled={Boolean(busy)||uploadLocked} onClick={()=>openPremium('cv')}>Choose CV file</button>
    :<label className={`btn${file?'':' pri'} sm skills-drop-choose`}>{file?'Choose a different file':'Choose CV file'}<input ref={fileInput} id="cv-document" aria-label="CV document" type="file" accept={policy.formats.map(f=>`.${f}`).join(',')} disabled={Boolean(busy)||uploadLocked} onChange={e=>{const value=e.target.files?.[0];if(value)selectDroppedFile(value);else setFile(null);}}/></label>}
   </div>
-  <p className="small">Text-based {formats} only; scanned PDFs need a text-based alternative.<span className="skills-file-wide"> Files are private and retained temporarily for processing and retry. The text read from a file stays saved until you delete that CV or upload a replacement.</span></p>
-  <details className="skills-file-handling"><summary>How we handle your file</summary><p className="small">Files are private and retained temporarily for processing and retry. The text read from a file stays saved until you delete that CV or upload a replacement.</p></details>
+  <p className="small">Text-based {formats} only. Scanned PDFs need a text-based alternative.<span className="skills-file-wide"> {fileHandling}</span></p>
+  <details className="skills-file-handling"><summary>How we handle your file</summary><p className="small">{fileHandling}</p></details>
   {premium?<p className="small">You can save up to {policy.max_saved_cvs} CVs{list?` (${list.cvs.length} saved)`:''}.</p>:<div className="cv-quota">
    <p><b>Free plan: {monthlyLimit===1?'1 CV upload':`${monthlyLimit} CV uploads`} per month.</b></p>
    {allowance&&<span className="cv-quota-meter" aria-hidden="true"><i style={{width:`${Math.min(100,Math.round(100*allowance.used/allowance.monthly_limit))}%`}}/></span>}

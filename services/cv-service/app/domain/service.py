@@ -83,6 +83,11 @@ def timed_processing_tasks(operation):
     return tasks
 
 
+def source_available(document):
+    expiry = document.get('original_expires_at')
+    return document['original_available'] and (expiry is None or expiry > now())
+
+
 def summary(document):
     operation = document['operation']
     return {'id': document['_id'], 'file_name': document['file_name'], 'display_name': document.get('display_name'), 'file_type': document['file_type'],
@@ -92,7 +97,7 @@ def summary(document):
         'profile_version': document['profile_version'],
         'profile_reviewed_effective_version': document.get('profile_reviewed_effective_version'),
         'created_at': iso(document['created_at']), 'updated_at': iso(document['updated_at']),
-        'error': operation.get('error'), 'source_available': document['original_available'],
+        'error': operation.get('error'), 'source_available': source_available(document),
         'unretrieved': document.get('unretrieved', [])}
 
 
@@ -125,6 +130,19 @@ class CvService:
         document = self.repository.get(owner, identifier)
         if not document: raise Missing()
         return document
+
+    def download(self, owner, identifier):
+        with self.files.lock(identifier):
+            document = self.get(owner, identifier)
+            if not source_available(document) or document.get('cleanup_token'):
+                raise Missing()
+            try:
+                data = self.files.read(identifier)
+            except FileNotFoundError:
+                raise Missing() from None
+            if hashlib.sha256(data).hexdigest() != document.get('source_hash'):
+                raise Missing()
+            return document['file_type'], data
 
     def rename(self, owner, identifier, mutation):
         def transform(document):
@@ -205,8 +223,8 @@ class CvService:
             self.reject_while_another_processes(owner, cv_id)
             generation = self.capacity.reserve(owner, cv_id, len(data), mutation_id, fingerprint, existing=True)
             document = deepcopy(previous)
-            document.update(original_available=True, original_expires_at=now() + self.settings.original_retention_hours * 3600,
-                            source_bytes=len(data), storage_generation=generation)
+            document.pop('original_expires_at', None)
+            document.update(original_available=True, source_bytes=len(data), storage_generation=generation)
             document['operation'] = self.new_operation()
             document['receipts'][mutation_id] = fingerprint
             bump(document)
@@ -227,7 +245,7 @@ class CvService:
             'source_hash': source_hash, 'upload_key': mutation_id, 'upload_fingerprint': fingerprint,
             'revision': 1, 'version': 1, 'effective_version': 0, 'extraction_version': 0,
             'profile_version': profile_version, 'created_at': timestamp, 'updated_at': timestamp,
-            'original_available': True, 'original_expires_at': timestamp + self.settings.original_retention_hours * 3600,
+            'original_available': True,
             'source_bytes': len(data), 'storage_generation': generation,
             'operation': self.new_operation(), 'original_items': [], 'overlays': {}, 'clarifications': [],
             'extraction': None, 'receipts': {}, 'history': [], 'reconciliation': [], 'notices': [],
@@ -335,8 +353,8 @@ class CvService:
         if previous['operation']['status'] != 'failed': raise Conflict('Check saved status; only failed operations need retry.')
         if previous.get('cleanup_token'): raise Conflict('Still working on this — it’ll update automatically when it’s ready.')
         self.reject_while_another_processes(owner, previous['_id'], 'Another CV is still being analysed. Retry this CV once it reaches review.')
-        if not previous['original_available'] or not self.files.exists(previous['_id']):
-            raise CvError('The private original has expired. Reupload the same file to this CV to preserve its corrections.', 409)
+        if not source_available(previous) or not self.files.exists(previous['_id']):
+            raise CvError('The original file is unavailable. Reupload the same file to this CV to preserve its corrections.', 409)
         document = deepcopy(previous)
         document['operation'].update(status='queued', attempt=0, lease_until=0, lease_token=None, error=None, auto_retries=0)
         if (previous['operation'].get('error') or {}).get('failure_category') in REJECTED_OUTPUT:

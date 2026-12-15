@@ -70,10 +70,10 @@ const skillsProfile: Guard<SkillsProfile> = (v): v is SkillsProfile => record(v)
 export class CvApiError extends ApiError {
  constructor(message: string, status: number, public code?: string) { super(message,status); }
 }
-async function request<T>(path: string, token: string, signal: AbortSignal, guard: Guard<T>, init: RequestInit = {}): Promise<T> {
+async function requestResponse(path: string, token: string, signal?: AbortSignal, init: RequestInit = {}) {
  const response = await fetch(`/api/v1${path}`, browserRequest({ ...init, signal, cache:'no-store', headers:{...(init.body && !(init.body instanceof FormData) ? {'Content-Type':'application/json'} : {}),...init.headers} }, token));
- const value: unknown = await response.json().catch(()=>null);
  if (!response.ok) {
+  const value: unknown = await response.json().catch(()=>null);
   if (response.status === 401) window.dispatchEvent(new CustomEvent('elo:expired',{detail:token}));
   const raw = record(value) ? value.detail : null;
   const message = text(raw) ? raw : record(raw) && text(raw.message) ? raw.message : response.status === 413 ? 'This file is too big. Choose one under 2 MB.' : response.status === 409 ? 'This was updated somewhere else. Refresh to see the latest, then try again.' : response.status === 422 ? 'Check the entered values and try again. Your draft is still here.' : 'That didn’t go through. Refresh and try again.';
@@ -81,12 +81,26 @@ async function request<T>(path: string, token: string, signal: AbortSignal, guar
   promptUpgrade(error, 'cv');
   throw error;
  }
+ return response;
+}
+async function request<T>(path: string, token: string, signal: AbortSignal | undefined, guard: Guard<T>, init: RequestInit = {}): Promise<T> {
+ const response = await requestResponse(path, token, signal, init);
+ const value: unknown = await response.json().catch(()=>null);
  if (!guard(value)) throw new Error('Something went wrong loading this. Try again.');
  return value;
 }
+export { request as cvRequest };
 const cv = (id: string) => `/cv/${encodeURIComponent(id)}`;
 const json = (method: string, body: unknown) => ({method,body:JSON.stringify(body)});
 export const cvApi = {
+ async download(id: string, fileType: CvSummary['file_type'], token: string, signal: AbortSignal) {
+  const response = await requestResponse(`${cv(id)}/download`, token, signal);
+  const mime = fileType === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  if (response.headers.get('content-type') !== mime) throw new Error('Could not download this CV.');
+  const file = await response.blob();
+  if (!file.size || file.size > 2 * 1024 * 1024) throw new Error('Could not download this CV.');
+  return file;
+ },
  skillsProfile: (token: string, signal: AbortSignal) => request('/profile/skills-profile',token,signal,skillsProfile),
  /** Every skill from the given CV (default: the active CV), the chat-built profile and manual capabilities, merged by the CV service. */
  skills: (token: string, signal: AbortSignal, cvId?: string | null) => request(`/cv/skills${cvId ? `?cv_id=${encodeURIComponent(cvId)}` : ''}`,token,signal,skillList),
@@ -96,7 +110,7 @@ export const cvApi = {
  conversation: (id: string, token: string, signal: AbortSignal, before?: number) => request(`/cv/conversations/${encodeURIComponent(id)}${before === undefined ? '' : `?before=${before}&limit=40`}`,token,signal,conversation),
  sendMessage: (id: string, body: ConversationInput, token: string, signal: AbortSignal) => request(`/cv/conversations/${encodeURIComponent(id)}/messages`,token,signal,conversation,json('POST',body)),
  conversationAction: (id: string, actionId: string, body: ConversationDecision, token: string, signal: AbortSignal) => request(`/cv/conversations/${encodeURIComponent(id)}/actions/${encodeURIComponent(actionId)}`,token,signal,conversation,json('POST',body)),
- policy: (token: string, signal: AbortSignal) => request('/cv/policy',token,signal,(v): v is CvPolicy => record(v) && revision(v.max_file_bytes) && v.max_file_bytes > 0 && list(v.formats,(x): x is 'pdf'|'docx'=>x==='pdf'||x==='docx',2) && revision(v.max_answer_chars) && revision(v.max_item_chars) && typeof v.extraction_configured === 'boolean' && revision(v.max_saved_cvs) && v.max_saved_cvs > 0 && revision(v.max_stored_original_bytes) && v.max_stored_original_bytes > 0 && (v.upload_allowance == null || uploadAllowance(v.upload_allowance))),
+ policy: (token: string, signal: AbortSignal) => request('/cv/policy',token,signal,(v): v is CvPolicy => record(v) && (v.original_retention_hours == null || revision(v.original_retention_hours)) && revision(v.max_file_bytes) && v.max_file_bytes > 0 && list(v.formats,(x): x is 'pdf'|'docx'=>x==='pdf'||x==='docx',2) && revision(v.max_answer_chars) && revision(v.max_item_chars) && typeof v.extraction_configured === 'boolean' && revision(v.max_saved_cvs) && v.max_saved_cvs > 0 && revision(v.max_stored_original_bytes) && v.max_stored_original_bytes > 0 && (v.upload_allowance == null || uploadAllowance(v.upload_allowance))),
  list: (token: string, signal: AbortSignal, cursor?: string) => request(`/cv${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,token,signal,(v): v is CvList => record(v) && list(v.cvs,summary,v.next_cursor === undefined ? 1000 : 100) && selection(v.selection) && (v.next_cursor === undefined || v.next_cursor === null || (text(v.next_cursor) && v.next_cursor.length > 0 && v.next_cursor.length <= 512))),
  get: (id: string, token: string, signal: AbortSignal) => request(cv(id),token,signal,detail),
  rename: (id: string, body: {expected_version:number;mutation_id:string;display_name:string}, token:string, signal:AbortSignal) => request(`${cv(id)}/title`,token,signal,detail,json('PATCH',body)),

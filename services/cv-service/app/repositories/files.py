@@ -1,5 +1,4 @@
-"""Originals are private, finite-lived retry material, not public file URLs. MongoDB holds the bytes; local
-lock files serialise the work on one CV."""
+"""MongoDB holds private originals. Local lock files serialise work on one CV."""
 import os
 import fcntl
 import hashlib
