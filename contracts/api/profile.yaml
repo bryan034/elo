@@ -2114,6 +2114,58 @@
           }
         ]
       }
+    },
+    "/api/v1/profile/legal/acceptance": {
+      "post": {
+        "tags": [
+          "Legal acceptance"
+        ],
+        "summary": "Accept",
+        "operationId": "accept_api_v1_profile_legal_acceptance_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LegalVersions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegalAcceptanceView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "You’ve been signed out. Sign in again to continue."
+          },
+          "409": {
+            "description": "These documents changed. Reload to read the latest versions."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -2202,6 +2254,10 @@
             "const": 1,
             "title": "Cv Review Policy Version",
             "default": 1
+          },
+          "legal_acceptance_required": {
+            "type": "boolean",
+            "title": "Legal Acceptance Required"
           }
         },
         "type": "object",
@@ -2211,7 +2267,8 @@
           "email",
           "email_verified",
           "provider",
-          "expires_at"
+          "expires_at",
+          "legal_acceptance_required"
         ],
         "title": "AccountView"
       },
@@ -2333,13 +2390,23 @@
             "type": "boolean",
             "title": "Payments Enabled",
             "default": true
+          },
+          "terms_version": {
+            "type": "string",
+            "title": "Terms Version"
+          },
+          "privacy_version": {
+            "type": "string",
+            "title": "Privacy Version"
           }
         },
         "type": "object",
         "required": [
           "mode",
           "email_password_enabled",
-          "google_enabled"
+          "google_enabled",
+          "terms_version",
+          "privacy_version"
         ],
         "title": "AuthConfigView"
       },
@@ -2925,6 +2992,17 @@
               }
             ],
             "title": "Credential"
+          },
+          "legal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SignupConsent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required with the current versions when the attempt intent is register; ignored for login."
           }
         },
         "additionalProperties": false,
@@ -3686,6 +3764,54 @@
         ],
         "title": "IntakeField"
       },
+      "LegalAcceptanceView": {
+        "properties": {
+          "legal_acceptance_required": {
+            "type": "boolean",
+            "title": "Legal Acceptance Required"
+          },
+          "terms_version": {
+            "type": "string",
+            "title": "Terms Version"
+          },
+          "privacy_version": {
+            "type": "string",
+            "title": "Privacy Version"
+          },
+          "accepted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Accepted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "legal_acceptance_required",
+          "terms_version",
+          "privacy_version",
+          "accepted_at"
+        ],
+        "title": "LegalAcceptanceView"
+      },
+      "LegalVersions": {
+        "properties": {
+          "terms_version": {
+            "type": "string",
+            "title": "Terms Version"
+          },
+          "privacy_version": {
+            "type": "string",
+            "title": "Privacy Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "terms_version",
+          "privacy_version"
+        ],
+        "title": "LegalVersions"
+      },
       "Nonce": {
         "properties": {
           "nonce": {
@@ -3991,12 +4117,17 @@
           "analytics_chosen": {
             "type": "boolean",
             "title": "Analytics Chosen"
+          },
+          "marketing_emails": {
+            "type": "boolean",
+            "title": "Marketing Emails"
           }
         },
         "type": "object",
         "required": [
           "analytics_enabled",
-          "analytics_chosen"
+          "analytics_chosen",
+          "marketing_emails"
         ],
         "title": "PrivacySettings"
       },
@@ -4005,13 +4136,15 @@
           "analytics_enabled": {
             "type": "boolean",
             "title": "Analytics Enabled"
+          },
+          "marketing_emails": {
+            "type": "boolean",
+            "title": "Marketing Emails"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "analytics_enabled"
-        ],
+        "minProperties": 1,
         "title": "PrivacySettingsWrite"
       },
       "ProfileEntry": {
@@ -4619,6 +4752,30 @@
           "university"
         ],
         "title": "SchoolCategory"
+      },
+      "SignupConsent": {
+        "properties": {
+          "terms_version": {
+            "type": "string",
+            "title": "Terms Version"
+          },
+          "privacy_version": {
+            "type": "string",
+            "title": "Privacy Version"
+          },
+          "marketing_emails": {
+            "type": "boolean",
+            "title": "Marketing Emails"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "terms_version",
+          "privacy_version",
+          "marketing_emails"
+        ],
+        "title": "SignupConsent"
       },
       "SkillsProfile": {
         "properties": {

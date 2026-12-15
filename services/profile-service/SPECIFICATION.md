@@ -453,6 +453,20 @@ sender does not restrict recipient domains. Synthetic addresses remain supported
 in explicit local-test mode for automated tests.
 The browser integration suite sends OTPs to aliases of a dedicated Gmail account.
 
+## Legal acceptance and marketing consent
+
+`app/domain/legal.py` holds the current terms and privacy versions, published by
+`auth-config`. Completing a `register` attempt requires `legal` with both current
+versions and `marketing_emails`; anything else is 422 and creates no account. The
+choice is held with the pending registration and stored on the account as
+`legal` (versions and `accepted_at`, the time of completion) and
+`marketing_emails` once the email is verified. Login attempts ignore `legal`.
+
+`legal_acceptance_required` is true while the account lacks either current
+version. `POST /api/v1/profile/legal/acceptance` records it for the signed-in
+account, keeps the first `accepted_at` when repeated, and returns 409 for a stale
+version. The marketing choice can be changed through the privacy settings.
+
 ## Expert work email
 
 Socials forwards the signed-in applicant's bearer over the private network. It

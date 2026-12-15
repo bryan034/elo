@@ -7,4 +7,5 @@ def analytics_default(profile: dict | None) -> bool:
 def present_privacy(account: dict, profile: dict | None) -> dict:
     choice = account.get("analytics_enabled")
     return {"analytics_enabled": analytics_default(profile) if choice is None else choice,
-            "analytics_chosen": choice is not None}
+            "analytics_chosen": choice is not None,
+            "marketing_emails": account.get("marketing_emails", False)}

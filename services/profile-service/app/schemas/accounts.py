@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from elo_shared.plans import AccountType
 from app.core.mail import normalize_email
 from app.domain.billing import WelcomeVersion
+from app.schemas.legal import SignupConsent
 
 Secret = Annotated[str, Field(min_length=32, max_length=128, pattern=r'^[A-Za-z0-9_-]+$')]
 
@@ -24,6 +25,7 @@ class Complete(Attempt):
     email: str | None = Field(None, max_length=254)
     password: str | None = Field(None, min_length=8, max_length=128)
     credential: str | None = Field(None, max_length=12000)
+    legal: SignupConsent | None = Field(None, description='Required with the current versions when the attempt intent is register; ignored for login.')
 
     @field_validator('email')
     @classmethod
@@ -50,6 +52,7 @@ class AccountView(BaseModel):
     premium_welcome: WelcomeVersion | None = None
     cv_review_scope: Literal['item'] = 'item'
     cv_review_policy_version: Literal[1] = 1
+    legal_acceptance_required: bool
 
 class PendingVerification(BaseModel):
     verification_required: Literal[True]
