@@ -16,3 +16,15 @@ export async function profileApi<T>(path: string, init: RequestInit = {}, token?
   }
   return response.json();
 }
+
+export type LinkedInStart = { url: string; state: string };
+export type LinkedInCallback = { code: string; state: string };
+
+export function startLinkedIn(access: { flow_id: string; attempt_id: string }, signal: AbortSignal) {
+  const { flow_id, attempt_id } = access;
+  return profileApi<LinkedInStart>('/auth/linkedin/start', { method: 'POST', body: JSON.stringify({ flow_id, attempt_id }), signal });
+}
+
+export function confirmOnboardingName(token: string, name: string) {
+  return profileApi<{ ok: true }>('/auth/onboarding-name', { method: 'POST', body: JSON.stringify({ name }) }, token);
+}

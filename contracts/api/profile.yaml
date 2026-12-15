@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "elo profile API",
-    "description": "Verified email/password accounts, optional Google, and revocable owner-scoped sessions.",
+    "description": "Verified email/password accounts, optional Google and LinkedIn, and revocable owner-scoped sessions.",
     "version": "0.1.0"
   },
   "paths": {
@@ -928,6 +928,93 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/profile/auth/linkedin/start": {
+      "post": {
+        "tags": [
+          "P09–P16 account access"
+        ],
+        "summary": "Start Linkedin",
+        "operationId": "start_linkedin_api_v1_profile_auth_linkedin_start_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Attempt"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedInStart"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profile/auth/onboarding-name": {
+      "post": {
+        "tags": [
+          "P09–P16 account access"
+        ],
+        "summary": "Confirm Name",
+        "operationId": "confirm_name_api_v1_profile_auth_onboarding_name_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/profile/auth/attempts/cancel": {
@@ -2303,10 +2390,16 @@
             "type": "string",
             "enum": [
               "google",
+              "linkedin",
               "local_test",
               "email"
             ],
             "title": "Provider"
+          },
+          "name_confirmation_required": {
+            "type": "boolean",
+            "title": "Name Confirmation Required",
+            "default": false
           },
           "expires_at": {
             "type": "string",
@@ -2487,6 +2580,10 @@
             "type": "boolean",
             "title": "Google Enabled"
           },
+          "linkedin_enabled": {
+            "type": "boolean",
+            "title": "Linkedin Enabled"
+          },
           "email_verification_required": {
             "type": "boolean",
             "title": "Email Verification Required",
@@ -2516,6 +2613,7 @@
           "mode",
           "email_password_enabled",
           "google_enabled",
+          "linkedin_enabled",
           "terms_version",
           "privacy_version"
         ],
@@ -3103,6 +3201,16 @@
               }
             ],
             "title": "Credential"
+          },
+          "linkedin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LinkedInCallback"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "legal": {
             "anyOf": [
@@ -3961,6 +4069,51 @@
         ],
         "title": "LegalVersions"
       },
+      "LinkedInCallback": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Code"
+          },
+          "state": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 32,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "State"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "state"
+        ],
+        "title": "LinkedInCallback"
+      },
+      "LinkedInStart": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "state": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 32,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "State"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "state"
+        ],
+        "title": "LinkedInStart"
+      },
       "Nonce": {
         "properties": {
           "nonce": {
@@ -3983,6 +4136,23 @@
           "employed"
         ],
         "title": "OccupationalStatus"
+      },
+      "OnboardingName": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}]+$",
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "OnboardingName"
       },
       "PendingVerification": {
         "properties": {

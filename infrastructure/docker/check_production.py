@@ -40,6 +40,9 @@ def check(model):
     if client_id or profile['AUTH_MODE'] == 'google' or roadmap['ROADMAP_GOOGLE_CLIENT_SECRET']:
         if not re.fullmatch(r'[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com', client_id):
             yield 'Set the Google web client ID.'
+    linkedin = [profile.get(key) for key in ('LINKEDIN_CLIENT_ID', 'LINKEDIN_CLIENT_SECRET', 'LINKEDIN_REDIRECT_URI')]
+    if any(linkedin) and (not all(linkedin) or profile.get('LINKEDIN_REDIRECT_URI') != f'https://{domain}/linkedin-oauth.html'):
+        yield 'Set both LinkedIn credentials and the matching HTTPS callback, or leave all LinkedIn settings blank.'
     frontend = services['frontend']
     build = frontend['build']
     args = build.get('args', {})

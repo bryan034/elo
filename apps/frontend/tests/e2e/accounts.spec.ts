@@ -144,3 +144,64 @@ test('signing in with an unused email moves to create account with the email fil
  expect(intents.at(-1)).toBe('register');
  await page.screenshot({path:'test-results/handoff.png',fullPage:true});
 });
+
+test('LinkedIn registration keeps consent and the callback in the initiating tab, then confirms only the name', async ({ page }) => {
+ const state = 'synthetic-linkedin-state-for-this-attempt';
+ const redirect = 'http://127.0.0.1:3000/linkedin-oauth.html';
+ const url = 'https://www.linkedin.com/oauth/v2/authorization?' + new URLSearchParams({ state, redirect_uri: redirect });
+ const account = { id: 'synthetic-linkedin', provider: 'linkedin', email: 'member@example.test',
+  name: 'Synthetic Member', email_verified: true, name_confirmation_required: true };
+ let completed = 0;
+ let attempt: { flow_id: string; attempt_id: string };
+ await page.context().route('https://www.linkedin.com/oauth/v2/authorization**', route => route.fulfill({
+  status: 302, headers: { location: redirect + '?code=synthetic-code&state=' + state },
+ }));
+ await page.route('**/api/v1/profile**', route => {
+  const path = new URL(route.request().url()).pathname;
+  if (path.endsWith('/auth-config')) return route.fulfill({ json: { ...versions, mode: 'email', linkedin_enabled: true } });
+  if (path.endsWith('/school-categories') || path.endsWith('/school-countries')) return route.fulfill({ json: [] });
+  if (path.endsWith('/auth/attempts')) {
+   const { flow_id, attempt_id } = route.request().postDataJSON();
+   attempt = { flow_id, attempt_id };
+   return route.fulfill({ json: { nonce: 'synthetic-nonce' } });
+  }
+  if (path.endsWith('/auth/linkedin/start')) {
+   expect(route.request().postDataJSON()).toEqual(attempt);
+   return route.fulfill({ json: { url, state } });
+  }
+  if (path.endsWith('/auth/complete')) {
+   expect(route.request().postDataJSON()).toEqual({ ...attempt, session_token: expect.any(String),
+    linkedin: { code: 'synthetic-code', state }, legal: { ...versions, marketing_emails: false } });
+   completed++;
+   return route.fulfill({ json: { verification_required: true, challenge_id: 'synthetic', masked_email: 'm***@example.test',
+    expires_at: new Date(Date.now() + 600000).toISOString(), resend_at: new Date(Date.now() + 60000).toISOString() } });
+  }
+  if (path.endsWith('/auth/verify-email') || path.endsWith('/auth/session')) return route.fulfill({ json: account });
+  if (path.endsWith('/auth/onboarding-name')) {
+   expect(route.request().postDataJSON()).toEqual({ name: 'My name' });
+   expect(route.request().headers()['x-elo-session']).toBeTruthy();
+   account.name = 'My name';
+   account.name_confirmation_required = false;
+   return route.fulfill({ json: { ok: true } });
+  }
+  expect(route.request().method()).toBe('GET');
+  return route.fulfill({ json: { version: 0, onboarding_complete: false, occupational_status: null, education: {} } });
+ });
+ await page.goto('/register');
+ const button = page.getByRole('button', { name: 'Continue with LinkedIn' });
+ await expect(button).toHaveCount(0);
+ await acceptLegalDocuments(page);
+ await button.click();
+ await page.getByLabel('Verification code').fill('123456');
+ await page.getByRole('button', { name: 'Verify email', exact: true }).click();
+ await expect(page).toHaveURL(/\/onboarding$/);
+ await expect(page.getByLabel('Verified email')).toHaveValue(account.email);
+ await expect(page.getByLabel('Verified email')).not.toBeEditable();
+ await expect(page.getByLabel('Display name')).toHaveValue('Synthetic Member');
+ await page.getByLabel('Display name').fill(' My name ');
+ await page.getByRole('button', { name: 'Continue', exact: true }).click();
+ await expect(page.getByRole('heading', { name: 'Where are you right now?' })).toBeVisible();
+ await page.reload();
+ await expect(page.getByRole('button', { name: 'Student', exact: true })).toBeVisible();
+ expect(completed).toBe(1);
+});
