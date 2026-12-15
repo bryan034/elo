@@ -1,0 +1,181 @@
+'use client';
+import Image from 'next/image';
+import { useRouter } from 'next/navigation';
+import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { Icon } from '@/components/ui/icon';
+import {
+ clearAllNotifications, clearNotificationSection, deleteNotification, listNotifications, markNotificationRead,
+ type AppNotification, type NotificationSection,
+} from '@/lib/api/notifications';
+import { groupNotifications, inAppPath, relativeTime, sectionIcons, sectionNames, type Stack } from './grouping';
+import '@/styles/notifications.css';
+
+const LEAVE_MS = 220;
+const byNewest = (a: AppNotification, b: AppNotification) => Date.parse(b.created_at) - Date.parse(a.created_at);
+
+function XMark() {
+ return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>;
+}
+
+function Tile({ section, count }: { section: NotificationSection; count?: number }) {
+ const icon = sectionIcons[section];
+ return <span className="notif-tile" aria-hidden="true">
+  {icon ? <Icon name={icon}/> : <Image src="/brand/pip-avatar.svg" alt="" width={42} height={42}/>}
+  {count ? <span className="notif-count">{count}</span> : null}
+ </span>;
+}
+
+type BubbleProps = {
+ item: AppNotification; count?: number; leaving: boolean; clearLabel: string;
+ onPress: () => void; onClear: () => void; showAction: boolean; onAction: () => void;
+};
+
+function Bubble({ item, count, leaving, clearLabel, onPress, onClear, showAction, onAction }: BubbleProps) {
+ const unread = !item.read_at;
+ return <div className={`notif-it${leaving ? ' is-leaving' : ''}${count ? ' is-stack' : ''}`}>
+  <div className="notif-inner">
+   <button type="button" className="notif-x" aria-label={clearLabel} onClick={onClear}><XMark/></button>
+   <div className={`notif-b${unread ? ' is-unread' : ''}`}>
+    <Tile section={item.section} count={count}/>
+    <div className="notif-text">
+     <button type="button" className="notif-main" aria-expanded={count ? false : undefined} onClick={onPress}>
+      <span className="notif-top">
+       <strong>{unread && <span className="visually-hidden">Unread: </span>}{item.title}</strong>
+       <time dateTime={item.created_at}>{relativeTime(item.created_at)}</time>
+      </span>
+      {item.body && <span className="notif-body">{item.body}</span>}
+      {count ? <span className="visually-hidden">{`, ${count} ${sectionNames[item.section]} notifications. Press to expand.`}</span> : null}
+     </button>
+     {showAction && item.action_label && <button type="button" className="notif-act" onClick={onAction}>{item.action_label}</button>}
+    </div>
+   </div>
+  </div>
+ </div>;
+}
+
+export function NotificationsPanel({ token, onClose, setUnread }: {
+ token: string; onClose: () => void; setUnread: Dispatch<SetStateAction<number>>;
+}) {
+ const router = useRouter();
+ const titleId = useId();
+ const panel = useRef<HTMLDivElement>(null);
+ const [items, setItems] = useState<AppNotification[] | null>(null);
+ const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
+ const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+ const groups = useMemo(() => groupNotifications(items ?? []), [items]);
+
+ useEffect(() => {
+  const abort = new AbortController();
+  listNotifications(token, abort.signal).then(
+   list => { if (!abort.signal.aborted) { setItems(list.items); setUnread(list.unread_count); } },
+   () => { if (!abort.signal.aborted) { setItems([]); setUnread(0); } },
+  );
+  return () => abort.abort();
+ }, [token, setUnread]);
+
+ useEffect(() => panel.current?.focus(), []);
+
+ function remove(targets: AppNotification[], call: () => Promise<void>) {
+  if (!targets.length) return;
+  const ids = new Set(targets.map(target => target.id));
+  const unread = targets.filter(target => !target.read_at).length;
+  const without = (current: ReadonlySet<string>) => new Set([...current].filter(id => !ids.has(id)));
+  setLeaving(current => new Set([...current, ...ids]));
+  setUnread(count => Math.max(0, count - unread));
+  const timer = window.setTimeout(() => {
+   setItems(current => current && current.filter(item => !ids.has(item.id)));
+   setLeaving(without);
+  }, LEAVE_MS);
+  call().catch(() => {
+   window.clearTimeout(timer);
+   setLeaving(without);
+   setItems(current => {
+    const present = new Set((current ?? []).map(item => item.id));
+    return [...(current ?? []), ...targets.filter(target => !present.has(target.id))].sort(byNewest);
+   });
+   setUnread(count => count + unread);
+  });
+ }
+
+ const removeOne = (item: AppNotification) => remove([item], () => deleteNotification(item.id, token));
+ const removeSection = (section: NotificationSection) => remove((items ?? []).filter(item => item.section === section), () => clearNotificationSection(section, token));
+ const removeAll = () => remove(items ?? [], () => clearAllNotifications(token));
+
+ function open(item: AppNotification) {
+  if (!item.read_at) {
+   setItems(current => current && current.map(entry => entry.id === item.id ? { ...entry, read_at: new Date().toISOString() } : entry));
+   setUnread(count => Math.max(0, count - 1));
+   markNotificationRead(item.id, token).catch(() => {
+    setItems(current => current && current.map(entry => entry.id === item.id ? { ...entry, read_at: null } : entry));
+    setUnread(count => count + 1);
+   });
+  }
+  const path = inAppPath(item.link);
+  onClose();
+  if (path) router.push(path);
+ }
+
+ const toggle = (key: string, on: boolean) => setExpanded(current => {
+  const next = new Set(current);
+  if (on) next.add(key); else next.delete(key);
+  return next;
+ });
+
+ function renderStack(stack: Stack) {
+  const { section } = stack;
+  const first = stack.items[0];
+  if (stack.items.length === 1) {
+   return <Bubble key={stack.key} item={first} leaving={leaving.has(first.id)} clearLabel={`Clear notification: ${first.title}`}
+    onPress={() => open(first)} onClear={() => removeOne(first)} showAction onAction={() => open(first)}/>;
+  }
+  if (!expanded.has(stack.key)) {
+   return <Bubble key={stack.key} item={first} count={stack.items.length} leaving={stack.items.every(item => leaving.has(item.id))}
+    clearLabel={`Clear all ${sectionNames[section]} notifications`} onPress={() => toggle(stack.key, true)}
+    onClear={() => removeSection(section)} showAction={false} onAction={() => open(first)}/>;
+  }
+  return <div key={stack.key} className="notif-stack">
+   <div className="notif-sech">
+    <b>{sectionNames[section]}</b>
+    <button type="button" className="notif-less" onClick={() => toggle(stack.key, false)}>Show less</button>
+    <button type="button" className="notif-round" aria-label={`Clear all ${sectionNames[section]} notifications`} onClick={() => removeSection(section)}><XMark/></button>
+   </div>
+   {stack.items.map(item => <Bubble key={item.id} item={item} leaving={leaving.has(item.id)} clearLabel={`Clear notification: ${item.title}`}
+    onPress={() => open(item)} onClear={() => removeOne(item)} showAction onAction={() => open(item)}/>)}
+  </div>;
+ }
+
+ function keys(event: React.KeyboardEvent) {
+  if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); return; }
+  if (event.key !== 'Tab') return;
+  const focusable = Array.from(panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? []);
+  if (!focusable.length) { event.preventDefault(); return; }
+  const index = focusable.indexOf(document.activeElement as HTMLElement);
+  if (index === -1 || (event.shiftKey && index === 0) || (!event.shiftKey && index === focusable.length - 1)) {
+   event.preventDefault();
+   focusable[event.shiftKey ? focusable.length - 1 : 0].focus();
+  }
+ }
+
+ const empty = items !== null && items.length === 0;
+ return <div className="notif-veil" onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+  <div ref={panel} className="notif-panel" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={keys}>
+   <div className="notif-head">
+    <h2 id={titleId}>Notifications</h2>
+    {!empty && items !== null && <button type="button" className="notif-clear" aria-label="Clear all notifications" onClick={removeAll}><XMark/><span>Clear all</span></button>}
+    <button type="button" className="notif-close" aria-label="Close notifications" onClick={onClose}><Icon name="chevron"/></button>
+   </div>
+   {items === null && <p className="visually-hidden" role="status">Loading notifications</p>}
+   {empty && <div className="notif-empty">
+    <Image src="/brand/pip-avatar.svg" alt="" width={60} height={60}/>
+    <strong>You're all caught up</strong>
+    <p>Pip will tell you here when a week is ready or someone replies.</p>
+   </div>}
+   {items !== null && !empty && <div className="notif-list">
+    {groups.map(group => <div key={group.label} className="notif-group" role="group" aria-label={group.label}>
+     <h3 className="notif-grp">{group.label}</h3>
+     {group.stacks.map(renderStack)}
+    </div>)}
+   </div>}
+  </div>
+ </div>;
+}
