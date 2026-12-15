@@ -17,12 +17,14 @@ from app.calendars.routes import load_busy, register_calendars, revoke_google
 from app.calendars.sync import background_sync, planning_intervals
 from app.planning.calendar_busy import calendar_busy
 from app.clients.decisions import DecisionsClient
+from app.clients.notifications import Notifications
 from app.schemas import Message,OperationAccepted,Workspace,Plan,PlannedRoadmap
 from app.schemas.roadmap import GeneratePlan,PlannerConfig,SaveConfig
 from app.planning.capacity import Capacity,normalized
 from app.planning.dev_sample import respond as sample_answers,sample_config
 from app.planning.chat import chat_turn
 from app.planning.goal_alignment import assessment_matches, require_goal_alignment
+from app.planning import notices
 from app.planning.generator import is_first_week_operation, stamp_generation_times, timed_generation_tasks
 from app.planning.outlines import activate_outline
 from app.planning.retired_settings import remove_retired_settings
@@ -38,15 +40,16 @@ from app.schemas.roadmap import DashboardSource
 
 ROADMAP_CONTEXT_BYTES=250000
 
-def create_app(store=None,upstream=None,model=None,clock=None):
+def create_app(store=None,upstream=None,model=None,clock=None,notifications=None):
     app=application('elo Roadmap Adviser API','ROADMAP',store=store,upstream=upstream,model=model,max_context_bytes=ROADMAP_CONTEXT_BYTES,before_purge=revoke_google)
     app.state.clock=clock or (lambda:datetime.now(timezone.utc))
     app.state.stamp_tasks=stamp_generation_times
     shared_lifespan=app.router.lifespan_context
     @asynccontextmanager
     async def lifespan(instance):
-        async with httpx.AsyncClient() as client, shared_lifespan(instance):
+        async with httpx.AsyncClient() as client, httpx.AsyncClient(trust_env=False,follow_redirects=False) as notify_client, shared_lifespan(instance):
             instance.state.decisions=DecisionsClient(client)
+            instance.state.notifications=notifications or Notifications(notify_client)
             await thread(remove_retired_settings,instance.state.store)
             instance.state.calendars=Calendars(instance.state.store)
             await thread(instance.state.calendars.remove_apple_passwords)
@@ -57,7 +60,11 @@ def create_app(store=None,upstream=None,model=None,clock=None):
             finally:
                 refresh.cancel()
                 await asyncio.gather(refresh,return_exceptions=True)
+                await instance.state.notifications.drain()
     app.router.lifespan_context=lifespan
+    async def after_operation(owner,pending,row):
+        await app.state.notifications.send(notices.after_operation(app,owner,pending,row))
+    app.state.after_operation=after_operation
     register_calendars(app)
     app.router.dependencies.append(Depends(load_busy))
     async def context(account, tolerate_unavailable=False, *, plan=None):
@@ -139,7 +146,10 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         source=await context(account,tolerate_unavailable=True,plan=planner_state(row)['active'])
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
         else:row=await resume_next_window(app,account,await resume_first_week(app,account,row,worker),worker)
-        return visible(row,await sync_saved_practice(account,row,source),account,time_zone)
+        view=visible(row,await sync_saved_practice(account,row,source),account,time_zone)
+        planner=view['planner']
+        app.state.notifications.later(notices.backlog(account['id'],planner_state(row),planner['active'],planner['active_sessions'],app.state.clock()))
+        return view
     @app.get('/api/v1/roadmaps/progress',response_model=OperationAccepted)
     async def progress(request:Request,account=Depends(authenticated)):
         row=await thread(app.state.store.progress,account['id'])

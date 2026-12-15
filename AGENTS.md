@@ -35,7 +35,7 @@ Service-to-service dependencies (through APIs only, forwarding the owner's revoc
 - Assessment → Profile/CV/Career (including interview-prep reads); Profile/CV/Career → Assessment (legacy inputs-changed acknowledgement); Roadmap → Assessment (including internal roadmap Assessment) and Profile (including confirmed practice evidence writes and bought-week spends); Dashboard → Profile/Roadmap/Assessment
 - Jobs → Profile (session and declarations); recommended ranking also reads Career (current goal) and CV (selected skills)
 - Socials → Profile (session and onboarding), Career (current goal for expert and member matching)
-- Notification → Profile (session and onboarding); services → Notification only through `POST /internal/v1/notifications` with `X-Notification-Token` (`NOTIFICATION_INTERNAL_TOKEN`), keyed by Profile account `id`
+- Notification → Profile (session and onboarding); Roadmap and Socials → Notification (best-effort, after commit) only through `POST /internal/v1/notifications` with `X-Notification-Token` (`NOTIFICATION_INTERNAL_TOKEN`), keyed by Profile account `id`
 - Full table and rationale: [service boundaries](docs/architecture/service-boundaries.md). Private `/internal/v1` routes are never exposed by the gateway.
 
 MongoDB 8.2 runs locally with one-shot `mongodb-*-init` containers that run `infrastructure/mongodb/init-*.js`. Production DB proposal is MongoDB Atlas, external to containers.

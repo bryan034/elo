@@ -71,6 +71,14 @@ class ProductionTest(unittest.TestCase):
         self.assertEqual({name: service['environment'][key] for name, service in services.items()
                           if key in service.get('environment', {})}, {'socials-service': emails})
 
+    def test_only_notification_emitters_receive_the_notification_token(self):
+        key = 'NOTIFICATION_INTERNAL_TOKEN'
+        services = render('production', **{key: 'synthetic-notification-token'})['services']
+        self.assertEqual({name for name, service in services.items() if key in service.get('environment', {})},
+                         {'notification-service', 'roadmap-service', 'socials-service'})
+        for name in ('roadmap-service', 'socials-service'):
+            self.assertEqual(services[name]['environment']['NOTIFICATION_SERVICE_URL'], 'http://notification-service:8000')
+
     def test_rejects_unsafe_or_incomplete_settings_without_echoing_values(self):
         for key, value in [('ELO_DOMAIN', 'http://localhost'), ('GOOGLE_CLIENT_ID', ''),
                            ('AUTH_MODE', 'local_test'), ('SMTP_SECURITY', 'plain'), ('OTP_HASH_SECRET', 'weak'),

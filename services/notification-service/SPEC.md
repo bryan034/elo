@@ -67,6 +67,21 @@ emit once per event rather than on every page load.
 
 Notification does not check that `account_id` exists. Emitters send only an account they already authenticated.
 
+## Emitters
+
+| Service | Event | Recipient | Section | Link | Dedupe key |
+|---|---|---|---|---|---|
+| Roadmap | First or next week planned in the background (not a revision) | Owner | `roadmap` | `/roadmap?view=week&date=<first date>` | `roadmap:week-ready:<outline id>:<week start>` |
+| Roadmap | Adviser chat reply saved by the background worker | Owner | `pip_chats` | `/roadmap?chat=1` | `roadmap:adviser-reply:<reply message id>` |
+| Roadmap | Workspace read finds missed sessions; once a week at 1, 5, 10 and 20 | Owner | `roadmap` | `/roadmap?view=backlog` | `roadmap:backlog:<outline id>:<week start>:<step>` |
+| Socials | Coffee chat requested | Expert | `network` | `/chats-socials?tab=expert` | `socials:booking-requested:<booking id>` |
+| Socials | Coffee chat accepted | Requesting member | `network` | `/chats-socials?tab=coffee#booking-<booking id>` | `socials:booking-accepted:<booking id>` |
+| Socials | New direct message | The other participant | `network` | `/chats-socials?tab=messages&thread=<connection id>` | `socials:message:<message id>` |
+
+Emitters send after the change is saved, with a 2-second timeout and no retries or redirects. A blank token sends
+nothing, and a failure is logged without personal data. Previews of replies and messages are cut to 140 characters.
+Career sends nothing: Pip helper replies are produced inside the user's own request.
+
 ## Account deletion
 
 `DELETE /internal/v1/notifications/account` needs a verified owner bearer, not finished onboarding. It erases every

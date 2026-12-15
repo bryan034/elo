@@ -5,6 +5,7 @@ from elo_shared.runtime import Problem
 from pymongo.errors import DuplicateKeyError
 
 from app.network import conflict
+from app.notifications import message_sent
 from app.schemas import Conversation, DirectMessage, MessagePage
 
 PAGE_SIZE = 40
@@ -86,12 +87,12 @@ class Messages:
             raise missing()
         target = {'_id': row['expert_id'], 'account_id': row['expert_account_id']}
         if row.get('peer'):
-            listing = self.profiles.find_one(target, {'_id': 1})
+            listing = self.profiles.find_one(target, {'name': 1})
         else:
-            listing = self.experts.find_one({**target, 'active': True}, {'_id': 1})
+            listing = self.experts.find_one({**target, 'active': True}, {'name': 1})
         if not listing:
             raise missing()
-        return row, 'expert' if row['expert_account_id'] == account_id else 'member'
+        return {**row, 'listing_name': listing.get('name')}, 'expert' if row['expert_account_id'] == account_id else 'member'
 
     def page(self, participant, before):
         row, viewer = participant
@@ -102,7 +103,7 @@ class Messages:
         return MessagePage(messages=[message_view(item, viewer) for item in reversed(messages[:PAGE_SIZE])],
                            more=len(messages) > PAGE_SIZE)
 
-    def send(self, participant, command):
+    def send(self, participant, command, notify=None):
         row, viewer = participant
         key = {'channel': channel(row), 'sender': viewer, 'mutation_id': str(command.mutation_id)}
         existing = self.messages.find_one(key)
@@ -117,6 +118,9 @@ class Messages:
                        'introduction': pending, 'read': False}
             try:
                 self.messages.insert_one(message)
+                if notify:
+                    sender = row['member_name'] if viewer == 'member' else row['listing_name'] or 'Your contact'
+                    notify(message_sent(row, viewer, sender, message))
                 return message_view(message, viewer)
             except DuplicateKeyError:
                 existing = self.messages.find_one(key)
