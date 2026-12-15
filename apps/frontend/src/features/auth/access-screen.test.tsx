@@ -6,6 +6,7 @@ import { AccessScreen, EntryPage } from './access-screen';
 const access = vi.hoisted(()=>({
  mode: 'email', googleEnabled: false, verification: null, account: null, profile: null,
  loading: false, configError: '', loadError: '', logoutError: '',
+ legalVersions: { terms_version: '2026-12-15-beta', privacy_version: '2026-12-15-beta' },
  beginAccess: vi.fn(), completeAccess: vi.fn(), cancelAccess: vi.fn(),
  reload: vi.fn(), signOut: vi.fn(), retryLogout: vi.fn(),
 }));
@@ -27,6 +28,15 @@ async function signIn() {
  await waitFor(()=>expect(screen.getByRole('button',{name:/^Sign in/})).toBeEnabled());
  fireEvent.click(screen.getByRole('button',{name:/^Sign in/}));
 }
+
+function acceptDocuments() {
+ for (const [title, box] of [['Terms of Service', /13 or older/], ['Privacy Policy', /I have read the Privacy Policy/]] as const) {
+  fireEvent.click(screen.getByRole('button',{name:title}));
+  fireEvent.click(screen.getByRole('button',{name:'Done'}));
+  fireEvent.click(screen.getByRole('checkbox',{name:box}));
+ }
+}
+const versions = { terms_version: '2026-12-15-beta', privacy_version: '2026-12-15-beta' };
 
 test('an unknown email moves to create account and carries the email across',async()=>{
  access.completeAccess.mockRejectedValue(new ApiError('No account was found for this email address. Create a new account to get started.',404));
@@ -64,6 +74,7 @@ test('an email that is already registered offers sign-in with the email kept',as
  render(<AccessScreen intent="register"/>);
  fireEvent.change(screen.getByLabelText('Email address'),{target:{value:'synthetic@example.test'}});
  fireEvent.change(screen.getByLabelText('Password'),{target:{value:'Test123!'}});
+ acceptDocuments();
  await waitFor(()=>expect(screen.getByRole('button',{name:/^Create account/})).toBeEnabled());
  fireEvent.click(screen.getByRole('button',{name:/^Create account/}));
  const link=within(await screen.findByRole('alert')).getByRole('link',{name:'Sign in instead'});
@@ -82,6 +93,7 @@ test('registration blocks a password until every rule is met',async()=>{
  access.completeAccess.mockResolvedValue(false);
  render(<AccessScreen intent="register"/>);
  fireEvent.change(screen.getByLabelText('Email address'),{target:{value:'synthetic@example.test'}});
+ acceptDocuments();
  const password=screen.getByLabelText('Password');
  expect(password).toHaveAttribute('minlength','8');
  expect(password).toHaveAttribute('maxlength','128');
@@ -94,7 +106,7 @@ test('registration blocks a password until every rule is met',async()=>{
  for (const rule of ['At least 8 characters','1 capital letter','1 special character']) expect(screen.getByText(rule)).toHaveClass('met');
  await waitFor(()=>expect(screen.getByRole('button',{name:/^Create account/})).toBeEnabled());
  fireEvent.click(screen.getByRole('button',{name:/^Create account/}));
- await waitFor(()=>expect(access.completeAccess).toHaveBeenCalledWith({name:'',email:'synthetic@example.test',password:'Test123!'}));
+ await waitFor(()=>expect(access.completeAccess).toHaveBeenCalledWith({name:'',email:'synthetic@example.test',password:'Test123!',legal:{...versions,marketing_emails:false}}));
 });
 
 test('the header offers the other way in instead of repeating the page’s own action',()=>{
@@ -124,4 +136,40 @@ test('the sign-in card shows a waving Pip and the register card does not',()=>{
  navigation.pathname='/register';
  const register=render(<AccessScreen intent="register"/>);
  expect(register.container.querySelector('.access-card-pip')).toBeNull();
+});
+
+test('registration stays blocked until both documents are opened and ticked, then sends what was chosen',async()=>{
+ navigation.pathname='/register';
+ access.completeAccess.mockResolvedValue(false);
+ render(<AccessScreen intent="register"/>);
+ fireEvent.change(screen.getByLabelText('Email address'),{target:{value:'synthetic@example.test'}});
+ fireEvent.change(screen.getByLabelText('Password'),{target:{value:'Test123!'}});
+ const create=screen.getByRole('button',{name:/^Create account/});
+ const terms=screen.getByRole('checkbox',{name:/13 or older/});
+ const privacy=screen.getByRole('checkbox',{name:/I have read the Privacy Policy/});
+ await waitFor(()=>expect(access.beginAccess).toHaveBeenCalled());
+ expect(create).toBeDisabled();
+ expect(terms).toBeDisabled();
+ expect(privacy).toBeDisabled();
+ fireEvent.click(screen.getByRole('button',{name:'Terms of Service'}));
+ fireEvent.click(screen.getByRole('button',{name:'Done'}));
+ expect(terms).toBeEnabled();
+ expect(terms).not.toBeChecked();
+ expect(privacy).toBeDisabled();
+ fireEvent.click(terms);
+ expect(create).toBeDisabled();
+ fireEvent.click(screen.getByRole('button',{name:'Privacy Policy'}));
+ fireEvent.click(screen.getByRole('button',{name:'Done'}));
+ fireEvent.click(privacy);
+ fireEvent.click(screen.getByRole('checkbox',{name:/news and offers/}));
+ await waitFor(()=>expect(create).toBeEnabled());
+ fireEvent.click(create);
+ await waitFor(()=>expect(access.completeAccess).toHaveBeenCalledWith({name:'',email:'synthetic@example.test',password:'Test123!',legal:{...versions,marketing_emails:true}}));
+});
+
+test('sign-in shows no consent boxes and sends no acceptance',async()=>{
+ access.completeAccess.mockResolvedValue(true);
+ await signIn();
+ expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+ await waitFor(()=>expect(access.completeAccess).toHaveBeenCalledWith({email:'new@example.test',password:'Test1234'}));
 });

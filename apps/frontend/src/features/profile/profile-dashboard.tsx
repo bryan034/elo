@@ -9,6 +9,7 @@ import { PlanUsage } from './plan-usage';
 import { statuses, studyYearLabel } from './types';
 import { ProfileForm } from './profile-form';
 import '@/styles/settings.css';
+import { LEGAL_CONTACT } from '@/features/legal/documents';
 
 function NameLines({ name }: { name: string }) {
  const words = name.trim().split(/\s+/);
@@ -89,7 +90,7 @@ export function ProfileDashboard({ openBuyWeek = false, checkoutReturn = false }
       </Link>
       {token && <ExpertTile key={token} token={token} />}
     </nav>
-    <p className="profile-footnote">Account deletion and data export are not available yet.</p>
+    <p className="profile-footnote">To delete your account or get a copy of your data, email <a className="text-link" href={`mailto:${LEGAL_CONTACT}`}>{LEGAL_CONTACT}</a> from your account’s email address. We finish within 30 days.</p>
     {developmentToolsEnabled && <section className="profile-development" aria-label="Development tools"><div><span className="chip">Development</span><h3>Walk through the welcome experience.</h3><p>Preview every question again. Preview answers won’t change your saved profile.</p></div><Link className="btn ghost" href="/onboarding/preview">Preview onboarding</Link></section>}
   </section>;
 }

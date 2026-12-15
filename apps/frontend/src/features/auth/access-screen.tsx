@@ -6,8 +6,10 @@ import { JourneyVisual } from '@/components/ui/journey-visual';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useProfile } from '@/features/profile/profile-provider';
+import { LegalConsent, NO_CONSENT } from '@/features/legal/legal-consent';
 import { ApiError, profileApi } from '@/lib/api/profile';
 import { GoogleSignIn } from '@/lib/auth/google-sign-in';
+import type { LegalChoice } from '@/lib/api/legal';
 import { errorText } from '@/lib/errors';
 import { meetsPasswordRules, PasswordRules } from './password-rules';
 let pendingEmail: { email: string; destination: string; expires: number } | null = null;
@@ -39,10 +41,14 @@ export function EntryPage() {
  return <AccessFrame entry><AccessStatus/>{session.loading ? <p role="status">Checking account access…</p> : session.account ? <><p role="status">{session.loadError || 'Opening your workspace…'}</p>{session.loadError && <button className="btn ghost" onClick={session.reload}>Retry profile</button>}<button className="btn ghost" onClick={session.signOut}>Sign out</button></> : <div className="access-actions"><Link href="/register" className="btn pri">Create account</Link><Link href="/login" className="btn ghost">Sign in</Link></div>}</AccessFrame>;
 }
 export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
- const { mode, googleEnabled, verification, account, profile, loading, configError, loadError, beginAccess, completeAccess, cancelAccess, reload, signOut } = useProfile();
+ const { mode, googleEnabled, legalVersions, verification, account, profile, loading, configError, loadError, beginAccess, completeAccess, cancelAccess, reload, signOut } = useProfile();
  const router = useRouter(); const pathname=usePathname(); const accessPath=intent==='login'?'/login':'/register'; const [nonce, setNonce] = useState(''); const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
  const [accounts, setAccounts] = useState<{ id: string; name: string; email: string }[]>([]); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [revision, setRevision] = useState(0); const locked = useRef(false);
  const [newHere, setNewHere] = useState<'email' | 'google' | null>(null); const [accountExists, setAccountExists] = useState(false); const passwordInput = useRef<HTMLInputElement>(null);
+ const [consent, setConsent] = useState(NO_CONSENT); const [marketing, setMarketing] = useState(false);
+ const consented = consent.terms && consent.privacy && !!legalVersions;
+ const legal = useRef<LegalChoice>(undefined);
+ legal.current = intent === 'register' && consented ? { ...legalVersions, marketing_emails: marketing } : undefined;
  useEffect(() => {
   if (pathname!==accessPath) return;
   const handoff = pendingEmail;
@@ -63,7 +69,7 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
  useEffect(() => { if (pathname===accessPath && account && profile && !loading) router.replace(profile.onboarding_complete ? '/dashboard' : '/onboarding'); }, [account, profile, loading, pathname, accessPath, router]);
  const finish = useCallback(async (credential?: string) => {
   if (locked.current) return; locked.current = true; setBusy(true); setError(''); setAccountExists(false);
-  const send = () => completeAccess(credential ? { credential } : { ...(intent === 'register' ? { name } : {}), email, password });
+  const send = () => completeAccess({ ...(credential ? { credential } : { ...(intent === 'register' ? { name } : {}), email, password }), ...(legal.current ? { legal: legal.current } : {}) });
   try {
    try { await send(); }
    catch (e) {
@@ -94,9 +100,9 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
  {process.env.NEXT_PUBLIC_ELO_PRODUCTION !== '1' && mode === 'local_test' && intent === 'login' && accounts.length > 0 && <><label htmlFor="local-account">Choose your development account (optional)</label><select id="local-account" value="" disabled={busy} onChange={e => { const choice=accounts.find(a=>a.id===e.target.value); if(choice) setEmail(choice.email); }}><option value="">Prefill an email</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.name} · {a.email}</option>)}</select></>}
  <label htmlFor="account-email">Email address</label><input id="account-email" type="email" autoComplete="email" maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} required disabled={busy}/>
  <label htmlFor="account-password">Password</label><input ref={passwordInput} id="account-password" type="password" autoComplete={intent === 'register' ? 'new-password' : 'current-password'} minLength={8} maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} required disabled={busy}/>
- {intent === 'register' && <><p className="small">We’ll email you a verification code. Your password needs:</p><PasswordRules password={password}/></>}
+ {intent === 'register' && <><p className="small">We’ll email you a verification code. Your password needs:</p><PasswordRules password={password}/><LegalConsent value={consent} onChange={setConsent} marketing={{ checked: marketing, onChange: setMarketing }} disabled={busy}/></>}
  {error && <div role="alert"><p className="error">{error}</p>{accountExists && <Link className="text-link small" href="/login" onClick={() => { pendingEmail = { email, destination: '/login', expires: Date.now() + 60_000 }; cancelAccess(); }}>Sign in instead</Link>}{!nonce && <button type="button" className="btn ghost sm" onClick={() => setRevision(n => n + 1)}>Try again</button>}</div>}
- <button className="btn pri" disabled={busy || !nonce || !email || password.length < 8 || (intent === 'register' && !meetsPasswordRules(password))}>{busy ? 'Please wait…' : intent === 'register' ? 'Create account' : 'Sign in'}</button></form>
+ <button className="btn pri" disabled={busy || !nonce || !email || password.length < 8 || (intent === 'register' && (!meetsPasswordRules(password) || !consented))}>{busy ? 'Please wait…' : intent === 'register' ? 'Create account' : 'Sign in'}</button></form>
  {googleEnabled && nonce && <div className="access-google"><p className="small">Or continue with Google</p><GoogleSignIn key={nonce} nonce={nonce} onCredential={credential => { void finish(credential); }}/></div>}
  {intent === 'login' && <Link className="text-link small" href="/forgot-password">Forgot password?</Link>}
  {busy && <p role="status">Finishing account access…</p>}

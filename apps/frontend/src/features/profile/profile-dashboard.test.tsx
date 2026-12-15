@@ -205,3 +205,10 @@ test('a Premium account manages billing and loads no Free usage', () => {
   expect(screen.queryByRole('region', { name: 'This month' })).not.toBeInTheDocument();
   expect(usageReads()).toHaveLength(0);
 });
+
+test('tells the user how to request deletion or a copy of their data', () => {
+  render(<ProfileDashboard />);
+  const link = screen.getByRole('link', { name: 'elosupportsg@gmail.com' });
+  expect(link).toHaveAttribute('href', 'mailto:elosupportsg@gmail.com');
+  expect(link.parentElement).toHaveTextContent('To delete your account or get a copy of your data, email elosupportsg@gmail.com from your account’s email address. We finish within 30 days.');
+});
