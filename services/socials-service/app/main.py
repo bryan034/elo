@@ -7,7 +7,7 @@ from uuid import UUID
 
 import httpx
 from elo_shared.runtime import BodyLimit, ErrorView, Problem, Upstream, authenticated, session_owner
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pymongo import MongoClient
@@ -16,6 +16,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.bookings import Socials
 from app.listings import require_accepting
+from app.notifications import Notifications
 from app.schemas import (
     Access, AccessUpdate, ApplicationDecision, ApplicationMutation, ApplicationQueueItem, ApplicationSummary,
     ApplicationView, Availability, Booking, Bookmark, ChangeConnection, Connection, DecideApplication, DecideChat,
@@ -80,6 +81,11 @@ def reviewer(request: Request, account: Account):
         raise Problem('Reviewer access is required.', 403, 'reviewer_required')
 
 
+def notifier(request, background):
+    """Queue each notice to send after the response, so a slow or failed send never affects the saved change."""
+    return lambda notice: background.add_task(request.app.state.notifications.send, notice)
+
+
 async def recovery(store: Socials, stop: asyncio.Event):
     while not stop.is_set():
         try:
@@ -92,7 +98,7 @@ async def recovery(store: Socials, stop: asyncio.Event):
             pass
 
 
-def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None, recover=True):
+def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None, recover=True, notifications=None):
     @asynccontextmanager
     async def lifespan(application):
         mongo = None
@@ -108,6 +114,7 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
                 application.state.socials = active_store
                 application.state.upstream = upstream or Upstream(http)
                 application.state.work_email = work_email or WorkEmailClient(http)
+                application.state.notifications = notifications or Notifications(http)
                 application.state.operators = frozenset(
                     operator_ids if operator_ids is not None else
                     (value.strip() for value in os.getenv('SOCIALS_OPERATOR_ACCOUNT_IDS', '').split(',') if value.strip())
@@ -254,8 +261,9 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
         return socials.messages.page(socials.participant(account, connection_id), before)
 
     @app.post(f'{CONVERSATIONS}/{{connection_id}}/messages', response_model=DirectMessage, responses=NETWORK_ERRORS)
-    def send_message(connection_id: UUID, command: SendMessage, account: Account, socials: Store):
-        return socials.messages.send(socials.participant(account, connection_id), command)
+    def send_message(connection_id: UUID, command: SendMessage, request: Request, background: BackgroundTasks,
+                     account: Account, socials: Store):
+        return socials.messages.send(socials.participant(account, connection_id), command, notifier(request, background))
 
     @app.post(f'{CONVERSATIONS}/{{connection_id}}/read', response_model=ReadReceipt, responses=NETWORK_ERRORS)
     def read_messages(connection_id: UUID, command: ReadMessages, account: Account, socials: Store):
@@ -266,16 +274,17 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
         return socials.slots(account, expert_id)
 
     @app.post(f'{PREFIX}/bookings', response_model=Booking, responses=NETWORK_ERRORS)
-    def request_chat(command: RequestChat, account: Account, socials: Store):
-        return socials.request_chat(account, command)
+    def request_chat(command: RequestChat, request: Request, background: BackgroundTasks, account: Account, socials: Store):
+        return socials.request_chat(account, command, notifier(request, background))
 
     @app.get(f'{PREFIX}/expert/requests', response_model=list[Booking])
     def expert_requests(account: Account, socials: Store):
         return socials.assigned(account['id'])
 
     @app.post(f'{PREFIX}/bookings/{{booking_id}}/decision', response_model=Booking)
-    def decide_chat(booking_id: UUID, command: DecideChat, account: Account, socials: Store):
-        return socials.decision(account['id'], str(booking_id), command)
+    def decide_chat(booking_id: UUID, command: DecideChat, request: Request, background: BackgroundTasks,
+                    account: Account, socials: Store):
+        return socials.decision(account['id'], str(booking_id), command, notifier(request, background))
 
     @app.post(f'{PREFIX}/bookings/{{booking_id}}/reports', response_model=ReportReceipt)
     def submit_report(booking_id: UUID, command: ReportCreate, account: Account, socials: Store):

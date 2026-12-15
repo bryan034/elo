@@ -2,7 +2,7 @@
 
 Stores in-app notifications for the bell. Each notification belongs to one Profile account and links to a page in
 elo. The browser lists, reads and clears its own notifications. Other services create them through a private,
-token-guarded route. Status: Live (v1). No service sends notifications yet.
+token-guarded route. Status: Live (v1). Roadmap and Socials send notifications; see the [specification](SPEC.md#emitters).
 
 ## Read and manage notifications
 
