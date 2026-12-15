@@ -1,9 +1,9 @@
 import os
 from base64 import urlsafe_b64encode
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from hashlib import sha256
 from secrets import compare_digest
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode, urlsplit, urlunsplit
 
 import httpx
 import jwt
@@ -39,6 +39,18 @@ def linkedin_settings(environment):
         or uri.path != '/linkedin-oauth.html' or (uri.scheme != 'https' and not local)):
         raise RuntimeError('LINKEDIN_REDIRECT_URI must be the HTTPS elo origin followed by /linkedin-oauth.html.')
     return LinkedInSettings(client_id, secret, redirect)
+
+
+LOOPBACK = ('127.0.0.1', 'localhost')
+
+
+def for_browser_host(settings, environment, host):
+    uri = urlsplit(settings.redirect_uri)
+    browser = urlsplit('//' + (host or '')).hostname
+    if environment != 'development' or uri.hostname not in LOOPBACK or browser not in LOOPBACK or browser == uri.hostname:
+        return settings
+    port = f':{uri.port}' if uri.port else ''
+    return replace(settings, redirect_uri=urlunsplit((uri.scheme, browser + port, uri.path, '', '')))
 
 
 def verify_linkedin(code, settings):

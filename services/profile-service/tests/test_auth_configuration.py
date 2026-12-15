@@ -104,13 +104,13 @@ def test_gmail_transport_uses_tls_and_sends_to_registered_address(monkeypatch):
         assert [call[0] for call in smtp.method_calls] == ['starttls', 'login', 'send_message']
 
 
-def test_default_authentication_is_email_and_ignores_unused_google_credentials(monkeypatch):
+def test_default_authentication_is_email_and_offers_google_when_a_client_id_is_set(monkeypatch):
     production(monkeypatch)
     monkeypatch.delenv('AUTH_MODE', raising=False)
     monkeypatch.setenv('GOOGLE_CLIENT_ID', 'unused-synthetic-client.apps.googleusercontent.com')
     settings = auth_settings()
     assert settings.mode == 'email'
-    assert settings.google_client_id == ''
+    assert settings.google_client_id == 'unused-synthetic-client.apps.googleusercontent.com'
 
 
 def test_reset_email_uses_reset_subject_and_never_exposes_smtp_failure_details(monkeypatch):
@@ -155,3 +155,14 @@ def test_email_delivery_errors_give_specific_safe_recovery_guidance(monkeypatch,
     assert expected in error.value.detail
     assert 'synthetic-private' not in error.value.detail
     assert 'recipient@example.test' not in error.value.detail
+
+
+def test_development_linkedin_redirect_follows_the_loopback_host_the_browser_uses():
+    from app.core.linkedin import LinkedInSettings, for_browser_host
+    settings = LinkedInSettings('client', 'secret', 'http://127.0.0.1:8080/linkedin-oauth.html')
+    assert for_browser_host(settings, 'development', 'localhost:8080').redirect_uri == 'http://localhost:8080/linkedin-oauth.html'
+    assert for_browser_host(settings, 'development', '127.0.0.1:8080') is settings
+    assert for_browser_host(settings, 'development', 'evil.test') is settings
+    assert for_browser_host(settings, 'production', 'localhost:8080') is settings
+    remote = LinkedInSettings('client', 'secret', 'https://elo.example.test/linkedin-oauth.html')
+    assert for_browser_host(remote, 'development', 'localhost:8080') is remote

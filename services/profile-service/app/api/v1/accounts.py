@@ -48,7 +48,7 @@ def begin(data: Begin, request: Request, accounts=Depends(repo)):
 
 @router.post('/linkedin/start', response_model=LinkedInStart)
 def start_linkedin(data: Attempt, request: Request, accounts=Depends(repo)):
-    return accounts.start_linkedin(data, request.app.state.auth_settings)
+    return accounts.start_linkedin(data, request.app.state.auth_settings, request.headers.get('host'))
 
 
 @router.post('/onboarding-name', response_model=Done)

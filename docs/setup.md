@@ -105,8 +105,10 @@ authentication failures now report that the mail server rejected its credentials
 Other errors distinguish connection, TLS, sender and recipient rejection without
 exposing provider responses or credentials. Form details remain available for retry.
 
-Google sign-in is disabled for the current local setup. Users register with their
-email address and a elo password, then verify the email with an OTP.
+Google sign-in is optional in `email` and `google` modes. It appears when
+`GOOGLE_CLIENT_ID` is set in the private `.env` (rebuild the frontend and recreate
+`profile-service` after changing it). Otherwise users register with their email
+address and a elo password, then verify the email with an OTP.
 
 LinkedIn sign-in is optional in `email` and `google` modes. Create a LinkedIn
 developer app with the **Sign In with LinkedIn using OpenID Connect** product,
@@ -114,7 +116,9 @@ register the redirect URL `http://127.0.0.1:8080/linkedin-oauth.html`, then set
 `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` and
 `LINKEDIN_REDIRECT_URI=http://127.0.0.1:8080/linkedin-oauth.html` together in the
 private `.env` and recreate `profile-service`. Plain HTTP is accepted only with
-`APP_ENV=development` on `127.0.0.1` or `localhost`. Google and LinkedIn sign-ups
+`APP_ENV=development` on `127.0.0.1` or `localhost`. In development, `127.0.0.1` and `localhost` both work when your LinkedIn app
+registers both redirect URLs. Any other origin must match `LINKEDIN_REDIRECT_URI` exactly;
+otherwise the button says which origin to use. Google and LinkedIn sign-ups
 use only the verified email and name: new accounts confirm an editable display
 name, then continue with the usual onboarding.
 
