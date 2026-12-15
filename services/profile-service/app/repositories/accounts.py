@@ -7,6 +7,7 @@ from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 from app.domain.billing import effective_account_type, premium_acc_access, week_token_balance
 from app.domain.legal import acceptance, acceptance_required, is_current
+from app.core.linkedin import verify_linkedin
 from app.core.mail import normalize_email
 from app.core.passwords import PASSWORD_RULES, hasher, meets_password_rules, password_matches
 from app.core.security import digest, keyed, now
@@ -66,11 +67,43 @@ class AccountRepository:
             raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
         return flow
 
+    def start_linkedin(self, data, settings):
+        if not settings.linkedin:
+            raise HTTPException(404, 'LinkedIn sign-in is disabled.')
+        flow = self.attempt(data, settings)
+        state = token_urlsafe(32)
+        result = self.flows.update_one(
+            {'_id': flow['_id'], 'attempt': flow['attempt'], 'status': 'pending', 'fingerprint': {'$exists': False}},
+            {'$set': {'linkedin_state': digest(state)}})
+        if not result.modified_count:
+            raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
+        return {'url': settings.linkedin.authorization_url(state), 'state': state}
+
+    def linkedin_claims(self, callback, flow, settings):
+        if not settings.linkedin:
+            raise HTTPException(401, 'LinkedIn sign-in is disabled.')
+        pending = self.flows.update_one(
+            {'_id': flow['_id'], 'attempt': flow['attempt'], 'status': 'pending', 'fingerprint': {'$exists': False},
+             'linkedin_state': digest(callback.state), 'attempt_expires_at': {'$gt': now()}},
+            {'$unset': {'linkedin_state': ''}})
+        if not pending.modified_count:
+            raise HTTPException(409, 'That LinkedIn attempt has expired. Start again.')
+        return verify_linkedin(callback.code, settings.linkedin)
+
+    def confirm_name(self, account, name):
+        result = self.accounts.update_one(
+            {'id': account['id'], 'provider': {'$in': ['google', 'linkedin']}, 'name_confirmation_required': True},
+            {'$set': {'name': name}, '$unset': {'name_confirmation_required': ''}})
+        if not result.matched_count and not self.accounts.find_one(
+                {'id': account['id'], 'provider': {'$in': ['google', 'linkedin']}, 'name': name}):
+            raise HTTPException(409, 'Your name was already saved. Reload to see it.')
+
     def finish(self, data, settings, verify, source):
         flow = self.attempt(data, settings)
         consent = data.legal if flow['intent'] == 'register' else None
         fingerprint = keyed(settings.otp_secret, flow['intent'], data.name, data.email, data.password,
                             data.credential, digest(data.session_token),
+                            *((data.linkedin.model_dump(),) if data.linkedin else ()),
                             *((consent.terms_version, consent.privacy_version, consent.marketing_emails) if consent else ()))
         if flow.get('fingerprint'):
             if flow['fingerprint'] != fingerprint:
@@ -101,19 +134,32 @@ class AccountRepository:
     def authenticate(self, data, flow, settings, verify, source):
         if flow['intent'] == 'register' and not (data.legal and is_current(data.legal.terms_version, data.legal.privacy_version)):
             raise HTTPException(422, CONSENT_REQUIRED)
-        google = data.credential is not None
-        if google:
-            if settings.mode != 'google' or data.email is not None or data.password is not None:
-                raise HTTPException(401, 'Google sign-in didn’t work. Try again.')
-            claims = verify(data.credential, settings.google_client_id, flow['nonce'])
+        federated = data.credential is not None or data.linkedin is not None
+        if federated:
+            if data.email is not None or data.password is not None or data.name is not None:
+                raise HTTPException(422, 'Choose one sign-in method.')
+            if data.linkedin:
+                if data.credential is not None:
+                    raise HTTPException(422, 'Choose one sign-in method.')
+                claims = self.linkedin_claims(data.linkedin, flow, settings)
+                provider = 'linkedin'
+            else:
+                if settings.mode != 'google':
+                    raise HTTPException(401, 'Google sign-in didn’t work. Try again.')
+                claims = verify(data.credential, settings.google_client_id, flow['nonce'])
+                provider = 'google'
+            subject = claims.get('sub')
+            if not isinstance(subject, str) or not subject.strip() or len(subject) > 255 or not subject.isprintable():
+                raise HTTPException(401, 'We couldn’t verify your account. Try again.')
             try:
-                email = normalize_email(claims.get('email'))
+                if claims.get('email_verified') is not True or not isinstance(claims.get('email'), str):
+                    raise ValueError
+                email = normalize_email(claims['email'])
             except ValueError as exc:
-                raise HTTPException(401, 'Your Google account needs a verified email. Verify it with Google, or sign up with email.') from exc
-            if claims.get('email_verified') is not True:
-                raise HTTPException(401, 'Your Google account needs a verified email. Verify it with Google, or sign up with email.')
-            identity, provider = 'google:' + claims['sub'], 'google'
-            name = str(claims.get('name') or email.split('@')[0])[:80]
+                raise HTTPException(401, 'Your account needs a verified email. Verify it with your provider, or sign up with email.') from exc
+            identity = provider + ':' + subject
+            supplied = claims.get('name')
+            name = (supplied.strip() if isinstance(supplied, str) and supplied.isprintable() else '')[:80] or email.split('@')[0]
         else:
             if not data.email or not data.password:
                 raise HTTPException(422, 'Enter your email address and password.')
@@ -127,12 +173,12 @@ class AccountRepository:
                 self.verification.limit(settings.otp_secret, 'registration-source', source, 100)
                 self.verification.limit(settings.otp_secret, 'registration-account-source', [identity, source], 10)
         account = self.accounts.find_one({'identity': identity})
-        if google and account and not account.get('email'):
+        if provider == 'google' and account and not account.get('email'):
             self.accounts.update_one({'id': account['id'], 'email': {'$exists': False}},
                                      {'$set': {'email': email, 'email_verified': False}})
             account = self.accounts.find_one({'id': account['id']})
         if flow['intent'] == 'login':
-            if google:
+            if federated:
                 if not account:
                     raise HTTPException(404, 'We couldn’t find an account with that email. Create one to get started.')
                 return account, False, None, False
@@ -146,17 +192,21 @@ class AccountRepository:
             step_up = account.get('email_verified') and self.verification.password_needs_mailbox(buckets[0])
             return account, False, None, step_up
         if account:
-            if google and not account.get('email_verified') and account.get('created_by') == digest(data.attempt_id):
+            if federated and not account.get('email_verified') and account.get('created_by') == digest(data.attempt_id):
                 return account, False, None, False
-            if google or not self.reclaimable_reservation(account):
+            if federated:
+                raise HTTPException(409, 'An account already exists. Sign in with the same provider instead.')
+            if not self.reclaimable_reservation(account):
                 raise HTTPException(409, 'An account already exists for this email address. Sign in or use Forgot password.')
         identifier = str(uuid4())
         candidate = {'id': identifier, 'identity': identity, 'provider': provider, 'email': email,
-                     'name': name, 'owner': identity if google else provider + ':' + identifier,
+                     'name': name, 'owner': identity if federated else provider + ':' + identifier,
                      'created_at': now(), 'created_by': digest(data.attempt_id), 'email_verified': False,
                      'account_type': 'free', 'marketing_emails': data.legal.marketing_emails,
                      'legal': acceptance(data.legal.terms_version, data.legal.privacy_version, now())}
-        if not google:
+        if federated:
+            candidate['name_confirmation_required'] = True
+        else:
             candidate['password_hash'] = hasher.hash(data.password)
         return candidate, True, account['id'] if account else None, False
 
@@ -264,6 +314,8 @@ class AccountRepository:
         account = self.accounts.find_one({'id': session['account_id'], 'email_verified': True})
         if not account:
             raise HTTPException(401, 'Verify your email and sign in again.')
+        if settings and account['provider'] == 'linkedin' and not settings.linkedin:
+            raise HTTPException(401, 'LinkedIn sign-in is disabled.')
         if session.get('credential_hash') != account.get('password_hash'):
             raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
         account = PremiumInviteRepository(self.accounts).claim(account)

@@ -45,7 +45,7 @@ def begin(client, intent='register', flow=None, generation=1):
 
 
 def complete(client, attempt, **fields):
-    if 'credential' not in fields:
+    if 'credential' not in fields and 'linkedin' not in fields:
         selected = fields.pop('account_id', None)
         account = client.app.state.accounts.accounts.find_one({'id': selected}) if selected else None
         fields.setdefault('email', account['email'] if account else uuid4().hex + '@example.test')
@@ -223,7 +223,9 @@ def test_google_verified_registration_existing_identity_and_name_changes(setup):
         response, body = complete(client, attempt, credential='google-credential')
     assert response.status_code == 200
     user = response.json()
+    assert user['name_confirmation_required'] and user['name'] == 'Synthetic Google'
     headers = {'Authorization': 'Bearer ' + body['session_token']}
+    assert client.post(BASE + '/auth/onboarding-name', json={'name': 'Chosen name'}, headers=headers).status_code == 200
     client.patch(BASE, headers=headers, json={'expected_version': 0, 'occupational_status': 'employed'})
     existing = begin(client)
     with patch('app.core.auth.id_token.verify_oauth2_token', return_value=claims(existing, name='Changed name', email='changed@example.test')):
@@ -232,6 +234,8 @@ def test_google_verified_registration_existing_identity_and_name_changes(setup):
     with patch('app.core.auth.id_token.verify_oauth2_token', return_value=claims(login, name='Changed', email='another@example.test')):
         signed_in, body = complete(client, login, credential='verified')
     assert signed_in.json()['id'] == user['id']
+    assert signed_in.json()['name'] == 'Chosen name' and not signed_in.json()['name_confirmation_required']
+    assert signed_in.json()['email'] == user['email']
     assert client.get(BASE, headers={'Authorization': 'Bearer ' + body['session_token']}).json()['version'] == 1
     assert repo.accounts.count_documents({}) == 1
 
@@ -930,3 +934,81 @@ def test_legacy_account_signs_in_then_accepts_the_current_documents(setup):
     assert accepted.status_code == 200, accepted.text
     assert client.post(BASE + '/legal/acceptance', headers=headers, json=current).json()['accepted_at'][:19] == accepted.json()['accepted_at'][:19]
     assert client.get(BASE + '/auth/session', headers=headers).json()['legal_acceptance_required'] is False
+
+
+def enable_linkedin(client):
+    from dataclasses import replace
+    from app.core.linkedin import LinkedInSettings
+    settings = LinkedInSettings('client', 'server-secret', 'https://elo.example.test/linkedin-oauth.html')
+    client.app.state.auth_settings = replace(client.app.state.auth_settings, mode='google', google_client_id='test-client',
+                                             linkedin=settings)
+
+
+def start_linkedin(client, attempt):
+    response = client.post(BASE + '/auth/linkedin/start', json={k: attempt[k] for k in ('flow_id', 'attempt_id')})
+    assert response.status_code == 200 and 'server-secret' not in response.text
+    return {'state': response.json()['state'], 'code': 'synthetic-auth-code'}
+
+
+def test_linkedin_state_is_attempt_bound_replaced_consumed_and_cancelled(setup):
+    client, repo = setup
+    disabled = begin(client)
+    assert client.post(BASE + '/auth/linkedin/start', json={k: disabled[k] for k in ('flow_id', 'attempt_id')}).status_code == 404
+    enable_linkedin(client)
+    assert client.get(BASE + '/auth-config').json()['linkedin_enabled'] is True
+    attempt, other = begin(client), begin(client)
+    old = start_linkedin(client, attempt)
+    callback = start_linkedin(client, attempt)
+    with patch('app.repositories.accounts.verify_linkedin', return_value=claims(attempt, email_verified=False)) as verify:
+        assert complete(client, other, linkedin=callback)[0].status_code == 409
+        assert complete(client, attempt, linkedin=old)[0].status_code == 409
+        assert complete(client, attempt, linkedin=callback, legal=None)[0].status_code == 422
+        assert complete(client, attempt, linkedin=callback, credential='other')[0].status_code == 422
+        assert complete(client, attempt, linkedin=callback, email='override@example.test')[0].status_code == 422
+        verify.assert_not_called()
+        assert complete(client, attempt, linkedin=callback)[0].status_code == 401
+        verify.assert_called_once_with(callback['code'], client.app.state.auth_settings.linkedin)
+        assert complete(client, attempt, linkedin=callback)[0].status_code == 409
+        fresh = start_linkedin(client, attempt)
+        client.post(BASE + '/auth/attempts/cancel', json={k: attempt[k] for k in ('flow_id', 'attempt_id')})
+        assert complete(client, attempt, linkedin=fresh)[0].status_code == 409
+        assert verify.call_count == 1
+    assert not repo.mailer.messages and repo.accounts.count_documents({}) == 0
+
+
+def test_linkedin_is_separate_from_same_email_and_google_subject_and_confirms_name_once(setup):
+    client, repo = setup
+    enable_linkedin(client)
+    attempt = begin(client)
+    member = claims(attempt, picture='https://example.test/ignored', employment='ignored', name='Original')
+    password, _ = complete(client, begin(client), email=member['email'])
+    with patch('app.core.auth.id_token.verify_oauth2_token', return_value=member):
+        google_account, _ = complete(client, attempt, credential='google')
+    with patch('app.repositories.accounts.verify_linkedin', return_value=member):
+        login = begin(client, 'login')
+        assert complete(client, login, linkedin=start_linkedin(client, login))[0].status_code == 404
+        signup = begin(client)
+        response, body = complete(client, signup, linkedin=start_linkedin(client, signup))
+    assert response.status_code == 200
+    account = response.json()
+    assert account['provider'] == 'linkedin' and account['email_verified'] and account['name_confirmation_required']
+    assert len({account['id'], password.json()['id'], google_account.json()['id']}) == 3
+    assert len(repo.mailer.messages) == 3
+    record = repo.accounts.find_one({'id': account['id']})
+    assert record['identity'] == 'linkedin:stable-subject' and 'password_hash' not in record
+    assert 'picture' not in record and 'employment' not in record and 'synthetic-auth-code' not in str(record)
+    endpoint = BASE + '/auth/onboarding-name'
+    headers = {'Authorization': 'Bearer ' + body['session_token']}
+    assert client.post(endpoint, json={'name': 'Other'}).status_code == 401
+    for invalid in ({'name': ' '}, {'name': 'a\nb'}, {'name': 'x' * 81}, {'name': 'Other', 'email': 'other@example.test'}):
+        assert client.post(endpoint, headers=headers, json=invalid).status_code == 422
+    for _ in range(2):
+        assert client.post(endpoint, headers=headers, json={'name': '  New name '}).status_code == 200
+    assert client.post(endpoint, headers=headers, json={'name': 'Overwrite'}).status_code == 409
+    assert client.get(BASE, headers=headers).json()['version'] == 0
+    with patch('app.repositories.accounts.verify_linkedin', return_value={**member, 'email': 'changed@example.test', 'name': 'Changed'}):
+        login = begin(client, 'login')
+        again, _ = complete(client, login, linkedin=start_linkedin(client, login))
+    assert again.json()['id'] == account['id'] and again.json()['email'] == member['email']
+    assert again.json()['name'] == 'New name' and not again.json()['name_confirmation_required']
+    assert len(repo.mailer.messages) == 3

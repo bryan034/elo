@@ -67,7 +67,7 @@ def create_app(repository=None, accounts=None, mailer=None, capabilities=None):
             if client is not None:
                 client.close()
 
-    app = FastAPI(title="elo profile API", version="0.1.0", description="Verified email/password accounts, optional Google, and revocable owner-scoped sessions.", lifespan=lifespan)
+    app = FastAPI(title="elo profile API", version="0.1.0", description="Verified email/password accounts, optional Google and LinkedIn, and revocable owner-scoped sessions.", lifespan=lifespan)
     app.include_router(router)
     app.include_router(account_router)
     app.include_router(account_deletion_router)

@@ -74,6 +74,7 @@
     "provider": {
       "enum": [
         "google",
+        "linkedin",
         "local_test",
         "email"
       ],
@@ -87,6 +88,11 @@
     },
     "legal_acceptance_required": {
       "title": "Legal Acceptance Required",
+      "type": "boolean"
+    },
+    "name_confirmation_required": {
+      "default": false,
+      "title": "Name Confirmation Required",
       "type": "boolean"
     }
   },

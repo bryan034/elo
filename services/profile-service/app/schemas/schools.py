@@ -36,6 +36,7 @@ class AuthConfigView(BaseModel):
     mode: Literal["google", "email", "local_test"]
     email_password_enabled: bool
     google_enabled: bool
+    linkedin_enabled: bool
     email_verification_required: bool = True
     development_tools_enabled: bool = False
     payments_enabled: bool = True

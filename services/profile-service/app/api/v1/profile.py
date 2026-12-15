@@ -27,6 +27,7 @@ def repository(request: Request):
 def auth_config(request: Request):
     settings = request.app.state.auth_settings
     return {"mode": settings.mode, "email_password_enabled": True,
+            "linkedin_enabled": settings.linkedin is not None,
             "google_enabled": settings.mode == "google" and bool(settings.google_client_id), "email_verification_required": True,
             "development_tools_enabled": settings.environment == "development",
             "payments_enabled": request.app.state.payments_enabled,
