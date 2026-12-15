@@ -169,6 +169,15 @@ verification proves mailbox access for one application. Sign-in details stay unc
 
 See [verification and retry rules](SPECIFICATION.md#expert-work-email).
 
+## Privacy settings
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/profile/privacy` | Read the usage analytics choice. Until the user chooses, it is on, except for students in secondary school. |
+| `PUT /api/v1/profile/privacy` | Save the user's analytics choice. |
+
+Analytics collection itself is not implemented yet; this stores the choice it will follow.
+
 ## Environment
 
 `auth-config` exposes `development_tools_enabled` only when `APP_ENV=development`,

@@ -1951,6 +1951,82 @@
           }
         ]
       }
+    },
+    "/api/v1/profile/privacy": {
+      "get": {
+        "tags": [
+          "Privacy settings"
+        ],
+        "summary": "Read",
+        "operationId": "read_api_v1_profile_privacy_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacySettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "You’ve been signed out. Sign in again to continue."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Privacy settings"
+        ],
+        "summary": "Save",
+        "operationId": "save_api_v1_profile_privacy_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivacySettingsWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacySettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "You’ve been signed out. Sign in again to continue."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -3798,6 +3874,38 @@
           "message"
         ],
         "title": "PlanningIssue"
+      },
+      "PrivacySettings": {
+        "properties": {
+          "analytics_enabled": {
+            "type": "boolean",
+            "title": "Analytics Enabled"
+          },
+          "analytics_chosen": {
+            "type": "boolean",
+            "title": "Analytics Chosen"
+          }
+        },
+        "type": "object",
+        "required": [
+          "analytics_enabled",
+          "analytics_chosen"
+        ],
+        "title": "PrivacySettings"
+      },
+      "PrivacySettingsWrite": {
+        "properties": {
+          "analytics_enabled": {
+            "type": "boolean",
+            "title": "Analytics Enabled"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "analytics_enabled"
+        ],
+        "title": "PrivacySettingsWrite"
       },
       "ProfileEntry": {
         "properties": {
