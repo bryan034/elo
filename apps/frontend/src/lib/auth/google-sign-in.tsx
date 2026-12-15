@@ -1,6 +1,6 @@
 "use client";
 import Script from 'next/script';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSecurityNonce } from '@/components/security-nonce';
 
 type GoogleIdentity = { accounts: { id: {
@@ -22,6 +22,19 @@ export function GoogleSignIn({ onCredential, nonce }: { nonce: string; onCredent
     const width = Math.min(400, Math.max(200, Math.round(button.current.clientWidth) || 320));
     window.google.accounts.id.renderButton(button.current, { theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', logo_alignment: 'left', width });
   }, [clientId, onCredential, nonce]);
+  useEffect(() => {
+    const element = button.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    let last = element.clientWidth;
+    const observer = new ResizeObserver(() => {
+      const width = element.clientWidth;
+      if (Math.abs(width - last) < 2) return;
+      last = width;
+      render();
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [render]);
   if (!clientId) return <p role="status">Sign-in is not configured yet. Contact your elo administrator to enable saving.</p>;
   return <>
     <Script src="https://accounts.google.com/gsi/client" nonce={scriptNonce} strategy="afterInteractive" onReady={render}
