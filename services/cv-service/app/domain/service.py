@@ -5,7 +5,7 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 from bson import BSON
 from app.domain.capabilities import digest, effective_items, effective_fingerprint, skills_for, skill_id, normalized_name
 from app.domain.extraction_retry import REJECTED_OUTPUT
-from app.domain.errors import Conflict, CvError, Missing, PremiumRequired
+from app.domain.errors import Conflict, CvError, IdentityNumberFound, Missing, PremiumRequired
 from app.schemas.cv import validate_item_dates
 from app.domain.attachments import source_fingerprint
 from app.domain.storage import UploadCapacity
@@ -16,6 +16,8 @@ from app.domain.review_summary import review_summary
 from app.domain.baseline import baseline_estimates, visible_baseline_estimates
 from app.domain.skill_levels import apply_skill_level_reviews
 from app.schemas.cv import Mutation
+from elo_shared.pii import contains_identity_number
+from app.parsing.process import isolated_parse
 from elo_shared.task_times import apply_task_times, stamp_task_times
 
 
@@ -83,6 +85,11 @@ def timed_processing_tasks(operation):
     return tasks
 
 
+def source_available(document):
+    expiry = document.get('original_expires_at')
+    return document['original_available'] and (expiry is None or expiry > now())
+
+
 def summary(document):
     operation = document['operation']
     return {'id': document['_id'], 'file_name': document['file_name'], 'display_name': document.get('display_name'), 'file_type': document['file_type'],
@@ -92,7 +99,7 @@ def summary(document):
         'profile_version': document['profile_version'],
         'profile_reviewed_effective_version': document.get('profile_reviewed_effective_version'),
         'created_at': iso(document['created_at']), 'updated_at': iso(document['updated_at']),
-        'error': operation.get('error'), 'source_available': document['original_available'],
+        'error': operation.get('error'), 'source_available': source_available(document),
         'unretrieved': document.get('unretrieved', [])}
 
 
@@ -115,8 +122,8 @@ def selection_view(selection): return {'cv_id': selection['selected_cv_id'], 've
 
 
 class CvService:
-    def __init__(self, repository, files, settings):
-        self.repository, self.files, self.settings = repository, files, settings
+    def __init__(self, repository, files, settings, parser=isolated_parse):
+        self.repository, self.files, self.settings, self.parser = repository, files, settings, parser
         self.capacity = UploadCapacity(repository, files, settings)
         self.deletion = CvDeletion(repository, files, self.capacity)
         self.model_usage = ModelUsage(files.root, settings)
@@ -125,6 +132,19 @@ class CvService:
         document = self.repository.get(owner, identifier)
         if not document: raise Missing()
         return document
+
+    def download(self, owner, identifier):
+        with self.files.lock(identifier):
+            document = self.get(owner, identifier)
+            if not source_available(document) or document.get('cleanup_token'):
+                raise Missing()
+            try:
+                data = self.files.read(identifier)
+            except FileNotFoundError:
+                raise Missing() from None
+            if hashlib.sha256(data).hexdigest() != document.get('source_hash'):
+                raise Missing()
+            return document['file_type'], data
 
     def rename(self, owner, identifier, mutation):
         def transform(document):
@@ -168,7 +188,17 @@ class CvService:
         if not document: raise Missing()
         return document
 
+    def screen(self, file_type, data):
+        """Reject a file whose readable text contains an NRIC or FIN number before anything is stored."""
+        try:
+            parsed = self.parser(data, '.' + file_type, self.settings.max_file_bytes)
+        except ValueError:
+            return
+        if any(contains_identity_number(block['text']) for block in parsed['blocks']):
+            raise IdentityNumberFound()
+
     def upload(self, owner, profile_version, name, file_type, data, mutation_id, cv_id=None, expected_version=None, *, plan=None):
+        self.screen(file_type, data)
         source_hash = hashlib.sha256(data).hexdigest()
         fingerprint = digest({'name': name, 'file_type': file_type, 'hash': source_hash,
                               'cv_id': cv_id, 'expected_version': expected_version})
@@ -205,8 +235,8 @@ class CvService:
             self.reject_while_another_processes(owner, cv_id)
             generation = self.capacity.reserve(owner, cv_id, len(data), mutation_id, fingerprint, existing=True)
             document = deepcopy(previous)
-            document.update(original_available=True, original_expires_at=now() + self.settings.original_retention_hours * 3600,
-                            source_bytes=len(data), storage_generation=generation)
+            document.pop('original_expires_at', None)
+            document.update(original_available=True, source_bytes=len(data), storage_generation=generation)
             document['operation'] = self.new_operation()
             document['receipts'][mutation_id] = fingerprint
             bump(document)
@@ -227,7 +257,7 @@ class CvService:
             'source_hash': source_hash, 'upload_key': mutation_id, 'upload_fingerprint': fingerprint,
             'revision': 1, 'version': 1, 'effective_version': 0, 'extraction_version': 0,
             'profile_version': profile_version, 'created_at': timestamp, 'updated_at': timestamp,
-            'original_available': True, 'original_expires_at': timestamp + self.settings.original_retention_hours * 3600,
+            'original_available': True,
             'source_bytes': len(data), 'storage_generation': generation,
             'operation': self.new_operation(), 'original_items': [], 'overlays': {}, 'clarifications': [],
             'extraction': None, 'receipts': {}, 'history': [], 'reconciliation': [], 'notices': [],
@@ -335,8 +365,8 @@ class CvService:
         if previous['operation']['status'] != 'failed': raise Conflict('Check saved status; only failed operations need retry.')
         if previous.get('cleanup_token'): raise Conflict('Still working on this — it’ll update automatically when it’s ready.')
         self.reject_while_another_processes(owner, previous['_id'], 'Another CV is still being analysed. Retry this CV once it reaches review.')
-        if not previous['original_available'] or not self.files.exists(previous['_id']):
-            raise CvError('The private original has expired. Reupload the same file to this CV to preserve its corrections.', 409)
+        if not source_available(previous) or not self.files.exists(previous['_id']):
+            raise CvError('The original file is unavailable. Reupload the same file to this CV to preserve its corrections.', 409)
         document = deepcopy(previous)
         document['operation'].update(status='queued', attempt=0, lease_until=0, lease_token=None, error=None, auto_retries=0)
         if (previous['operation'].get('error') or {}).get('failure_category') in REJECTED_OUTPUT:

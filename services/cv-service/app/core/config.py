@@ -7,7 +7,6 @@ from dataclasses import dataclass
 class Settings:
     max_file_bytes: int = 2 * 1024 * 1024
     max_text_chars: int = 100_000
-    original_retention_hours: int = 24
     lease_seconds: int = 180
     max_attempts: int = 2
     extraction_auto_retries: int = 1
@@ -41,7 +40,7 @@ class Settings:
         return {'formats': ['pdf', 'docx'], 'max_file_bytes': self.max_file_bytes,
                 'max_text_chars': self.max_text_chars, 'max_answer_chars': 4000,
                 'max_title_chars': 200, 'max_description_chars': 4000,
-                'original_retention_hours': self.original_retention_hours,
+                'original_retention_hours': None,
                 'ocr_supported': False, 'max_saved_cvs': self.max_saved_cvs_per_owner,
                 'max_stored_original_bytes': self.max_original_bytes_per_owner,
                 'max_concurrent_model_calls': self.model_concurrent_per_owner}

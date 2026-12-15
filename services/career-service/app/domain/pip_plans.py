@@ -4,7 +4,7 @@ FREE = (
 )
 PREMIUM = (
     'With elo Premium, switch goals anytime, keep up to three CVs and re-upload whenever you like. '
-    'Discover experts matched to your career goal, save profiles, connect and send messages. Coffee chats use separate credits. '
+    'Discover experts matched to your career goal, save profiles, connect and send messages. '
     'Regenerate your roadmap, plan every week right away and take unlimited Check yourself quizzes for SGD 7.99 a month.'
 )
 FREE_REPLY = FREE + '\n\nWould you like to find out what additional features unlock with Premium?'

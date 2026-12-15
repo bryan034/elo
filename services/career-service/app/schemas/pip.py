@@ -58,7 +58,7 @@ DESTINATIONS = {target: PipDestination(kind=kind, target=target, href=href, labe
     (PipTarget.skills_profile, 'page', '/cv', 'Skills Profile'),
     (PipTarget.roadmap, 'page', '/roadmap', 'Roadmap'),
     (PipTarget.jobs, 'page', '/jobs', 'Search Jobs'),
-    (PipTarget.chats_socials, 'page', '/chats-socials', 'Network with an Expert'),
+    (PipTarget.chats_socials, 'page', '/chats-socials', 'Network'),
     (PipTarget.expert_matches, 'page', '/chats-socials?tab=discover', 'Discover experts'),
     (PipTarget.expert_connections, 'page', '/chats-socials?tab=connections', 'My connections'),
     (PipTarget.expert_messages, 'page', '/chats-socials?tab=messages', 'Messages'),

@@ -28,6 +28,34 @@ function CurrentCv({ cv, active }: { cv: CvSummary; active: boolean }) {
  </>;
 }
 
+function DownloadOriginal({ cv, token, busy }: { cv: CvSummary; token: string; busy: boolean }) {
+ const [state, setState] = useState<'idle' | 'loading' | 'missing' | 'failed'>('idle');
+ const pending = useRef<AbortController | null>(null);
+ useEffect(() => () => pending.current?.abort(), []);
+ async function download() {
+  const controller = new AbortController();
+  pending.current = controller;
+  setState('loading');
+  try {
+   const file = await cvApi.download(cv.id, cv.file_type, token, controller.signal);
+   if (controller.signal.aborted) return;
+   const link = document.createElement('a');
+   link.href = URL.createObjectURL(file);
+   link.download = `CV.${cv.file_type}`;
+   try { link.click(); }
+   finally { setTimeout(() => URL.revokeObjectURL(link.href), 1000); }
+   setState('idle');
+  } catch (cause) {
+   if (!controller.signal.aborted) setState(cause instanceof CvApiError && cause.status === 404 ? 'missing' : 'failed');
+  }
+ }
+ if (state === 'missing') return <span role="status" className="cv-pick-note">Original file unavailable</span>;
+ return <>
+  <button type="button" disabled={busy || state === 'loading'} onClick={download}>{state === 'loading' ? 'Downloading…' : 'Download CV'}</button>
+  {state === 'failed' && <span role="alert" className="cv-error">Couldn’t download this CV. Try again.</span>}
+ </>;
+}
+
 function RenameForm({ cv, token, saved, refresh, close }: { cv: CvSummary; token: string; saved: (cv: CvDetail) => void; refresh: () => Promise<void>; close: () => void }) {
  const [title, setTitle] = useState(nameOf(cv)), [saving, setSaving] = useState(false), [error, setError] = useState('');
  const controller = useRef(new AbortController()), pending = useRef<{ title: string; version: number; id: string } | null>(null);
@@ -111,9 +139,11 @@ export function CvPicker({ cvs, activeId, shownId, busy, token, preview, makeAct
     <button type="button" disabled={busy} onClick={() => review(shown)}>{reviewed(shown) ? 'Refine CV' : 'Review CV'}</button>
     {!isActive(shown) && <button type="button" disabled={busy} onClick={() => makeActive(shown.id)}>Make active</button>}
    </> : <button type="button" disabled={busy} onClick={() => review(shown)}>View processing status</button>}
+   {shown.source_available && <DownloadOriginal key={shown.id} cv={shown} token={token} busy={busy}/>}
    <button type="button" disabled={busy} onClick={() => setRenaming(shown.id)}>Rename</button>
    <button type="button" className="is-danger" disabled={busy} onClick={() => remove(shown)}>Delete CV</button>
   </div>}
+  {!shown.source_available && <p className="cv-pick-note">Original file unavailable</p>}
   {shown.error && <p className="cv-pick-note">{shown.error.message}</p>}
  </div>;
 }

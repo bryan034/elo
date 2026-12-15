@@ -689,7 +689,7 @@ it('shows the upgrade dialog from a saved message request after a downgrade', as
  const messages: PipDestination = { kind: 'page', target: 'expert_messages', href: '/chats-socials?tab=messages', label: 'Messages' };
  vi.spyOn(socials, 'loadSocials').mockResolvedValue({
   access: 'locked', expert_application_status: 'none', operator: false, expert_inbox: false, goal_available: false,
-  goal_role: null, credits: 0, experts: [], bookings: [], connections: [], saved_expert_ids: [], incoming: [], recommendations: [], recommendation: null,
+  goal_role: null, goal_company: null, members: [], saved_members: [], connected_members: [], experts: [], bookings: [], connections: [], saved_expert_ids: [], incoming: [], recommendations: [], recommendation: null,
  });
  vi.mocked(readPipChat).mockResolvedValue({ ...saved, messages: [
   { id: 'm1', role: 'pip', content: 'Open Messages.', destination: messages, created_at: saved.created_at },

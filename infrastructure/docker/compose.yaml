@@ -23,6 +23,9 @@ services:
       APP_ENV: ${APP_ENV:-production}
       AUTH_MODE: ${AUTH_MODE:-email}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      LINKEDIN_CLIENT_ID: ${LINKEDIN_CLIENT_ID:-}
+      LINKEDIN_CLIENT_SECRET: ${LINKEDIN_CLIENT_SECRET:-}
+      LINKEDIN_REDIRECT_URI: ${LINKEDIN_REDIRECT_URI:-}
       OTP_HASH_SECRET: ${OTP_HASH_SECRET:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
@@ -276,6 +279,7 @@ services:
       CAREER_SERVICE_URL: http://career-service:8000
       MONGODB_URI: mongodb://elo_socials:${SOCIALS_DB_PASSWORD:?Set SOCIALS_DB_PASSWORD}@mongodb:27017/elo_socials
       MONGODB_DATABASE: elo_socials
+      SOCIALS_REVIEWER_EMAILS: ${SOCIALS_REVIEWER_EMAILS:-}
     depends_on:
       mongodb-socials-init:
         condition: service_completed_successfully

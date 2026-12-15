@@ -11,32 +11,70 @@
  gap: 16px;
 }
 
-.socials-header {
- align-items: stretch;
- margin-bottom: 32px;
+.socials-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.socials-views { display: flex; flex-wrap: wrap; gap: 6px; margin: 20px 0 16px; }
+.socials-views button {
+ display: inline-flex;
+ align-items: center;
+ justify-content: center;
+ gap: 8px;
+ min-height: 38px;
+ padding: 0 16px;
+ background: var(--white);
+ border: 1px solid var(--haze);
+ border-radius: 99px;
+ color: var(--slate);
+ font-size: 14px;
+ font-weight: 500;
 }
-
-.socials-list { display: grid; gap: 12px; }
+.socials-views span { font-size: 12px; font-variant-numeric: tabular-nums; }
+.socials-views button:hover { background: var(--snow); }
+.socials-views button[aria-pressed="true"] { color: var(--forest-ink); background: var(--mint-mist); border-color: var(--mint-line-strong); }
 .socials-skills { display: flex; align-items: center; flex-wrap: wrap; min-width: 0; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .socials-skills li { border-radius: 16px; background: var(--soft); padding: 5px 10px; font-size: 13px; color: var(--ink); }
 .socials-proof { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 500; color: var(--forest-ink); }
 #expert-inbox { scroll-margin-top: var(--top-offset); }
-#expert-inbox + button { flex-shrink: 0; }
 .socials-notice + .socials-list, .socials-notice + .small { margin-top: 12px; }
 .socials-cup { display: grid; place-items: center; width: 56px; height: 56px; flex: none; border-radius: 50%; background: var(--white); color: var(--forest-ink); }
 .socials-cup svg { width: 28px; height: 28px; }
-.socials-booking, .socials-panel { display: grid; gap: 10px; padding: 16px; overflow-wrap: anywhere; }
+.socials-panel { display: grid; gap: 10px; padding: 16px; overflow-wrap: anywhere; }
 .socials-availability { font-size: 13px; color: var(--forest); }
 .socials-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .socials-notice { background: var(--mint-mist); border-radius: 10px; padding: 12px 16px; }
 .socials-error { color: var(--build-ink); overflow-wrap: anywhere; }
-.socials-booking { scroll-margin-top: var(--top-offset); }
-.socials-booking > .btn, .socials-panel > .btn, .socials-form > .btn { justify-self: start; }
-.socials-question { white-space: pre-wrap; }
+.socials-booking {
+ display: grid;
+ overflow-wrap: anywhere;
+ scroll-margin-top: var(--top-offset);
+ padding: 20px;
+ gap: 16px;
+ border-color: var(--haze);
+}
+.socials-booking header { flex-wrap: wrap; gap: 12px; }
+.socials-booking .network-person { flex: 1 1 290px; }
+.socials-booking .network-person p { font-size: 13px; }
+.socials-booking .network-person time { font-variant-numeric: tabular-nums; }
+.socials-booking-actions { justify-content: space-between; }
+.socials-report {
+ display: inline-flex;
+ align-items: center;
+ gap: 6px;
+ margin-left: auto;
+ background: transparent;
+ border: 0;
+ min-height: 32px;
+ font-size: 13px;
+ color: var(--slate);
+}
+.socials-report:hover { color: var(--build-ink); }
+.socials-booking .socials-actions .btn { border-radius: 99px; }
+.socials-panel > .btn, .socials-form > .btn { justify-self: start; }
+.socials-question { white-space: pre-wrap; line-height: 1.6; padding-left: 14px; border-left: 3px solid var(--mint-line); }
 .socials-state { border-radius: 16px; background: var(--cloud); padding: 4px 10px; font-size: 12px; }
 .socials-state.is-accepted { background: var(--ready-bg); color: var(--ready-ink); }
 .socials-state.is-requested, .socials-state.is-submitting { background: var(--growing-bg); color: var(--growing-ink); }
-.socials-followup summary { cursor: pointer; color: var(--forest); }
+.socials-followup { border-top: 1px solid var(--haze); padding-top: 14px; }
+.socials-followup summary { cursor: pointer; color: var(--forest); font-weight: 500; }
 .socials-followup .socials-form { margin-top: 10px; }
 
 .socials-dialog {
@@ -54,41 +92,55 @@
 }
 
 .socials-dialog::backdrop { background: var(--soft2); backdrop-filter: brightness(.65); }
-.socials-dialog header { padding: 20px; border-bottom: 1px solid var(--line); }
-.socials-dialog > form { padding: 20px; }
+.socials-dialog header { padding: 22px 24px; border-bottom: 1px solid var(--haze); }
+.socials-dialog header h2 { font-size: 21px; font-weight: 600; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.socials-dialog header .btn { flex: none; border-radius: 99px; }
+.socials-dialog > form { padding: 24px; gap: 20px; }
+.socials-dialog .socials-submit { justify-self: stretch; border-radius: 99px; }
 .socials-form { display: grid; gap: 14px; }
 .socials-form fieldset { min-width: 0; padding: 0; border: 0; }
-.socials-form legend, .socials-form > label { font-size: 14px; }
+.socials-form legend, .socials-form > label { font-size: 14px; font-weight: 500; line-height: 1.5; }
 .socials-form input[type=url], .socials-form textarea {
  display: block;
  width: 100%;
- padding: 8px 10px;
- margin-top: 4px;
- border: 1px solid var(--field-line);
- border-radius: 8px;
- background: var(--snow);
+ padding: 10px 12px;
+ margin-top: 7px;
+ border: 1px solid var(--line);
+ border-radius: 10px;
+ background: var(--white);
  color: inherit;
  font: inherit;
+ font-weight: 400;
 }
 
 .socials-form textarea { resize: vertical; }
 .socials-form input[type=checkbox], .socials-form input[type=radio] { accent-color: var(--forest); }
-.socials-options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
-.socials-options label { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); font-size: 13px; }
+.socials-options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
+.socials-options label {
+ display: flex;
+ align-items: center;
+ gap: 8px;
+ min-height: 44px;
+ padding: 10px 14px;
+ border-radius: 10px;
+ border: 1px solid var(--line);
+ font-size: 14px;
+ cursor: pointer;
+}
+.socials-options input, .socials-check input { width: 16px; height: 16px; flex: none; }
 .socials-options label:has(:checked) { background: var(--mint-mist); border-color: var(--mint-line); }
 .socials-options label:has(:disabled) { color: var(--slate); }
-.socials-check { display: flex; align-items: baseline; gap: 8px; }
+.socials-check { display: flex; align-items: center; gap: 8px; }
 .socials-agenda { margin-top: 24px; }
 .socials-agenda ul { display: grid; gap: 8px; list-style: none; padding: 0; margin-top: 10px; }
 .socials-agenda a { justify-self: start; text-decoration: underline; }
 
-@media (max-width: 640px) {
- .socials-header { display: grid; }
- .socials-booking header { align-items: flex-start; flex-direction: column; gap: 8px; }
-}
 @container socials-page (max-width: 600px) {
- .socials-header { display: grid; }
- .socials-booking header { align-items: flex-start; flex-direction: column; gap: 8px; }
+ .socials-views { gap: 5px; margin-top: 14px; }
+ .socials-views button { flex: 1 0 auto; font-size: 13px; gap: 6px; padding-inline: 8px; min-height: 44px; }
+ .socials-booking { gap: 12px; }
+ .socials-report { min-height: 44px; }
+ .socials-booking .network-person { flex-basis: 100%; }
 }
 
 @media (min-width: 821px) {
@@ -112,7 +164,7 @@
  .socials-dialog header { position: sticky; top: 0; z-index: 1; padding: 12px var(--page-gutter); background: var(--white); }
  .socials-dialog header h2 { font-size: 20px; }
  .socials-dialog > form { padding: var(--phone-card-pad); }
- .socials-form input, .socials-form select, .socials-form textarea { font-size: 16px; }
+ .socials-form input[type=url], .socials-form select, .network-settings select, .socials-form textarea { font-size: 16px; }
  .socials-page .btn, .socials-dialog .btn { min-height: 44px; }
  .socials-booking, .socials-panel { padding: var(--phone-card-pad); }
  .socials-followup summary { min-height: 44px; align-content: center; }

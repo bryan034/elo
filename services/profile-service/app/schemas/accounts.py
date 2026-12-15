@@ -19,12 +19,29 @@ class Begin(Attempt):
     intent: Literal['login', 'register']
     generation: int = Field(strict=True, ge=1, le=9007199254740991)
 
+class LinkedInStart(BaseModel):
+    url: str
+    state: Secret
+
+
+class LinkedInCallback(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    code: str = Field(min_length=1, max_length=4096)
+    state: Secret
+
+
+class OnboardingName(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    name: str = Field(min_length=1, max_length=80, pattern=r'^[^\p{Cc}]+$')
+
+
 class Complete(Attempt):
     session_token: Secret = Field(description='Client session marker in X-Elo-Browser: 1 mode; the server derives the credential and returns it only in an HttpOnly cookie. Otherwise the caller-supplied bearer for non-browser API clients.')
     name: str | None = Field(None, max_length=80)
     email: str | None = Field(None, max_length=254)
     password: str | None = Field(None, min_length=8, max_length=128)
     credential: str | None = Field(None, max_length=12000)
+    linkedin: LinkedInCallback | None = None
     legal: SignupConsent | None = Field(None, description='Required with the current versions when the attempt intent is register; ignored for login.')
 
     @field_validator('email')
@@ -44,7 +61,8 @@ class AccountView(BaseModel):
     name: str
     email: str
     email_verified: bool
-    provider: Literal['google', 'local_test', 'email']
+    provider: Literal['google', 'linkedin', 'local_test', 'email']
+    name_confirmation_required: bool = False
     expires_at: datetime
     account_type: AccountType = 'free'
     week_tokens: int = 0

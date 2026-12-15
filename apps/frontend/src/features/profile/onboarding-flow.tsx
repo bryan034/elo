@@ -2,7 +2,7 @@
 import { BrandLogo } from '@/components/ui/brand-logo';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { ApiError, profileApi } from '@/lib/api/profile';
+import { ApiError, confirmOnboardingName, profileApi } from '@/lib/api/profile';
 import { useProfile } from './profile-provider';
 import { EmploymentSuggestions } from './employment-suggestions';
 import { SchoolBrowser, suggestedCountry } from './school-browser';
@@ -11,8 +11,8 @@ import { educationQuestions, statuses, studyYearLabel, type EducationDraft, type
 import { errorText } from '@/lib/errors';
 import { markTourPending } from '@/features/tour/tour-storage';
 
-type Step = 'status' | 'previous' | 'employer' | 'role' | 'industry' | 'pathway' | 'school' | 'graduation' | 'course' | 'year' | 'review';
-const labels: Record<Step, string> = { status: 'Your starting point', previous: 'Your work history', industry: 'Your industry', employer: 'Your workplace', role: 'Your role', pathway: 'Education path', school: 'Your school', graduation: 'Graduation year', course: 'Your course', year: 'Study year', review: 'Ready to begin' };
+type Step = 'name' | 'status' | 'previous' | 'employer' | 'role' | 'industry' | 'pathway' | 'school' | 'graduation' | 'course' | 'year' | 'review';
+const labels: Record<Step, string> = { name: 'Your account', status: 'Your starting point', previous: 'Your work history', industry: 'Your industry', employer: 'Your workplace', role: 'Your role', pathway: 'Education path', school: 'Your school', graduation: 'Graduation year', course: 'Your course', year: 'Study year', review: 'Ready to begin' };
 const statusNotes = { student: 'Building your foundation.', national_service: 'Preparing for your next chapter.', unemployed: 'Exploring your next opportunity.', employed: 'Planning your next move.' };
 const pathwayNotes = { secondary: 'Your learning starts here', ite: 'Skills for the real world', polytechnic: 'Learning through practice', junior_college: 'A foundation for what’s next', university: 'Singapore and around the world' };
 function resumeStep(profile: Profile): Step {
@@ -32,12 +32,13 @@ function resumeStep(profile: Profile): Step {
 }
 
 export function OnboardingFlow({ preview = false }: { preview?: boolean }) {
-  const { account, profile, token, categories, setProfile, signOut } = useProfile();
+  const { account, profile, token, categories, setProfile, signOut, reload } = useProfile();
   const router = useRouter();
   const initial = preview ? { ...profile!, occupational_status: null, school_category: null, no_previous_education: false, education: {}, previously_employed: null, employment: { employer: null, role: null, industry: null } } : profile!;
   const reviewRequired = !preview && !!profile?.education_review_required &&
     [profile?.education.institution, profile?.education.course, profile?.education.study_year, profile?.education.graduation_year].some(value => value != null);
-  const [step, setStep] = useState<Step>(() => preview ? 'status' : resumeStep(profile!));
+  const [name, setName] = useState(account?.name || '');
+  const [step, setStep] = useState<Step>(() => preview ? 'status' : account?.name_confirmation_required ? 'name' : resumeStep(profile!));
   const [status, setStatus] = useState<OccupationalStatus | ''>(initial?.occupational_status || '');
   const [category, setCategory] = useState<SchoolCategory | ''>(initial?.school_category || '');
   const [editor, setEditor] = useState<EducationEditor>(() => editorFrom(initial?.education || {}));
@@ -134,6 +135,17 @@ export function OnboardingFlow({ preview = false }: { preview?: boolean }) {
     } catch (e) { if (alive.current) setError((e as Error).message); }
     finally { lock.current = false; if (alive.current) setBusy(false); }
   }
+  async function confirmName(event: FormEvent) {
+    event.preventDefault();
+    if (!token || lock.current || !name.trim()) return;
+    lock.current = true; setBusy(true); setError('');
+    try {
+      await confirmOnboardingName(token, name.trim());
+      if (alive.current) reload();
+    } catch (cause) {
+      if (alive.current) setError(errorText(cause, 'Your name didn’t save. Try again.'));
+    } finally { lock.current = false; if (alive.current) setBusy(false); }
+  }
   function chooseStatus(value: OccupationalStatus) {
     setStatus(value); setNoPrevious(false); if (value === 'unemployed' && status !== value) setPreviouslyEmployed(null);
     if (value === 'student' && !category) { setSaveNote('Your status and education path will be saved together.'); go('pathway'); }
@@ -170,9 +182,9 @@ export function OnboardingFlow({ preview = false }: { preview?: boolean }) {
     if (!/^[1-9]\d*$/.test(editor.year) || !Number.isSafeInteger(Number(editor.year))) { setError('Enter a positive whole study year.'); return; }
     saveEducation({ ...editor, yearCategory: category || null }, 'review');
   }
-  const titles: Record<Step, string> = { status: 'Where are you right now?', previous: 'Have you worked before?', employer: status === 'unemployed' ? 'Where did you last work?' : 'Where do you work?', role: status === 'unemployed' ? 'What was your last role?' : 'What is your role?', industry: status === 'unemployed' ? 'Which industry did you work in?' : 'Which industry do you work in?', pathway: student ? 'Where are you studying?' : 'Your last education path.', school: questions.institution,
+  const titles: Record<Step, string> = { name: 'What should we call you?', status: 'Where are you right now?', previous: 'Have you worked before?', employer: status === 'unemployed' ? 'Where did you last work?' : 'Where do you work?', role: status === 'unemployed' ? 'What was your last role?' : 'What is your role?', industry: status === 'unemployed' ? 'Which industry did you work in?' : 'Which industry do you work in?', pathway: student ? 'Where are you studying?' : 'Your last education path.', school: questions.institution,
     graduation: 'When did you graduate?', course: questions.course, year: 'Which year are you in?', review: 'Your next chapter starts here.' };
-  const descriptions: Record<Step, string> = { status: 'Every journey has a starting point. Let’s find yours.', previous: 'Your past experience helps us understand your starting point.', employer: 'Search for an organisation, or type its name if it isn’t listed.', role: 'Tell us the role you held at this organisation.', industry: 'Choose a suggestion, or enter your industry in your own words.', pathway: student ? 'Choose your path. Then we’ll help you find your school' : 'Choose a path, then we’ll help you find your school.',
+  const descriptions: Record<Step, string> = { name: 'You can edit the name on your elo account before you continue.', status: 'Every journey has a starting point. Let’s find yours.', previous: 'Your past experience helps us understand your starting point.', employer: 'Search for an organisation, or type its name if it isn’t listed.', role: 'Tell us the role you held at this organisation.', industry: 'Choose a suggestion, or enter your industry in your own words.', pathway: student ? 'Choose your path. Then we’ll help you find your school' : 'Choose a path, then we’ll help you find your school.',
     school: category === 'university' ? 'Search by name. Refine by country if you need to.' : 'Search for your school in Singapore, or add it yourself.',
     graduation: 'Tell us the year you graduated from this school. This helps put your education in context.',
     course: 'Your programme helps us understand your foundation. No named course? You can skip this.',
@@ -192,6 +204,11 @@ export function OnboardingFlow({ preview = false }: { preview?: boolean }) {
           <h1 id="setup-question" ref={heading} tabIndex={-1}>{titles[step]}</h1>
           <p className="onboarding-description">{descriptions[step]}</p>
           <fieldset disabled={busy || conflict || changing} className="onboarding-fields" aria-label={labels[step]}>
+            {step === 'name' && <form onSubmit={confirmName}>
+              <label htmlFor="setup-email">Verified email</label><input id="setup-email" type="email" value={account?.email || ''} readOnly/>
+              <label htmlFor="setup-name">Display name</label><input id="setup-name" autoComplete="nickname" type="text" maxLength={80} value={name} onChange={e => setName(e.target.value)} required/>
+              <button type="submit" className="onboarding-continue" disabled={!name.trim()}>Continue <span aria-hidden="true">→</span></button>
+            </form>}
             {step === 'status' && <div className="onboarding-choices">{statuses.map((s, i) => <button type="button" className={`onboarding-choice ${status === s.id ? 'chosen' : ''}`} key={s.id} aria-label={s.label} onClick={() => chooseStatus(s.id)}><span className="onboarding-choice-icon" aria-hidden="true">{['01', '02', '03', '04'][i]}</span><span><strong>{s.label}</strong><small>{statusNotes[s.id]}</small></span></button>)}</div>}
             {step === 'previous' && <div className="onboarding-choices">{[true, false].map(answer => <button type="button" key={String(answer)} className="onboarding-choice" onClick={() => { setPreviouslyEmployed(answer); void save({ previously_employed: answer }, answer ? 'employer' : 'pathway'); }}><strong>{answer ? 'Yes, I have' : 'No, not yet'}</strong><span aria-hidden="true">→</span></button>)}</div>}
             {step === 'employer' && <form onSubmit={e => { e.preventDefault(); if (employer.trim()) void save({ employment: { employer: employer.trim() } }, 'role'); }}>
@@ -262,16 +279,16 @@ export function OnboardingFlow({ preview = false }: { preview?: boolean }) {
           </fieldset>
           {busy && <p role="status" className="onboarding-saving">Saving your answer…</p>}
           {error && <div role="alert" className="error">{error} Your answer is retained.{conflict && <button type="button" disabled={busy} onClick={() => void reconcile()}>Load latest version and keep my draft</button>}</div>}
-          {step !== 'status' && <button type="button" className="onboarding-back" disabled={busy || changing} onClick={() => go(steps[Math.max(0, index - 1)])}>← Back</button>}
+          {step !== 'name' && step !== 'status' && <button type="button" className="onboarding-back" disabled={busy || changing} onClick={() => go(steps[Math.max(0, index - 1)])}>← Back</button>}
         </section>
       </main>
     </div>
-    <footer className="onboarding-footer" aria-label="Setup progress">
+    {step !== 'name' && <footer className="onboarding-footer" aria-label="Setup progress">
       <div className="onboarding-footer-inner">
         <div className="onboarding-progress-caption"><span>Step {String(index + 1).padStart(2, '0')} <span className="muted">of {String(steps.length).padStart(2, '0')}</span></span><strong>{labels[step]}</strong></div>
         <div className="onboarding-progress" role="progressbar" aria-label="Setup progress" aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={index + 1} aria-valuetext={`Step ${index + 1} of ${steps.length}: ${labels[step]}`}><span style={{ width: `${(index + 1) / steps.length * 100}%` }}/></div>
         <div className="onboarding-progress-note"><span className="onboarding-dot"/><p aria-live="polite">{preview ? "Preview only — your saved profile stays unchanged." : saveNote}</p></div>
       </div>
-    </footer>
+    </footer>}
   </div>;
 }

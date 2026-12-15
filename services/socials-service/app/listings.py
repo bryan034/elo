@@ -4,10 +4,10 @@ from pymongo import ReturnDocument
 from app.schemas import SKILLS, Expert, ExpertProfile, HostListing
 
 
-def expert_view(expert, open_slots):
+def expert_view(expert, open_slots, photo=None):
     fields = {key: expert[key] for key in ExpertProfile.model_fields}
     skills = [SKILLS[key] for key in expert.get('skill_ids', []) if key in SKILLS]
-    return Expert(id=expert['_id'], open_slots=open_slots, skills=skills, verified=expert.get('verified', False),
+    return Expert(photo=photo, id=expert['_id'], open_slots=open_slots, skills=skills, verified=expert.get('verified', False),
                   years_experience=expert.get('years_experience'), bio=expert.get('bio', ''),
                   accepting=expert.get('accepting', True) and expert['active'], **fields)
 

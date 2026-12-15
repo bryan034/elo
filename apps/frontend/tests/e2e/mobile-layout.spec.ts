@@ -61,7 +61,7 @@ test('More opens a sheet with the remaining pages and returns focus when closed'
  await page.goto('/dashboard');
  await moreTab(page).click();
  const sheet = page.getByRole('dialog', { name: 'More' });
- for (const name of ['Network with an Expert', 'Calendar', ...(featureFlags.jobs ? ['Search Jobs'] : []), ...(featureFlags.settings ? ['Settings'] : [])]) await expect(sheet.getByRole('link', { name, exact: true })).toBeVisible();
+ for (const name of ['Network', 'Calendar', ...(featureFlags.jobs ? ['Search Jobs'] : []), ...(featureFlags.settings ? ['Settings'] : [])]) await expect(sheet.getByRole('link', { name, exact: true })).toBeVisible();
  await expect(sheet.getByRole('button', { name: 'Pip chats' })).toBeVisible();
  await expect(sheet.getByRole('link', { name: 'Open profile for Synthetic User' })).toBeVisible();
  await expect(sheet.getByRole('button', { name: 'Sign out' })).toBeInViewport();

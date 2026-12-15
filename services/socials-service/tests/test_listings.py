@@ -5,7 +5,7 @@ from pymongo.errors import AutoReconnect
 
 from app.schedules import SINGAPORE
 from tests.test_bookings import (
-    DIRECTORY_ID, EXPERT, OPERATOR, OTHER, OWNER, call, decide, expert, grant, key, ok, request_body,
+    DIRECTORY_ID, EXPERT, OPERATOR, OTHER, OWNER, call, decide, expert, key, ok, request_body,
     stack, workspace,
 )
 from tests.test_network import CONNECT, change, decision
@@ -53,7 +53,6 @@ def test_only_the_assigned_expert_can_edit_public_details_and_cannot_bypass_team
 def test_weekly_slots_follow_singapore_time_and_honor_booking_holds_and_schedule_changes(stack):
     client, _, _, _ = stack
     expert(client)
-    grant(client, credits=3)
     for invalid in [availability(weekday=7), availability(time='25:00'), availability(time='00:02'),
                     availability(time='23:30'), availability(accepting=1)]:
         assert call(client, 'PUT', HOURS, EXPERT, invalid).status_code == 422
@@ -74,7 +73,7 @@ def test_weekly_slots_follow_singapore_time_and_honor_booking_holds_and_schedule
     assert call(client, 'POST', '/bookings', body=request_body(offers[1])).status_code == 422
     assert len(ok(call(client, 'GET', SLOTS))) == 4
     ok(decide(client, booking, 'decline'))
-    assert workspace(client)['credits'] == 3
+    assert workspace(client)['bookings'][0]['status'] == 'declined'
     ok(call(client, 'PUT', HOURS, EXPERT, availability(2)))
     reopened = ok(call(client, 'GET', SLOTS))
     assert len(reopened) == 4 and reopened[0]['version'] > offers[0]['version']
@@ -94,7 +93,6 @@ def test_paused_expert_can_reply_to_connections_without_taking_new_requests(stac
     assert not ok(call(client, 'GET', SLOTS))
     assert call(client, 'POST', CONNECT, OTHER, change()).status_code == 409
     assert call(client, 'PUT', f'/experts/{DIRECTORY_ID}/saved', OTHER, {'saved': True}).status_code == 409
-    grant(client)
     assert call(client, 'POST', '/bookings', body=request_body(offer)).status_code == 409
     assert ok(call(client, 'POST', f"/conversations/{first['id']}/messages", EXPERT, {
         'mutation_id': key(), 'expected_version': 2, 'text': 'You can still ask me a question.',
@@ -107,7 +105,6 @@ def test_paused_expert_can_reply_to_connections_without_taking_new_requests(stac
 def test_recovery_respects_changed_availability_and_preserves_existing_holds(stack, monkeypatch, already_held):
     client, store, _, _ = stack
     expert(client)
-    grant(client)
     ok(call(client, 'PUT', HOURS, EXPERT, availability()))
     offer = ok(call(client, 'GET', SLOTS))[0]
     command = request_body(offer)
@@ -125,7 +122,7 @@ def test_recovery_respects_changed_availability_and_preserves_existing_holds(sta
     store.recover()
     booking = ok(call(client, 'POST', '/bookings', body=command))
     assert booking['status'] == ('requested' if already_held else 'slot_unavailable')
-    assert workspace(client)['credits'] == (0 if already_held else 1)
+    assert workspace(client)['bookings'] == [booking]
     manual = {'mutation_id': key(), 'starts_at': offer['starts_at'], 'durations': [30, 60]}
     path = f'/operator/experts/{DIRECTORY_ID}/slots'
     if already_held:
@@ -133,5 +130,5 @@ def test_recovery_respects_changed_availability_and_preserves_existing_holds(sta
         ok(decide(client, booking, 'decline'))
     published = ok(call(client, 'POST', path, OPERATOR, manual))
     assert published in ok(call(client, 'GET', SLOTS))
-    assert workspace(client)['credits'] == 1
+    assert workspace(client)['experts'][0]['open_slots'] == 5
     assert store.schedules.find(offer['id']) == (None, None)

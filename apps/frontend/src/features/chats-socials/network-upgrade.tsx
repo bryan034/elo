@@ -17,7 +17,7 @@ export function NetworkUpgrade({ status, paused }: { status: ApplicationStatus; 
     <span className="network-lock"><Icon name="lock"/></span>
     <span className="network-plan"><Icon name="crown"/> Premium members only</span>
     <h2 id="network-offer">Meet someone who’s already doing the job.</h2>
-    <p>Find experts who match your career goal, connect with them or request a one-on-one coffee chat.</p>
+    <p>Meet members who have worked in your target role or company, and book one-on-one coffee chats with experts.</p>
     <button type="button" className="btn pri" onClick={() => openPremium('network')}>Upgrade to Premium <Icon name="arrow"/></button>
    </div>
   </div>

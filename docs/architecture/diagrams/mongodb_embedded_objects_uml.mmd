@@ -1,6 +1,13 @@
 classDiagram
 direction TB
 
+class MemberExperience {
+    +String role
+    +String company
+    +String dates
+    +String description
+}
+MemberProfile *-- MemberExperience : experiences
 class ExpertDetails {
     +String name
     +String role
@@ -452,6 +459,8 @@ class Evidence {
 
 class CvItem {
     +String id
+    +String role? [internal_experience_only]
+    +String company? [internal_experience_only]
     +String kind
     +String title
     +String description

@@ -6,7 +6,7 @@ import { AccessScreen, EntryPage } from './access-screen';
 const access = vi.hoisted(()=>({
  mode: 'email', googleEnabled: false, verification: null, account: null, profile: null,
  loading: false, configError: '', loadError: '', logoutError: '',
- legalVersions: { terms_version: '2026-12-15-beta', privacy_version: '2026-12-15-beta' },
+ legalVersions: { terms_version: '2026-12-15-beta-network', privacy_version: '2026-12-15-beta-network' },
  beginAccess: vi.fn(), completeAccess: vi.fn(), cancelAccess: vi.fn(),
  reload: vi.fn(), signOut: vi.fn(), retryLogout: vi.fn(),
 }));
@@ -36,7 +36,7 @@ function acceptDocuments() {
   fireEvent.click(screen.getByRole('checkbox',{name:box}));
  }
 }
-const versions = { terms_version: '2026-12-15-beta', privacy_version: '2026-12-15-beta' };
+const versions = { terms_version: '2026-12-15-beta-network', privacy_version: '2026-12-15-beta-network' };
 
 test('an unknown email moves to create account and carries the email across',async()=>{
  access.completeAccess.mockRejectedValue(new ApiError('No account was found for this email address. Create a new account to get started.',404));

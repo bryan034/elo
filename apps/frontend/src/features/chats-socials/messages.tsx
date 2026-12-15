@@ -20,6 +20,7 @@ const calendar = new Intl.DateTimeFormat('en-SG', { day: 'numeric', month: 'shor
 const day = (stamp: string) => calendar.format(Date.parse(stamp));
 
 function MessageList({ threads, current }: { threads: Conversation[]; current?: string }) {
+ const { data } = useNetwork();
  const [search, setSearch] = useState('');
  const filtered = threads.filter(item => item.name.toLowerCase().includes(search.trim().toLowerCase()));
  return <div className="network-threads">
@@ -33,10 +34,12 @@ function MessageList({ threads, current }: { threads: Conversation[]; current?: 
      <span className="network-snippet">
       <span><strong>{item.name}</strong>{message && <time dateTime={message.sent_at}>{day(message.sent_at) === calendar.format(Date.now()) ? clock.format(Date.parse(message.sent_at)) : day(message.sent_at)}</time>}</span>
       <span><span>{message ? (message.mine ? 'You · ' : '') + message.text : 'New conversation'}</span>{item.unread && <span className="network-unread"><span className="visually-hidden">Unread</span></span>}</span>
+      {item.status === 'pending' && <small>{item.as_expert ? 'Connection request' : 'Awaiting reply'}</small>}
      </span>
     </Link>;
    })}
    {!filtered.length && <p className="small">{search.trim() ? 'No matching conversations.' : 'Your conversations will appear here.'}</p>}
+   {!threads.length && data.access === 'enabled' && <Link className="btn ghost sm network-start" href={networkPath('discover')}>Discover experts</Link>}
   </div>
  </div>;
 }
@@ -131,11 +134,11 @@ function Thread({ thread, expert, reload, draft, update }: ThreadProps) {
   <header>
    <Link href={networkPath('messages')} className="network-back" aria-label="All conversations" scroll={false}><Icon name="chevronLeft"/></Link>
    {expert ? <Link className="network-person" href={`${messagePath('to', expert.id)}&expert=${encodeURIComponent(expert.id)}`} scroll={false}>
-    <Avatar name={expert.name}/><div><h3><ExpertName expert={expert}/></h3><p>{expert.role} at {expert.organisation}</p></div>
+    <Avatar name={expert.name} photo={expert.photo}/><div><h3><ExpertName expert={expert}/></h3><p>{expert.role} at {expert.organisation}</p></div>
    </Link> : <div className="network-person"><Avatar name={name}/><h3>{name}</h3></div>}
-   {expert && <button type="button" className="btn ghost sm network-book" disabled={!data.credits || !expert.open_slots}
-    aria-label="Request a coffee chat" title={!expert.open_slots ? 'No upcoming times' : !data.credits ? 'No chat credits' : 'Request a coffee chat'} onClick={() => book(expert)}>
-    <Icon name="chat"/><span>{!expert.open_slots ? 'No times' : !data.credits ? 'No credits' : 'Coffee chat'}</span>
+   {expert && <button type="button" className="btn ghost sm network-book" disabled={!expert.open_slots}
+    aria-label="Request a coffee chat" title={!expert.open_slots ? 'No upcoming times' : 'Request a coffee chat'} onClick={() => book(expert)}>
+    <Icon name="chat"/><span>{!expert.open_slots ? 'No times' : 'Coffee chat'}</span>
    </button>}
   </header>
   {!history.messages.length && !history.loading && !history.error && !thread?.latest ? <div className="network-hello">
@@ -197,6 +200,7 @@ export function Messages({ inbox }: { inbox: ReturnType<typeof useConversations>
   {inbox.state.status === 'ready' && <>
    <MessageList threads={threads} current={thread?.id}/>
    {unavailable ? <div className="network-hello">
+    <Icon name="message"/>
     <h3>{id || to ? 'Conversation unavailable' : threads.length ? 'Choose a conversation' : 'Your inbox is empty'}</h3>
     {(id || to) && <Link className="btn ghost sm" href={networkPath('messages')}>All conversations</Link>}
     {data.access === 'enabled' && <Link className="btn ghost sm" href={networkPath('discover')}>Discover experts</Link>}

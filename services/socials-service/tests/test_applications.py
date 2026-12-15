@@ -8,7 +8,7 @@ from pymongo.errors import AutoReconnect
 from app import applications
 from app.matching import match_experts
 from tests.test_bookings import (
-    DIRECTORY_ID, OPERATOR, OTHER, OWNER, call, expert, grant, key, ok, race, request_body, slot_body,
+    DIRECTORY_ID, OPERATOR, OTHER, OWNER, call, expert, key, ok, race, request_body, slot_body,
     stack, workspace,
 )
 
@@ -147,13 +147,12 @@ def test_locked_applicant_verified_submission_and_public_listing(pilot):
     assert ok(call(client, 'GET', APPLY + '/status')) == {'status': 'approved'}
     client.app.state.upstream.premium.remove(OWNER)
     host = workspace(client)
-    assert (host['access'], host['credits'], host['expert_inbox'], host['expert_application_status']) == (
-        'locked', 0, True, 'approved')
+    assert (host['access'], host['expert_inbox'], host['expert_application_status']) == (
+        'locked', True, 'approved')
     assert ok(call(client, 'GET', '/expert/requests')) == []
     assert_private(host)
     assert database.wallets.count_documents({'_id': OWNER}) == 0
     assert_private(database.experts.find_one({'account_id': OWNER}))
-    grant(client, OTHER)
     result = workspace(client, OTHER)
     assert_private(result)
     assert result['recommendation'] is None
@@ -164,13 +163,12 @@ def test_locked_applicant_verified_submission_and_public_listing(pilot):
 
     path = f'/experts/{listing["id"]}/slots'
     offer = ok(call(client, 'POST', '/operator' + path, OPERATOR, slot_body()))
-    grant(client)
     client.app.state.upstream.premium.add(OWNER)
     assert workspace(client)['experts'] == []
     assert call(client, 'GET', path).status_code == 403
     booking = {**request_body(offer), 'expert_id': listing['id']}
     assert call(client, 'POST', '/bookings', body=booking).json()['code'] == 'self_booking'
-    assert workspace(client)['credits'] == 1 and workspace(client)['bookings'] == []
+    assert workspace(client)['bookings'] == []
     assert ok(call(client, 'GET', path, OTHER)) == [offer]
     assert_private(ok(call(client, 'POST', '/bookings', OTHER, booking)))
     assert_private(ok(call(client, 'GET', '/expert/requests')))
@@ -310,7 +308,6 @@ def test_publication_recovers_without_reactivating_or_overwriting(pilot, monkeyp
     assert ok(call(client, 'GET', APPLY + '/status')) == {'status': 'inactive'}
     assert ok(call(client, 'GET', APPLY))['details']['mobile'] is None
     assert workspace(client)['expert_inbox'] is True
-    grant(client, OTHER)
     assert workspace(client, OTHER)['experts'] == []
 
 
@@ -423,3 +420,35 @@ def test_long_career_role_keeps_skill_matching_available():
     selected = bookable([expert], {'analyst': 1}, goal)
     assert selected.role == goal['role'] and selected.expert_id == 'analyst'
     assert bookable([expert], {'analyst': 1}, {**goal, 'role': 'Y' * 161}) is None
+
+
+def test_only_verified_login_emails_can_review_and_review_does_not_grant_operator_rights(pilot, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    client, store, _, _ = pilot
+    upstream = client.app.state.upstream
+    row = submitted(client)
+    approve = mutation(row['version'], decision='approve')
+    for allowed in ('', ' , ', DETAILS['work_email'], 'other-id@example.test.invalid'):
+        monkeypatch.setenv('SOCIALS_REVIEWER_EMAILS', allowed)
+        with TestClient(create_app(store=store, upstream=upstream, operator_ids={OTHER}, recover=False)) as test:
+            assert not workspace(test, OTHER)['operator']
+            assert call(test, 'GET', REVIEWS, OTHER).status_code == 403
+            assert call(test, 'GET', f'{REVIEWS}/{OWNER}', OTHER).status_code == 403
+            assert call(test, 'POST', DECIDE, OTHER, approve).status_code == 403
+
+    monkeypatch.setenv('SOCIALS_REVIEWER_EMAILS', ' reviewer@example.test, OtHer-ID@EXAMPLE.test ,')
+    with TestClient(create_app(store=store, upstream=upstream, operator_ids=set(), recover=False)) as test:
+        upstream.unverified.add(OTHER)
+        assert not workspace(test, OTHER)['operator']
+        assert call(test, 'GET', REVIEWS, OTHER).status_code == 403
+        assert call(test, 'POST', DECIDE, OTHER, approve).status_code == 403
+        upstream.unverified.clear()
+        assert workspace(test, OTHER)['operator']
+        assert ok(call(test, 'GET', REVIEWS, OTHER))[0]['account_id'] == OWNER
+        assert ok(call(test, 'GET', f'{REVIEWS}/{OWNER}', OTHER))['details'] == DETAILS
+        assert call(test, 'GET', '/operator/reports', OTHER).status_code == 403
+        assert call(test, 'PUT', '/operator/experts/manual', OTHER, profile_command(OTHER)).status_code == 403
+        assert ok(call(test, 'POST', DECIDE, OTHER, approve))['status'] == 'approved'

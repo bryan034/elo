@@ -37,6 +37,51 @@ class Contract(BaseModel):
     model_config = ConfigDict(extra='forbid')
 
 
+Photo = Annotated[str, StringConstraints(max_length=512 * 1024, pattern=r'^data:image/jpeg;base64,')]
+GoalText = Annotated[str, StringConstraints(min_length=1, max_length=CAREER_ROLE_LIMIT)]
+
+
+class MemberExperience(Contract):
+    role: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)]
+    company: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)]
+    dates: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)]
+    description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
+
+    @model_validator(mode='after')
+    def role_or_company(self):
+        if not self.role and not self.company:
+            raise ValueError('Enter a role or company.')
+        return self
+
+
+class ProfileDetails(Contract):
+    headline: Annotated[str, StringConstraints(strip_whitespace=True, max_length=220)]
+    experiences: Annotated[list[MemberExperience], Field(max_length=20)]
+    photo: Photo | None
+
+
+class Member(ProfileDetails):
+    id: Identifier
+    name: ShortText
+
+
+class MemberProfile(Member):
+    discoverable: bool
+    version: Annotated[int, Field(ge=0)]
+
+
+class SaveProfile(ProfileDetails):
+    discoverable: bool = Field(strict=True)
+    adult_attested: bool = Field(default=False, strict=True)
+    expected_version: Annotated[int, Field(strict=True, ge=0, le=9007199254740991)]
+
+    @model_validator(mode='after')
+    def confirm_publication(self):
+        if self.discoverable and not self.adult_attested:
+            raise ValueError('Confirm that you are at least 18 before publishing.')
+        return self
+
+
 class ExpertProfile(Contract):
     name: ShortText
     role: ShortText
@@ -63,6 +108,7 @@ SKILLS = {item['id']: ChatSkill(id=item['id'], name=item['names'][0]) for item i
 
 
 class Expert(ExpertProfile):
+    photo: Photo | None = None
     bio: Bio
     accepting: bool
     id: Identifier
@@ -92,7 +138,8 @@ class ExpertMatch(Contract):
 
 
 class Suggestions(Contract):
-    goal_role: Annotated[str, StringConstraints(min_length=1, max_length=CAREER_ROLE_LIMIT)] | None
+    goal_role: GoalText | None
+    goal_company: GoalText | None
     goal_available: bool
     recommendation: Recommendation | None
     recommendations: Annotated[list[ExpertMatch], Field(max_length=3)]
@@ -135,7 +182,6 @@ class Booking(Contract):
     status: BookingStatus
     question: str
     meeting_url: str | None
-    credits: int
     prep_done: bool
     notes: str
     member_name: str
@@ -162,7 +208,9 @@ class Workspace(Suggestions):
     connections: list[Connection]
     incoming: list[IncomingConnection]
     access: Literal['locked', 'enabled']
-    credits: int
+    members: list[Member]
+    saved_members: list[Member]
+    connected_members: list[Member]
     experts: list[Expert]
     bookings: list[Booking]
     expert_inbox: bool
@@ -404,12 +452,10 @@ class FollowUp(BookingMutation):
 
 class AccessUpdate(Mutation):
     enabled: bool
-    credits: Annotated[int, Field(ge=0)] = 0
 
 
 class Access(Contract):
     access: Literal['locked', 'enabled']
-    credits: int
 
 
 class ReportCreate(Mutation):

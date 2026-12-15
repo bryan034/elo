@@ -2,6 +2,7 @@ import os
 from dataclasses import dataclass
 from secrets import token_urlsafe
 from app.core.mail import mail_settings
+from app.core.linkedin import LinkedInSettings, linkedin_settings
 from typing import Annotated
 from fastapi import Depends, HTTPException, Request as FastAPIRequest
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -17,6 +18,7 @@ class AuthSettings:
     google_client_id: str
     environment: str = "development"
     otp_secret: str = ""
+    linkedin: LinkedInSettings | None = None
 
 
 def auth_settings() -> AuthSettings:
@@ -36,7 +38,8 @@ def auth_settings() -> AuthSettings:
         if len(secret) < 32:
             raise RuntimeError('Production requires a random OTP_HASH_SECRET of at least 32 characters.')
     mail_settings(environment)
-    return AuthSettings(mode, audience, environment, secret or token_urlsafe(48))
+    linkedin = linkedin_settings(environment) if mode != 'local_test' else None
+    return AuthSettings(mode, audience, environment, secret or token_urlsafe(48), linkedin)
 
 
 def verify_google(credential, audience, nonce):
@@ -46,7 +49,8 @@ def verify_google(credential, audience, nonce):
         raise HTTPException(401, 'Choose a Google account to continue.')
     try:
         claims = id_token.verify_oauth2_token(credential, Request(), audience)
-        if claims.get('iss') not in ('accounts.google.com', 'https://accounts.google.com') or not claims.get('sub') or claims.get('nonce') != nonce:
+        if (claims.get('iss') not in ('accounts.google.com', 'https://accounts.google.com')
+            or not claims.get('sub') or claims.get('nonce') != nonce or claims.get('azp', audience) != audience):
             raise ValueError('Invalid issuer, subject or nonce')
         return claims
     except TransportError as exc:

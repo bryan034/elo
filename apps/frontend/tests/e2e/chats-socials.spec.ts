@@ -2,13 +2,14 @@ import { expect, test, type Page } from '@playwright/test';
 import type { ChatBooking, ChatSlot, Expert, ExpertApplication, SocialsWorkspace } from '../../src/lib/api/socials';
 import { workspace } from '../fixtures/roadmap-workspace';
 
-const network = { operator: false, goal_role: null, goal_available: false, recommendations: [], saved_expert_ids: [], connections: [], incoming: [] };
+const network = { operator: false, goal_role: null, goal_company: null, members: [], saved_members: [], connected_members: [], goal_available: false, recommendations: [], saved_expert_ids: [], connections: [], incoming: [] };
+const ownProfile = { id: 'member_owner', name: 'Synthetic Member', headline: '', photo: null, experiences: [], discoverable: false, version: 0 };
 const expert: Expert = { bio: '', accepting: true, id: 'analyst', name: 'Synthetic Analyst', role: 'Data Analyst', field: 'Data', organisation: 'Synthetic Studio', linkedin_url: null, open_slots: 1, skills: [], verified: false, years_experience: null };
 const slot: ChatSlot = { id: 'd06ecfbd-0405-4445-b6f9-8c6d0dd7b3d4', version: 1, starts_at: '2030-01-08T11:00:00Z', durations: [30, 60] };
 const request: ChatBooking = {
  id: '08f07748-08a4-4e0b-8492-17536d96d9e5', version: 2, expert_id: expert.id, expert_name: expert.name,
  starts_at: slot.starts_at, duration_minutes: 30, status: 'requested', question: 'What do you work on each week?',
- meeting_url: null, credits: 1, prep_done: false, notes: '', member_name: 'Synthetic Member',
+ meeting_url: null, prep_done: false, notes: '', member_name: 'Synthetic Member',
 };
 
 async function signIn(page: Page, plan?: 'free' | 'premium') {
@@ -22,6 +23,7 @@ async function signIn(page: Page, plan?: 'free' | 'premium') {
   return route.fulfill({ json: { mode: 'local_test' } });
  });
  await page.route('**/api/v1/profile', route => route.fulfill({ json: { version: 1, onboarding_complete: true, education: {} } }));
+ await page.route('**/api/v1/socials/profile', route => route.fulfill({ json: ownProfile }));
  await page.route('**/api/v1/socials/conversations', route => route.fulfill({ json: [] }));
  await page.route('**/api/v1/socials/expert/listing', route => route.fulfill({ json: {
   expert: { ...expert, verified: true, years_experience: 5 }, active: true, version: 0, weekly: null, skills,
@@ -37,11 +39,11 @@ const skills = [
 test('the Free network page opens the existing plan comparison and keeps the directory private', async ({ page }) => {
  await signIn(page);
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
-  ...network, access: 'locked', credits: 5, experts: [], bookings: [], recommendation: null, expert_inbox: false, expert_application_status: 'none',
+  ...network, access: 'locked', experts: [], bookings: [], recommendation: null, expert_inbox: false, expert_application_status: 'none',
  } }));
  await page.goto('/chats-socials');
- await expect(page.getByRole('link', { name: 'Network with an Expert' })).toHaveAttribute('aria-current', 'page');
- await expect(page.getByRole('heading', { name: 'Network with an Expert' })).toBeVisible();
+ await expect(page.getByRole('link', { name: 'Network', exact: true })).toHaveAttribute('aria-current', 'page');
+ await expect(page.getByRole('heading', { name: 'Network' })).toBeVisible();
  await expect(page.getByRole('searchbox', { name: 'Search experts' })).toHaveCount(0);
  await expect(page.getByRole('heading', { name: 'All experts' })).toHaveCount(0);
  const upgrade = page.getByRole('button', { name: 'Upgrade to Premium' });
@@ -61,7 +63,7 @@ test('a Free applicant can resume, verify, submit, revise and reach the inbox', 
  const verificationIds: string[] = [];
  let sent = 0;
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
-  ...network, access: 'locked', credits: 0, experts: [], recommendation: null, bookings: [], expert_inbox: state.status === 'approved', expert_application_status: state.status,
+  ...network, access: 'locked', experts: [], recommendation: null, bookings: [], expert_inbox: state.status === 'approved', expert_application_status: state.status,
  } }));
  await page.route('**/api/v1/socials/expert/requests', route => route.fulfill({ json: [] }));
  await page.route('**/api/v1/socials/expert-application**', route => {
@@ -184,7 +186,7 @@ test('clearing a private phone number survives Back and Save and exit while a co
    expires_at: new Date(Date.now() + 600_000).toISOString() },
  };
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
-  ...network, access: 'locked', credits: 0, experts: [], recommendation: null, bookings: [], expert_inbox: false, expert_application_status: 'draft',
+  ...network, access: 'locked', experts: [], recommendation: null, bookings: [], expert_inbox: false, expert_application_status: 'draft',
  } }));
  await page.route('**/api/v1/socials/expert-application', route => {
   if (route.request().method() === 'PUT') {
@@ -256,7 +258,7 @@ test('members can filter by skill and field without duplicating the recommended 
   { ...expert, id: 'designer', field: 'Design', role: 'Designer', name: 'Synthetic Designer', open_slots: 0, skills: [skills[3]] },
  ];
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
-  ...network, access: 'enabled', credits: 2, bookings: [], expert_inbox: false, expert_application_status: 'none',
+  ...network, access: 'enabled', bookings: [], expert_inbox: false, expert_application_status: 'none',
   goal_role: 'Data analyst', goal_available: true,
   recommendations: [{ expert_id: expert.id, role_match: true, field_match: true, matched_skills: [skills[0], skills[2]] }],
   experts: colleagues, recommendation: { expert_id: expert.id, role: 'Data analyst', matched_skills: [skills[0], skills[2]] },
@@ -286,7 +288,7 @@ test('requests a chat once after a lost response and opens its confirmed follow-
  const mutationIds: string[] = [];
  await page.route('**/api/v1/socials/workspace', route => {
   const state: SocialsWorkspace = {
-   ...network, access: 'enabled', credits: booking ? 0 : 1, experts: [{ ...expert, open_slots: booking ? 0 : 1 }],
+   ...network, access: 'enabled', experts: [{ ...expert, open_slots: booking ? 0 : 1 }],
    goal_role: expert.role, goal_available: true,
    recommendations: [{ expert_id: expert.id, role_match: true, field_match: true, matched_skills: [] }],
    recommendation: { expert_id: expert.id, role: expert.role, matched_skills: [] }, bookings: booking ? [booking] : [], expert_inbox: false, expert_application_status: 'none',
@@ -311,7 +313,7 @@ test('requests a chat once after a lost response and opens its confirmed follow-
  await page.getByRole('link', { name: 'Coffee chats' }).click();
  await page.getByRole('button', { name: 'Request a chat', exact: true }).click();
  const drawer = page.getByRole('dialog', { name: `Request a chat with ${expert.name}` });
- await expect(drawer.getByRole('radio', { name: /1 hour/ })).toBeDisabled();
+ await expect(drawer.getByRole('radio', { name: /1 hour/ })).toBeEnabled();
  await drawer.getByRole('radio', { name: /8 Jan/ }).check();
  await expect(drawer.getByRole('button', { name: 'Send request' })).toBeDisabled();
  await drawer.getByRole('checkbox', { name: /18 or over/ }).check();
@@ -337,7 +339,7 @@ test('shows an assigned expert inbox while the member directory is locked', asyn
  await signIn(page);
  let booking: ChatBooking = request;
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
-  ...network, access: 'locked', credits: 0, experts: [], recommendation: null, bookings: [], expert_inbox: true, expert_application_status: 'listed',
+  ...network, access: 'locked', experts: [], recommendation: null, bookings: [], expert_inbox: true, expert_application_status: 'listed',
  } }));
  await page.route('**/api/v1/socials/expert/requests', route => route.fulfill({ json: [booking] }));
  await page.route('**/api/v1/socials/bookings/*/decision', route => {
@@ -363,7 +365,7 @@ test('shows an assigned expert inbox while the member directory is locked', asyn
 test('a member can search for a profile, bookmark it and withdraw a request after reload', async ({ page }) => {
  await signIn(page);
  const state: SocialsWorkspace = {
-  ...network, experts: [expert], access: 'enabled', credits: 0, recommendation: null,
+  ...network, experts: [expert], access: 'enabled', recommendation: null,
   expert_inbox: false, bookings: [], expert_application_status: 'none',
  };
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: state }));
@@ -410,7 +412,7 @@ test('recommendations explain the goal, page through verified experts on mobile 
  const experts = ['Lin', 'Ali', 'Teo'].map(name => ({ ...expert, id: name, name, verified: true, skills: [skills[0]] }));
  let available = false;
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
-  ...network, access: 'enabled', credits: 0, experts, bookings: [], expert_inbox: false, expert_application_status: 'none',
+  ...network, access: 'enabled', experts, bookings: [], expert_inbox: false, expert_application_status: 'none',
   goal_available: available, goal_role: available ? 'Junior Data Analyst' : null, recommendation: null,
   recommendations: available ? experts.map(item => ({ expert_id: item.id, role_match: true, field_match: false, matched_skills: item.skills })) : [],
  } }));
@@ -437,7 +439,7 @@ test('messages keep the draft on a lost response and retry the same send once', 
  const message = { id: '27ec2220c4dfa22e130a24ea', sent_at: slot.starts_at, mine: true, unread: false, text: 'Is this a good first project?' };
  const ids: string[] = [];
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
-  ...network, connections: [connection], access: 'enabled', credits: 1, experts: [expert], bookings: [],
+  ...network, connections: [connection], access: 'enabled', experts: [expert], bookings: [],
   recommendation: null, expert_inbox: false, expert_application_status: 'none',
  } }));
  await page.route('**/api/v1/socials/conversations', route => route.fulfill({ json: [
@@ -478,7 +480,7 @@ test('refreshing an expert inbox includes introductions and never reuses a withd
  let version = 0;
  const pending = () => ({ id: 'inbound', expert_id: expert.id, status: version === 1 ? 'pending' : 'connected', version });
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
-  ...network, access: 'locked', credits: 0, experts: [], bookings: [], recommendation: null, expert_inbox: true,
+  ...network, access: 'locked', experts: [], bookings: [], recommendation: null, expert_inbox: true,
   expert_application_status: 'listed', incoming: version ? [{ ...pending(), member_name: 'Synthetic visitor' }] : [],
  } }));
  await page.route('**/api/v1/socials/expert/requests', route => route.fulfill({ json: [] }));
@@ -505,7 +507,7 @@ test('only a reviewer can see the queue and decline with feedback or approve the
  await signIn(page);
  let operator = false;
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
-  ...network, operator, access: 'locked', credits: 0, experts: [], recommendation: null, bookings: [], expert_inbox: false, expert_application_status: 'none',
+  ...network, operator, access: 'locked', experts: [], recommendation: null, bookings: [], expert_inbox: false, expert_application_status: 'none',
  } }));
  const base = '/api/v1/socials/operator/expert-applications';
  let reads = 0;
@@ -562,7 +564,7 @@ test('a Free expert can edit their listing and publish weekly times from the mob
  let version = 0;
  let weekly: { weekday: number; time: string } | null = null;
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
-  ...network, access: 'locked', credits: 0, experts: [], recommendation: null, bookings: [], expert_inbox: true, expert_application_status: 'approved',
+  ...network, access: 'locked', experts: [], recommendation: null, bookings: [], expert_inbox: true, expert_application_status: 'approved',
  } }));
  await page.route('**/api/v1/socials/expert/requests', route => route.fulfill({ json: [] }));
  await page.route(/\/api\/v1\/socials\/expert\/(listing|availability)$/, route => {
@@ -599,7 +601,7 @@ test('Pip uses current matches locally and lets a member open Messages on the sa
  await signIn(page, 'premium');
  const at = '2030-01-09T09:15:00Z';
  const chat = { id: 'pip-network', kind: 'helper', title: 'Discover experts', href: null, created_at: at, updated_at: at };
- const matches = { ...network, access: 'enabled', credits: 0, experts: [{ ...expert, name: 'Casey Analyst', skills: [skills[0]] }],
+ const matches = { ...network, access: 'enabled', experts: [{ ...expert, name: 'Casey Analyst', skills: [skills[0]] }],
   goal_role: 'Junior Data Analyst', goal_available: true, expert_inbox: false, expert_application_status: 'none',
   recommendations: [{ expert_id: expert.id, role_match: true, field_match: true, matched_skills: [skills[0]] }], recommendation: null, bookings: [] };
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: matches }));
@@ -622,4 +624,105 @@ test('Pip uses current matches locally and lets a member open Messages on the sa
  await expect(page).toHaveURL(/chats-socials\?tab=messages&to=analyst$/);
  await expect(page.getByRole('heading', { name: 'Say hello to Casey' })).toBeVisible();
  await expect(page.getByRole('textbox', { name: 'Write a message' })).toBeEmpty();
+});
+
+test('review selected CV experience, crop a private photo and publish only the edited profile', async ({ page }) => {
+ await signIn(page, 'free');
+ await page.setViewportSize({ width: 390, height: 844 });
+ await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
+  ...network, access: 'locked', experts: [], bookings: [], recommendation: null, expert_inbox: false, expert_application_status: 'none',
+ } }));
+ const experience = { role: 'Analyst', company: 'Example Studio', dates: '2022 – 2024', description: 'Built reports.' };
+ await page.route('**/api/v1/cv/network-experience', route => route.fulfill({ json: { experiences: [experience] } }));
+ let profile = { ...ownProfile };
+ let writes = 0;
+ await page.route('**/api/v1/socials/profile', route => {
+  if (route.request().method() === 'PUT') {
+   const body = route.request().postDataJSON();
+   expect(body.expected_version).toBe(profile.version);
+   expect(body.photo).toMatch(/^data:image\/jpeg;base64,/);
+   expect(body.experiences).toEqual([{ ...experience, role: 'Data Analyst' }]);
+   expect(body.discoverable).toBe(true);
+   expect(body.adult_attested).toBe(true);
+   profile = { ...profile, ...body, version: profile.version + 1 };
+   writes++;
+  }
+  return route.fulfill({ json: profile });
+ });
+ await page.goto('/chats-socials');
+ const open = page.getByRole('button', { name: 'My profile', exact: true });
+ await open.click();
+ const dialog = page.getByRole('dialog');
+ await expect(dialog.getByRole('checkbox')).not.toBeChecked();
+ await dialog.getByLabel('Headline').fill('Analytics lead');
+ await dialog.getByRole('button', { name: 'Review', exact: true }).click();
+ await dialog.getByLabel('Job title').fill('Data Analyst');
+ await dialog.getByRole('button', { name: 'Use experience' }).click();
+ await dialog.getByRole('button', { name: 'Add photo' }).click();
+ const image = await page.evaluate(() => {
+  const canvas = document.createElement('canvas');
+  canvas.width = 610;
+  canvas.height = 450;
+  return canvas.toDataURL().split(',')[1];
+ });
+ await dialog.getByLabel('Upload a photo').setInputFiles({ name: 'large.png', mimeType: 'image/png', buffer: Buffer.alloc(2 * 1024 * 1024 + 1) });
+ await expect(dialog.getByText('Choose a JPEG, PNG or WebP up to 2 MB.')).toBeVisible();
+ await dialog.getByLabel('Upload a photo').setInputFiles({ name: 'sample.png', mimeType: 'image/png', buffer: Buffer.from(image, 'base64') });
+ await dialog.getByLabel('Zoom').press('ArrowRight');
+ await dialog.getByRole('button', { name: 'Use photo' }).click();
+ await dialog.getByRole('button', { name: 'Preview card' }).click();
+ await expect(dialog.getByText('Data Analyst at Example Studio')).toBeVisible();
+ await expect(dialog.getByText('Built reports.')).toBeVisible();
+ await dialog.getByRole('button', { name: 'Close' }).click();
+ expect(writes).toBe(0);
+ await dialog.getByLabel('Show my profile in Discover').check();
+ await expect(dialog.getByRole('button', { name: 'Save profile' })).toBeDisabled();
+ await dialog.getByLabel('I confirm I am 18 or older').check();
+ await dialog.getByRole('button', { name: 'Save profile' }).click();
+ await expect(dialog).toHaveCount(0);
+ await page.reload();
+ await open.click();
+ await expect(dialog.getByLabel('Show my profile in Discover')).toBeChecked();
+ await expect(dialog.getByLabel('Headline')).toHaveValue('Analytics lead');
+ await expect(dialog.getByText('Data Analyst at Example Studio')).toBeVisible();
+ expect(writes).toBe(1);
+});
+
+test('relevant members can be saved and connected with independently of expert bookings', async ({ page }) => {
+ await signIn(page, 'premium');
+ const member = { ...ownProfile, id: 'member_peer', name: 'Sam Example', headline: 'Team lead', experiences: [
+  { role: 'Analyst', company: 'Sample Bank', dates: '2020 – 2022', description: 'Worked on data.' },
+ ] };
+ const state: SocialsWorkspace = {
+  ...network, access: 'enabled', goal_available: true, goal_role: 'Analyst', goal_company: 'Sample Bank',
+  experts: [expert], members: [member], bookings: [], expert_inbox: false, expert_application_status: 'none', recommendation: null,
+ };
+ await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: state }));
+ await page.route('**/api/v1/socials/experts/member_peer/saved', route => {
+  state.saved_members = [member];
+  state.saved_expert_ids = [member.id];
+  return route.fulfill({ json: { saved: true } });
+ });
+ await page.route('**/api/v1/socials/experts/member_peer/connection', route => {
+  expect(route.request().postDataJSON()).toMatchObject({ action: 'request', expected_version: 0 });
+  state.connected_members = [member];
+  state.connections = [{ id: 'peer-request', expert_id: member.id, version: 1, status: 'pending' }];
+  return route.fulfill({ json: state.connections[0] });
+ });
+ await page.goto('/chats-socials');
+ const matches = page.getByRole('region', { name: 'People with relevant experience' });
+ await expect(matches.getByText(/Analyst at Sample Bank/)).toBeVisible();
+ await matches.getByRole('button', { name: 'Sam Example', exact: true }).click();
+ const dialog = page.getByRole('dialog', { name: 'Member profile' });
+ await expect(dialog.getByText('Worked on data.')).toBeVisible();
+ await expect(dialog.getByText('Request a chat')).toHaveCount(0);
+ await dialog.getByRole('button', { name: 'Save Sam Example' }).click();
+ await expect(dialog.getByRole('button', { name: 'Remove Sam Example from saved' })).toBeVisible();
+ await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+ await expect(dialog.getByRole('link', { name: 'Requested' })).toBeVisible();
+ await page.keyboard.press('Escape');
+ await page.getByRole('link', { name: 'Saved', exact: true }).click();
+ await expect(page.getByText('Sam Example')).toBeVisible();
+ await page.getByRole('link', { name: 'My connections' }).click();
+ await expect(page.getByRole('button', { name: 'Withdraw request' })).toBeVisible();
 });

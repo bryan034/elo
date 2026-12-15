@@ -3,7 +3,7 @@ import { Icon } from '@/components/ui/icon';
 import { ChatDialog } from './chat-controls';
 import { useNetwork } from './network-context';
 import { Recommendations } from './recommendations';
-import { ExpertRow } from './network-people';
+import { ExpertRow, MemberRow } from './network-people';
 
 type Filters = { field: string; skill: string };
 const empty = { field: '', skill: '' };
@@ -63,5 +63,11 @@ export function Discover() {
     : <div className="network-empty">{active ? 'No experts match those filters.' : recommended.size ? 'All available experts are recommended above.' : 'No experts are listed here yet.'}</div>}
    {filtering && <FilterDialog filters={filters} close={() => setFiltering(false)} apply={value => { setFilters(value); setFiltering(false); }}/>}
   </section>
+  {!active && data.goal_available && (data.goal_role || data.goal_company) && <section aria-labelledby="member-matches">
+   <h2 id="member-matches">People with relevant experience</h2>
+   <p className="small">Members who worked in your target role or at your target company.</p>
+   {data.members.length ? <div className="network-rows">{data.members.map(member => <MemberRow member={member} key={member.id}/>)}</div>
+    : <p className="network-empty">No members have shared matching experience yet.</p>}
+  </section>}
  </>;
 }

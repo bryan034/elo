@@ -24,6 +24,8 @@ class Sessions:
 
     def __init__(self):
         self.premium = {OWNER, OTHER, OPERATOR}
+        self.goal = {'role': 'Developer', 'field': 'Technology'}
+        self.unverified = set()
 
     async def account(self, token):
         account_id = token.removeprefix('Bearer ')
@@ -31,17 +33,19 @@ class Sessions:
         if account_id not in names:
             raise Problem('You’ve been signed out. Sign in again to continue.', 401, 'session')
         return {'id': account_id, 'name': names[account_id], 'token': token,
+                'email': f'{account_id}@example.test', 'email_verified': account_id not in self.unverified,
                 'account_type': 'premium' if account_id in self.premium else 'free'}
 
     async def read(self, service, path, token):
         assert (service, path) == ('career', '/api/v1/career/goals/current')
         if not self.goal_available:
             raise Problem('Career is unavailable.', 503, 'upstream')
-        return {'goal': {'role': 'Developer', 'field': 'Technology'}}
+        return {'goal': self.goal}
 
 
 @pytest.fixture
-def stack(socials_database):
+def stack(socials_database, monkeypatch):
+    monkeypatch.setenv('SOCIALS_REVIEWER_EMAILS', ' , Operator-ID@EXAMPLE.test,reviewer@example.test, ')
     store = Socials(socials_database)
     upstream = Sessions()
     app = create_app(store=store, upstream=upstream, operator_ids={OPERATOR}, recover=False)
@@ -69,9 +73,9 @@ def key():
     return str(uuid4())
 
 
-def grant(client, actor=OWNER, credits=1, *, enabled=True, mutation_id=None):
+def set_access(client, actor=OWNER, *, enabled=True, mutation_id=None):
     return ok(call(client, 'PUT', f'/operator/members/{actor}/access', OPERATOR, {
-        'mutation_id': mutation_id or key(), 'enabled': enabled, 'credits': credits,
+        'mutation_id': mutation_id or key(), 'enabled': enabled,
     }))
 
 
@@ -115,16 +119,20 @@ def test_member_and_expert_flow_privacy_and_reports(stack):
     offer = slot(client)
     upstream.premium.remove(OWNER)
     assert workspace(client) == {'operator': False, 'saved_expert_ids': [], 'connections': [], 'incoming': [],
-                                 'access': 'locked', 'credits': 0, 'experts': [], 'recommendation': None,
+                                 'access': 'locked', 'experts': [], 'recommendation': None,
+                                 'members': [], 'saved_members': [], 'connected_members': [], 'goal_company': None,
                                  'goal_role': None, 'goal_available': False, 'recommendations': [],
                                  'bookings': [], 'expert_inbox': False, 'expert_application_status': 'none'}
     assert call(client, 'GET', f'/experts/{DIRECTORY_ID}/slots').status_code == 402
     assert call(client, 'GET', '/operator/reports').status_code == 403
     assert call(client, 'GET', '/expert/requests').status_code == 403
     assert call(client, 'POST', '/bookings', body=request_body(offer)).status_code == 402
-    grant_id = key()
-    assert grant(client, credits=2, mutation_id=grant_id)['credits'] == 2
-    assert grant(client, credits=2, mutation_id=grant_id)['credits'] == 2
+    access_id = key()
+    for _ in range(2):
+        assert set_access(client, mutation_id=access_id) == {'access': 'enabled'}
+    assert call(client, 'PUT', f'/operator/members/{OWNER}/access', OPERATOR, {
+        'mutation_id': key(), 'enabled': True, 'credits': 1,
+    }).status_code == 422
     assert workspace(client)['experts'] == []
     assert call(client, 'POST', '/bookings', body=request_body(offer)).json()['code'] == 'premium_required'
     upstream.premium.add(OWNER)
@@ -137,10 +145,10 @@ def test_member_and_expert_flow_privacy_and_reports(stack):
 
     command = request_body(offer, duration=60)
     booking = ok(call(client, 'POST', '/bookings', body=command))
-    assert (booking['status'], booking['credits']) == ('requested', 2)
+    assert booking['status'] == 'requested' and 'credits' not in booking
     assert ok(call(client, 'POST', '/bookings', body=command))['id'] == booking['id']
     assert call(client, 'POST', '/bookings', body={**command, 'question': 'Different'}).status_code == 409
-    assert workspace(client)['credits'] == 0
+    assert 'credits' not in workspace(client)
     assert workspace(client)['experts'][0]['open_slots'] == 0
     assert ok(call(client, 'GET', '/agenda')) == []
     assert ok(call(client, 'GET', '/expert/requests', EXPERT))[0]['member_name'] == 'Lee'
@@ -167,7 +175,7 @@ def test_member_and_expert_flow_privacy_and_reports(stack):
     )
     assert ok(decide(client, booking, 'accept', command))['notes'] == ''
 
-    grant(client, enabled=False, credits=0)
+    set_access(client, enabled=False)
     assert workspace(client)['access'] == 'locked'
     assert call(client, 'GET', f'/experts/{DIRECTORY_ID}/slots').status_code == 403
     upstream.premium.remove(OWNER)
@@ -184,17 +192,21 @@ def test_member_and_expert_flow_privacy_and_reports(stack):
     }
 
 
-def test_premium_does_not_require_a_pilot_grant_or_issue_credits(stack):
+def test_premium_can_book_without_operator_setup_and_keep_bookings_after_downgrade(stack):
     client, _, database, upstream = stack
     expert(client)
     offer = slot(client)
     access = workspace(client)
-    assert (access['access'], access['credits'], access['experts'][0]['id']) == ('enabled', 0, DIRECTORY_ID)
+    assert (access['access'], access['experts'][0]['id']) == ('enabled', DIRECTORY_ID)
     assert ok(call(client, 'GET', f'/experts/{DIRECTORY_ID}/slots')) == [offer]
-    assert call(client, 'POST', '/bookings', body=request_body(offer)).json()['code'] == 'insufficient_credits'
     assert database.wallets.count_documents({}) == 0
+    booking = ok(call(client, 'POST', '/bookings', body=request_body(offer, duration=60)))
+    assert booking['status'] == 'requested'
+    assert 'credits' not in str(database.wallets.find_one({'_id': OWNER}))
+    database.wallets.update_one({'_id': OWNER}, {'$set': {'credits': 3, 'bookings.0.credits': 2}})
     upstream.premium.remove(OWNER)
     locked = workspace(client)
+    assert locked['bookings'] == [booking] and 'credits' not in locked
     assert (locked['access'], locked['recommendation'], locked['experts']) == ('locked', None, [])
     assert call(client, 'GET', f'/experts/{DIRECTORY_ID}/slots').json()['code'] == 'premium_required'
 
@@ -229,12 +241,10 @@ def race(first, second):
         return [result.result(timeout=15) for result in futures]
 
 
-def test_one_slot_and_one_wallet_cannot_be_spent_twice(stack, monkeypatch):
+def test_a_slot_is_exclusive_but_a_member_can_request_different_slots_concurrently(stack, monkeypatch):
     client, store, _, _ = stack
     expert(client)
     shared_slot = slot(client)
-    grant(client)
-    grant(client, OTHER)
     ready_to_claim = Barrier(2)
     original_claim = store.schedules.claim
 
@@ -249,26 +259,22 @@ def test_one_slot_and_one_wallet_cannot_be_spent_twice(stack, monkeypatch):
             lambda: call(client, 'POST', '/bookings', OTHER, request_body(shared_slot)),
         )
     assert {ok(response)['status'] for response in requests} == {'requested', 'slot_unavailable'}
-    assert sorted(workspace(client, actor)['credits'] for actor in (OWNER, OTHER)) == [0, 1]
-    refunded_member = next(actor for actor in (OWNER, OTHER) if workspace(client, actor)['credits'] == 1)
-    assert call(client, 'POST', '/bookings', refunded_member, request_body(shared_slot)).json()['code'] == 'slot_unavailable'
+    loser = next(actor for actor in (OWNER, OTHER) if workspace(client, actor)['bookings'][0]['status'] == 'slot_unavailable')
+    assert call(client, 'POST', '/bookings', loser, request_body(shared_slot)).json()['code'] == 'slot_unavailable'
 
-    grant(client, OPERATOR)
     first, second = slot(client, hour=5), slot(client, hour=6)
     requests = race(
         lambda: call(client, 'POST', '/bookings', OPERATOR, request_body(first)),
         lambda: call(client, 'POST', '/bookings', OPERATOR, request_body(second)),
     )
-    assert sorted(response.status_code for response in requests) == [200, 409]
-    assert workspace(client, OPERATOR)['credits'] == 0
-    assert len(workspace(client, OPERATOR)['bookings']) == 1
+    assert [ok(response)['status'] for response in requests] == ['requested', 'requested']
+    assert len(workspace(client, OPERATOR)['bookings']) == 2
 
 
 def test_decline_and_accept_race_settles_once(stack):
     client, store, _, _ = stack
     expert(client)
     offer = slot(client)
-    grant(client)
     booking = ok(call(client, 'POST', '/bookings', body=request_body(offer)))
     results = race(
         lambda: decide(client, booking, 'accept'),
@@ -276,17 +282,14 @@ def test_decline_and_accept_race_settles_once(stack):
     )
     assert sorted(response.status_code for response in results) == [200, 409]
     status = workspace(client)['bookings'][0]['status']
-    refunded = int(status == 'declined')
     store.recover()
-    assert workspace(client)['credits'] == refunded
-    assert workspace(client)['experts'][0]['open_slots'] == refunded
+    assert workspace(client)['experts'][0]['open_slots'] == int(status == 'declined')
 
 
 def test_recovery_resumes_claim_and_releases_decline_after_interruption(stack, monkeypatch):
     client, store, database, _ = stack
     expert(client)
     offer = slot(client)
-    grant(client)
     command = request_body(offer)
     real_claim = store.schedules.claim
 
@@ -300,7 +303,7 @@ def test_recovery_resumes_claim_and_releases_decline_after_interruption(stack, m
     assert database.wallets.find_one({'_id': OWNER})['bookings'][0]['status'] == 'submitting'
     store.recover()
     booking = ok(call(client, 'POST', '/bookings', body=command))
-    assert (booking['status'], workspace(client)['credits']) == ('requested', 0)
+    assert booking['status'] == 'requested'
     decision = {'mutation_id': key(), 'expected_version': booking['version'], 'decision': 'decline'}
 
     def unavailable(_booking):
@@ -310,21 +313,19 @@ def test_recovery_resumes_claim_and_releases_decline_after_interruption(stack, m
         patch.setattr(store.schedules, 'release', unavailable)
         assert decide(client, booking, 'decline', decision).status_code == 503
     current = workspace(client)
-    assert (current['credits'], current['experts'][0]['open_slots']) == (1, 0)
+    assert current['experts'][0]['open_slots'] == 0
     store.recover()
     assert ok(decide(client, booking, 'decline', decision))['status'] == 'declined'
-    assert workspace(client)['credits'] == 1
     reopened = ok(call(client, 'GET', f'/experts/{DIRECTORY_ID}/slots'))[0]
     assert reopened['version'] > offer['version']
     assert store.schedules.claim(database.wallets.find_one({'_id': OWNER})['bookings'][0]) is False
     assert ok(call(client, 'POST', '/bookings', body=request_body(reopened)))['status'] == 'requested'
 
 
-def test_database_clock_closes_expired_offer_before_refund(stack, monkeypatch):
+def test_database_clock_closes_expired_offer_before_claim(stack, monkeypatch):
     client, store, database, _ = stack
     expert(client)
     offer = slot(client)
-    grant(client)
     command = request_body(offer)
     with monkeypatch.context() as patch:
         def interrupt_before_claim(_booking):
@@ -341,14 +342,13 @@ def test_database_clock_closes_expired_offer_before_refund(stack, monkeypatch):
     _, closed = store.schedules.find(offer['id'])
     assert closed['closed'] and closed['held_by'] is None
     assert store.schedules.claim(previous) is False
-    assert workspace(client)['credits'] == 1
+    assert not workspace(client)['experts'][0]['open_slots']
 
 
 def test_expert_cannot_accept_after_start(stack):
     client, store, database, _ = stack
     expert(client)
     offer = slot(client)
-    grant(client)
     booking = ok(call(client, 'POST', '/bookings', body=request_body(offer)))
     past = datetime.now(UTC) - timedelta(seconds=10)
     database.wallets.update_one({'bookings.id': booking['id']}, {'$set': {'bookings.$.starts_at': past}})
@@ -356,7 +356,7 @@ def test_expert_cannot_accept_after_start(stack):
     store.recover()
     current = workspace(client)
     assert current['bookings'][0]['status'] == 'expired'
-    assert current['credits'] == 1
+    assert current['bookings'][0]['meeting_url'] is None
     assert ok(call(client, 'GET', '/agenda')) == []
 
 
@@ -365,7 +365,6 @@ def test_request_validates_age_and_duration(stack, payload):
     client, _, _, _ = stack
     expert(client)
     offer = slot(client)
-    grant(client)
     response = call(client, 'POST', '/bookings', body={**request_body(offer), **payload})
     assert response.status_code == 422
-    assert workspace(client)['credits'] == 1
+    assert workspace(client)['bookings'] == []

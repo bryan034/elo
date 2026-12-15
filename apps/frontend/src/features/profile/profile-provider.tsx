@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
-import { ApiError, profileApi } from '@/lib/api/profile';
+import { ApiError, profileApi, startLinkedIn, type LinkedInCallback, type LinkedInStart } from '@/lib/api/profile';
 import type { Category, Profile } from './types';
 import { clearApplyVisits } from '@/features/jobs/visit-storage';
 import { forgetExtraction, pendingExtraction } from '@/features/career/pending-extraction';
@@ -11,15 +11,16 @@ import { errorText } from '@/lib/errors';
 import { PREMIUM_REQUIRED_EVENT } from '@/lib/api/premium';
 import { isAccessEnd, isWeekTokenBalance } from '@/lib/api/week-access';
 import type { LegalChoice, LegalVersions } from '@/lib/api/legal';
-export type Account = { id: string; name: string; email?: string; email_verified?: boolean; provider: 'google' | 'local_test' | 'email'; expires_at?: string; account_type?: 'free' | 'premium'; week_tokens?: number; premium_acc_access?: string | null; premium_welcome?: 'uat' | 'thanks' | null; legal_acceptance_required?: boolean };
+export type Account = { id: string; name: string; email?: string; email_verified?: boolean; provider: 'google' | 'linkedin' | 'local_test' | 'email'; name_confirmation_required?: boolean; expires_at?: string; account_type?: 'free' | 'premium'; week_tokens?: number; premium_acc_access?: string | null; premium_welcome?: 'uat' | 'thanks' | null; legal_acceptance_required?: boolean };
 type Access = { flow_id: string; attempt_id: string; marker: string; nonce: string; epoch: string };
 type Mode = 'google' | 'email' | 'local_test';
 export type Verification = { verification_required: true; challenge_id: string; masked_email: string; expires_at: string; resend_at: string };
-type Credentials = { name?: string; email?: string; password?: string; credential?: string; legal?: LegalChoice };
+type Credentials = { name?: string; email?: string; password?: string; credential?: string; linkedin?: LinkedInCallback; legal?: LegalChoice };
 type Session = {
- mode: Mode | null; googleEnabled: boolean; developmentToolsEnabled: boolean; paymentsEnabled?: boolean; legalVersions?: LegalVersions; verification: Verification | null; token?: string; account: Account | null; profile: Profile | null; categories: Category[];
+ mode: Mode | null; googleEnabled: boolean; linkedinEnabled: boolean; developmentToolsEnabled: boolean; paymentsEnabled?: boolean; legalVersions?: LegalVersions; verification: Verification | null; token?: string; account: Account | null; profile: Profile | null; categories: Category[];
  loading: boolean; configError: string; loadError: string; logoutError: string; sessionError: string; sessionChecking: boolean;
  beginAccess: (intent: 'login' | 'register') => Promise<Access>;
+ beginLinkedIn: (signal: AbortSignal) => Promise<LinkedInStart>;
  completeAccess: (input: Credentials) => Promise<boolean>;
  verifyEmail: (code: string) => Promise<boolean>; resendVerification: () => Promise<void>;
  cancelAccess: () => void;
@@ -34,7 +35,7 @@ function validAccount(value: unknown): value is Account {
  if (!value || typeof value !== 'object') return false;
  const account = value as Partial<Account>;
  return typeof account.id === 'string' && !!account.id.trim() && typeof account.name === 'string'
-  && ['google', 'email', 'local_test'].includes(account.provider || '')
+  && ['google', 'linkedin', 'email', 'local_test'].includes(account.provider || '')
   && (account.week_tokens === undefined || isWeekTokenBalance(account.week_tokens))
   && (account.premium_acc_access === undefined || isAccessEnd(account.premium_acc_access))
   && (account.legal_acceptance_required === undefined || typeof account.legal_acceptance_required === 'boolean')
@@ -48,6 +49,7 @@ function nextEpoch() {
 }
 export function ProfileProvider({ children }: { children: ReactNode }) {
  const [mode, setMode] = useState<Mode | null>(null);
+ const [linkedinEnabled, setLinkedinEnabled] = useState(false);
  const [googleEnabled, setGoogleEnabled] = useState(false);
  const [developmentToolsEnabled, setDevelopmentToolsEnabled] = useState(false);
  const [paymentsEnabled, setPaymentsEnabled] = useState(true);
@@ -211,13 +213,14 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
    try {
     const [options, auth] = await Promise.all([
      profileApi<Category[]>('/school-categories', { signal: controller.signal }),
-     profileApi<{ mode: Mode; google_enabled?: boolean; development_tools_enabled?: boolean; payments_enabled?: boolean; terms_version?: string; privacy_version?: string }>('/auth-config', { signal: controller.signal }),
+     profileApi<{ mode: Mode; google_enabled?: boolean; linkedin_enabled?: boolean; development_tools_enabled?: boolean; payments_enabled?: boolean; terms_version?: string; privacy_version?: string }>('/auth-config', { signal: controller.signal }),
     ]);
     if (controller.signal.aborted || id !== operation.current) return;
     if (process.env.NEXT_PUBLIC_ELO_PRODUCTION === '1' && (auth.mode === 'local_test' || auth.development_tools_enabled))
      throw new Error('Invalid account configuration.');
     if (!['google', 'email', 'local_test'].includes(auth.mode)) throw new Error('Invalid account configuration.');
     setCategories(options); setMode(auth.mode); setGoogleEnabled(auth.google_enabled === true); setDevelopmentToolsEnabled(auth.development_tools_enabled === true);
+    setLinkedinEnabled(auth.linkedin_enabled === true);
     setPaymentsEnabled(auth.payments_enabled !== false);
     setLegalVersions(auth.terms_version && auth.privacy_version ? { terms_version: auth.terms_version, privacy_version: auth.privacy_version } : undefined);
     if (sessionStorage.getItem(PENDING)) { setLogoutError('Still signing you out. Try again, or sign in again.'); return; }
@@ -269,6 +272,11 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   activeToken.current = access.marker; activeEpoch.current = access.epoch; currentAccount.current = who; setToken(access.marker); setAccount(who); setProfile(null); reload();
   return true;
  }, [reload]);
+ const beginLinkedIn = useCallback(async (signal: AbortSignal) => {
+  const access = attempt.current;
+  if (!access) throw new ApiError('Start a new access attempt.', 409);
+  return startLinkedIn(access, signal);
+ }, []);
  const completeAccess = useCallback(async (input: Credentials) => {
   const access = attempt.current;
   if (!access) throw new ApiError('Start a new access attempt.', 409);
@@ -304,7 +312,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   const timer = expiry === null ? undefined : window.setTimeout(() => { if (activeToken.current === token) signOut(); }, Math.max(0, expiry));
   return () => { clearInterval(poll); if (timer !== undefined) clearTimeout(timer); };
  }, [token, account, signOut, validateSession]);
- return <Context.Provider value={{ mode, googleEnabled, developmentToolsEnabled, paymentsEnabled, legalVersions, verification, token, account, profile, categories, loading, configError, loadError, logoutError, sessionError, sessionChecking, beginAccess, completeAccess, verifyEmail, resendVerification, cancelAccess, signOut, forgetDeletedAccount, retryLogout, reload, retrySession, refreshSession, setProfile: acceptProfile }}>{children}</Context.Provider>;
+ return <Context.Provider value={{ mode, googleEnabled, linkedinEnabled, developmentToolsEnabled, paymentsEnabled, legalVersions, verification, token, account, profile, categories, loading, configError, loadError, logoutError, sessionError, sessionChecking, beginAccess, beginLinkedIn, completeAccess, verifyEmail, resendVerification, cancelAccess, signOut, forgetDeletedAccount, retryLogout, reload, retrySession, refreshSession, setProfile: acceptProfile }}>{children}</Context.Provider>;
 }
 export function useProfile() {
  const session = useContext(Context); if (!session) throw new Error('ProfileProvider is required.'); return session;

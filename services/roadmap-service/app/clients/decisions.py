@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 import httpx
 from elo_shared.model_errors import ModelResponseError, raise_for_completion_error
 from elo_shared.model_telemetry import Measurement
+from elo_shared.pii import mask_model_payload
 
 logger = logging.getLogger('uvicorn.error.roadmap_decisions')
 
@@ -190,7 +191,7 @@ class DecisionsClient:
         failure = None
         try:
             async with asyncio.timeout(self.timeout_seconds + READ_GRACE_SECONDS):
-                async with self.client.stream('POST', f'{self.base_url}/decisions', json=payload, follow_redirects=False,
+                async with self.client.stream('POST', f'{self.base_url}/decisions', json=mask_model_payload(payload), follow_redirects=False,
                         headers={'Authorization': f'Bearer {self.api_key}', 'Content-Type': 'application/json'},
                         timeout=httpx.Timeout(self.timeout_seconds, connect=min(CONNECT_TIMEOUT_SECONDS, self.timeout_seconds))) as response:
                     measurement.status = response.status_code

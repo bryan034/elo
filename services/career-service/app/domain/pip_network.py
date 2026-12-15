@@ -5,14 +5,14 @@ from app.schemas.pip import DESTINATIONS, PipRouteView, PipTarget
 NETWORK_PAGES = {PipTarget.chats_socials, PipTarget.expert_application}
 NETWORK_REPLIES = {
     PipTarget.chats_socials: (
-        'Open Discover to find experts by role, field or skill. You can save a profile, connect or send an introduction. '
+        'Discover experts and members with experience in your target role or company. You can save a profile, connect or send an introduction. '
         'You can also apply to become an expert on any plan.'
     ),
     PipTarget.expert_matches: (
         'Discover suggests up to three experts based on your career goal. Open a profile to see what they can help with.'
     ),
     PipTarget.expert_connections: (
-        'Choose Connect on an expert’s profile. My connections shows your accepted and pending requests. '
+        'Choose Connect on a profile. My connections shows your accepted and pending requests. '
         'You can withdraw a pending request there.'
     ),
     PipTarget.expert_messages: (
@@ -21,9 +21,9 @@ NETWORK_REPLIES = {
     ),
     PipTarget.expert_coffee: (
         'Open Coffee chats to see bookings and available times. Choose Request a chat, pick a time and add a question. '
-        'Each 30 minutes costs one chat credit. The expert shares a meeting link when they accept.'
+        'The expert shares a meeting link when they accept.'
     ),
-    PipTarget.expert_saved: 'Use the bookmark on an expert’s profile. Only you can see those profiles in Saved.',
+    PipTarget.expert_saved: 'Use the bookmark on a profile. Only you can see those profiles in Saved.',
     PipTarget.expert_application: (
         'You can apply on any plan. Add your experience and skills, verify your work email with the six-digit code, '
         'then submit for the elo team to review. Check your status or feedback in My profile.'
@@ -65,7 +65,7 @@ def network_target(message, page):
         return PipTarget.expert_inbox
     if (here or subject) and re.search(r'\b(?:change|set|update|switch) (?:my |a )?(?:career )?goal\b', text):
         return PipTarget.career_goal
-    if re.search(r'\b(?:coffee chats?|chat credits?|coffee meetings?)\b', text):
+    if re.search(r'\b(?:coffee chats?|coffee meetings?)\b', text):
         return PipTarget.expert_coffee
     if re.search(r'\b(?:my connections|connection requests?)\b', text) or (subject and re.search(r'\bconnect(?:ing)?\b', text)):
         return PipTarget.expert_connections

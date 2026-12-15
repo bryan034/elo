@@ -284,3 +284,37 @@ test('CV selector switches between saved CVs, persists renamed titles and opens 
  await expect(page.getByRole('dialog',{name:'More'})).toHaveCount(0);
  await page.screenshot({path:testInfo.outputPath('cv-selector-mobile.png'),fullPage:true});
 });
+
+test('Skills Profile downloads the shown original and keeps unavailable CVs readable', async ({page}) => {
+ await workspace(page);
+ const active = {...savedCv('legacy'), source_available:false};
+ const shown = {...savedCv('stored'), file_name:'upload.pdf', display_name:'My edited title'};
+ const original = Buffer.from('%PDF-1.7\nsynthetic original');
+ await page.route('**/api/v1/profile/capabilities', route => route.fulfill({json:emptyDeclarations}));
+ await page.route('**/api/v1/cv{,/**}', route => {
+  const request = route.request(), path = new URL(request.url()).pathname;
+  if (path.endsWith('/policy')) return route.fulfill({json:policy});
+  if (path === '/api/v1/cv') return route.fulfill({json:{cvs:[active,shown],selection:{cv_id:active.id,version:1}}});
+  if (path.endsWith('/legacy')) return route.fulfill({json:active});
+  if (path.endsWith('/stored')) return route.fulfill({json:shown});
+  if (path.endsWith('/stored/download')) {
+   expect(request.headers()['x-elo-session']).toBe('synthetic-session');
+   return route.fulfill({body:original,contentType:'application/pdf'});
+  }
+  return route.fallback();
+ });
+ await page.goto('/cv');
+ await openCvPanel(page);
+ await expect(page.getByText('Original file unavailable')).toBeVisible();
+ await expect(page.getByRole('button',{name:'Download CV'})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'View details',exact:true})).toBeEnabled();
+ await chooseCv(page,shown.id);
+ const pending = page.waitForEvent('download');
+ await page.getByRole('button',{name:'Download CV'}).click();
+ const download = await pending;
+ expect(download.suggestedFilename()).toBe('CV.pdf');
+ const chunks = [];
+ for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+ expect(Buffer.concat(chunks)).toEqual(original);
+ await expectActiveCv(page,active.id);
+});

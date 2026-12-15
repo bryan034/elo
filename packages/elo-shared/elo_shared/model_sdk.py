@@ -4,6 +4,8 @@ Closing the SDK wrapper does not close the application-owned HTTP client.
 """
 from contextlib import asynccontextmanager, contextmanager
 from elo_shared.model_telemetry import Measurement
+from elo_shared.pii import mask_model_payload
+import json
 import os
 from urllib.parse import urlsplit
 
@@ -26,6 +28,22 @@ def resolve_model_api_key(base_url, service_key):
     return os.getenv('OPENROUTER_API_KEY', '').strip() if is_openrouter else ''
 
 
+def masked_request(request):
+    """Return the request with personal identifiers masked in its JSON content fields."""
+    if request.method != 'POST' or 'json' not in request.headers.get('content-type', ''):
+        return request
+    try:
+        payload = json.loads(request.read())
+    except (httpx.RequestNotRead, httpx.StreamError, ValueError):
+        return request
+    masked = mask_model_payload(payload)
+    if masked == payload:
+        return request
+    headers = [(key, value) for key, value in request.headers.multi_items() if key.lower() != 'content-length']
+    return httpx.Request(request.method, request.url, headers=headers,
+                         content=json.dumps(masked).encode(), extensions=request.extensions)
+
+
 class ProviderHTTPClient(httpx.AsyncClient):
     def __init__(self, upstream):
         super().__init__(trust_env=False, follow_redirects=False)
@@ -33,7 +51,7 @@ class ProviderHTTPClient(httpx.AsyncClient):
 
     async def send(self, request, **kwargs):
         kwargs.update(stream=True, follow_redirects=False)
-        response = await self.upstream.send(request, **kwargs)
+        response = await self.upstream.send(masked_request(request), **kwargs)
         if response.status_code == 200:
             return response
         data = bytearray()
@@ -107,7 +125,7 @@ class SyncProviderHTTPClient(httpx.Client):
 
     def send(self, request, **kwargs):
         kwargs.update(stream=True, follow_redirects=False)
-        response = self.upstream.send(request, **kwargs)
+        response = self.upstream.send(masked_request(request), **kwargs)
         if response.status_code == 200:
             return response
         data = bytearray()

@@ -3,9 +3,9 @@ from ipaddress import ip_address
 from socket import gaierror, getaddrinfo
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials
-from app.core.auth import bearer, verify_google
+from app.core.auth import bearer, current_account, verify_google
 from app.core.browser_session import browser_access, install_browser_session, clear_browser_session
-from app.schemas.accounts import Attempt, Begin, Complete, VerificationAccess, Verify, AccountView, PendingVerification, Choice, Nonce, Done, ResetRequest, ResetComplete, ResetReceipt
+from app.schemas.accounts import Attempt, Begin, Complete, LinkedInStart, OnboardingName, VerificationAccess, Verify, AccountView, PendingVerification, Choice, Nonce, Done, ResetRequest, ResetComplete, ResetReceipt
 
 router = APIRouter(prefix='/api/v1/profile/auth', tags=['P09–P16 account access'])
 
@@ -45,6 +45,17 @@ def reset_password(data: ResetComplete, request: Request, accounts=Depends(repo)
 @router.post('/attempts', response_model=Nonce)
 def begin(data: Begin, request: Request, accounts=Depends(repo)):
     return accounts.begin(data, request.app.state.auth_settings)
+
+@router.post('/linkedin/start', response_model=LinkedInStart)
+def start_linkedin(data: Attempt, request: Request, accounts=Depends(repo)):
+    return accounts.start_linkedin(data, request.app.state.auth_settings)
+
+
+@router.post('/onboarding-name', response_model=Done)
+def confirm_name(data: OnboardingName, account: Annotated[dict, Depends(current_account)], accounts=Depends(repo)):
+    accounts.confirm_name(account, data.name)
+    return Done(ok=True)
+
 
 @router.post('/attempts/cancel', response_model=Done)
 def cancel(data: Attempt, accounts=Depends(repo)):

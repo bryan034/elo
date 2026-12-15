@@ -10,7 +10,7 @@ const session = vi.hoisted(() => ({ gated: false }));
 vi.mock('@/lib/api/legal', () => ({ acceptLegal }));
 let developmentToolsEnabled = false; let complete = true;
 vi.mock('next/navigation', () => ({ usePathname: () => '/onboarding/preview', useRouter: () => ({ replace }) }));
-vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ developmentToolsEnabled, account: { id: 'synthetic', account_type: 'free', legal_acceptance_required: session.gated }, token: 'synthetic', legalVersions: { terms_version: '2026-12-15-beta', privacy_version: '2026-12-15-beta' }, refreshSession, signOut, paymentsEnabled: true, forgetDeletedAccount: vi.fn(), profile: { onboarding_complete: complete }, loading: false, configError: '', loadError: '' }) }));
+vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ developmentToolsEnabled, account: { id: 'synthetic', account_type: 'free', legal_acceptance_required: session.gated }, token: 'synthetic', legalVersions: { terms_version: '2026-12-15-beta-network', privacy_version: '2026-12-15-beta-network' }, refreshSession, signOut, paymentsEnabled: true, forgetDeletedAccount: vi.fn(), profile: { onboarding_complete: complete }, loading: false, configError: '', loadError: '' }) }));
 beforeEach(() => { replace.mockReset(); acceptLegal.mockReset(); refreshSession.mockReset(); signOut.mockReset(); session.gated = false; developmentToolsEnabled = false; complete = true; });
 test('production cannot render the preview even through a direct URL or browser flag', async () => {
   localStorage.setItem('development_tools_enabled','true');
@@ -58,7 +58,7 @@ test('changed terms replace the workspace until both documents are opened and ac
   tick('Privacy Policy', /I have read the Privacy Policy/);
   fireEvent.click(proceed);
   await waitFor(() => expect(refreshSession).toHaveBeenCalled());
-  expect(acceptLegal).toHaveBeenCalledWith('synthetic', { terms_version: '2026-12-15-beta', privacy_version: '2026-12-15-beta' });
+  expect(acceptLegal).toHaveBeenCalledWith('synthetic', { terms_version: '2026-12-15-beta-network', privacy_version: '2026-12-15-beta-network' });
 });
 test('a rejected acceptance is explained and the gate stays', async () => {
   session.gated = true; acceptLegal.mockRejectedValue(new ApiError('These documents changed. Reload to read the latest versions.', 409));

@@ -30,7 +30,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
         ] },
       ] },
       { heading: '3. What elo provides', blocks: [
-        'elo helps you prepare for a career goal. It includes Skills Profile, Career Goal, Evaluation, Roadmap, Jobs, Network with an Expert and the Pip helper.',
+        'elo helps you prepare for a career goal. It includes Skills Profile, Career Goal, Evaluation, Roadmap, Jobs, Network and the Pip helper.',
         'This is a beta. Features may be incomplete, change often, stop working or be removed without notice, and elo may be unavailable at times. Data may be lost; keep your own copies of your CV and anything else important. We may end the beta, or elo, at any time.',
         'While your analytics choice is on, elo measures how the signed-in workspace is used, on its own server in Singapore and without cookies, as section 4 of the Privacy Policy explains. You can switch this off in Settings.',
         'Free accounts have the limits shown in elo, such as one CV upload and one new career goal each month, and one roadmap week each month. We may change these limits.',
@@ -52,12 +52,14 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
           'Links to other job sites, such as LinkedIn or Indeed, take you to services elo does not control.',
         ] },
       ] },
-      { heading: '6. Network with an Expert', blocks: [
+      { heading: '6. Network', blocks: [
         { list: [
-          '**Age:** members and experts must be 18 or older.',
+          '**Age:** you must be 18 or older to publish a Network profile, host or book a coffee chat.',
           '**Experts are independent.** They are not elo\'s employees or agents, and their advice is their own. We review expert applications and verify work email addresses, but we do not guarantee any expert\'s identity, knowledge, conduct or advice.',
           '**Chats are between you and the expert.** elo is not a party to them and is not responsible for what is said or done in them, or for any meeting that follows.',
-          '**Credits:** during the pilot, elo grants credits for free. A 30-minute chat uses one credit and a 60-minute chat uses two. Credits are held when you request a chat, used when the expert accepts, and returned if the expert declines or does not answer in time. Credits have no cash value, cannot be bought, transferred or sold, and lapse when the pilot ends. We will tell you before that.',
+          'You can create a Network profile with a photo, headline and work experience. Check any entries imported from your CV before sharing. Keep your information accurate and only upload a photo you have the right to use.',
+          'If you turn on discovery, you let us display your profile to eligible members and suggest it to people whose career goal matches your experience. You can turn discovery off at any time. Existing connections and messages remain.',
+          'You can apply to host coffee chats. We review applications before listing experts.',
           '**Conduct:** be respectful. Do not harass anyone, sell to or recruit from other users without their agreement, record a chat without everyone\'s consent, or ask for or make payments of any kind.',
           '**Experts must** keep their profile accurate, keep chats they accept, and not share confidential information belonging to their employer or anyone else.',
           '**Meetings** take place on the service the expert links to, under that service\'s terms.',
@@ -68,6 +70,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
         { list: [
           'You own the CVs, messages, notes and other content you add to elo.',
           'You let us host, copy, process and display your content only to provide elo to you, keep elo safe, and meet legal duties. This permission ends when you delete the content, except for backups kept for a limited time and messages you already sent to others.',
+          'When you upload a CV, we keep the original file privately until you delete that CV or your account. We process it to provide career planning and suggest work experience for your Network profile. Other members cannot access your original file.',
           'Experts let us display their public profile in elo while it is listed.',
           'Only upload content you have the right to use. Do not upload another person\'s CV or personal data without their permission.',
           'You may use the roadmaps, evaluations and other results elo produces for you for your own career purposes.',
@@ -92,7 +95,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
         'elo\'s software, design, text and brand belong to us or our licensors. We give you a personal, non-transferable right to use elo under these terms.',
       ] },
       { heading: '11. Other services', blocks: [
-        'elo works with services we do not control, including Google, Apple, AI providers, employers\' job sites and meeting services. Their own terms apply to your use of them, and we are not responsible for them.',
+        'elo works with services we do not control, including Google, LinkedIn, Apple, AI providers, employers\' job sites and meeting services. Their own terms apply to your use of them, and we are not responsible for them.',
       ] },
       { heading: '12. No warranties', blocks: [
         'elo is a free beta provided "as is" and "as available", with all faults. To the fullest extent the law allows, we make no promises of any kind about elo, including that it will be available, uninterrupted, secure, error-free, accurate, or fit for any purpose, or that your data will not be lost. Nothing in these terms removes rights you have under Singapore consumer protection law that cannot be removed.',
@@ -148,21 +151,21 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
         { table: {
           head: ['Information', 'Examples', 'When'],
           rows: [
-            ['Account', 'Name, email address, password (stored only in hashed form), your confirmation that you are 13 or older, the versions of these documents you accepted and when, your marketing choice, and your Google account ID and name if you sign in with Google', 'When you register or sign in'],
+            ['Account', 'Name, email address, password (stored only in hashed form), your confirmation that you are 13 or older, the versions of these documents you accepted and when, your marketing choice, and the provider identifier, verified email and suggested display name if you use Google or LinkedIn sign-in', 'When you register or sign in'],
             ['Background and planning', 'Whether you study or work; school, course, year and graduation year; employer, role and industry; target application date; weekly study hours; periods when you have less time', 'During setup and when you edit your profile'],
             ['CVs and skills', 'CV files you upload; the work history, education, projects, skills and dates we extract from them; your answers in CV review chats; skills, experience and interests you add yourself; your self-ratings', 'When you use Skills Profile'],
             ['Career goal and research', 'Your target role, employer and field; job descriptions you paste, upload or link; your goal and discovery chats; the research and evaluations we produce for your goal', 'When you use Career Goal and Evaluation'],
             ['Roadmap and progress', 'Study settings, interview date, plans, tasks, notes, progress, weekly feedback, quiz answers and their grades, and your free monthly roadmap weeks', 'When you use Roadmap'],
             ['Calendar (optional)', 'Your list of calendars, busy times on the calendars you choose, and study sessions you choose to add as events', 'Only if you connect Google Calendar or add an iCloud calendar link'],
             ['Jobs', 'Jobs you save, links you paste, and the application statuses you record', 'When you use Jobs'],
-            ['Expert chats (18 and over)', 'Members: connection and booking requests, your question, messages, private prep and notes, and any reports. Experts: your application, verified work email, public bio, experience, skills, availability and meeting links. Pilot credits, which have no cash value', 'When you use Network with an Expert'],
+            ['Network (18 and over)', 'Your optional profile photo, headline, work history, visibility choice and saved profiles. Members: connection and booking requests, your question, messages, private prep and notes, and any reports. Experts: your application, verified work email, public bio, experience, skills, availability and meeting links', 'When you use Network'],
             ['Pip helper', 'Your messages to Pip, its replies, and the page you asked from', 'When you chat with Pip'],
             ['Usage analytics', 'Pages you view, buttons and links you click, time on each page, referring site, device and browser details, approximate location worked out from your IP address (the address itself is not stored), page performance and browser errors. See section 4', 'In the signed-in workspace while analytics is on. It starts off if you tell us you are in secondary school'],
             ['Technical', 'Session and theme cookies, IP address, device time zone, and server logs of requests and errors', 'Whenever you use elo'],
           ],
         } },
         'We do not use advertising cookies, cross-site tracking or ad tracking during the beta.',
-        '**NRIC numbers.** elo looks for Singapore NRIC and FIN numbers in what you upload or type. It masks any it finds before the text is sent to an AI provider or saved, so we never store them. Please also leave out anything else elo does not need, such as your photo, date of birth, health or religion. Do not include referees\' names or contact details unless the referee has agreed.',
+        '**NRIC numbers and personal details.** elo checks each CV for Singapore NRIC and FIN numbers when you upload it. If it finds one, it rejects the file without storing it, so remove the number and upload a new copy. Before any AI processing, we also mask NRIC and FIN numbers, email addresses, phone numbers, card and passport numbers, dates of birth and street addresses that we detect in what you upload or type. Detection can miss unusual formats. Please leave out anything else your CV does not need, such as your photo, date of birth, health or religion. Do not include referees\' names or contact details unless the referee has agreed.',
       ] },
       { heading: '4. Usage analytics, cookies and browser storage', blocks: [
         'elo measures how the signed-in workspace is used with Umami, an open-source analytics tool that elo runs itself on its own server in Singapore, with its own database. No analytics company receives this data, and it does not leave Singapore.',
@@ -188,7 +191,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
           '**Apply age rules:** record your confirmation that you are 13 or older, and keep expert chats for users who confirm they are 18 or older.',
           '**Build your plan:** read your CV, compare your skills with your career goal, write your evaluation and roadmap, schedule study sessions and answer your questions.',
           '**Research your goal:** search public web sources about your target role and employer. Searches are built from your goal and the question you asked, not from your CV.',
-          '**Connect you with experts:** use your career goal to suggest experts. When you book, the expert sees your display name, your question and the booked time.',
+          '**Network:** use your career goal to suggest experts and members who have shared relevant experience. We never publish your CV automatically. When you book, the expert sees your display name, your question and the booked time.',
           '**Sync your calendar, if you connect one:** plan around your busy times, and add the study sessions you choose to export.',
           '**Apply beta limits:** apply the usage limits shown in elo.',
           '**Improve elo:** use analytics to see which pages and features are used, where people get stuck, and how fast and reliable elo is. We use it only to improve elo, never for advertising (see section 4).',
@@ -211,7 +214,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
           'compare your skills with your goal, write your roadmap, tasks and quizzes, and grade your quiz answers;',
           'run Pip, which can also make changes you ask for, such as moving a study session or updating a job application\'s status.',
         ] },
-        'These requests go to external AI providers. Each request sends only the text that feature needs, such as your CV text, goal, profile details, messages or task details, with NRIC numbers masked. Today our AI provider is OpenAI, reached directly or through the OpenRouter routing service. Our providers may not use your data to train AI models, and OpenAI does not keep request contents after responding under its zero data retention terms. We may move to other providers, including open models run by other companies. Any new provider must meet the same no-training rule, and we will update section 7 before the change.',
+        'These requests go to external AI providers. Each request sends only the text that feature needs, such as your CV text, goal, profile details, messages or task details, with detected NRIC and FIN numbers and contact details masked. Today our AI provider is OpenAI, reached directly or through the OpenRouter routing service. Our providers may not use your data to train AI models, and OpenAI does not keep request contents after responding under its zero data retention terms. We may move to other providers, including open models run by other companies. Any new provider must meet the same no-training rule, and we will update section 7 before the change.',
         'AI output can be wrong or incomplete. Treat evaluations, roadmaps, research and grades as guidance, and check anything important. Research shows its sources so you can check them. elo does not share AI results about you with employers.',
       ] },
       { heading: '7. Who receives your information', blocks: [
@@ -220,10 +223,12 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
           head: ['Recipient', 'What they receive', 'Why', 'Where'],
           rows: [
             ['Vultr', 'Everything elo stores, including backups and usage analytics', 'Hosts our servers, databases, backups and our own Umami analytics', 'Singapore'],
-            ['OpenAI', 'Text each AI feature needs, with NRIC numbers masked; not used for training or kept', 'AI processing and web research', 'United States'],
+            ['OpenAI', 'Text each AI feature needs, with detected NRIC and FIN numbers and contact details masked; not used for training or kept', 'AI processing and web research', 'United States'],
             ['OpenRouter', 'The same AI requests, passed on to OpenAI; not used for training', 'Routing AI requests', 'United States'],
             ['Google', 'Sign-in requests, calendar access you grant, and the email address and messages we send you through Gmail', 'Google sign-in, calendar sync and email', 'Global, including outside Singapore'],
             ['Apple', 'Requests for the iCloud calendar link you provide', 'Calendar sync', 'Global, including outside Singapore'],
+            ['LinkedIn', 'Sign-in requests if you choose LinkedIn', 'Account sign-in and display name suggestion', 'Global, including outside Singapore'],
+            ['Eligible Network members', 'Your name, headline, experience and optional photo when you enable discovery. Your name and messages when you contact someone.', 'Discovery, connections and messaging', 'Where the member is'],
             ['Experts you book', 'Your display name, question, booked time and messages', 'Coffee chats', 'Where the expert is'],
           ],
         } },
@@ -240,8 +245,8 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
         { table: {
           head: ['Information', 'How long'],
           rows: [
-            ['NRIC numbers', 'Never stored; masked before saving'],
-            ['Original CV files', '24 hours after upload'],
+            ['Network photo and work history', 'Until you remove them from your profile or delete your account. Deleting a CV does not remove entries saved separately to Network.'],
+            ['Original CV files', 'Until you delete the CV or your account. Files uploaded under the previous 24-hour policy still expire after 24 hours.'],
             ['Job description files and links', 'Original files are not kept; the text only until extraction finishes'],
             ['Pip chats', '90 days after the last message'],
             ['Unsubmitted expert applications', '30 days after the last edit'],
@@ -262,7 +267,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
           'Connections to elo use HTTPS.',
           'Passwords are stored only in hashed form. Sign-in and reset codes expire after 10 minutes and allow five attempts.',
           'Each part of elo has its own database and credentials on a private network, not reachable from the internet.',
-          'NRIC numbers are masked before AI processing or storage.',
+          'CVs containing an NRIC or FIN number are rejected at upload. Detected identity numbers and contact details are masked before AI processing.',
           'Only you can see your private data in the app. Nothing about you is public.',
           'Backups are kept in Singapore and are encrypted.',
         ] },

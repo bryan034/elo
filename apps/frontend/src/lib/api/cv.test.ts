@@ -113,3 +113,15 @@ describe('CV service boundary',()=>{
  });
  it('uses an explicit retry endpoint with the saved CV version',async()=>{const body={expected_version:4,mutation_id:'retry-one'};response(savedCv());await cvApi.retryInterpretation('cv/id','question/id',body,'token',signal());expect(fetch).toHaveBeenCalledWith('/api/v1/cv/cv%2Fid/clarifications/question%2Fid/interpretation/retry',expect.objectContaining({method:'POST',body:JSON.stringify(body)}));});
 });
+
+it('only downloads a matching original using the current session and no browser cache',async()=>{
+ const url = '/api/v1/cv/a%2Fb/download';
+ const mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+ vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response('synthetic',{headers:{'Content-Type':mime}})));
+ expect((await cvApi.download('a/b','docx','token',signal())).type).toBe(mime);
+ expect(fetch).toHaveBeenCalledWith(url,expect.objectContaining({cache:'no-store',headers:{'x-elo-browser':'1','x-elo-session':'token'}}));
+ response({detail:'Not found'},404);
+ await expect(cvApi.download('cv','pdf','token',signal())).rejects.toMatchObject({status:404});
+ response({wrong:'content'});
+ await expect(cvApi.download('cv','pdf','token',signal())).rejects.toThrow('Could not download');
+});

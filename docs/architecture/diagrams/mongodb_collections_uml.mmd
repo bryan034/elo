@@ -29,7 +29,10 @@ class cvs["elo_ingestion.cvs"] {
     +String user_id [account UUID]
     +String file_name
     +String display_name? [editable title]
-    +String private_original_reference?
+    +Boolean original_available
+    +Double original_expires_at? [legacy_uploads_only]
+    +Integer source_bytes
+    +String source_hash
     +String file_type
     +CvSkill[] skills
     +String processing_status [derived]
@@ -351,7 +354,7 @@ class career_state["elo_career.career_state"] {
 users "1" --> "0..1" cv_selections : owns explicit source selection
 cv_selections --> cvs : validates owner and version
 cv_upload_capacity --> cvs : reserves record and original capacity
-cvs "1" --> "0..1" cv_originals : temporary private original
+cvs "1" --> "0..1" cv_originals : private original until deletion or legacy expiry
 users "1" --> "0..*" career_operations : owns background work
 users "1" --> "0..*" career_pip_chats : owns Pip chats
 note for cv_upload_capacity "One journaled CAS ledger; account totals derived from at most 20,000 fixed-shape entries. File locks and generation checks fence publication/deletion; no TTL release of uncertain bytes. Development reset releases only the caller's entries after their CV records and files are removed, including stale entries from earlier resets."
@@ -359,7 +362,7 @@ users "1" --> "0..*" cv_conversations : owns private retained history
 cv_conversations --> cvs : optional source reference
 users "1" --> "0..1" career_state : owns current goal metadata
 career_state --> career_goals : exact current goal reference
-note for cvs "Evidence may be a source-supported summary; semantic approval is transient. Bounded source-linked other_information retains uncategorised content; extraction dates are optional hints. CV-owned structured evidence, overlays, interpretation and history. UUID IDs and private temporary originals; public reads expose no path or owner metadata. The latest extraction/repair graph checkpoint, including parsed source text, persists separately in cv_extraction_states for restart recovery. Saved evidence and history survive expiry cleanup of the original file. Deletion erases checkpoint content and retains a content-free marker to fence later writes. Deleted sources retain content-free receipts, excluded from reads and saved-record quota."
+note for cvs "Evidence may be a source-supported summary; semantic approval is transient. Bounded source-linked other_information retains uncategorised content; extraction dates are optional hints. CV-owned structured evidence, overlays, interpretation and history. UUID IDs and owner-only original downloads until CV or account deletion, with existing 24-hour deadlines preserved on legacy originals. Public reads expose no path or owner metadata. The latest extraction/repair graph checkpoint, including parsed source text, persists separately in cv_extraction_states for restart recovery. Saved evidence and history survive legacy file expiry. Deletion erases checkpoint content and retains a content-free marker to fence later writes. Deleted sources retain content-free receipts, excluded from reads and saved-record quota."
 note for cv_conversations "Nullable CV permits manual-only entry. Bounded messages/action receipts have separate transcript revisions; no automatic history expiry."
 note for career_state "Automatic goal saving is distinct from explicit CV confirmation. Stamp binds goal ID/version, selection revision, projection hash and a hash of user-confirmable goal content (no change log or research-written skill fields). Changes invalidate it without another goal record or deleting CV facts."
 note for career_goals "Startup migration keeps each account's selected goal as its one goal and deletes the unselected goals it replaced. The stored-shape upgrade drops the retired (user_id, create_key) index."
@@ -513,6 +516,18 @@ class expert_email_challenges["elo_profile.expert_email_challenges"] {
   date resend_at
   date expires_at
 }
+class MemberProfile["elo_socials.member_profiles"] {
+  string _id
+  string account_id
+  int version
+  string name
+  string headline
+  MemberExperience[] experiences
+  string photo?
+  bool discoverable
+  bool adult_attested?
+  string[] match_keys?
+}
 class SocialsApplication["elo_socials.expert_applications"] {
   string _id
   string status
@@ -551,6 +566,7 @@ class SocialConnection["elo_socials.connections"] {
   string expert_id
   string expert_account_id
   string member_name
+  bool peer?
   uuid channel
   string status
   int version
@@ -577,7 +593,6 @@ class SocialsSchedule["elo_socials.schedules"] {
 class SocialsWallet["elo_socials.wallets"] {
   string _id
   bool enabled
-  int credits
   int version
   array bookings
   object receipts
@@ -590,20 +605,24 @@ class SocialsReport["elo_socials.reports"] {
   datetime created_at
 }
 users "1" --> "0..*" expert_email_challenges : short-lived work email proof
+users "1" --> "0..1" MemberProfile : edits
+MemberProfile "0..1" --> "0..*" SavedExpert : bookmarked profile
+MemberProfile "0..1" --> "0..*" SocialConnection : peer recipient
+note for MemberProfile "Opaque public ID. Unique account_id. Indexed role and company keys for published profiles."
 users "1" --> "0..1" SocialsApplication : applies to host
 SocialsApplication "0..1" --> "0..1" SocialsExpert : publishes after approval
 note for expert_email_challenges "Opaque keyed ID per account and verification context. TTL on expires_at. A successful proof replaces the code hash."
 note for SocialsApplication "Private account key, versioned draft and review. Drafts and declines expire after 30 days. The listing ID is reserved before publication."
 users "1" --> "0..*" SocialsExpert : assigned account
 users "1" --> "0..*" SavedExpert : privately saves
-SocialsExpert "1" --> "0..*" SavedExpert : bookmarked listing
+SocialsExpert "0..1" --> "0..*" SavedExpert : bookmarked listing
 users "1" --> "0..*" SocialConnection : requests
-SocialsExpert "1" --> "0..*" SocialConnection : decides
+SocialsExpert "0..1" --> "0..*" SocialConnection : decides
 SocialConnection "1" --> "0..*" DirectMessage : current channel
 users "1" --> "0..1" SocialsWallet : owns
 SocialsExpert "1" --> "0..*" SocialsSchedule : publishes
 SocialsWallet "1" --> "0..*" SocialsReport : embedded booking
 note for SocialsSchedule "elo_socials schedules. One document per expert and Singapore date."
-note for SocialsWallet "elo_socials wallets. A single versioned write reserves credits and records the booking intent."
+note for SocialsWallet "elo_socials wallets. A versioned document holds access, bookings, private notes and retry receipts."
 
 note for roadmap_workspaces "Milestones embed dated checkpoints with reached timestamps. Editable tasks retain original wording, skill links, anytime dates, structured notes, optional self-ratings and backlog move timestamps. Session rows and free-time proposals are derived on read. Tasks and batch moves use workspace CAS and mutation receipts. Task curation receipts include the outcome returned on replay."

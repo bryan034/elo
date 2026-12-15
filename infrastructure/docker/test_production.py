@@ -50,6 +50,27 @@ class ProductionTest(unittest.TestCase):
         self.assertEqual(dev['services']['frontend']['build']['target'], 'development')
         self.assertNotIn('edge', dev['services'])
 
+    def test_linkedin_settings_are_profile_only_and_match_the_public_callback(self):
+        model = render('production', LINKEDIN_CLIENT_ID='synthetic-id', LINKEDIN_CLIENT_SECRET='synthetic-secret',
+                       LINKEDIN_REDIRECT_URI='https://app.example.org/linkedin-oauth.html')
+        self.assertEqual(list(check(model)), [])
+        for name, service in model['services'].items():
+            if name != 'profile-service':
+                self.assertNotIn('LINKEDIN_', json.dumps(service))
+        model['services']['profile-service']['environment']['LINKEDIN_REDIRECT_URI'] = 'https://other.example.org/linkedin-oauth.html'
+        self.assertTrue(list(check(model)))
+        self.assertTrue(list(check(render('production', LINKEDIN_CLIENT_ID='synthetic-id'))))
+        self.assertEqual(render('dev')['services']['frontend']['environment']['NEXT_PUBLIC_GOOGLE_CLIENT_ID'],
+                         'synthetic.apps.googleusercontent.com')
+
+    def test_only_socials_receives_the_reviewer_allowlist(self):
+        key = 'SOCIALS_REVIEWER_EMAILS'
+        self.assertEqual(render('dev')['services']['socials-service']['environment'][key], '')
+        emails = 'first@example.test,second@example.test'
+        services = render('production', **{key: emails})['services']
+        self.assertEqual({name: service['environment'][key] for name, service in services.items()
+                          if key in service.get('environment', {})}, {'socials-service': emails})
+
     def test_rejects_unsafe_or_incomplete_settings_without_echoing_values(self):
         for key, value in [('ELO_DOMAIN', 'http://localhost'), ('GOOGLE_CLIENT_ID', ''),
                            ('AUTH_MODE', 'local_test'), ('SMTP_SECURITY', 'plain'), ('OTP_HASH_SECRET', 'weak'),

@@ -36,7 +36,7 @@ const show = () => render(<WorkspaceShell><WorkspacePip /></WorkspaceShell>);
 it('sits below Calendar and lists past chats by day in a window that fills the sidebar', async () => {
  vi.mocked(listPipChats).mockResolvedValue([1, 2, 3, 4, 5, 6].map(n => summary(`chat-${n}`, `Chat ${n}`)));
  show();
- expect([...more().querySelectorAll('a, button')].map(item => item.textContent)).toEqual(['Network with an Expert', 'Calendar', 'Pip chats']);
+ expect([...more().querySelectorAll('a, button')].map(item => item.textContent)).toEqual(['Network', 'Calendar', 'Pip chats']);
  expect(toggle()).toHaveAttribute('aria-expanded', 'false');
  expect(listPipChats).not.toHaveBeenCalled();
  fireEvent.click(toggle());

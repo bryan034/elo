@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from 'react';
+import { Icon } from '@/components/ui/icon';
 import { decideChat, reportChat, saveChatFollowUp, SocialsError, type ChatBooking, type ChatFollowUp, type DecideChat } from '@/lib/api/socials';
 import { ChatDialog, chatStatus, chatTime, useChatCommand } from './chat-controls';
+import { Avatar } from './network-people';
 
 export function ReportChat({ booking, token, close, saved }: { booking: ChatBooking; token: string; close: () => void; saved: () => void }) {
  const [reason, setReason] = useState('');
@@ -49,14 +51,33 @@ function FollowUp({ booking, token, refresh }: { booking: ChatBooking; token: st
  </details>;
 }
 
+function BookingHeader({ booking, name }: { booking: ChatBooking; name: string }) {
+ return <header>
+  <div className="network-person">
+   <Avatar name={name}/>
+   <div>
+    <h3>{name}</h3>
+    <p><time dateTime={booking.starts_at}>{chatTime(booking.starts_at)}</time> · {booking.duration_minutes} min · Online</p>
+   </div>
+  </div>
+  <span className={`socials-state is-${booking.status}`}>{chatStatus[booking.status]}</span>
+ </header>;
+}
+
+function BookingActions({ booking, report }: { booking: ChatBooking; report: () => void }) {
+ if (booking.status === 'submitting' || booking.status === 'slot_unavailable') return null;
+ return <div className="network-actions socials-booking-actions">
+  {booking.meeting_url && <a className="btn pri sm" href={booking.meeting_url} target="_blank" rel="noreferrer"><Icon name="link"/>Open meeting link</a>}
+  <button className="socials-report" type="button" onClick={report}><Icon name="flag"/>Report</button>
+ </div>;
+}
+
 export function BookingDetails({ booking, token, refresh, report }: { booking: ChatBooking; token: string; refresh: () => void; report: () => void }) {
  return <article className="card socials-booking" id={`booking-${booking.id}`}>
-  <header><div><h3>{booking.expert_name}</h3><p className="small">{chatTime(booking.starts_at)} · {booking.duration_minutes} min · Online</p></div>
-   <span className={`socials-state is-${booking.status}`}>{chatStatus[booking.status]}</span>
-  </header>
-  {booking.meeting_url && <a className="btn ghost sm" href={booking.meeting_url} target="_blank" rel="noreferrer">Open meeting link</a>}
+  <BookingHeader booking={booking} name={booking.expert_name}/>
+  {booking.question && <p className="socials-question">{booking.question}</p>}
+  <BookingActions booking={booking} report={report}/>
   {booking.status === 'accepted' && <FollowUp key={booking.version} booking={booking} token={token} refresh={refresh}/>}
-  {booking.status !== 'submitting' && booking.status !== 'slot_unavailable' && <button className="btn ghost sm" type="button" onClick={report}>Report</button>}
  </article>;
 }
 
@@ -64,9 +85,7 @@ export function ExpertBooking({ booking, token, saved, report }: { booking: Chat
  const [meeting, setMeeting] = useState('');
  const command = useChatCommand<DecideChat, ChatBooking>(body => decideChat(token, booking.id, body));
  return <article className="card socials-booking">
-  <header><div><h3>{booking.member_name}</h3><p className="small">{chatTime(booking.starts_at)} · {booking.duration_minutes} min · Online</p></div>
-   <span className={`socials-state is-${booking.status}`}>{chatStatus[booking.status]}</span>
-  </header>
+  <BookingHeader booking={booking} name={booking.member_name}/>
   {booking.question && <p className="socials-question">{booking.question}</p>}
   {booking.status === 'requested' && <form className="socials-form" onSubmit={event => {
    event.preventDefault();
@@ -77,7 +96,6 @@ export function ExpertBooking({ booking, token, saved, report }: { booking: Chat
     <button className="btn ghost sm" type="button" disabled={command.busy} onClick={() => { void command.run({ expected_version: booking.version, decision: 'decline' }, saved); }}>Decline</button></div>
   </form>}
   {command.error && <p role="alert" className="socials-error">{command.error}</p>}
-  {booking.meeting_url && <a className="btn ghost sm" href={booking.meeting_url} target="_blank" rel="noreferrer">Open meeting link</a>}
-  <button className="btn ghost sm" type="button" onClick={report}>Report</button>
+  <BookingActions booking={booking} report={report}/>
  </article>;
 }

@@ -1,9 +1,9 @@
 # Socials service
 
-Network with an Expert lets onboarded members apply to host coffee chats.
-Premium members can discover experts and use credits for bookings. Socials owns applications, review, listings,
-availability, bookings, pilot credits, prep, notes and reports. Profile
-verifies sessions and work email. Career supplies the current goal for matching.
+Network with an Expert lets onboarded members publish a profile, apply to host coffee chats and, with Premium,
+discover members and experts, message them and book chats. Socials owns member profiles, applications, review,
+listings, availability, connections, messages, bookings, prep, notes and reports. Profile verifies sessions and
+work email. Career supplies the current goal for matching.
 
 All routes below are under `/api/v1/socials`.
 
@@ -16,18 +16,24 @@ All routes below are under `/api/v1/socials`.
 - `POST /expert-application/work-email/verify` confirms the latest code.
 - `POST /expert-application/submit` submits the reviewed version with adult attestation.
 
+## Member profile
+
+- `GET /profile` returns the signed-in member's profile, creating a private empty one on first read.
+- `PUT /profile` saves headline, experience, photo and visibility with `expected_version`. Publishing needs `adult_attested`.
+
 ## Member and expert workspace
 
-- `GET /workspace` returns access, credits, recommendations, private bookmarks, connections, inbound requests and own bookings.
-  Discovery uses up to three role, skill and field matches for the current goal.
+- `GET /workspace` returns access, expert recommendations, published members whose experience matches the current goal,
+  saved and connected members, private bookmarks, connections, inbound requests and own bookings.
+  Expert discovery uses up to three role, skill and field matches for the current goal.
   The single booking suggestion still requires an open slot.
-- `PUT /experts/{expert_id}/saved` sets a private bookmark for the signed-in member.
-- `POST /experts/{expert_id}/connection` requests a connection or withdraws a pending request.
-- `POST /connections/{connection_id}/decision` lets the assigned expert accept or decline.
+- `PUT /experts/{expert_id}/saved` sets a private bookmark. The ID can be an expert or a `member_` profile ID.
+- `POST /experts/{expert_id}/connection` requests a connection or withdraws a pending request. The ID can be an expert or a `member_` profile ID.
+- `POST /connections/{connection_id}/decision` lets the recipient, an assigned expert or a published member, accept or decline.
 - `GET /experts/{expert_id}/slots` returns bookable times and durations.
-- `POST /bookings` requests a chat and reserves one credit per 30 minutes.
+- `POST /bookings` requests a chat in an offered slot and duration.
 - `GET /expert/requests` lists the signed-in expert's pending and accepted bookings.
-- `POST /bookings/{booking_id}/decision` accepts a pending request with an HTTPS meeting link or declines it and returns the held credits.
+- `POST /bookings/{booking_id}/decision` accepts a pending request with an HTTPS meeting link or declines it and releases the window.
 - `POST /bookings/{booking_id}/reports` records a participant's report.
 
 ## Expert inbox
@@ -50,22 +56,22 @@ All routes below are under `/api/v1/socials`.
 
 ## Pilot operations
 
-The Docker stack configures no operators, so these actions are unavailable there. Configured operators can open **Review applications** in Network with an Expert. Applicants can follow their review and revise a decline from **My profile**.
+Application review is open to verified login emails listed in `SOCIALS_REVIEWER_EMAILS`. Reviewers can open **Review applications** in Network with an Expert. Applicants can follow their review and revise a decline from **My profile**. The other routes need an account ID in `SOCIALS_OPERATOR_ACCOUNT_IDS`, which the Docker stack does not set, so they are unavailable there.
 
-- `GET /operator/expert-applications` lists up to 100 pending applications.
-- `GET /operator/expert-applications/{account_id}` returns the private review details.
-- `POST /operator/expert-applications/{account_id}/decision` approves or declines the reviewed version.
-- `PUT /operator/members/{member_id}/access` controls the operator hold and grants chat credits.
+- `GET /operator/expert-applications` lists up to 100 pending applications. Reviewer.
+- `GET /operator/expert-applications/{account_id}` returns the private review details. Reviewer.
+- `POST /operator/expert-applications/{account_id}/decision` approves or declines the reviewed version. Reviewer.
+- `PUT /operator/members/{member_id}/access` pauses or restores a member's networking access.
 - `PUT /operator/experts/{expert_id}` creates or updates a curated expert.
 - `POST /operator/experts/{expert_id}/slots` publishes an appointment window.
 - `GET /operator/reports` returns up to 100 recent reports for review.
 
 See the [pilot specification](SPEC.md) for operator payloads and booking rules
 and the [OpenAPI contract](../../contracts/api/socials.yaml) for schemas.
-Paid credits, in-person meetings, and CV sharing are planned.
+In-person meetings and CV sharing are planned.
 
 ## Account deletion
 
-Private `DELETE /internal/v1/socials/account` erases the owner's listing, application,
-credits, connections, messages and reports. Other members' upcoming chats with a
-departed expert are cancelled and refunded, and the expert's name and link removed.
+Private `DELETE /internal/v1/socials/account` erases the owner's member profile and photo, listing, application,
+bookings, connections, messages and reports. Other members' upcoming chats with a
+departed expert are cancelled, and the expert's name and link removed.
