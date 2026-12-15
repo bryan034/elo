@@ -21,9 +21,7 @@ async function mailpitVerificationCode(page: Page, inbox: string, recipient: str
 }
 
 export async function acceptLegalDocuments(page: Page) {
- for (const [title, box] of [['Terms of Service', /13 or older/], ['Privacy Policy', /I have read the Privacy Policy/]] as const) {
-  await page.getByRole('button', { name: title, exact: true }).click();
-  await page.getByRole('button', { name: 'Done', exact: true }).click();
+ for (const box of [/13 or older/, /I have read the Privacy Policy/]) {
   await page.getByRole('checkbox', { name: box }).check();
  }
 }
