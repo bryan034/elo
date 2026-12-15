@@ -19,10 +19,11 @@
 .rv-btn.danger{color:var(--build-ink)}
 .rv-btn:disabled{opacity:.45;cursor:not-allowed}
 .rv-badge{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--fill);color:var(--on-fill);font-size:12px;font-weight:600;box-sizing:border-box}
-.rv-tabs{display:inline-flex;flex-wrap:wrap;gap:4px;padding:6px;background:var(--white);border:1px solid var(--line);border-radius:999px;align-self:flex-start}
-.rv-tab{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border:0;border-radius:999px;background:transparent;color:var(--slate);font:inherit;font-size:15px;font-weight:500;cursor:pointer}
+.rv-tabs{position:relative;display:flex;gap:4px;max-width:100%;padding:6px;overflow-x:auto;scrollbar-width:none;background:var(--white);border:1px solid var(--line);border-radius:999px;align-self:flex-start}
+.rv-tab{flex:none;display:inline-flex;align-items:center;white-space:nowrap;min-height:44px;padding:0 20px;border:0;border-radius:999px;background:transparent;color:var(--slate);font:inherit;font-size:15px;font-weight:500;cursor:pointer}
 .rv-tab:hover{color:var(--ink)}
 .rv-tab[aria-current=page]{background:var(--fill);color:var(--on-fill)}
+@media (max-width:1180px){.rv-tab{padding:0 14px}}
 .rv-backlog-count{display:inline-grid;place-items:center;margin-inline-start:8px;min-width:22px;width:max-content;aspect-ratio:1;padding:0 4px;box-sizing:border-box;border-radius:50%;background:var(--black);color:var(--on-fill);font-size:12px;font-weight:600;line-height:1}
 .rv-cols{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
 .rv-main{flex:999 1 520px;min-width:0}
@@ -166,7 +167,7 @@ textarea.rv-input{min-height:48px;resize:vertical}
 .rv-cal-day.today .rv-cal-name b{display:inline-grid;place-items:center;min-width:26px;height:26px;margin-left:2px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:var(--mint);color:var(--ink)}
 .rv-cal-any{position:sticky;top:58px;z-index:6;background:var(--white);box-sizing:border-box;height:var(--rv-any);padding:5px 4px;display:flex;flex-direction:column;gap:4px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);min-width:0}
 .rv-cal-gutter .rv-cal-any{align-items:flex-end;justify-content:center;padding:0 8px 0 0;font-size:11px;line-height:1.15;text-align:right;color:var(--slate)}
-.rv-cal-chip{display:flex;align-items:center;gap:4px;height:24px;flex:none;width:100%;padding:0 7px;box-sizing:border-box;border:0;border-left:3px solid var(--mint);border-radius:6px;background:var(--mint-mist);color:var(--ink);font:inherit;font-size:12px;font-weight:500;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.rv-cal-chip{display:block;height:24px;flex:none;width:100%;padding:0 7px;box-sizing:border-box;border:0;border-left:3px solid var(--mint);border-radius:6px;background:var(--mint-mist);color:var(--ink);font:inherit;font-size:12px;font-weight:500;line-height:24px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
 .rv-cal-hours{position:relative}
 .rv-cal-hours span{position:absolute;right:8px;font-size:11px;color:var(--slate);transform:translateY(-50%);white-space:nowrap}
 .rv-cal-body{position:relative;background-image:linear-gradient(var(--rv-hair) 1px,transparent 1px);background-size:100% 52px;touch-action:pan-x pan-y}
@@ -183,7 +184,7 @@ textarea.rv-input{min-height:48px;resize:vertical}
 .rv-cal-ev.short{justify-content:center;padding:2px 7px}
 .rv-cal-ev-title{display:-webkit-box;-webkit-box-orient:vertical;flex:none;overflow:hidden;font-weight:600;overflow-wrap:break-word;hyphens:auto}
 .rv-cal-ev.short .rv-cal-ev-title{display:block;white-space:nowrap;text-overflow:ellipsis}
-.rv-cal-ev-title svg,.rv-cal-chip svg{margin-right:4px;vertical-align:-1px;color:var(--forest);flex:none}
+.rv-cal-ev-title svg,.rv-cal-chip svg{margin-right:4px;vertical-align:-1px;color:var(--forest)}
 .rv-cal-ev-time{flex:none;overflow:hidden;font-size:11px;line-height:14px;color:var(--slate);white-space:nowrap;text-overflow:ellipsis}
 .rv-chip{position:relative;z-index:1;display:block;width:100%;border:0;text-align:left;font:inherit;font-size:12px;line-height:1.3;padding:4px 8px;border-radius:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;box-sizing:border-box;border-left:3px solid var(--mint);background:var(--mint-mist);color:var(--ink)}
 .rv-cal-ev:hover,.rv-cal-chip:hover,button.rv-chip:hover{background:color-mix(in srgb,var(--mint) 22%,var(--mint-mist))}
@@ -202,7 +203,7 @@ textarea.rv-input{min-height:48px;resize:vertical}
 .rv-cal-ghost span{display:block;font-size:11px;font-weight:400;color:var(--slate)}
 @media (max-width:900px){.rv-week-scroll{overflow-x:auto;padding:3px;margin:-3px}.rv-cal{min-width:760px}}
 
-.rv-month-scroll{overflow-x:auto}
+.rv-month-scroll{container:month-grid / inline-size}
 .rv-day-locked{margin-top:16px}
 .rv-day-locked>.pip-plan-lock{min-height:132px}
 .rv-week-locks{display:grid;grid-template-columns:48px repeat(7,minmax(0,1fr));gap:4px;margin-bottom:8px}
@@ -211,7 +212,7 @@ textarea.rv-input{min-height:48px;resize:vertical}
 .rv-month-lockgroup:last-child{border-bottom:0}
 .rv-month-locked{margin-bottom:8px}
 .rv-month-locks{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:4px 0}
-.rv-month{min-width:760px;border:1px solid var(--line);border-radius:12px;overflow:clip}
+.rv-month{border:1px solid var(--line);border-radius:12px;overflow:clip}
 .rv-month-head{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));background:var(--snow);border-bottom:1px solid var(--line)}
 .rv-month-head span{padding:8px;font-size:12px;font-weight:600;color:var(--slate)}
 .rv-month-week{border-bottom:1px solid var(--line)}
@@ -563,7 +564,6 @@ input.rv-input.tm-name{height:52px}
 @container workspace (max-width:760px){
  .rv-tabs{border-radius:20px}
  .rv-tab{min-height:40px;padding:0 13px;font-size:14px}
- .rv-month{min-width:640px}
 }
 @container workspace (max-width:680px){
  .rv-week-scroll{overflow-x:auto;padding:3px;margin:-3px}
@@ -595,7 +595,7 @@ input.rv-input.tm-name{height:52px}
  .rv-meta .rv-tag.sk.goal{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;padding:0;background:transparent;font-size:14px}
  .rv-meta-date,.rv-meta .rv-meta-milestone{display:none}
  .rv-meta-days>strong::after{content:" left"}
- .rv .rv-tabs{position:relative;align-self:stretch;display:flex;flex-wrap:nowrap;gap:4px;margin-inline:calc(-1 * var(--page-gutter));padding:2px var(--page-gutter);overflow-x:auto;scroll-snap-type:x proximity;scroll-padding-inline:var(--page-gutter);scrollbar-width:none;background:transparent;border:0;border-radius:0}
+ .rv .rv-tabs{align-self:stretch;max-width:none;margin-inline:calc(-1 * var(--page-gutter));padding:2px var(--page-gutter);scroll-snap-type:x proximity;scroll-padding-inline:var(--page-gutter);background:transparent;border:0;border-radius:0}
  .rv .rv-tabs::-webkit-scrollbar{display:none}
  .rv .rv-tab{flex:0 0 auto;scroll-snap-align:start;min-height:44px;padding:0 16px;font-size:15px;white-space:nowrap}
  .rv .rv-tab:not([aria-current=page]){background:var(--white);box-shadow:inset 0 0 0 1px var(--line)}
@@ -632,19 +632,6 @@ input.rv-input.tm-name{height:52px}
  .rv .rv-cal{min-width:600px}
  .rv .rv-cal-gutter{position:sticky;left:0;z-index:8;background:var(--white)}
 
- .rv .rv-month-scroll{overflow:visible}
- .rv .rv-month{min-width:0}
- .rv .rv-month .rv-month-head span{padding:8px 0;text-align:center}
- .rv .rv-month .rv-month-bars{padding-top:4px}
- .rv .rv-month .rv-mbar{margin-inline:1px;padding:2px 4px;font-size:10px}
- .rv .rv-month .rv-cell{min-height:72px;padding:4px 2px}
- .rv .rv-month .rv-cell-top{position:static;justify-content:center}
- .rv .rv-month .rv-cell-hours,.rv .rv-month .rv-flag-text,.rv .rv-month .rv-chip svg{display:none}
- .rv .rv-month .rv-daylink.rv-cell-num::after{content:"";position:absolute;inset:0}
- .rv .rv-month .rv-flag{justify-content:center;gap:0}
- .rv .rv-month .rv-chip{min-height:24px;padding:4px 1px 4px 3px;border-left-width:2px;border-radius:5px;font-size:10px;text-overflow:clip}
- .rv .rv-month .rv-chip::before{content:none}
- .rv .rv-month .rv-more{width:100%;padding:0;font-size:10px;text-align:center}
  .rv .rv-month-body+.rv-note{display:none}
 
  .rv .rv-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;overflow:hidden;border:1px solid var(--line);border-radius:var(--phone-radius);background:var(--line)}
@@ -662,4 +649,24 @@ input.rv-input.tm-name{height:52px}
  .tm-veil .tm-title{font-size:22px}
  .tm-veil .tm-foot{padding-bottom:calc(12px + env(safe-area-inset-bottom))}
  .tm-veil :is(.tm-expand,.tm-end>button){min-width:44px;min-height:44px}
+}
+@media (max-width:480px){
+ .rv-backlog-item{display:grid;grid-template-columns:auto minmax(0,1fr);row-gap:8px}
+ .rv-backlog-item>.rv-btn{grid-column:2;justify-self:start}
+}
+@container month-grid (max-width:640px){
+ .rv-month-head span{padding:8px 0;text-align:center}
+ .rv-month .rv-cell-top{justify-content:center}
+ .rv-month .rv-cell-hours{display:none}
+}
+@container month-grid (max-width:480px){
+ .rv-month-bars{padding-top:4px}
+ .rv-month .rv-mbar{margin-inline:1px;padding:2px 4px;font-size:10px}
+ .rv-month .rv-cell{min-height:72px;padding:4px 2px}
+ .rv-month .rv-cell-top{position:static}
+ .rv-month .rv-flag-text,.rv-month .rv-chip svg{display:none}
+ .rv-month .rv-daylink.rv-cell-num::after{content:"";position:absolute;inset:0}
+ .rv-month .rv-flag{justify-content:center;gap:0}
+ .rv-month .rv-chip{min-height:24px;padding:4px 1px 4px 3px;border-left-width:2px;border-radius:5px;font-size:10px}
+ .rv-month .rv-more{width:100%;padding:0;font-size:10px;text-align:center}
 }
