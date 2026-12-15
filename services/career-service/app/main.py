@@ -256,8 +256,8 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
         store = request.app.state.goal_store
         if store is None: raise HTTPException(503, NOT_AVAILABLE)
         for tasks in (request.app.state.brief_tasks, request.app.state.role_summary_tasks):
-            for key in [key for key in tasks if account in str(key)]:
-                tasks.pop(key).cancel()
+            for task in [task for key, task in tasks.items() if key[0] == account]:
+                task.cancel()
         await run_in_threadpool(delete_account_data, store.db, account)
 
     if dev_reset_enabled():
