@@ -62,6 +62,12 @@ test('workspace uses saved profile data, preserves navigation and leaves missing
  await page.goto('/profile/edit');
  const pip = page.getByRole('button', { name: 'Open Pip' });
  await expect(pip).toBeVisible();
+ await page.getByRole('button', { name: 'Notifications' }).click();
+ const notifications = page.getByRole('dialog', { name: 'Notifications' });
+ await expect(notifications).toHaveCSS('backdrop-filter', /blur/);
+ await notifications.hover();
+ await page.mouse.wheel(-100, 0);
+ await expect(notifications).toBeHidden();
  await pip.click();
  const pipPanel = page.getByRole('region', { name: 'Ask Pip for help' });
  await expect(pipPanel.getByText('What do you need help with?')).toBeVisible();
