@@ -32,7 +32,7 @@ the Inter OFL licence; no runtime font request is needed. The browser tab icon u
 | `/calendar` | Day, week and month views, connected busy times and incremental session downloads |
 | `/settings` | Plan card (Free: upgrade, monthly usage and Buy a week; Premium: next bill and Manage billing), calendar connections, browser theme, Privacy and email switches (usage analytics, news and offers) and a **Give me a tour** replay of [Pip's tour](#pips-tour), accessible from Profile |
 | `/career`, `/reviews` | Matching placeholders for existing reserved routes |
-| `/login`, `/register` | P09–P16 account screens: email/password, optional Google and email-code verification. Email registration needs the [beta terms and privacy consent](#terms-and-privacy-consent); Google and LinkedIn ask for it after sign-in |
+| `/login`, `/register` | P09–P16 account screens: email/password, optional Google and LinkedIn side by side (stacked on narrow screens) and email-code verification. Registration asks for the password twice and blocks submit until they match. Email registration needs the [beta terms and privacy consent](#terms-and-privacy-consent); Google and LinkedIn ask for it after sign-in |
 | `/privacy`, `/terms` | Public beta Privacy Policy and Terms of Service, readable signed out |
 
 Draft names, scores, achievements, applications, contacts and events are replaced
