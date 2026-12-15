@@ -30,6 +30,7 @@
 @media(max-width:480px){.theme-options{gap:10px}.theme-option{padding:9px}.theme-preview{padding:8px 9px 8px 36px}.theme-preview::before{width:25px}.theme-preview::after{left:7px;top:8px;width:11px;height:11px}.theme-option-hint{display:none}.settings-home .cal-sync{min-width:0;padding:12px}.settings-card{padding:16px}.plan-banner .profile-plan-action{width:100%;min-width:0}.cal-sync-flow{min-width:0}}
 @media(prefers-reduced-motion:reduce){.theme-option{transition:none}}
 .settings-card .cal-sync{margin:0;padding:0;border:0;background:transparent}
+.settings-check{display:flex;align-items:center;gap:10px;font-size:14px;cursor:pointer}
 
 @media(max-width:600px){
  .page.on.profile-dashboard,.page.on.settings-home,.billing-stack{gap:12px}

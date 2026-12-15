@@ -10,6 +10,7 @@ import { errorText } from '@/lib/errors';
 import { featureFlags } from '@/lib/feature-flags';
 import { CalendarConnections } from '@/features/calendar/calendar-connections';
 import { ThemeSetting } from './theme-setting';
+import { AnalyticsSetting } from './analytics-setting';
 import { useTour } from '@/features/tour/tour-provider';
 import { SettingsPlan } from './settings-plan';
 import '@/styles/roadmap.css';
@@ -26,6 +27,7 @@ export function SettingsPage() {
     <div className="settings-card-copy"><h2>Calendar sync</h2><p>Keep your study blocks and choose where to add new sessions.</p></div>
     <CalendarConnections heading={false} />
    </section>
+   <AnalyticsSetting />
   </div>
   <section className="settings-tour">
    <Image src="/brand/pip-avatar.svg" alt="" width={56} height={56} unoptimized draggable={false} />

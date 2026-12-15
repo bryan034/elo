@@ -11,6 +11,7 @@ const billing=vi.hoisted(()=>vi.fn());
 vi.mock('@/features/profile/plan-usage',()=>({PlanUsage:()=><p>Monthly usage</p>}));
 vi.mock('@/lib/api/billing',async importOriginal=>({...await importOriginal<object>(),billingStatus:billing}));
 vi.mock('@/lib/api/roadmap',()=>({roadmapApi:api}));
+vi.mock('./analytics-setting',()=>({AnalyticsSetting:()=>null}));
 beforeEach(()=>{api.mockReset();startTour.mockReset();billing.mockReset();profile.account=null;delete document.documentElement.dataset.theme;document.cookie='elo-theme=; Path=/; Max-Age=0';});
 it('saves roadmap defaults with a workspace version and preserves dates and blocks',async()=>{
  const state=workspace({version:7});api.mockResolvedValue(state);render(<RoadmapSettingsPage/>);
