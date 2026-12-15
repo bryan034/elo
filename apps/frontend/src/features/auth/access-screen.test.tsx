@@ -138,7 +138,7 @@ test('the sign-in card shows a waving Pip and the register card does not',()=>{
  expect(register.container.querySelector('.access-card-pip')).toBeNull();
 });
 
-test('registration stays blocked until both documents are opened and ticked, then sends what was chosen',async()=>{
+test('registration stays blocked until both documents are ticked, then sends what was chosen',async()=>{
  navigation.pathname='/register';
  access.completeAccess.mockResolvedValue(false);
  render(<AccessScreen intent="register"/>);
@@ -149,17 +149,10 @@ test('registration stays blocked until both documents are opened and ticked, the
  const privacy=screen.getByRole('checkbox',{name:/I have read the Privacy Policy/});
  await waitFor(()=>expect(access.beginAccess).toHaveBeenCalled());
  expect(create).toBeDisabled();
- expect(terms).toBeDisabled();
- expect(privacy).toBeDisabled();
- fireEvent.click(screen.getByRole('button',{name:'Terms of Service'}));
- fireEvent.click(screen.getByRole('button',{name:'Done'}));
  expect(terms).toBeEnabled();
- expect(terms).not.toBeChecked();
- expect(privacy).toBeDisabled();
+ expect(privacy).toBeEnabled();
  fireEvent.click(terms);
  expect(create).toBeDisabled();
- fireEvent.click(screen.getByRole('button',{name:'Privacy Policy'}));
- fireEvent.click(screen.getByRole('button',{name:'Done'}));
  fireEvent.click(privacy);
  fireEvent.click(screen.getByRole('checkbox',{name:/news and offers/}));
  await waitFor(()=>expect(create).toBeEnabled());

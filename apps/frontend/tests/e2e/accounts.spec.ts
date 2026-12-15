@@ -2,9 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 const versions = { terms_version: '2026-12-15-beta-network', privacy_version: '2026-12-15-beta-network' };
 async function acceptLegalDocuments(page: Page) {
- for (const [title, box] of [['Terms of Service', /13 or older/], ['Privacy Policy', /I have read the Privacy Policy/]] as const) {
-  await page.getByRole('button', { name: title, exact: true }).click();
-  await page.getByRole('button', { name: 'Done', exact: true }).click();
+ for (const box of [/13 or older/, /I have read the Privacy Policy/]) {
   await page.getByRole('checkbox', { name: box }).check();
  }
 }

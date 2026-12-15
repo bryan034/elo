@@ -10,24 +10,19 @@ function Form() {
  return <LegalConsent value={consent} onChange={setConsent}/>;
 }
 
-it('locks each box until its own document has been opened, without ticking it', () => {
+it('lets each box be ticked without opening its document', () => {
  render(<Form/>);
  const terms = screen.getByRole('checkbox', { name: /13 or older/ });
  const privacy = screen.getByRole('checkbox', { name: /I have read the Privacy Policy/ });
- expect(screen.getAllByRole('checkbox')).toHaveLength(2);
- expect(terms).toBeDisabled();
- expect(terms).toHaveAccessibleDescription('Open the Terms of Service to tick this box.');
- expect(privacy).toHaveAccessibleDescription('Open the Privacy Policy to tick this box.');
- fireEvent.click(screen.getByRole('button', { name: 'Privacy Policy' }));
- expect(screen.getByRole('dialog', { name: 'Privacy Policy' })).toBeInTheDocument();
- expect(privacy).toBeDisabled();
- fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
- expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
- expect(screen.getByRole('button', { name: 'Privacy Policy' })).toHaveFocus();
+ expect(terms).toBeEnabled();
  expect(privacy).toBeEnabled();
- expect(privacy).not.toBeChecked();
  expect(privacy).not.toHaveAccessibleDescription();
- expect(terms).toBeDisabled();
  fireEvent.click(privacy);
  expect(privacy).toBeChecked();
+ expect(terms).not.toBeChecked();
+ fireEvent.click(screen.getByRole('button', { name: 'Terms of Service' }));
+ expect(screen.getByRole('dialog', { name: 'Terms of Service' })).toBeInTheDocument();
+ fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+ expect(screen.getByRole('button', { name: 'Terms of Service' })).toHaveFocus();
+ expect(terms).not.toBeChecked();
 });
