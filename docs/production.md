@@ -65,6 +65,13 @@ API responses. Existing tabs need a reload to pick up the cleanup of previously 
 2. Create a [Web application OAuth client](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid). Register the exact JavaScript origin `https://app.example.org`. Elo uses a Google Identity Services JavaScript callback for sign-in. It needs only the public client ID. Assign it to `GOOGLE_CLIENT_ID` and set `AUTH_MODE=google`. Rebuild the frontend whenever the ID changes and recreate Profile. The frontend and Profile must agree on the ID. Keep localhost on the development client.
 3. **Calendar is optional.** To enable it, enable Google Calendar API in the same project. Add `https://app.example.org/calendar-oauth.html` as an authorised redirect URI. Production derives `ROADMAP_GOOGLE_REDIRECT_URI` from `ELO_DOMAIN`. Set `ROADMAP_GOOGLE_CLIENT_SECRET` on the server and generate a separate `ROADMAP_CALENDAR_KEY` using the [Calendar setup instructions](setup.md#optional-calendar-sync). Keep it stable for encrypted tokens. Elo requests `calendar.calendarlist.readonly` and either `calendar.events.readonly` or `calendar.events`. Verify consent, reconnect and disconnect with a test calendar.
 
+### LinkedIn sign-in (optional)
+
+1. In the [LinkedIn Developer Portal](https://www.linkedin.com/developers/apps), create an app linked to your company page and add the **Sign In with LinkedIn using OpenID Connect** product. elo requests only the `openid`, `profile` and `email` scopes; it reads the verified email and name and never imports a photo or work history.
+2. Under **Auth**, add the exact redirect URL `https://app.example.org/linkedin-oauth.html`.
+3. Set `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` and `LINKEDIN_REDIRECT_URI` together in the server's `.env`; leave all three blank to hide the button. The deployment check rejects a partial set or a redirect that does not match `https://${ELO_DOMAIN}/linkedin-oauth.html`. Only Profile receives these values. Recreate `profile-service` after changing them.
+4. Test registration, sign-in, the display-name confirmation and that signing in with LinkedIn using the email of an existing email or Google account creates a separate account rather than linking to it.
+
 ### Stripe live payments
 
 Start with all five `STRIPE_*` entries empty for an unpaid beta. This keeps checkout disabled and permits complimentary trials. Rehearse payments in a [separate sandbox](setup.md#stripe-premium-billing). Never reuse the sandbox database or CLI signing secret for live billing.
@@ -120,7 +127,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://app.example.org/internal/v1/pr
 curl -sS -o /dev/null -w '%{http_code}\n' https://app.example.org/api/v1/profile/billing
 ```
 
-Expect HTTPS redirection, a valid TLS response, the intended auth mode with `development_tools_enabled=false`, then 404 and 401. Test a new account, OTP, Google sign-in, reload, sign-out, password reset and a synthetic CV → goal → evaluation → roadmap journey. Check actual model access, costs, memory, disk, latency and restart recovery under expected concurrency. Review user-facing privacy, retention, support, refund and cancellation information before collecting real data.
+Expect HTTPS redirection, a valid TLS response, the intended auth mode with `development_tools_enabled=false`, then 404 and 401. Test a new account, OTP, Google sign-in, LinkedIn sign-in if configured, reload, sign-out, password reset and a synthetic CV → goal → evaluation → roadmap journey. Check actual model access, costs, memory, disk, latency and restart recovery under expected concurrency. Review user-facing privacy, retention, support, refund and cancellation information before collecting real data.
 
 ## 4. Deploy from GitHub
 
