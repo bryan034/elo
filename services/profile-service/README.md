@@ -126,11 +126,13 @@ supply inputs; they do not generate a roadmap.
 
 | Endpoint | What it does |
 |---|---|
-| `GET /api/v1/profile/auth-config` | Read safe email/Google capabilities, the server-selected mode and the current terms and privacy versions. |
+| `GET /api/v1/profile/auth-config` | Read safe email/Google/LinkedIn capabilities, the server-selected mode and the current terms and privacy versions. |
 | `GET /api/v1/profile/auth/local-accounts` | Choose an existing development account (disabled in Google mode). |
 | `POST /api/v1/profile/auth/attempts` | Start a registration or sign-in attempt. |
-| `POST /api/v1/profile/auth/complete` | Register with email/password (or configured Google), or sign in; new accounts require email verification. Registration needs `legal` with the current terms and privacy versions and the marketing-email choice (422 otherwise). |
+| `POST /api/v1/profile/auth/complete` | Register with email/password (or configured Google or LinkedIn), or sign in; new accounts require email verification. Registration needs `legal` with the current terms and privacy versions and the marketing-email choice (422 otherwise). |
 | `POST /api/v1/profile/auth/attempts/cancel` | Cancel an access attempt. |
+| `POST /api/v1/profile/auth/linkedin/start` | Return the LinkedIn authorisation URL and a single-use state bound to the attempt (404 when LinkedIn is not configured). `complete` then takes `linkedin: {code, state}`. |
+| `POST /api/v1/profile/auth/onboarding-name` | Save the display name a new Google or LinkedIn account confirms once during onboarding. |
 | `GET /api/v1/profile/auth/session` | Validate the current elo session. |
 | `POST /api/v1/profile/auth/logout` | Revoke that session without deleting saved data. |
 | `POST /api/v1/profile/auth/forgot-password` | Email a password reset code for an existing verified email/password account. |
