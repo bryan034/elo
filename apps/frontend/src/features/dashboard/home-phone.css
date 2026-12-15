@@ -20,12 +20,3 @@
  .ws-home .ws-check::after{content:"";position:absolute;inset:-12px}
  .ws-home .ws-big{font-size:32px}
 }
-.ws-home .ws-tl-top{flex-wrap:wrap;gap:2px 12px}
-.ws-home .ws-tl-head{flex-wrap:wrap;gap:6px 8px}
-.ws-home .ws-tl-head .meta{min-width:0}
-.ws-home .pip-plan-action{flex-wrap:wrap}
-@media (max-width:380px){
- .ws-home .ws-tl-cards{grid-template-columns:minmax(0,1fr)}
- .ws-home .ws-tl-card{padding:14px}
-}
-.ws-home .ws-todo li>.ws-pill{flex:none;white-space:nowrap}
