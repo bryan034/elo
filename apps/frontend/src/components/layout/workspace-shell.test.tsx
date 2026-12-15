@@ -77,7 +77,7 @@ it('opens a More sheet with the remaining pages and account actions', () => {
  const sheet = screen.getByRole('dialog', { name: 'More' });
  expect(sheet).toHaveAttribute('aria-modal', 'true');
  expect(moreTab()).toHaveAttribute('aria-expanded', 'true');
- expect(within(sheet).getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(['/chats-socials', '/calendar', '/settings', '/privacy', '/terms', 'mailto:elosupportsg@gmail.com', '/profile']);
+ expect(within(sheet).getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(['/chats-socials', '/calendar', '/settings', '/profile']);
  expect(within(sheet).getByRole('button', { name: 'Pip chats' })).toBeInTheDocument();
  expect(within(sheet).getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
  expect(within(sheet).getByRole('button', { name: 'Close' })).toHaveFocus();
@@ -133,17 +133,12 @@ it('clears an in-page view such as a CV review when the logo is pressed on its s
  window.removeEventListener('popstate', restored);
 });
 
-it('links the legal documents in new tabs under Settings and in the More sheet', () => {
+it('keeps the legal links out of the sidebar and the More sheet', () => {
  render(<WorkspaceShell><p>Page</p></WorkspaceShell>);
  fireEvent.click(moreTab());
- for (const scope of [screen.getByRole('complementary', { name: 'Workspace' }), screen.getByRole('dialog', { name: 'More' })]) {
-  for (const [name, href] of [['Privacy Policy', '/privacy'], ['Terms of Service', '/terms']]) {
-   const link = within(scope).getByRole('link', { name });
-   expect(link).toHaveAttribute('href', href);
-   expect(link).toHaveAttribute('target', '_blank');
-  }
-  expect(within(scope).getByRole('link', { name: 'Contact' })).toHaveAttribute('href', 'mailto:elosupportsg@gmail.com');
- }
+ expect(screen.queryByRole('link', { name: 'Privacy Policy' })).toBeNull();
+ expect(screen.queryByRole('link', { name: 'Terms of Service' })).toBeNull();
+ expect(screen.queryByRole('link', { name: 'Contact' })).toBeNull();
 });
 
 it('drops the workspace navigation while the terms still need accepting', () => {

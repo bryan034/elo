@@ -9,9 +9,18 @@ export type ConfirmOptions = {
  tone?: 'danger' | 'default';
 };
 
-type ConfirmDialogProps = ConfirmOptions & { onConfirm: () => void; onCancel: () => void };
+type ConfirmDialogProps = ConfirmOptions & {
+ onConfirm: () => void;
+ onCancel: () => void;
+ children?: ReactNode;
+ confirmDisabled?: boolean;
+ busy?: boolean;
+ error?: string;
+};
 
-export function ConfirmDialog({ title, body, confirmLabel, cancelLabel, tone = 'default', onConfirm, onCancel }: ConfirmDialogProps) {
+const FOCUSABLE = 'button:not(:disabled),input:not(:disabled),a[href]';
+
+export function ConfirmDialog({ title, body, confirmLabel, cancelLabel, tone = 'default', children, confirmDisabled, busy, error, onConfirm, onCancel }: ConfirmDialogProps) {
  const titleId = useId();
  const bodyId = useId();
  const cancel = useRef<HTMLButtonElement>(null);
@@ -24,21 +33,26 @@ export function ConfirmDialog({ title, body, confirmLabel, cancelLabel, tone = '
    if (returnTo.current?.isConnected) returnTo.current.focus();
   };
  }, [tone]);
- return <div className="confirm-dialog-veil" onClick={event => { if (event.target === event.currentTarget) onCancel(); }}>
+ return <div className="confirm-dialog-veil" onClick={event => { if (event.target === event.currentTarget && !busy) onCancel(); }}>
   <div className="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={body ? bodyId : undefined}
    onKeyDown={event => {
-    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onCancel(); }
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (!busy) onCancel(); }
     if (event.key === 'Tab') {
+     const stops = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE));
+     if (!stops.length) return;
      event.preventDefault();
-     const next = document.activeElement === cancel.current ? confirm.current : cancel.current;
-     next?.focus();
+     const at = stops.indexOf(document.activeElement as HTMLElement);
+     const step = event.shiftKey ? -1 : 1;
+     stops[(at + step + stops.length) % stops.length].focus();
     }
    }}>
    <h2 id={titleId}>{title}</h2>
    {body && <p id={bodyId}>{body}</p>}
+   {children}
+   {error && <p className="confirm-dialog-error" role="alert">{error}</p>}
    <div className="confirm-dialog-actions">
-    <button ref={cancel} type="button" className="confirm-dialog-cancel" onClick={onCancel}>{cancelLabel}</button>
-    <button ref={confirm} type="button" className={`confirm-dialog-confirm${tone === 'danger' ? ' danger' : ''}`} onClick={onConfirm}>{confirmLabel}</button>
+    <button ref={cancel} type="button" className="confirm-dialog-cancel" disabled={busy} onClick={onCancel}>{cancelLabel}</button>
+    <button ref={confirm} type="button" className={`confirm-dialog-confirm${tone === 'danger' ? ' danger' : ''}`} disabled={confirmDisabled || busy} onClick={onConfirm}>{confirmLabel}</button>
    </div>
   </div>
  </div>;

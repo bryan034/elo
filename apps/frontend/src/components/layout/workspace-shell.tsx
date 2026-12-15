@@ -8,7 +8,6 @@ import { Icon } from '@/components/ui/icon';
 import { DevTools } from '@/features/dev/dev-tools';
 import { useGoalActivity, type GoalActivity } from '@/features/career/goal-activity';
 import { useProfile } from '@/features/profile/profile-provider';
-import { LegalLinks } from '@/features/legal/legal-links';
 import { statuses, studyYearLabel } from '@/features/profile/types';
 import { MoreSheet } from './more-sheet';
 import { PipChats } from './pip-chats';
@@ -104,7 +103,6 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
    <nav className="nav" aria-label="Main navigation"><NavLinks pathname={pathname} items={nav} activity={goalActivity}/></nav>
    <nav className="nav nav-more" aria-label="More"><NavLinks pathname={pathname} items={more}/><PipChats/></nav>
    <div className="side-bottom">{settingsLink}
-    <LegalLinks/>
     {profileRow}</div>
   </aside>
   <main id="main-content" tabIndex={-1}>{process.env.NEXT_PUBLIC_ELO_PRODUCTION !== '1' && <DevTools/>}{children}</main>
@@ -115,7 +113,6 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   {moreOpen && !locked && <MoreSheet onClose={closeMore}>
    <nav className="nav workspace-more-nav" aria-label="More pages"><NavLinks pathname={pathname} items={overflow}/><PipChats onOpen={closeMore}/></nav>
    {settingsLink}
-   <LegalLinks/>
    <div className="workspace-more-account">{profileRow}</div>
   </MoreSheet>}
  </div>;

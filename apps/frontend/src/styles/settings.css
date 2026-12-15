@@ -15,14 +15,6 @@
 .delete-account{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;padding:18px 22px}
 .delete-account .settings-card-copy{flex:1;min-width:200px}
 .delete-account .delete-account-open{color:var(--build-ink);border-color:color-mix(in srgb,var(--build-ink) 40%,transparent)}
-.delete-account-dialog ul{margin:8px 0;padding-left:18px;color:var(--slate);font-size:14px;line-height:1.7}
-.delete-account-dialog p{font-size:14px;line-height:1.6}
-.delete-account-dialog label{display:grid;gap:8px;margin-top:12px;font-size:14px}
-.delete-account-dialog input{border:1px solid var(--field-line);border-radius:12px;background:var(--white);color:var(--ink);padding:10px 12px;font:inherit;font-size:16px}
-.delete-account-dialog .delete-account-warning{padding:10px 12px;border-radius:12px;background:var(--gap-bg);color:var(--gap-ink)}
-.delete-account-dialog .delete-account-error{padding:10px 12px;border-radius:12px;background:var(--build-bg);color:var(--build-ink)}
-.delete-account-confirm{margin-right:auto;border:1px solid var(--build-ink);border-radius:999px;padding:12px 20px;background:var(--build-bg);color:var(--build-ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
-.delete-account-confirm:disabled{cursor:not-allowed;opacity:.45}
 .theme-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;min-width:0;margin:0;padding:0;border:0}
 .theme-option{position:relative;display:grid;align-content:start;gap:4px;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--white);cursor:pointer;transition:border-color .15s,box-shadow .15s}
 .theme-option:hover{border-color:var(--field-line)}
