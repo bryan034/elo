@@ -383,6 +383,7 @@ async def renewing(store,owner,nonce,work):
         if not task.done(): task.cancel()
 
 async def run_operation(app,owner,token,worker):
+    """Run the owner's pending operation. Once a success is saved, `app.state.after_operation(owner, pending, row)` runs if set; its failure is only logged."""
     async with app.state.slots:
         row=await run_in_threadpool(app.state.store.load,owner); pending=row.get('pending')
         if not pending or pending.get('lease',0)>time.time(): return
@@ -402,7 +403,7 @@ async def run_operation(app,owner,token,worker):
             updated['receipts'].append({'id':pending['id'],'hash':pending['hash']})
             updated['pending']=None; updated['last_operation']={'id':pending['id'],'status':'succeeded','stage':'complete'}
             if getattr(app.state,'stamp_tasks',None): app.state.stamp_tasks(updated)
-            await run_in_threadpool(app.state.store.cas,owner,updated['version'],updated)
+            saved=await run_in_threadpool(app.state.store.cas,owner,updated['version'],updated)
         except asyncio.CancelledError: raise
         except Exception as exc:
             error=exc if isinstance(exc,Problem) else Problem('The operation could not finish. Retry your saved request.',503,'operation_failed')
@@ -415,6 +416,12 @@ async def run_operation(app,owner,token,worker):
             current['last_operation']={**failed_pending,'status':'failed','stage':'failed','error':{'detail':error.detail,'code':error.code},'retry_after':error.retry_after,'retry_at':time.time()+error.retry_after if error.retry_after else None,'failed_at_version':current['version']+1}
             if getattr(app.state,'stamp_tasks',None): app.state.stamp_tasks(current)
             await run_in_threadpool(app.state.store.cas,owner,current['version'],current)
+        else:
+            if after:=getattr(app.state,'after_operation',None):
+                try: await after(owner,pending,saved)
+                except asyncio.CancelledError: raise
+                except Exception:
+                    logging.getLogger('uvicorn.error').warning('Follow-up after operation %s failed',pending.get('kind'))
 
 def launch(app,owner,token,worker):
     existing=app.state.tasks.get(owner)

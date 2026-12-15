@@ -1,14 +1,23 @@
 import { render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { fireEvent } from '@testing-library/react';
+import { fireEvent, waitFor } from '@testing-library/react';
 import { WorkspaceShell, pageTitle, sectionHome } from './workspace-shell';
 
 const path = vi.hoisted(() => ({ current: '/cv' }));
 const session = vi.hoisted(() => ({ checking: false, gated: false }));
+const notices = vi.hoisted(() => ({ unread: 0, items: [] as unknown[], fail: false }));
 vi.mock('next/navigation', () => ({ usePathname: () => path.current, useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ profile: null, account: { name: 'Synthetic Student', legal_acceptance_required: session.gated }, mode: 'local', token: 't', signOut: vi.fn(), loading: false, configError: '', loadError: '', sessionChecking: session.checking, sessionError: '' }) }));
 
-beforeEach(() => { path.current = '/cv'; session.checking = false; session.gated = false; });
+beforeEach(() => {
+ path.current = '/cv'; session.checking = false; session.gated = false;
+ notices.unread = 0; notices.items = []; notices.fail = false;
+ vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+  if (notices.fail) return new Response('{}', { status: 404 });
+  const body = url.includes('/unread-count') ? { unread_count: notices.unread } : { items: notices.items, unread_count: notices.unread };
+  return new Response(JSON.stringify(body), { status: 200 });
+ }));
+});
 
 it('orders the sidebar by the journey and puts supporting pages below a divider', () => {
  render(<WorkspaceShell><p>Page</p></WorkspaceShell>);
@@ -47,7 +56,7 @@ it('names the current page in the phone top bar beside a profile link', () => {
  expect(bar).toHaveTextContent('Roadmap');
  expect(bar).toHaveAttribute('data-title', 'shown');
  expect(within(bar).getByRole('link', { name: 'Open profile for Synthetic Student' })).toHaveAttribute('href', '/profile');
- expect(within(bar).queryByRole('button')).toBeNull();
+ expect(within(bar).getAllByRole('button')).toHaveLength(1);
  expect(pageTitle('/profile/edit')).toBe('My profile');
  expect(pageTitle('/career-goal/chat')).toBe('Career Goal');
 });
@@ -146,4 +155,43 @@ it('drops the workspace navigation while the terms still need accepting', () => 
  render(<WorkspaceShell><p>Page</p></WorkspaceShell>);
  expect(screen.getByText('Page')).toBeInTheDocument();
  expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+});
+
+const sidebarBell = () => within(screen.getByRole('complementary', { name: 'Workspace' })).getByRole('button', { name: /^Notifications/ });
+
+it('puts the Notifications row directly above Settings with an unread badge that hides at zero', async () => {
+ notices.unread = 3;
+ const { container } = render(<WorkspaceShell><p>Page</p></WorkspaceShell>);
+ const bell = await within(screen.getByRole('complementary', { name: 'Workspace' })).findByRole('button', { name: 'Notifications, 3 unread' });
+ expect(bell).toHaveAttribute('aria-haspopup', 'dialog');
+ expect(bell).toHaveAttribute('aria-expanded', 'false');
+ expect(bell).toHaveTextContent('3');
+ expect(bell.parentElement?.nextElementSibling).toBe(screen.getByRole('navigation', { name: 'Settings' }));
+ expect(container.querySelector('.workspace-topbar-bell .notif-dot')).toBeInTheDocument();
+});
+
+it('hides the badge and the phone dot when nothing is unread and the service is down', async () => {
+ notices.fail = true;
+ const { container } = render(<WorkspaceShell><p>Page</p></WorkspaceShell>);
+ await waitFor(() => expect(fetch).toHaveBeenCalled());
+ expect(sidebarBell()).toHaveAccessibleName('Notifications');
+ expect(container.querySelector('.notif-badge')).toBeNull();
+ expect(container.querySelector('.notif-dot')).toBeNull();
+});
+
+it('opens the notifications dialog from the bell and returns focus to it on Escape', async () => {
+ render(<WorkspaceShell><p>Page</p></WorkspaceShell>);
+ fireEvent.click(sidebarBell());
+ const dialog = await screen.findByRole('dialog', { name: 'Notifications' });
+ expect(sidebarBell()).toHaveAttribute('aria-expanded', 'true');
+ expect(await within(dialog).findByText("You're all caught up")).toBeInTheDocument();
+ fireEvent.keyDown(dialog, { key: 'Escape' });
+ expect(screen.queryByRole('dialog')).toBeNull();
+ expect(sidebarBell()).toHaveFocus();
+});
+
+it('leaves the bell out while the session is being rechecked', () => {
+ session.checking = true;
+ const { container } = render(<WorkspaceShell><p>Page</p></WorkspaceShell>);
+ expect(container.querySelector('.notif-toggle, .workspace-topbar-bell')).toBeNull();
 });

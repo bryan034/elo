@@ -6,7 +6,7 @@ import requests
 logger = logging.getLogger(__name__)
 # Assessment goes last so no earlier deletion can leave it new state.
 SERVICES = (('socials', 'socials'), ('jobs', 'jobs'), ('roadmap', 'roadmaps'), ('career', 'career'),
-            ('cv', 'cv'), ('assessment', 'assessments'))
+            ('cv', 'cv'), ('notification', 'notifications'), ('assessment', 'assessments'))
 
 
 class PurgeFailed(Exception):

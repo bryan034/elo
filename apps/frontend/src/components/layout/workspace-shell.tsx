@@ -12,6 +12,9 @@ import { statuses, studyYearLabel } from '@/features/profile/types';
 import { MoreSheet } from './more-sheet';
 import { PipChats } from './pip-chats';
 import { useBarTitle } from './use-bar-title';
+import { NotificationsPanel } from '@/features/notifications/notifications-panel';
+import { UnreadAnnouncer } from '@/features/notifications/unread-announcer';
+import { useUnreadCount } from '@/features/notifications/use-unread-count';
 type NavItem = { href: string; label: string; tab?: string; icon: string };
 const nav: NavItem[] = [
  { href: '/dashboard', label: 'Home', icon: 'home' },
@@ -64,7 +67,10 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
  const [moreOpen, setMoreOpen] = useState(false);
  const moreButton = useRef<HTMLButtonElement>(null);
  const bar = useRef<HTMLDivElement>(null);
+ const [notifOpen, setNotifOpen] = useState(false);
+ const notifOpener = useRef<HTMLElement | null>(null);
  useEffect(() => setMoreOpen(false), [pathname]);
+ useEffect(() => setNotifOpen(false), [pathname]);
  const closeMore = () => { moreButton.current?.focus(); setMoreOpen(false); };
  const isActive = (href: string) => matches(pathname, href);
  const home = sectionHome(pathname);
@@ -77,6 +83,14 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
  const { profile, account, mode, token, signOut, loading, configError, loadError, sessionChecking, sessionError } = useProfile();
  const locked = Boolean(sessionChecking || sessionError);
  const gated = !!account?.legal_acceptance_required;
+ const notifications = !locked && !gated && !!token;
+ const [unread, setUnread] = useUnreadCount(token, notifications, notifOpen);
+ const closeNotifications = () => { setNotifOpen(false); notifOpener.current?.focus(); };
+ const toggleNotifications = (event: MouseEvent<HTMLButtonElement>) => {
+  notifOpener.current = event.currentTarget;
+  setNotifOpen(open => !open);
+ };
+ const bellLabel = unread > 0 ? `Notifications, ${unread} unread` : 'Notifications';
  const titleShown = useBarTitle(bar, gated ? '' : pathname);
  const goalActivity = useGoalActivity(account?.id, locked || gated ? null : token, pathname);
  const chatRoute = pathname.startsWith('/career-goal/chat') || pathname.startsWith('/career-goal/discovery');
@@ -96,13 +110,20 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   <div ref={bar} className="workspace-topbar" hidden={locked} data-title={titleShown ? 'shown' : 'hidden'}>
    <WorkspaceLink href={home} className="brand" aria-label={`elo: back to ${pageTitle(home)}`} onClick={goHome}><BrandLogo compact decorative/></WorkspaceLink>
    <strong>{pageTitle(pathname)}</strong>
+   {notifications && <button type="button" className="workspace-topbar-bell" aria-label={bellLabel} aria-haspopup="dialog" aria-expanded={notifOpen} onClick={toggleNotifications}>
+    <Icon name="bell"/>{unread > 0 && <span className="notif-dot" aria-hidden="true"/>}
+   </button>}
    <WorkspaceLink href="/profile" className="workspace-topbar-me" aria-current={isActive('/profile') ? 'page' : undefined} aria-label={profileLabel}><span className="avatar" aria-hidden="true"><Icon name="user"/></span></WorkspaceLink>
   </div>
   <aside hidden={locked} inert={locked} className="side" aria-label="Workspace">
    <WorkspaceLink href={home} className="brand" aria-label={`elo: back to ${pageTitle(home)}`} onClick={goHome}><BrandLogo/></WorkspaceLink>
    <nav className="nav" aria-label="Main navigation"><NavLinks pathname={pathname} items={nav} activity={goalActivity}/></nav>
    <nav className="nav nav-more" aria-label="More"><NavLinks pathname={pathname} items={more}/><PipChats/></nav>
-   <div className="side-bottom">{settingsLink}
+   <div className="side-bottom"><div className="side-foot">
+    {notifications && <div className="nav nav-notifications"><button type="button" className="notif-toggle" aria-label={bellLabel} aria-haspopup="dialog" aria-expanded={notifOpen} onClick={toggleNotifications}>
+     <Icon name="bell"/>Notifications{unread > 0 && <span className="notif-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
+    </button></div>}
+    {settingsLink}</div>
     {profileRow}</div>
   </aside>
   <main id="main-content" tabIndex={-1}>{process.env.NEXT_PUBLIC_ELO_PRODUCTION !== '1' && <DevTools/>}{children}</main>
@@ -115,5 +136,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
    {settingsLink}
    <div className="workspace-more-account">{profileRow}</div>
   </MoreSheet>}
+  {notifications && <UnreadAnnouncer count={unread}/>}
+  {notifications && notifOpen && token && <NotificationsPanel token={token} onClose={closeNotifications} setUnread={setUnread}/>}
  </div>;
 }
