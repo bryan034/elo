@@ -62,12 +62,36 @@ test('workspace uses saved profile data, preserves navigation and leaves missing
  await page.goto('/profile/edit');
  const pip = page.getByRole('button', { name: 'Open Pip' });
  await expect(pip).toBeVisible();
- await page.getByRole('button', { name: 'Notifications' }).click();
+ const bell = page.getByRole('button', { name: 'Notifications' });
+ await bell.click();
  const notifications = page.getByRole('dialog', { name: 'Notifications' });
  await expect(notifications).toHaveCSS('backdrop-filter', /blur/);
- await notifications.hover();
- await page.mouse.wheel(-100, 0);
+ const partialSwipe = await notifications.evaluate(panel => {
+  const left = panel.getBoundingClientRect().left;
+  panel.dispatchEvent(new WheelEvent('wheel', { deltaX: -32, bubbles: true, cancelable: true }));
+  return panel.getBoundingClientRect().left - left;
+ });
+ expect(partialSwipe).toBeCloseTo(32);
+ await expect(notifications).toHaveCSS('transform', 'none');
+
+ const animated = await notifications.evaluate(panel => new Promise<boolean>(resolve => {
+  const observer = new MutationObserver(() => {
+   if (!panel.getAnimations().length) return;
+   observer.disconnect();
+   window.clearTimeout(timeout);
+   resolve(panel.isConnected);
+  });
+  const timeout = window.setTimeout(() => {
+   observer.disconnect();
+   resolve(false);
+  }, 2000);
+  observer.observe(panel, { attributes: true, attributeFilter: ['style'] });
+  panel.dispatchEvent(new WheelEvent('wheel', { deltaX: -40, bubbles: true, cancelable: true }));
+  panel.parentElement?.dispatchEvent(new WheelEvent('wheel', { deltaX: -40, bubbles: true, cancelable: true }));
+ }));
+ expect(animated).toBe(true);
  await expect(notifications).toBeHidden();
+ await expect(bell).toBeFocused();
  await pip.click();
  const pipPanel = page.getByRole('region', { name: 'Ask Pip for help' });
  await expect(pipPanel.getByText('What do you need help with?')).toBeVisible();

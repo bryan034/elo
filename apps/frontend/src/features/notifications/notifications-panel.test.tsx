@@ -173,19 +173,41 @@ it('groups by Singapore day and formats relative times', () => {
  expect(inAppPath('javascript:alert(1)')).toBeNull();
 });
 
-it('closes only on a deliberate right swipe, including over a notification', async () => {
+it('follows a right swipe over a notification and closes only after release', async () => {
  const onClose = vi.fn();
  load([make('a', 'network', 1)]);
  render(<Harness onClose={onClose}/>);
  const item = await screen.findByRole('button', { name: /^Unread:\s*Title a/ });
- function swipe(clientX: number, clientY: number) {
-  fireEvent.touchStart(item, { touches: [{ identifier: 1, clientX: 100, clientY: 100 }] });
-  fireEvent.touchEnd(item, { changedTouches: [{ identifier: 1, clientX, clientY }] });
- }
- swipe(20, 100);
- swipe(125, 100);
- swipe(180, 260);
+ const dialog = screen.getByRole('dialog', { name: 'Notifications' });
+ const point = (clientX: number, clientY: number) => ({ identifier: 1, clientX, clientY });
+ const start = () => fireEvent.touchStart(item, { touches: [point(100, 100)] });
+ const move = (x: number, y: number) => fireEvent.touchMove(item, { touches: [point(x, y)] });
+ const release = (x: number, y: number) => fireEvent.touchEnd(item, { changedTouches: [point(x, y)] });
+
+ start();
+ move(180, 260);
+ expect(dialog.style.transform).toBe('');
+ release(180, 260);
+
+ start();
+ move(150, 100);
+ expect(dialog.style.transform).toBe('translateX(50px)');
+ fireEvent.touchCancel(item);
+ expect(dialog.style.transform).toBe('');
+
+ start();
+ move(180, 100);
+ expect(dialog.style.transform).toBe('translateX(80px)');
+ move(135, 100);
+ expect(dialog.style.transform).toBe('translateX(35px)');
+ release(135, 100);
+ expect(dialog.style.transform).toBe('');
  expect(onClose).not.toHaveBeenCalled();
- swipe(190, 110);
+
+ start();
+ move(190, 110);
+ expect(dialog.style.transform).toBe('translateX(90px)');
+ expect(onClose).not.toHaveBeenCalled();
+ release(190, 110);
  expect(onClose).toHaveBeenCalledTimes(1);
 });
