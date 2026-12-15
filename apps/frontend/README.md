@@ -55,6 +55,15 @@ terminal model or authentication errors still require the existing recovery flow
 
 A walkthrough of up to seven steps covering Career Goal, Skills Profile, Evaluation, Roadmap, Home and Pip chats, leaving out those already completed. It starts once, right after a new account finishes onboarding, and can be replayed from `/settings`. See the [tour README](src/features/tour/README.md).
 
+## Usage analytics
+
+`src/features/analytics` loads the self-hosted Umami tracker from `/analytics/script.js`, inside the signed-in workspace only. It loads when `NEXT_PUBLIC_UMAMI_WEBSITE_ID` (read at build time; blank turns analytics off) is set and the account's `analytics_enabled` choice is on.
+
+It records page views, visible time per page (`page-time`), clicks on buttons, links and tabs (the event name is the button's label), Core Web Vitals and uncaught errors. Before anything is sent, URLs lose their query, hash and ID segments, and text loses the account name, emails and long numbers. `identify` is never used.
+
+- Code that changes the choice calls `announceAnalyticsChoice(enabled)` from `features/analytics/choice`; `savePrivacySettings` already does.
+- A click label is `data-analytics`, else `aria-label` up to the first `: `, else the visible text. Give a control `data-analytics` when its label holds user content, and wrap user-written regions in `data-analytics-ignore`.
+
 ## Profile and authentication
 
 `ProfileProvider` in the root layout owns the account, elo session, server auth

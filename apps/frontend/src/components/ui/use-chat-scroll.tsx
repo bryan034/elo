@@ -47,7 +47,7 @@ export function ChatLog({ label, layout, scroll, logRef, live, children }: {
  logRef?: React.Ref<HTMLDivElement>; live?: 'polite'; children: React.ReactNode;
 }) {
  return <>
-  <div ref={scroll?.transcript ?? logRef} {...scroll?.scrollProps} role="log" aria-label={label} aria-live={live}
+  <div ref={scroll?.transcript ?? logRef} {...scroll?.scrollProps} role="log" aria-label={label} aria-live={live} data-analytics-ignore
    className={layout === 'career' ? 'agent-transcript' : 'adviser-messages'}>
    {children}
   </div>
