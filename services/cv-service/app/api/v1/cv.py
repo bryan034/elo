@@ -1,24 +1,26 @@
 from pathlib import PurePosixPath
 from uuid import UUID
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request, Query
+from fastapi import APIRouter, Depends, HTTPException, Request, Query, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from app.core.auth import bearer, current_account
 from app.domain.errors import Conflict, CvError
 from app.domain.service import detail, summary, selection_view
 from app.domain.pagination import decode_cursor, encode_cursor
-from app.schemas.cv import Mutation, RenameMutation, SelectionMutation, ItemMutation, AnswerMutation, PrepareMutation
+from app.schemas.cv import NetworkExperienceList, Mutation, RenameMutation, SelectionMutation, ItemMutation, AnswerMutation, PrepareMutation
 from app.schemas.cv import CvDetail, CvList, Selection, QuestionEnvelope, Policy, ApiError, ConfirmedContext, CvDeletionResult
 from app.clarification.service import answer, prepare, envelope, context_identity, retry_interpretation
 from app.domain import reconciliation
 from app.schemas.reconciliation import ReconcileMutation, ReconciliationView, CompareSourceMutation
 from app.schemas.handoff import AnalysisInput, SourceSnapshot, DeclarationLinks
 from app.domain.attachments import assess_links, for_cv
+from app.domain.network_experience import suggestions
 from app.domain.skill_list import skill_list
 from app.schemas.skill_list import SkillList
 from app.conversation.intake import read_profile
 
+CONTENT_TYPES = {'pdf': 'application/pdf', 'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
 ERROR_DESCRIPTIONS = {401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 409: 'Conflict',
     413: 'Content Too Large', 415: 'Unsupported Media Type', 422: 'Unprocessable Content', 503: 'Service Unavailable'}
 router = APIRouter(prefix='/api/v1/cv', responses={code: {'model': ApiError, 'description': description}
@@ -120,19 +122,18 @@ async def upload(request: Request, account=Depends(authenticated)):
         name = PurePosixPath((file.filename or '').replace('\\', '/')).name
         if not name or len(name) > 200 or any(ord(char) < 32 for char in name):
             raise HTTPException(422, 'Rename the file to something shorter and try again.')
-        extension = PurePosixPath(name).suffix.lower()
-        content_types = {'.pdf': 'application/pdf', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
-        if extension not in content_types or file.content_type not in {content_types.get(extension), 'application/octet-stream'}:
+        file_type = PurePosixPath(name).suffix.lower()[1:]
+        if file_type not in CONTENT_TYPES or file.content_type not in {CONTENT_TYPES[file_type], 'application/octet-stream'}:
             raise HTTPException(422, 'This file’s type doesn’t match its name. Try exporting it again as PDF or Word.')
         data = await file.read(maximum + 1)
         if not data: raise HTTPException(422, 'This file is empty. Choose a PDF or Word document with your CV in it.')
         if len(data) > maximum: raise HTTPException(413, 'This file is too big. Choose one under 2 MB.')
-        if extension == '.pdf' and not data.startswith(b'%PDF-'):
+        if file_type == 'pdf' and not data.startswith(b'%PDF-'):
             raise HTTPException(422, 'This file doesn’t look like a PDF. Try exporting it again.')
-        if extension == '.docx' and not data.startswith(b'PK\x03\x04'):
+        if file_type == 'docx' and not data.startswith(b'PK\x03\x04'):
             raise HTTPException(422, 'This file doesn’t look like a Word document. Try saving it again as .docx or as a PDF.')
         result = await run_in_threadpool(service(request).upload, account['id'], account['profile_version'], name,
-                                        extension[1:], data, mutation_id, cv_id, expected, plan=account['account_type'])
+                                        file_type, data, mutation_id, cv_id, expected, plan=account['account_type'])
     return detail(result)
 
 
@@ -149,6 +150,23 @@ async def retry(operation_id: str, mutation: Mutation, request: Request, account
 @router.put('/selection', response_model=Selection)
 async def select(mutation: SelectionMutation, request: Request, account=Depends(authenticated)):
     return selection_view(await run_in_threadpool(service(request).select, account['id'], mutation))
+
+
+@router.get('/network-experience', response_model=NetworkExperienceList)
+async def network_experience(request: Request, account=Depends(authenticated)):
+    return {'experiences': await run_in_threadpool(suggestions, request.app.state.repository, account['id'])}
+
+
+@router.get('/{cv_id}/download', response_class=Response, responses={
+    200: {'description': 'Private original CV attachment', 'content': {
+        mime: {'schema': {'type': 'string', 'format': 'binary'}} for mime in CONTENT_TYPES.values()}}})
+async def download(cv_id: UUID, request: Request, account=Depends(authenticated)):
+    file_type, data = await run_in_threadpool(service(request).download, account['id'], str(cv_id))
+    return Response(data, media_type=CONTENT_TYPES[file_type], headers={
+        'Content-Disposition': f'attachment; filename="CV.{file_type}"',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "sandbox; default-src 'none'",
+    })
 
 
 @router.get('/{cv_id}', response_model=CvDetail)

@@ -58,7 +58,7 @@ The [deployment diagram](diagrams/dockerised-mvp.puml) maps each route to its se
 - Each backend service owns its data and deploys independently. The dashboard aggregates through APIs and has no independent database.
 - Compose runs one MongoDB container on the internal database network, with a separate database and credentials for each data-owning service.
 - CV processing/conversation tasks and Career workflows execute inside their owning services with durable operation state, bounded work and recovery fencing. No separate worker microservice is introduced.
-- CV originals are stored in the private `cv_originals` collection. The ingestion worker removes expired originals (24-hour default retention) and releases their byte reservations. The latest extraction graph state, including parsed text, is persisted separately in `cv_extraction_states`; saved evidence and history remain in MongoDB.
+- CV originals are stored in the private `cv_originals` collection. Owners can download new originals until they delete the CV or their account. The ingestion worker honours the existing 24-hour expiry on legacy uploads and releases their byte reservations after removal. The latest extraction graph state, including parsed text, is persisted separately in `cv_extraction_states`; saved evidence and history remain in MongoDB.
 - The home dashboard can mark Roadmap tasks complete and refresh its saved views. Scheduled progress reviews remain unimplemented.
 - Planned replanning must preserve completed work and student edits without silently changing goals, deadlines or availability.
 - Model calls and workers run inside the owning services. No separate AI microservice, message broker or vector database is deployed.

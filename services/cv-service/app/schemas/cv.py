@@ -113,7 +113,20 @@ class SourceExcerpt(StrictModel):
     excerpt: str = Field(min_length=1, description='Source-supported quotation or faithful summary; exact original formatting is not required.')
 
 
+class NetworkExperience(StrictModel):
+    role: str = Field(min_length=1, max_length=120)
+    company: str = Field(max_length=120)
+    dates: str = Field(max_length=80)
+    description: str = Field(max_length=1000)
+
+
+class NetworkExperienceList(StrictModel):
+    experiences: list[NetworkExperience] = Field(max_length=160)
+
+
 class ExtractedItem(StrictModel):
+    role: Title | None = None
+    company: Title | None = None
     kind: Literal['education', 'experience', 'project', 'skill']
     title: Title
     description: Text
@@ -524,7 +537,7 @@ class Policy(BaseModel):
     max_answer_chars: int
     max_item_chars: int
     extraction_configured: bool
-    original_retention_hours: int
+    original_retention_hours: int | None = Field(description='Null keeps new originals until CV or account deletion.')
     ocr_supported: bool
     max_text_chars: int
     max_title_chars: int

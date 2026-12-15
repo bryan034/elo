@@ -30,7 +30,7 @@ node "Docker Compose — elo-profile (local) or elo-production" {
   }
   package "backend network — service-to-service HTTP" {
     node "Profile\n/api/v1/profile\nAccounts, billing and week tokens\nBackground and skill declarations" as Profile
-    node "CV\n/api/v1/cv\nEvidence, extraction, review and conversations" as CV
+    node "CV\n/api/v1/cv\nPrivate originals, evidence, review, conversations and Network suggestions" as CV
     node "Career\n/api/v1/career\nGoal, discovery, research and Pip" as Career
     node "Assessment\n/api/v1/assessments\nEvaluations and roadmap closing plans" as Assessment
     node "Roadmap\n/api/v1/roadmaps\nAdviser, plans, sessions and progress\nOwner-scoped plan visibility" as Roadmap

@@ -241,7 +241,7 @@ class MemoryCvRepository:
         with self.lock:
             return [{'_id': doc['_id'], 'user_id': doc['user_id']} for doc in sorted(self.documents.values(), key=lambda doc: doc['_id'])
                 if (after is None or doc['_id'] > after) and doc['original_available'] and
-                doc['original_expires_at'] <= now and (doc['operation']['status'] != 'processing' or
+                doc.get('original_expires_at', float('inf')) <= now and (doc['operation']['status'] != 'processing' or
                 doc['operation']['lease_until'] <= now)][:100]
 
     def deletions(self, after=None):

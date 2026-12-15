@@ -8,7 +8,7 @@ from uuid import uuid4
 from pydantic import ValidationError
 from app.domain.capabilities import effective_fingerprint
 from app.domain.errors import Conflict, CvError
-from app.domain.service import bump, now
+from app.domain.service import bump, now, source_available
 from app.domain.storage import UploadCapacity
 from app.domain.model_usage import ModelUsage, ModelAdmissionError
 from app.domain.extraction_errors import ExtractionFailure, StaleExtraction, safe_uuid
@@ -177,8 +177,8 @@ class IngestionWorker:
 
         def parse_original():
             observe('source_read')
-            if not claimed['original_available'] or not self.files.exists(claimed['_id']):
-                raise ValueError('The private original has expired. Reupload the same file to preserve its corrections.')
+            if not source_available(claimed) or not self.files.exists(claimed['_id']):
+                raise ValueError('The original file is unavailable. Reupload the same file to preserve its corrections.')
             original = self.files.read(claimed['_id'])
             observe('document_parse')
             return self.parser(original, '.' + claimed['file_type'], self.settings.max_file_bytes)
@@ -309,7 +309,7 @@ class IngestionWorker:
                 with self.files.lock(candidate['_id'], blocking=False) as acquired:
                     if not acquired: continue
                     current = self.repository.get(candidate['user_id'], candidate['_id'])
-                    if not current or not current['original_available'] or current['original_expires_at'] > timestamp: continue
+                    if not current or not current['original_available'] or current.get('original_expires_at', float('inf')) > timestamp: continue
                     if current['operation']['status'] == 'processing' and current['operation']['lease_until'] > timestamp: continue
                     claimed = deepcopy(current)
                     claimed['cleanup_token'] = str(uuid4())
