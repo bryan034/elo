@@ -23,6 +23,13 @@ class PremiumRequired(CvError):
         super().__init__('Resupplying a saved CV file is part of elo Premium.', 402)
 
 
+class IdentityNumberFound(CvError):
+    code = 'identity_number'
+
+    def __init__(self):
+        super().__init__('Your CV contains an NRIC or FIN number. Remove it, save a new copy and upload that instead.', 422)
+
+
 class MonthlyUploadLimit(CvError):
     code = 'cv_monthly_allowance'
 

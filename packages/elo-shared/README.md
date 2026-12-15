@@ -23,6 +23,12 @@ redirects, bounds rejection bodies to 16 KiB and leaves injected HTTP clients op
 Services retain their own successful-response limits, validation and retry policy.
 Vendor extensions use `extra_body`; local requests omit Authorization.
 
+`pii.py` masks Singapore NRIC/FIN numbers, email addresses, phone numbers, Luhn-valid card numbers,
+labelled passport numbers and dates of birth, and street address parts with bracketed placeholders.
+Both model transports mask the `messages`, `input`, `instructions` and `prompt` fields of every JSON
+request, and CV, Career and Roadmap mask their Decisions API payloads the same way. Detection is
+pattern-based: names and unusual formats are not masked.
+
 `persona.py` holds Pip's voice. `PIP_VOICE` (warm, concise, specific, confident,
 open about what it does not know) leads the system prompt of every Pip chat: Career's
 chat stages, Assessment's skill chat, Roadmap's planner chat and CV conversations (review,

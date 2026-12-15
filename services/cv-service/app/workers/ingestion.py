@@ -4,6 +4,7 @@ import logging
 from copy import deepcopy
 from elo_shared.leases import leased_thread
 from elo_shared.model_telemetry import operation_scope
+from elo_shared.pii import mask_text
 from uuid import uuid4
 from pydantic import ValidationError
 from app.domain.capabilities import effective_fingerprint
@@ -181,7 +182,8 @@ class IngestionWorker:
                 raise ValueError('The original file is unavailable. Reupload the same file to preserve its corrections.')
             original = self.files.read(claimed['_id'])
             observe('document_parse')
-            return self.parser(original, '.' + claimed['file_type'], self.settings.max_file_bytes)
+            parsed = self.parser(original, '.' + claimed['file_type'], self.settings.max_file_bytes)
+            return {**parsed, 'blocks': [{**block, 'text': mask_text(block['text'])} for block in parsed['blocks']]}
 
         auto_retry_allowed = True
         try:

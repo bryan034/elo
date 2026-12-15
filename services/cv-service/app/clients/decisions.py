@@ -9,6 +9,7 @@ import httpx
 from httpx import Client
 from elo_shared.model_errors import ModelResponseError, raise_for_completion_error
 from elo_shared.model_telemetry import Measurement
+from elo_shared.pii import mask_model_payload
 
 
 logger = logging.getLogger('uvicorn.error.cv_input_gate')
@@ -199,7 +200,7 @@ class DecisionsClient:
                         follow_redirects=False, trust_env=True) as client:
                 with client.stream('POST', f'{self.base_url}/decisions',
                                    headers={'Authorization': f'Bearer {self.api_key}', 'Content-Type': 'application/json'},
-                                   json=payload) as response:
+                                   json=mask_model_payload(payload)) as response:
                     measurement.status = response.status_code
                     wrapped = measurement.wrap_sync(response)
                     if response.status_code != 200:

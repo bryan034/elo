@@ -2,7 +2,7 @@
 
 Saves owner-scoped CV extractions and effective evidence for review and Career inputs. Uses the existing Profile session and account declarations; it never imports CV claims into another profile authority.
 
-Free accounts can upload one CV per Singapore calendar month. Deleting a CV leaves that month's upload used. An exact replay or retry of the original upload remains available. Premium accounts can keep up to three saved CVs by default and resupply a saved original. New PDF and DOCX originals are private, limited to 2 MiB and retained until CV or account deletion. Earlier uploads keep their 24-hour expiry. An account analyses one CV at a time: while a CV is queued or processing, new uploads, resupplies of other CVs and retries of failed CVs return 409 until it reaches review or fails.
+Free accounts can upload one CV per Singapore calendar month. Deleting a CV leaves that month's upload used. An exact replay or retry of the original upload remains available. Premium accounts can keep up to three saved CVs by default and resupply a saved original. New PDF and DOCX originals are private, limited to 2 MiB and retained until CV or account deletion. Earlier uploads keep their 24-hour expiry. Uploads whose text contains an NRIC or FIN number are rejected with 422 (`code=identity_number`) before anything is stored, and other personal details are masked before extraction. An account analyses one CV at a time: while a CV is queued or processing, new uploads, resupplies of other CVs and retries of failed CVs return 409 until it reaches review or fails.
 
 ## API by Jira story
 

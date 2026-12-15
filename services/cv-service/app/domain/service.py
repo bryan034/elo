@@ -5,7 +5,7 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 from bson import BSON
 from app.domain.capabilities import digest, effective_items, effective_fingerprint, skills_for, skill_id, normalized_name
 from app.domain.extraction_retry import REJECTED_OUTPUT
-from app.domain.errors import Conflict, CvError, Missing, PremiumRequired
+from app.domain.errors import Conflict, CvError, IdentityNumberFound, Missing, PremiumRequired
 from app.schemas.cv import validate_item_dates
 from app.domain.attachments import source_fingerprint
 from app.domain.storage import UploadCapacity
@@ -16,6 +16,8 @@ from app.domain.review_summary import review_summary
 from app.domain.baseline import baseline_estimates, visible_baseline_estimates
 from app.domain.skill_levels import apply_skill_level_reviews
 from app.schemas.cv import Mutation
+from elo_shared.pii import contains_identity_number
+from app.parsing.process import isolated_parse
 from elo_shared.task_times import apply_task_times, stamp_task_times
 
 
@@ -120,8 +122,8 @@ def selection_view(selection): return {'cv_id': selection['selected_cv_id'], 've
 
 
 class CvService:
-    def __init__(self, repository, files, settings):
-        self.repository, self.files, self.settings = repository, files, settings
+    def __init__(self, repository, files, settings, parser=isolated_parse):
+        self.repository, self.files, self.settings, self.parser = repository, files, settings, parser
         self.capacity = UploadCapacity(repository, files, settings)
         self.deletion = CvDeletion(repository, files, self.capacity)
         self.model_usage = ModelUsage(files.root, settings)
@@ -186,7 +188,17 @@ class CvService:
         if not document: raise Missing()
         return document
 
+    def screen(self, file_type, data):
+        """Reject a file whose readable text contains an NRIC or FIN number before anything is stored."""
+        try:
+            parsed = self.parser(data, '.' + file_type, self.settings.max_file_bytes)
+        except ValueError:
+            return
+        if any(contains_identity_number(block['text']) for block in parsed['blocks']):
+            raise IdentityNumberFound()
+
     def upload(self, owner, profile_version, name, file_type, data, mutation_id, cv_id=None, expected_version=None, *, plan=None):
+        self.screen(file_type, data)
         source_hash = hashlib.sha256(data).hexdigest()
         fingerprint = digest({'name': name, 'file_type': file_type, 'hash': source_hash,
                               'cv_id': cv_id, 'expected_version': expected_version})

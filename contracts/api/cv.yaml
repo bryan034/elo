@@ -1177,7 +1177,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Content",
+            "description": "The file is invalid, or its text contains an NRIC or FIN number (code identity_number). Nothing is stored.",
             "content": {
               "application/json": {
                 "schema": {

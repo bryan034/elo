@@ -165,7 +165,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
           ],
         } },
         'We do not use advertising cookies, cross-site tracking or ad tracking during the beta.',
-        '**NRIC numbers.** elo looks for Singapore NRIC and FIN numbers in what you upload or type. Remove these numbers before uploading. We mask detected numbers in extracted text before AI processing. Your original CV is stored unchanged and may contain numbers you leave in it. Please leave out anything else your CV does not need, such as your photo, date of birth, health or religion. Do not include referees\' names or contact details unless the referee has agreed.',
+        '**NRIC numbers and personal details.** elo checks each CV for Singapore NRIC and FIN numbers when you upload it. If it finds one, it rejects the file without storing it, so remove the number and upload a new copy. Before any AI processing, we also mask NRIC and FIN numbers, email addresses, phone numbers, card and passport numbers, dates of birth and street addresses that we detect in what you upload or type. Detection can miss unusual formats. Please leave out anything else your CV does not need, such as your photo, date of birth, health or religion. Do not include referees\' names or contact details unless the referee has agreed.',
       ] },
       { heading: '4. Usage analytics, cookies and browser storage', blocks: [
         'elo measures how the signed-in workspace is used with Umami, an open-source analytics tool that elo runs itself on its own server in Singapore, with its own database. No analytics company receives this data, and it does not leave Singapore.',
@@ -214,7 +214,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
           'compare your skills with your goal, write your roadmap, tasks and quizzes, and grade your quiz answers;',
           'run Pip, which can also make changes you ask for, such as moving a study session or updating a job application\'s status.',
         ] },
-        'These requests go to external AI providers. Each request sends only the text that feature needs, such as your CV text, goal, profile details, messages or task details, with NRIC numbers masked. Today our AI provider is OpenAI, reached directly or through the OpenRouter routing service. Our providers may not use your data to train AI models, and OpenAI does not keep request contents after responding under its zero data retention terms. We may move to other providers, including open models run by other companies. Any new provider must meet the same no-training rule, and we will update section 7 before the change.',
+        'These requests go to external AI providers. Each request sends only the text that feature needs, such as your CV text, goal, profile details, messages or task details, with detected NRIC and FIN numbers and contact details masked. Today our AI provider is OpenAI, reached directly or through the OpenRouter routing service. Our providers may not use your data to train AI models, and OpenAI does not keep request contents after responding under its zero data retention terms. We may move to other providers, including open models run by other companies. Any new provider must meet the same no-training rule, and we will update section 7 before the change.',
         'AI output can be wrong or incomplete. Treat evaluations, roadmaps, research and grades as guidance, and check anything important. Research shows its sources so you can check them. elo does not share AI results about you with employers.',
       ] },
       { heading: '7. Who receives your information', blocks: [
@@ -223,7 +223,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
           head: ['Recipient', 'What they receive', 'Why', 'Where'],
           rows: [
             ['Vultr', 'Everything elo stores, including backups and usage analytics', 'Hosts our servers, databases, backups and our own Umami analytics', 'Singapore'],
-            ['OpenAI', 'Text each AI feature needs, with NRIC numbers masked; not used for training or kept', 'AI processing and web research', 'United States'],
+            ['OpenAI', 'Text each AI feature needs, with detected NRIC and FIN numbers and contact details masked; not used for training or kept', 'AI processing and web research', 'United States'],
             ['OpenRouter', 'The same AI requests, passed on to OpenAI; not used for training', 'Routing AI requests', 'United States'],
             ['Google', 'Sign-in requests, calendar access you grant, and the email address and messages we send you through Gmail', 'Google sign-in, calendar sync and email', 'Global, including outside Singapore'],
             ['Apple', 'Requests for the iCloud calendar link you provide', 'Calendar sync', 'Global, including outside Singapore'],
@@ -267,7 +267,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
           'Connections to elo use HTTPS.',
           'Passwords are stored only in hashed form. Sign-in and reset codes expire after 10 minutes and allow five attempts.',
           'Each part of elo has its own database and credentials on a private network, not reachable from the internet.',
-          'Detected NRIC numbers are masked in text before AI processing. Original CVs are kept unchanged.',
+          'CVs containing an NRIC or FIN number are rejected at upload. Detected identity numbers and contact details are masked before AI processing.',
           'Only you can see your private data in the app. Nothing about you is public.',
           'Backups are kept in Singapore and are encrypted.',
         ] },
