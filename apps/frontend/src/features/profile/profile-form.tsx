@@ -10,7 +10,9 @@ import { EducationFields, editorFrom, educationPayload, type EducationEditor } f
 import type { Institution } from './types';
 import { statuses, type Category, type OccupationalStatus, type Profile, type SchoolCategory } from './types';
 import { errorText } from '@/lib/errors';
+import { MemberProfileFields, PreviewCardButton, useMemberProfileEdit } from '@/features/chats-socials/member-profile';
 import '@/styles/settings.css';
+import '@/styles/profile-editor.css';
 
 export function ProfileForm({ initialSetup = false, onSaved, onCancel }: {
   initialSetup?: boolean; onSaved?: () => void; onCancel?: () => void;
@@ -33,6 +35,7 @@ export function ProfileForm({ initialSetup = false, onSaved, onCancel }: {
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const [conflict, setConflict] = useState(false);
+  const net = useMemberProfileEdit(initialSetup ? undefined : token);
   const [initializedSource, setInitializedSource] = useState<string | null>(null);
   const educationSource = JSON.stringify([profile?.occupational_status, profile?.school_category, profile?.education, profile?.education_review_required, profile?.no_previous_education, profile?.employment, profile?.previously_employed]);
   useEffect(() => {
@@ -65,6 +68,8 @@ export function ProfileForm({ initialSetup = false, onSaved, onCancel }: {
     if (status === 'unemployed' && previouslyEmployed === null) { setError('Tell us whether you were previously employed.'); return; }
     if (status === 'student' && !category) { setError('Choose a school category.'); return; }
     if (!token || !profile) { setError('Sign in and load your profile before saving.'); return; }
+    const networkProblem = !finish && net.dirty ? net.check() : '';
+    if (networkProblem) { setError(networkProblem); return; }
     setSaving(true);
     try {
       const education = noPrevious && status !== 'student' ? {} : educationPayload({ ...editor, graduationDirty: status === 'unemployed' && previouslyEmployed === false && editor.graduationDirty }, institutionDirty, status);
@@ -81,8 +86,10 @@ export function ProfileForm({ initialSetup = false, onSaved, onCancel }: {
       if(!setProfile(updated))return;
       pending.current=null;setEditor(editorFrom(updated.education));setInstitutionDirty(false);setConfirmed(false);setConflict(false);
       setMessage(finish?'Setup complete.':'Profile saved.');
-      if (!finish) onSaved?.();
-
+      if (!finish) {
+        if (net.dirty && !(await net.save())) { setMessage('Background saved. Your Network profile was not saved.'); return; }
+        onSaved?.();
+      }
     } catch(e) {
       if(finish&&(!(e instanceof ApiError)||e.status>=500)) {
         try {const latest=await profileApi<Profile>('',{},token);if(latest.onboarding_complete&&setProfile(latest)){return;}}catch{}
@@ -104,8 +111,10 @@ export function ProfileForm({ initialSetup = false, onSaved, onCancel }: {
     {(configError || loadError) && <p role="alert" className="error">{configError || loadError}</p>}
     {loading && <PageSkeleton label="Loading your profile…"/>}
     <form onSubmit={event => void save(event)}>
+      <div className="profile-editor-card">
       <fieldset className="profile-editor-section" disabled={disabled}>
         <legend>About you</legend>
+        <p className="profile-editor-section-desc">Your current situation helps tailor your plan.</p>
         <div className="profile-editor-fields">
         <label className="profile-editor-label">Occupational status<select value={status} onChange={e => {
           if (e.target.value === 'unemployed' && status !== 'unemployed') setPreviouslyEmployed(null);
@@ -121,6 +130,7 @@ export function ProfileForm({ initialSetup = false, onSaved, onCancel }: {
       </fieldset>
       {status && <fieldset className="profile-editor-section" disabled={disabled}>
         <legend>{status === 'student' ? 'Current education' : 'Last education'}</legend>
+        <p className="profile-editor-section-desc">{status === 'student' ? 'Where and what you’re studying right now.' : 'Your most recent education.'}</p>
         <div className="profile-editor-fields">
         <label className="profile-editor-label">Education path<select value={noPrevious ? 'none' : category} onChange={e => changeCategory(e.target.value)}>
           <option value="">Choose your education path</option>{categories.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
@@ -145,10 +155,18 @@ export function ProfileForm({ initialSetup = false, onSaved, onCancel }: {
         </>}
         </div>
       </fieldset>}
+      </div>
       {(!noPrevious && (contextChanged || profile?.education_review_required)) && <div className="profile-editor-review">
         <p className="notice">Please review your education details for this status and category. Your previously saved details are retained.</p>
         <label className="review-confirm"><input type="checkbox" disabled={disabled} checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />I have reviewed the education details for this status and category.</label>
       </div>}
+      {!initialSetup && net.profile && <section className="profile-network" aria-labelledby="profile-network-title">
+        <div className="profile-network-head">
+          <div><h2 id="profile-network-title">Network profile</h2><p>How other members see you in Network. Saved separately from your background.</p></div>
+          <PreviewCardButton edit={net} />
+        </div>
+        <div className="profile-editor-card"><MemberProfileFields edit={net} variant="rows" /></div>
+      </section>}
       {error && <p role="alert" className="error">{error}</p>}
       {message && <p role="status" className="success">{message}</p>}
       {(conflict || (!configError && !loadError && token && !profile && !loading)) && <button type="button" className="btn ghost" disabled={saving} onClick={conflict ? reconcile : reload}>

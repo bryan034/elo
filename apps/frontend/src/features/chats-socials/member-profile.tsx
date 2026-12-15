@@ -1,12 +1,16 @@
-import { useState } from 'react';
+import Link from 'next/link';
+import { useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { loadMemberProfile, saveMemberProfile, SocialsError, type Member, type MemberProfile, type WorkExperience } from '@/lib/api/socials';
 import { loadNetworkExperience } from '@/lib/api/network-experience';
 import { useSection } from '@/lib/api/workspace-summary';
 import { errorText } from '@/lib/errors';
 import { ChatDialog } from './chat-controls';
-import { useNetwork } from './network-context';
 import { Avatar, Cover } from './network-art';
+import { useNetwork } from './network-context';
 import { ProfilePhoto } from './profile-photo';
+import '@/styles/chats-socials.css';
+import '@/styles/network-directory.css';
 import '@/styles/member-profile.css';
 
 export function MemberCard({ member }: { member: Member }) {
@@ -45,105 +49,147 @@ function ExperienceForm({ edit, save, cancel }: { edit: Edit; save: (entry: Work
  </form>;
 }
 
-function Editor({ initial, close, reload }: { initial: MemberProfile; close: () => void; reload: () => void }) {
- const { token, refresh } = useNetwork();
- const [profile, setProfile] = useState(initial);
- const [edit, setEdit] = useState<Edit>();
- const [mode, setMode] = useState<'photo' | 'preview' | 'profile'>('profile');
+export function useMemberProfileEdit(token: string | undefined) {
+ const loaded = useSection(loadMemberProfile, token);
+ const [saved, setSaved] = useState<MemberProfile | null>(null);
+ const [draft, setDraft] = useState<MemberProfile | null>(null);
+ const [adultDraft, setAdultDraft] = useState<boolean | null>(null);
  const [busy, setBusy] = useState(false);
  const [error, setError] = useState('');
- const [adult, setAdult] = useState(initial.discoverable);
  const [stale, setStale] = useState(false);
+ const [preview, setPreview] = useState(false);
+ const base = saved ?? (loaded.state.status === 'ready' ? loaded.state.data : null);
+ const profile = draft ?? base;
+ const adult = adultDraft ?? base?.discoverable ?? false;
  const cv = useSection(loadNetworkExperience, token);
- const rows = profile.experiences;
- const suggestions = cv.state.status === 'ready' ? cv.state.data.experiences.filter(work =>
-  !rows.some(row => row.role === work.role && row.company === work.company && row.dates === work.dates)) : [];
- const full = rows.length >= 20;
+ function reload() {
+  setSaved(null); setDraft(null); setAdultDraft(null); setStale(false); setError('');
+  loaded.retry();
+ }
+ function check() {
+  return profile?.discoverable && !adult ? 'Confirm you are 18 or older to show your profile in Discover.' : '';
+ }
  async function save() {
+  const owner = token;
+  if (!profile || !owner) return true;
+  const problem = check();
+  if (problem) { setError(problem); return false; }
   setBusy(true);
   setError('');
   try {
-   await saveMemberProfile(token, profile, profile.discoverable && adult);
-   refresh();
-   close();
+   setSaved(await saveMemberProfile(owner, profile, profile.discoverable && adult));
+   setDraft(null);
+   setAdultDraft(null);
+   setStale(false);
+   return true;
   } catch (cause) {
    const conflict = cause instanceof SocialsError && cause.status === 409;
    setStale(conflict);
    setError(conflict ? 'Your profile changed elsewhere. Review your edits here before reloading the saved version.' : errorText(cause, 'Could not save your profile. Try again.'));
+   return false;
+  } finally {
    setBusy(false);
   }
  }
- if (edit) return <ChatDialog title="Edit experience" busy={false} close={() => setEdit(undefined)}>
-  <ExperienceForm edit={edit} cancel={() => setEdit(undefined)} save={work => {
-   const experiences = [...rows];
-   experiences[edit.index] = work;
-   setProfile({ ...profile, experiences });
-   setEdit(undefined);
-  }}/>
- </ChatDialog>;
- if (mode !== 'profile') return <ChatDialog title={mode === 'photo' ? 'Profile photo' : 'Profile preview'} busy={false} close={() => setMode('profile')}>
-  {mode === 'photo' ? <ProfilePhoto cancel={() => setMode('profile')} change={photo => {
-   setProfile({ ...profile, photo });
-   setMode('profile');
-  }}/> : <MemberCard member={profile}/>}
- </ChatDialog>;
- return <ChatDialog title="My profile" busy={busy} close={close}>
-  <fieldset className="socials-form member-editor" disabled={busy}>
+ return {
+  profile, status: loaded.state.status, message: loaded.state.status === 'error' ? loaded.state.message : '',
+  retry: loaded.retry, dirty: draft !== null, setProfile: setDraft, adult, setAdult: setAdultDraft, busy, error, stale, cv,
+  preview, setPreview, reload, check, save, discard: () => { setDraft(null); setAdultDraft(null); setError(''); setStale(false); },
+ };
+}
+
+export type MemberProfileEdit = ReturnType<typeof useMemberProfileEdit>;
+
+export function PreviewCardButton({ edit, className = 'btn ghost' }: { edit: MemberProfileEdit; className?: string }) {
+ return <button type="button" className={className} disabled={!edit.profile} onClick={() => edit.setPreview(true)}>Preview card</button>;
+}
+
+function Section({ variant, title, desc, action, children }: { variant: 'rows' | 'cards'; title: string; desc: string; action?: ReactNode; children: ReactNode }) {
+ if (variant === 'rows') return <div className="member-row">
+  <div className="member-row-head"><h3>{title}</h3><p>{desc}</p></div>
+  <div className="member-row-body">{children}{action}</div>
+ </div>;
+ return <section className="member-block">
+  <div className="network-split"><h2>{title}</h2>{action}</div>
+  <p className="member-desc">{desc}</p>
+  {children}
+ </section>;
+}
+
+export function MemberProfileFields({ edit, variant }: { edit: MemberProfileEdit; variant: 'rows' | 'cards' }) {
+ const { profile, setProfile, cv } = edit;
+ const [item, setItem] = useState<Edit>();
+ const [photo, setPhoto] = useState(false);
+ if (!profile) return null;
+ const rows = profile.experiences;
+ const suggestions = cv.state.status === 'ready' ? cv.state.data.experiences.filter(work =>
+  !rows.some(row => row.role === work.role && row.company === work.company && row.dates === work.dates)) : [];
+ const full = rows.length >= 20;
+ const add = <button type="button" className="btn ghost sm" disabled={full} onClick={() => setItem({ index: rows.length, work: blank })}>Add experience</button>;
+ return <>
+ <fieldset className={`socials-form member-editor member-${variant}`} disabled={edit.busy}>
+  <Section variant={variant} title={variant === 'rows' ? 'Identity' : 'Photo and headline'} desc="Your photo and headline appear on your card.">
    <div className="network-person">
     <Avatar name={profile.name} photo={profile.photo}/>
     <div><h3>{profile.name}</h3><div className="network-actions">
-     <button className="text-link" onClick={() => setMode('photo')}>{profile.photo ? 'Change photo' : 'Add photo'}</button>
-     {profile.photo && <button className="text-link" onClick={() => setProfile({ ...profile, photo: null })}>Remove photo</button>}
+     <button type="button" className="text-link" onClick={() => setPhoto(true)}>{profile.photo ? 'Change photo' : 'Add photo'}</button>
+     {profile.photo && <button type="button" className="text-link" onClick={() => setProfile({ ...profile, photo: null })}>Remove photo</button>}
     </div></div>
    </div>
    <label>Headline<input maxLength={220} placeholder="Your current role or field" value={profile.headline} onChange={e => setProfile({ ...profile, headline: e.target.value })}/></label>
-   <div className="network-split"><h3>Experience</h3>
-    <button className="btn ghost sm" disabled={full} onClick={() => setEdit({ index: rows.length, work: blank })}>Add experience</button>
-   </div>
+  </Section>
+  <Section variant={variant} title="Experience" desc="Shown on your card. Keep contact details private." action={add}>
    {rows.map((work, i) => <div className="network-split member-position" key={i}>
     <div><strong>{[work.role, work.company].filter(Boolean).join(' at ')}</strong><p className="small">{work.dates}</p></div>
     <div className="network-actions">
-     <button className="text-link" onClick={() => setEdit({ index: i, work })}>Edit</button>
-     <button className="text-link" onClick={() => setProfile({ ...profile, experiences: rows.filter((_, n) => n !== i) })}>Remove</button>
+     <button type="button" className="text-link" onClick={() => setItem({ index: i, work })}>Edit</button>
+     <button type="button" className="text-link" onClick={() => setProfile({ ...profile, experiences: rows.filter((_, n) => n !== i) })}>Remove</button>
     </div>
    </div>)}
    {full && <p className="small">You can list up to 20 roles.</p>}
    {cv.state.status === 'loading' && <p role="status">Checking your selected CV…</p>}
-   {cv.state.status === 'error' && <button className="text-link" onClick={cv.retry}>Retry CV suggestions</button>}
+   {cv.state.status === 'error' && <button type="button" className="text-link" onClick={cv.retry}>Retry CV suggestions</button>}
    {!!suggestions.length && <div className="member-suggestions"><h4>From your selected CV</h4>
     <p className="small">Review each role before adding it. Your original file stays private.</p>
     {suggestions.map((work, i) => <div className="network-split" key={i}>
      <span>{[work.role, work.company, work.dates].filter(Boolean).join(' · ')}</span>
-     <button className="btn ghost sm" disabled={full} onClick={() => setEdit({ index: rows.length, work })}>Review</button>
+     <button type="button" className="btn ghost sm" disabled={full} onClick={() => setItem({ index: rows.length, work })}>Review</button>
     </div>)}
    </div>}
+  </Section>
+  <Section variant={variant} title="Visibility" desc="Control who can find you.">
    <label className="member-visibility"><input type="checkbox" checked={profile.discoverable} onChange={e => setProfile({ ...profile, discoverable: e.target.checked })}/> Show my profile in Discover</label>
    <p className="small">Eligible members can see your name, photo, headline and listed experience and send connection requests. Your saved Network entries stay here if you delete the CV.</p>
    {profile.discoverable && <label className="member-visibility">
-    <input type="checkbox" checked={adult} onChange={e => setAdult(e.target.checked)}/> I confirm I am 18 or older
+    <input type="checkbox" checked={edit.adult} onChange={e => edit.setAdult(e.target.checked)}/> I confirm I am 18 or older
    </label>}
-   {error && <p role="alert" className="socials-error">{error}</p>}
-   {stale && <button className="btn ghost" onClick={reload}>Discard edits and reload</button>}
-   <div className="network-split">
-    <button className="btn ghost" onClick={() => setMode('preview')}>Preview card</button>
-    <button className="btn pri" disabled={stale || (profile.discoverable && !adult)} onClick={() => void save()}>{busy ? 'Saving…' : 'Save profile'}</button>
-   </div>
-  </fieldset>
- </ChatDialog>;
+  </Section>
+  {edit.error && <p role="alert" className="socials-error">{edit.error}</p>}
+  {edit.stale && <button type="button" className="btn ghost" onClick={edit.reload}>Discard edits and reload</button>}
+ </fieldset>
+ {createPortal(<>
+  {item && <ChatDialog title="Edit experience" busy={false} close={() => setItem(undefined)}>
+   <ExperienceForm edit={item} cancel={() => setItem(undefined)} save={work => {
+    const experiences = [...rows];
+    experiences[item.index] = work;
+    setProfile({ ...profile, experiences });
+    setItem(undefined);
+   }}/>
+  </ChatDialog>}
+  {photo && <ChatDialog title="Profile photo" busy={false} close={() => setPhoto(false)}>
+   <ProfilePhoto cancel={() => setPhoto(false)} change={next => { setProfile({ ...profile, photo: next }); setPhoto(false); }}/>
+  </ChatDialog>}
+  {edit.preview && <ChatDialog title="Preview card" busy={false} close={() => edit.setPreview(false)}>
+   <div className="member-preview"><MemberCard member={profile}/></div>
+  </ChatDialog>}
+ </>, document.body)}
+ </>;
 }
 
 export function MyProfile() {
  const { token } = useNetwork();
- const [open, setOpen] = useState(false);
- const { state, retry } = useSection(loadMemberProfile, token);
- const close = () => { setOpen(false); retry(); };
- return <>
-  <button type="button" className="btn ghost member-button" onClick={() => setOpen(true)}>
-   {state.status === 'ready' && <Avatar name={state.data.name} photo={state.data.photo}/>}My profile
-  </button>
-  {open && (state.status === 'ready' ? <Editor key={state.data.version} initial={state.data} close={close} reload={retry}/>
-   : <ChatDialog title="My profile" busy={false} close={close}>
-    {state.status === 'loading' ? <p role="status">Loading profile…</p> : <><p role="alert">{state.message}</p><button className="btn ghost" onClick={retry}>Try again</button></>}
-   </ChatDialog>)}
- </>;
+ const { state } = useSection(loadMemberProfile, token);
+ return <Link className="btn ghost member-button" href="/chats-socials/profile">
+  {state.status === 'ready' && <Avatar name={state.data.name} photo={state.data.photo}/>}My profile
+ </Link>;
 }
