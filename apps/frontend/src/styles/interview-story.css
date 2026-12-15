@@ -36,7 +36,7 @@
 .story-beats{margin-top:26px;border-top:1px solid var(--ink)}
 .story-beat{display:grid;grid-template-columns:200px minmax(0,1fr);gap:24px;padding:32px 0;border-bottom:1px solid var(--haze)}
 .story-beat h4{margin:0;font-size:13px;font-weight:600;line-height:1.35;color:var(--forest)}
-.story-beat-body{display:flex;flex-direction:column;gap:12px;min-width:0}
+.story-beat-body{container:story-beat / inline-size;display:flex;flex-direction:column;gap:12px;min-width:0}
 .brief .story-points,.brief .story-asks{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
 .brief .story-points{gap:4px}
 .brief .story-asks{gap:10px}
@@ -69,7 +69,7 @@
 .story-toc a.is-active{border-left-color:var(--ink);color:var(--ink);font-weight:500}
 .story-toc a.is-active span{color:var(--forest)}
 
-@container (min-width:860px){
+@container story-beat (min-width:740px){
  .brief .story-beat .story-asks:has(>.is-predicted){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
 }
 .app>main:has(.side-chat-dock.helper-open) .story-layout{grid-template-columns:minmax(0,1fr)}
@@ -77,18 +77,17 @@
 .app>main:has(.side-chat-dock.helper-open) .brief .story-beat .story-asks{grid-template-columns:minmax(0,1fr)}
 
 @media (prefers-reduced-motion:reduce){.story-node{transition:none}}
-@media (max-width:960px){
+@container career-brief (max-width:880px){
  .story-layout{grid-template-columns:minmax(0,1fr)}
  .story-toc{display:none}
 }
-@media (max-width:760px){
+@container (max-width:560px){
  .story-beat{grid-template-columns:minmax(0,1fr);gap:12px}
 }
 @media (max-width:540px){
  .story-section{grid-template-columns:46px minmax(0,1fr);column-gap:14px}
  .story-node{width:46px;height:46px;font-size:24px}
  .story-section h3{font-size:26px}
- .story-beat{grid-template-columns:minmax(0,1fr);gap:12px}
 }
 @media (max-width:600px){
  .story-expect h3{font-size:20px}

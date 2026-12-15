@@ -15,6 +15,11 @@
 .member-goal span, .member-goal strong { position: relative; max-width: 76%; overflow-wrap: anywhere; }
 .member-goal span { color: var(--ready-bg); font-size: 13px; }
 .member-goal strong { font-size: clamp(20px, 3cqw, 27px); font-weight: 600; letter-spacing: -.04em; }
+@container socials-page (max-width: 360px) {
+ .network-matches .member-goal { padding-inline: var(--phone-card-pad); }
+ .member-goal :is(span, strong) { max-width: 90%; }
+ .member-goal .network-cover.member-cover { width: 38%; mask-image: linear-gradient(to right, transparent 25%, var(--black)); }
+}
 .member-goal:hover strong, .member-name:hover { text-decoration: underline; }
 .member-expert { color: var(--forest); background: var(--mint-mist); padding: 5px 10px; text-decoration: none; border-radius: 20px; font-size: 12px; font-weight: 600; }
 .member-name { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; text-align: left; }

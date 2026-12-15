@@ -195,9 +195,11 @@
 @media (min-width:1151px){.career-goal .goal-grid{grid-template-columns:minmax(0,1fr) clamp(280px,24vw,380px);gap:clamp(24px,2.5vw,40px)}}
 @media (max-width:640px){
  .goal-overview .ws-row{align-items:stretch}
- .goal-overview .ws-tabs{width:100%;scroll-snap-type:x proximity;scrollbar-width:none}
- .goal-overview .ws-tabs::-webkit-scrollbar{display:none}
- .goal-overview .ws-tabs a{flex:1 0 auto;display:flex;align-items:center;justify-content:center;min-height:44px;padding:8px 10px;font-size:13px;scroll-snap-align:start}
+ .goal-overview .ws-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;overflow:visible}
+ .goal-overview .ws-tabs a{display:grid;place-items:center;min-height:44px;padding:8px 4px;font-size:13px;text-align:center;white-space:normal}
+}
+@media (max-width:360px){
+ .goal-overview .ws-sk-row{grid-template-columns:minmax(0,1fr) minmax(88px,.65fr) 20px;gap:8px}
 }
 
 .app .page.goal-chat-screen .agent-message.assistant:has(.goal-findings){max-width:min(100%, 960px)}
@@ -289,10 +291,10 @@
  .career-goal .ptitle{margin-bottom:16px}
  .career-goal .ptitle h1{font-size:28px;line-height:1.15;letter-spacing:-.03em}
  .career-goal .goal-lede{font-size:15px}
- .career-goal .goal-tabs{flex-wrap:nowrap;justify-content:flex-start;gap:2px;padding:4px 0;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}
- .career-goal .goal-tabs::-webkit-scrollbar{display:none}
+ .career-goal .goal-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:2px;padding:4px 0}
  .career-goal .goal-tabs button svg{display:none}
- .career-goal .goal-tabs button{flex:1 0 auto;min-height:44px;padding:8px 5px;font-size:13px;white-space:nowrap;scroll-snap-align:start}
+ .career-goal .goal-tabs button{flex-wrap:wrap;min-height:44px;padding:8px 5px;font-size:13px;white-space:normal}
+ .career-goal .goal-tab-badge{flex-basis:100%;justify-content:center}
  .career-goal .goal-panel{padding:16px 0 0;border:0}
  .career-goal .jd-route-grid .goal-editor{padding:var(--phone-card-pad)}
  .career-goal .goal-panel h2,.career-goal .ptitle .goal-lede:first-of-type{display:none}

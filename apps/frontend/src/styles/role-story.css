@@ -2,7 +2,7 @@
 .role-meta>span+span::before{content:'';display:inline-block;width:3px;height:3px;margin-right:10px;border-radius:50%;background:var(--haze-strong);vertical-align:middle}
 
 .role-layout{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:56px}
-.role-story{display:flex;flex-direction:column;min-width:0}
+.role-story{container:role-story / inline-size;display:flex;flex-direction:column;min-width:0}
 .role-chapter{display:grid;grid-template-columns:200px minmax(0,1fr);gap:8px 40px;padding:44px 0 48px;border-top:1px solid var(--haze);scroll-margin-top:100px}
 .role-chapter:first-child{padding-top:8px;border-top:0}
 .role-chapter h3{margin:0;font-size:clamp(28px,1.2vw + 18px,36px);line-height:1.02;font-weight:700;letter-spacing:-.045em;color:var(--forest);text-wrap:balance}
@@ -58,23 +58,11 @@
 .role-box{min-width:0;padding:22px 24px;background:var(--white);border:1px solid var(--haze);border-radius:18px}
 .role-box h3{margin:0 0 12px;font-size:16px;font-weight:600}
 
-@media (max-width:960px){
+@container career-brief (max-width:880px){
  .role-layout{grid-template-columns:minmax(0,1fr)}
  .role-toc{display:none}
 }
-@media (max-width:720px){
- .role-chapter{grid-template-columns:minmax(0,1fr);padding:28px 0 32px}
- .role-chapter h3{font-size:28px}
- .role-row{grid-template-columns:minmax(0,1fr)}
- .role-row dt,.role-row dd{grid-column:1}
- .role-columns{grid-template-columns:minmax(0,1fr)}
- .role-box{padding:20px}
-}
-@container workspace (max-width:860px){
- .role-layout{grid-template-columns:minmax(0,1fr)}
- .role-toc{display:none}
-}
-@container workspace (max-width:640px){
+@container role-story (max-width:600px){
  .role-chapter{grid-template-columns:minmax(0,1fr);padding:28px 0 32px}
  .role-chapter h3{font-size:28px}
  .role-row{grid-template-columns:minmax(0,1fr)}
