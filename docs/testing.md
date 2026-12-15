@@ -479,6 +479,8 @@ See the [Jobs test guide](../services/jobs-service/tests/README.md). Tests use s
 
 Socials tests use standalone MongoDB via `MONGODB_TEST_URI` for plan and role checks, private bookmarks, matching, connections, messages, application review, weekly availability, concurrent booking, credit settlement and interruption recovery. The [networking browser tests](../apps/frontend/tests/e2e/chats-socials.spec.ts) cover these flows with synthetic API responses, including delayed replies, mobile navigation, Pip links and confirmed chats in Roadmap. The [side chat tests](../apps/frontend/tests/e2e/side-chat-reflow.spec.ts) check the shared Premium dialog and docked layout.
 
+The Docker stack configures no operators, so the operator steps below need `socials-service` run with `SOCIALS_OPERATOR_ACCOUNT_IDS` set.
+
 For a local end-to-end check, use separate synthetic Free, Premium and operator accounts, a disposable mail inbox for verification codes and an isolated database. Check that Free visitors see the upgrade dialog, the Premium directory follows changes to Career Goal, and only the assigned host can accept an introduction. Have an operator return an application for revision and approve the resubmission. Check the host’s listing and inbox, book a weekly slot with a test credit, then reopen a saved Pip recommendation and follow its profile and message links.
 
 ## Assessment and Roadmap adviser

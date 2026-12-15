@@ -109,14 +109,14 @@ export function PremiumDialog() {
     {open.feature !== 'roadmap' && TRIGGER[open.feature]}
    </p>
    <h2 id="premium-dialog-title">Plan your career <em>without the waiting.</em></h2>
-   <p id="premium-dialog-description" className="premium-dialog-sub">{waitlist ? 'Premium is opening soon. Join the waitlist to get a Premium account.' : 'Change direction whenever you need to.'}</p>
+   <p id="premium-dialog-description" className="premium-dialog-sub">Change direction whenever you need to.</p>
    <PremiumPlans highlight={open.feature} />
    {error && <p className="premium-dialog-error" role="alert">{error.message}</p>}
    <div className="premium-dialog-actions">
     <button type="button" className="premium-dialog-later" onClick={dismiss}>Not now</button>
     {waitlist ? <>
      <span className="premium-dialog-fine">Opens a Google Form</span>
-     <WaitlistLink token={token} className="premium-dialog-upgrade">Join the waitlist<span aria-hidden="true">↗</span></WaitlistLink>
+     <WaitlistLink token={token} className="premium-dialog-upgrade">Upgrade to Premium<span aria-hidden="true">→</span></WaitlistLink>
     </> : error?.conflict ? <a className="premium-dialog-upgrade" href="/profile/billing">Plan and billing<span aria-hidden="true">→</span></a> : <>
      <span className="premium-dialog-fine">Cancel anytime</span>
      <button type="button" className="premium-dialog-upgrade" disabled={opening || !token} onClick={() => void upgrade()}>

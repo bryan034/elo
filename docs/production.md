@@ -42,7 +42,6 @@ Edit that file privately on the server. Keep the development file on your Mac as
 | `MONGO_ROOT_PASSWORD` and `{PROFILE,CAREER,CV,ASSESSMENT,ROADMAP,JOBS,SOCIALS}_DB_PASSWORD` | Run `openssl rand -hex 24` separately for each of the eight passwords. Preserve them after initialisation. Editing them later does not rotate existing users. |
 | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `AI_ENABLED` | Use a separate production project/key and a tested model or preset. Enable Career AI for launch. Verify strict JSON schema and reasoning support for each enabled model. Leave service overrides blank if using the shared key. Keep all `*_LLM_ALLOW_HTTP` false. |
 | `CAREER_RESEARCH_API_KEY`, `CAREER_RESEARCH_MODEL` | Supply a direct OpenAI project key and an accessible web-search model for research and Opportunity Intelligence. Check [model routing and optional Decisions keys](setup.md#career-model-and-search-configuration). OpenRouter credentials do not authorise direct OpenAI calls. Keep CV Decisions off unless tested. Set provider budgets and alerts. |
-| `SOCIALS_OPERATOR_ACCOUNT_IDS` | Leave blank unless running the pilot. Use only verified production account IDs for approved operators. |
 | Calendar and Stripe | Leave their optional secrets blank until configured below. |
 
 ### Browser data

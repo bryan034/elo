@@ -275,7 +275,6 @@ services:
       CAREER_SERVICE_URL: http://career-service:8000
       MONGODB_URI: mongodb://elo_socials:${SOCIALS_DB_PASSWORD:?Set SOCIALS_DB_PASSWORD}@mongodb:27017/elo_socials
       MONGODB_DATABASE: elo_socials
-      SOCIALS_OPERATOR_ACCOUNT_IDS: ${SOCIALS_OPERATOR_ACCOUNT_IDS:-}
     depends_on:
       mongodb-socials-init:
         condition: service_completed_successfully
