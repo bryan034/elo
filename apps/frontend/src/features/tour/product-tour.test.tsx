@@ -13,6 +13,8 @@ vi.mock('next/navigation', async () => {
  return { useRouter: () => router, usePathname: () => useSyncExternalStore(subscribe, () => route.path) };
 });
 vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => session }));
+const api = vi.hoisted(() => vi.fn(async () => ({ ok: true })));
+vi.mock('@/lib/api/profile', () => ({ profileApi: api }));
 const data = vi.hoisted(() => ({ goal: vi.fn(), skills: vi.fn(), evaluation: vi.fn(), roadmap: vi.fn() }));
 vi.mock('@/lib/api/workspace-summary', () => ({ loadGoal: data.goal, loadSkills: data.skills, loadRoadmap: data.roadmap }));
 vi.mock('@/lib/api/assessment', () => ({ assessmentApi: data.evaluation }));
@@ -345,4 +347,33 @@ it('requests nothing while no tour is running', async () => {
  render(app);
  await settle();
  Object.values(data).forEach(load => expect(load).not.toHaveBeenCalled());
+});
+
+it('greets a UAT tester before the tour, once', async () => {
+ Object.assign(session, { account: { id: 'synthetic', name: 'Synthetic Person', premium_welcome: 'uat' } });
+ markTourPending('synthetic');
+ render(app);
+ await settle();
+ expect(screen.getByRole('dialog', { name: 'Thank you, Synthetic Person.' })).toBeVisible();
+ expect(screen.getByRole('img', { name: 'Pip blowing a kiss' })).toBeVisible();
+ expect(screen.queryByRole('heading', { name: 'Hi, I’m Pip.' })).toBeNull();
+ expect(push).not.toHaveBeenCalled();
+ press('Show me around');
+ await settle();
+ expect(api).toHaveBeenCalledExactlyOnceWith('/premium-welcome/seen', { method: 'POST' }, 'synthetic-token');
+ expect(screen.queryByRole('dialog', { name: 'Thank you, Synthetic Person.' })).toBeNull();
+ expect(push).toHaveBeenCalledWith('/dashboard');
+});
+
+it.each([
+ ['uat', 'Pip blowing a kiss', 'Got it'],
+ ['thanks', 'Pip holding a thank you sign', 'Start exploring'],
+])('shows the %s welcome with only a dismissal when no tour is waiting', async (version, pip, dismiss) => {
+ Object.assign(session, { account: { id: 'synthetic', name: 'Synthetic Person', premium_welcome: version } });
+ render(app);
+ await settle();
+ expect(screen.getByRole('img', { name: pip })).toBeVisible();
+ press(dismiss);
+ expect(screen.queryByRole('dialog')).toBeNull();
+ expect(push).not.toHaveBeenCalled();
 });

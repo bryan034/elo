@@ -24,6 +24,35 @@
         }
       }
     },
+    "/api/v1/profile/premium-welcome/seen": {
+      "post": {
+        "summary": "Premium Welcome Seen",
+        "operationId": "premium_welcome_seen_api_v1_profile_premium_welcome_seen_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A verified account session is required."
+          },
+          "503": {
+            "description": "Account storage is unavailable."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/profile/school-categories": {
       "get": {
         "summary": "School Categories",
@@ -2070,6 +2099,21 @@
               }
             ],
             "title": "Premium Acc Access"
+          },
+          "premium_welcome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "uat",
+                  "thanks"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Premium Welcome"
           },
           "cv_review_scope": {
             "type": "string",

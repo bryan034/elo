@@ -15,6 +15,22 @@
       "title": "Cv Review Policy Version",
       "type": "integer"
     },
+    "premium_welcome": {
+      "anyOf": [
+        {
+          "enum": [
+            "uat",
+            "thanks"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Premium Welcome"
+    },
     "cv_review_scope": {
       "const": "item",
       "default": "item",

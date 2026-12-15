@@ -9,7 +9,9 @@ class users["elo_profile.accounts (logical users)"] {
     +String provider
     +Boolean email_verified?
     +String account_type? [manual grant]
-    +String premium_trial_through? [inclusive Singapore date]
+    +String premium_trial_through? [inclusive Singapore date; 9999-12-31 when invited]
+    +String premium_welcome? [pending or seen, invited accounts]
+    +String premium_welcome_version? [uat or thanks]
     +StripeBilling billing?
     +WeekTokens week_tokens? [extra roadmap weeks]
     +String premium_acc_access? [exclusive end date, Singapore YYYY-MM-DD]
@@ -187,6 +189,11 @@ class profile_versions["elo_profile.profile_versions"] {
     +Object profile [full snapshot]
     +String mutation_id?
 }
+class premium_invites["elo_profile.premium_invites"] {
+    +String _id [invited email]
+    +String welcome [uat or thanks]
+    +Date created_at
+}
 class purchase_interest["elo_profile.purchase_interest"] {
     +ObjectId _id
     +String account_id
@@ -195,6 +202,7 @@ class purchase_interest["elo_profile.purchase_interest"] {
     +Date created_at
 }
 users "1" --> "0..*" purchase_interest : id matches account_id
+premium_invites "1" --> "0..*" users : id matches email
 users "1" --> "0..*" auth_sessions : id matches account_id
 users "1" --> "0..*" profile_versions : owner and version
 note for users "Profile also owns auth_flows, auth_limits, password_resets, profile_mutations and capability_mutations."

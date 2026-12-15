@@ -7,10 +7,11 @@ from elo_shared.plans import singapore_month
 from app.core.security import now
 from app.domain.billing import (
     MAX_PENDING_WEEK_CHECKOUTS, CheckoutAttempt, PendingWeekCheckout, SubscriptionState, extended_access,
-    monthly_grant_due, premium_acc_access, singapore_date, week_token_balance,
+    monthly_grant_due, premium_acc_access, singapore_date, week_token_balance, WelcomeVersion,
 )
 
 MAX_WEEK_RECEIPTS = 200
+OPEN_ENDED = date(9999, 12, 31).isoformat()
 
 
 def no_active_trial(at):
@@ -41,6 +42,48 @@ class TrialRepository:
             {'id': account_id, 'email_verified': True, 'premium_trial_through': through.isoformat()},
             {'$unset': {'premium_trial_through': ''}},
         ).modified_count == 1
+
+
+class PremiumInviteRepository:
+    def __init__(self, accounts):
+        self.accounts = accounts
+        self.invites = accounts.database.premium_invites
+
+    def add(self, emails: list[str], welcome: WelcomeVersion):
+        for email in emails:
+            self.invites.update_one({'_id': email}, {'$set': {'welcome': welcome}, '$setOnInsert': {'created_at': now()}},
+                                    upsert=True)
+
+    def listing(self):
+        for invite in self.invites.find().sort('_id', 1):
+            claimed = self.accounts.find_one({'email': invite['_id'], 'premium_welcome': {'$exists': True}}, {'_id': 1})
+            yield invite['_id'], invite['welcome'], claimed is not None
+
+    def remove(self, emails: list[str]):
+        self.invites.delete_many({'_id': {'$in': emails}})
+        return self.accounts.update_many(
+            {'email': {'$in': emails}, 'premium_welcome': {'$exists': True}, 'premium_trial_through': OPEN_ENDED},
+            {'$unset': {'premium_trial_through': '', 'premium_welcome': '', 'premium_welcome_version': ''}},
+        ).modified_count
+
+    # Gives an invited, verified account open-ended Premium the first time it is seen.
+    def claim(self, account: dict) -> dict:
+        if 'premium_welcome' in account:
+            return account
+        invite = self.invites.find_one({'_id': account.get('email')})
+        if not invite:
+            return account
+        return self.accounts.find_one_and_update(
+            {'id': account['id'], 'email_verified': True, 'premium_welcome': {'$exists': False},
+             'billing.subscription_state': {'$nin': ['active', 'incomplete', 'payment_required']}},
+            {'$set': {'premium_trial_through': OPEN_ENDED, 'premium_welcome': 'pending',
+                      'premium_welcome_version': invite['welcome']}},
+            return_document=ReturnDocument.AFTER,
+        ) or account
+
+    def welcome_seen(self, account_id: str):
+        self.accounts.update_one({'id': account_id, 'premium_welcome': 'pending'},
+                                 {'$set': {'premium_welcome': 'seen'}})
 
 
 class BillingRepository:

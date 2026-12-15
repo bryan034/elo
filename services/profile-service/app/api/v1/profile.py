@@ -1,7 +1,9 @@
 from typing import Annotated
 from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Header
-from app.core.auth import current_owner
+from app.core.auth import current_account, current_owner
+from app.repositories.billing import PremiumInviteRepository
+from app.schemas.accounts import Done
 from app.domain import schools, employment
 from app.schemas.employment import EmploymentOption
 from app.domain.profile import ProfileValidationError, present_profile
@@ -27,6 +29,15 @@ def auth_config(request: Request):
             "google_enabled": settings.mode == "google" and bool(settings.google_client_id), "email_verification_required": True,
             "development_tools_enabled": settings.environment == "development",
             "payments_enabled": request.app.state.payments_enabled}
+
+
+@router.post("/premium-welcome/seen", response_model=Done, responses={
+    401: {"description": "A verified account session is required."},
+    503: {"description": "Account storage is unavailable."},
+})
+def premium_welcome_seen(request: Request, account: Annotated[dict, Depends(current_account)]):
+    PremiumInviteRepository(request.app.state.accounts.accounts).welcome_seen(account["id"])
+    return Done(ok=True)
 
 
 @router.get("/school-categories", response_model=list[CategoryView])
