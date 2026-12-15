@@ -487,6 +487,10 @@ For a local end-to-end check, use separate synthetic Free, Premium and reviewer 
 
 For a dev stack, `infrastructure/testing/seed-network.py` seeds sample experts and published members with past employers. Run it with `dc exec -T socials-service python - [--goal-role ROLE] [--goal-company COMPANY] < infrastructure/testing/seed-network.py`. Members appear only when an experience matches your goal, so pass the goal flags to add a match. Send a request, then run it with `--respond` to accept pending requests and receive replies, or `--remove` to delete the seeded records.
 
+## Notifications
+
+Notification tests cover token-guarded service writes, link and field validation, session requirements, deduplication, owner scoping, read and clear actions, the 200-notification cap and account deletion. They run on `mongomock` by default and on a disposable MongoDB when `MONGODB_TEST_URI` is set.
+
 ## Assessment and Roadmap adviser
 
 Run each service separately because they use independent `app` namespaces. With pinned dependencies installed, repository tests can use:

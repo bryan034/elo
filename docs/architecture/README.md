@@ -1,6 +1,6 @@
 # elo architecture
 
-The browser reaches Next.js and eight FastAPI services through NGINX. The production Compose overlay puts Caddy in front of NGINX. Seven services own MongoDB databases. Dashboard aggregates data over HTTP. Review is a scaffold outside the stack.
+The browser reaches Next.js and nine FastAPI services through NGINX. The production Compose overlay puts Caddy in front of NGINX. Eight services own MongoDB databases. Dashboard aggregates data over HTTP. Review is a scaffold outside the stack.
 
 ## Architecture diagrams
 
@@ -29,9 +29,9 @@ flowchart TB
         Gateway -->|backend · /api/v1| Owners
         Gateway -->|backend · /api/v1/dashboard| Dashboard["Dashboard API · stateless"]
         Dashboard -->|HTTP · Profile, Roadmap, Assessment| Owners
-        Owners["FastAPI data owners<br/>Profile · CV · Career · Assessment<br/>Roadmap · Jobs · Socials"]
+        Owners["FastAPI data owners<br/>Profile · CV · Career · Assessment<br/>Roadmap · Jobs · Socials · Notification"]
         subgraph DB["Internal database network"]
-            Init["One-shot initialisers"] --> Mongo[("MongoDB · seven databases<br/>8.2 local · 8.0 production")]
+            Init["One-shot initialisers"] --> Mongo[("MongoDB · eight databases<br/>8.2 local · 8.0 production")]
         end
         Owners -->|Each service accesses its own database| Mongo
         Mongo --> Data[(profile_data)]
@@ -40,7 +40,7 @@ flowchart TB
 
 The [base stack](../../infrastructure/docker/compose.yaml) publishes NGINX on loopback. The [production overlay](../../infrastructure/docker/compose.production.yaml) removes that binding and publishes Caddy on ports 80 and 443. [Caddy](../../infrastructure/gateway/Caddyfile) terminates TLS and blocks development routes. [NGINX](../../infrastructure/gateway/nginx.conf) rejects `/internal/` and unknown `/api/` paths.
 
-The [deployment diagram](diagrams/dockerised-mvp.puml) maps each route to its service, database and external providers. Profile bootstraps through MongoDB’s `init-profile.js` mount. Four one-shot jobs initialise Career and CV together, Assessment and Roadmap together, Jobs, and Socials.
+The [deployment diagram](diagrams/dockerised-mvp.puml) maps each route to its service, database and external providers. Profile bootstraps through MongoDB’s `init-profile.js` mount. Five one-shot jobs initialise Career and CV together, Assessment and Roadmap together, Jobs, Socials, and Notification.
 
 ## Request paths
 
@@ -49,6 +49,7 @@ The [deployment diagram](diagrams/dockerised-mvp.puml) maps each route to its se
 - **Planning** starts from a current Evaluation. Roadmap requests closing plans through Assessment’s private API. Assessment checks the Evaluation again before saving. Roadmap stores outlines and weekly blocks in its own workspace and sends completed-task skill points back to Assessment.
 - **Calendar** sync runs in Roadmap. Public iCloud feeds supply busy times. Google Calendar can also sync sessions to a chosen writable calendar. The production build disables new Google connections while retaining existing ones.
 - **Models** run through the OpenAI Python SDK with OpenRouter defaults and per-service overrides. Career uses OpenAI Responses for web research. CV, Career and Roadmap can call OpenAI Decisions directly for input checks and routing.
+- **Notifications** live in their own service. The browser lists and clears them through `/api/v1/notifications`. Other services will create them through a private route guarded by a shared service token.
 - **Jobs** reads employer boards live. The browser opens external search and application links. Jobs stores self-reported application snapshots and never submits applications.
 
 ## Boundaries

@@ -6,6 +6,7 @@ flowchart TB
     Roadmap[Roadmap]
     Jobs[Jobs]
     Socials[Socials]
+    Notification[Notification]
     Dashboard["Dashboard API<br/>(stateless)"]
 
     Profile -->|Validate matched evidence| CV
@@ -30,6 +31,7 @@ flowchart TB
     Jobs -->|Recommended ranking only| CV
     Socials -->|Session, plan and onboarding<br/>Work email verification| Profile
     Socials -->|Goal for member and expert matching| Career
+    Notification -->|Session and onboarding| Profile
     Dashboard -->|Session and background| Profile
     Dashboard -->|Progress and baseline| Roadmap
     Dashboard -->|Evaluation snapshot| Assessment

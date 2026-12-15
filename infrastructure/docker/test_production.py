@@ -11,7 +11,7 @@ DOCKER = Path(__file__).resolve().parent
 
 def render(override, **settings):
     env = {name: os.environ[name] for name in ('HOME', 'PATH')}
-    for user in ('MONGO_ROOT', 'PROFILE_DB', 'CAREER_DB', 'CV_DB', 'ASSESSMENT_DB', 'ROADMAP_DB', 'JOBS_DB', 'SOCIALS_DB'):
+    for user in ('MONGO_ROOT', 'PROFILE_DB', 'CAREER_DB', 'CV_DB', 'ASSESSMENT_DB', 'ROADMAP_DB', 'JOBS_DB', 'SOCIALS_DB', 'NOTIFICATION_DB'):
         env[user + '_PASSWORD'] = 'synthetic-password-only-' + user
     env.update(UMAMI_DB_PASSWORD='synthetic-umami-db', UMAMI_APP_SECRET='synthetic-umami-app')
     env.update(ELO_DOMAIN='app.example.org', OTP_HASH_SECRET='0' * 64, SMTP_USERNAME='synthetic',

@@ -10,6 +10,8 @@ Services access foreign records through authenticated APIs. CV IDs remain UUID s
 
 Socials owns member profiles and photos, expert listings, connections, messages, schedules, bookings and reports in `elo_socials`. The `mongodb-socials-init` job creates its scoped database user.
 
+Notification owns in-app `notifications` in `elo_notification`, keyed by the Profile account ID. The `mongodb-notification-init` job creates its scoped database user.
+
 ## Canonical goal and historical compatibility
 
 `career_state` holds the current canonical goal pointer/workspace. The version-specific `cv_confirmation` stamp records goal ID/version, selection version, projection hash and confirmation time; bounded receipts support exact retries. Automatic Career saves do not implicitly confirm CV context. A changed goal or selection invalidates the stamp on reads, while earlier CV answers stay source-bound.

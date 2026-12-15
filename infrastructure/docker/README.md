@@ -143,6 +143,8 @@ This improves JavaScript-page support; it does not guarantee access to blocked s
 
 `socials-service` stores member profiles and photos, expert listings, bookmarks, connections, direct messages, appointments and reports in `elo_socials`. Set the [Socials environment values](../../docs/setup.md#network) before rebuilding an existing Compose checkout.
 
+`notification-service` stores in-app notifications in `elo_notification`. Set the [Notification environment values](../../docs/setup.md#notifications) before rebuilding an existing Compose checkout.
+
 ## Assessment and Roadmap adviser services
 
 The active stack now includes separately scoped Assessment and Roadmap services/databases. Apply the [new required settings](../../docs/setup.md#assessment-and-roadmap-adviser) yourself before rebuilding. Their gateway routes stay on `/api/v1`; no additional service host ports are opened. `init-planning.js` creates missing scoped users without resetting existing credentials. Profile/CV/Career images now build from repository root to install the shared skill registry package. Runtime app source mounts remain `/service/app`; shared-package changes require rebuilding the images. No environment files need to be mounted in an image or test.

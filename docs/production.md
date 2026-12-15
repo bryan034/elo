@@ -39,11 +39,12 @@ Edit that file privately on the server. Keep the development file on your Mac as
 | `AUTH_MODE`, `GOOGLE_CLIENT_ID` | `email` with a blank `GOOGLE_CLIENT_ID` for email alone. A client ID shows Google beside email in either mode; `google` mode requires it. Never use `local_test`. See below. |
 | `OTP_HASH_SECRET` | Generate once with `openssl rand -hex 32`. Keep it stable across deployments. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | Use a provider-authorised sender and authenticated STARTTLS on 587 or SSL on 465 as instructed by that provider. Replace the example sender. Check outbound access from Vultr, SPF, DKIM, DMARC, OTP delivery and password resets. Gmail requires an app password. Email is required even with Google sign-in. |
-| `MONGO_ROOT_PASSWORD` and `{PROFILE,CAREER,CV,ASSESSMENT,ROADMAP,JOBS,SOCIALS}_DB_PASSWORD` | Run `openssl rand -hex 24` separately for each of the eight passwords. Preserve them after initialisation. Editing them later does not rotate existing users. |
+| `MONGO_ROOT_PASSWORD` and `{PROFILE,CAREER,CV,ASSESSMENT,ROADMAP,JOBS,SOCIALS,NOTIFICATION}_DB_PASSWORD` | Run `openssl rand -hex 24` separately for each of the nine passwords. Preserve them after initialisation. Editing them later does not rotate existing users. |
 | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `AI_ENABLED` | Use a separate production project/key and a tested model or preset. Enable Career AI for launch. Verify strict JSON schema and reasoning support for each enabled model. Leave service overrides blank if using the shared key. Keep all `*_LLM_ALLOW_HTTP` false. |
 | `CAREER_RESEARCH_API_KEY`, `CAREER_RESEARCH_MODEL` | Supply a direct OpenAI project key and an accessible web-search model for research and Opportunity Intelligence. Check [model routing and optional Decisions keys](setup.md#career-model-and-search-configuration). OpenRouter credentials do not authorise direct OpenAI calls. Keep CV Decisions off unless tested. Set provider budgets and alerts. |
 | `UMAMI_DB_PASSWORD`, `UMAMI_APP_SECRET` | Run `openssl rand -hex 24` separately for each. Required before the next deployment. |
 | `UMAMI_WEBSITE_ID` | Leave blank until you create the website in the [analytics dashboard](setup.md#analytics-umami), reached through `ssh -L 3001:127.0.0.1:3001 <server>`. Change the default login immediately, then rebuild the frontend. |
+| `NOTIFICATION_INTERNAL_TOKEN` | Run `openssl rand -hex 32`. Blank refuses every service notification. See [Notifications](setup.md#notifications). |
 | Calendar and Stripe | Leave their optional secrets blank until configured below. |
 
 ### Browser data

@@ -18,6 +18,8 @@ Jobs requests have a 60-second upstream timeout for bounded live employer-board 
 
 The gateway forwards `/api/v1/socials/` to the pilot service with the same browser session translation, a 16 KiB request body limit, and a 45-second upstream timeout. Member profile requests at `/api/v1/socials/profile` allow 768 KiB for a JPEG data URL and experience entries. Private conversations use the 16 KiB limit with buffering and access logging disabled. Bookmark and connection requests are limited to 2 KiB. Expert application code, verification, submission, listing changes and availability requests are limited to 4 KiB. The private Profile verification routes stay behind the `/internal/` block.
 
+The gateway forwards `/api/v1/notifications` to the notification service with the same browser session translation, a 2 KiB request body limit (the public routes take no body), access logging off and a 30-second upstream timeout. Service notification writes at `/internal/v1/notifications` stay behind the `/internal/` block.
+
 The active gateway also forwards `/api/v1/dashboard` to the stateless dashboard service on the private backend network, with a 60-second upstream timeout. The dashboard validates the owner session and reads Roadmap and Assessment through their APIs.
 
 Profile billing status, Checkout and portal requests use the same browser
