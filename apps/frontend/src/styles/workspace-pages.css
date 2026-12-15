@@ -1,6 +1,6 @@
 .ws-page{--ws-line:#e8ecf1;--ws-muted:#64748b;--ws-soft:var(--cloud);--ws-mint-ink:#047857;--ws-amber:#b45309;--ws-amber-bg:#fef3c7;--ws-amber-bar:#f2b44a;--ws-build:#94a3b8;--ws-partial:#60a5fa;--ws-unknown:#cbd5e1;
  display:flex;flex-direction:column;gap:18px;max-width:1180px;font-size:15px;line-height:1.5;color:var(--ink)}
-.ws-page.ws-home{max-width:1240px}
+.ws-page.ws-home{max-width:1240px;container:home / inline-size}
 .page.on.ws-page{display:flex}
 .app:has(.ws-page)>main{padding:28px clamp(16px,3vw,40px) 56px}
 .ws-page :is(button,a):focus-visible,.ws-page [tabindex]:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
@@ -119,11 +119,11 @@
 .ws-next .ws-actions{margin-top:16px}
 .ws-after{margin-top:14px!important;font-size:13px;color:#94a3b8}
 .ws-after b{color:#e2e8f0;font-weight:600}
-.ws-tl-top{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:#94a3b8;margin-bottom:10px}
+.ws-tl-top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;font-size:13px;color:#94a3b8;margin-bottom:10px}
 .ws-tl-top b{color:#fff;font-weight:600;margin-right:4px}
 .ws-tl-top.is-end{justify-content:flex-end}
-.ws-tl-bar{display:flex;gap:6px;height:14px}
-.ws-tl-bar i{display:block;border-radius:7px;min-width:14px}
+.ws-tl-bar{display:flex;gap:min(6px,1cqi);height:14px}
+.ws-tl-bar i{display:block;border-radius:7px;min-width:min(14px,2cqi)}
 .ws-tl-bar .s1{background:var(--mint)}
 .ws-tl-bar .s2{background:#2e7d67}
 .ws-tl-bar .s3{background:rgb(255 255 255 / .24)}
@@ -141,11 +141,11 @@
 .ws-tl-card.now b{color:#a7f3d0}
 .ws-tl-card .dates{font-size:13px;color:#94a3b8}
 .ws-tl-card.now .dates{color:#6ee7b7}
-.ws-tl-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.ws-tl-head{display:flex;flex-wrap:wrap;gap:6px 8px;justify-content:space-between;align-items:center;margin-bottom:10px}
 .ws-tl-head .num{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:var(--mint);color:#052e16}
 .ws-tl-head .num.n2{background:#2e7d67;color:#fff}
 .ws-tl-head .num.n3{background:rgb(255 255 255 / .24);color:#fff}
-.ws-tl-head .meta{font-size:12.5px;color:#94a3b8}
+.ws-tl-head .meta{min-width:0;font-size:12.5px;color:#94a3b8}
 .ws-tl-card.now .meta{color:#6ee7b7;font-weight:600}
 .ws-tl-summary{display:flex;flex-direction:column;gap:2px;color:inherit;text-decoration:none}
 a.ws-tl-summary:hover b{text-decoration:underline}
@@ -170,6 +170,8 @@ a.ws-tl-summary:hover b{text-decoration:underline}
 a.ws-checkpoint{color:inherit;text-decoration:none}
 a.ws-checkpoint:hover h3{text-decoration:underline}
 .ws-day.missed i{background:var(--ws-amber-bg);box-shadow:inset 0 0 0 1px var(--ws-amber-bar)}
+.ws-home .ws-today-top,.ws-home .ws-k{flex-wrap:wrap}
+.ws-home .ws-todo-meta .ws-pill{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .ws-today-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
 .ws-todo{display:flex;flex-direction:column;gap:8px;margin-top:6px}
 .ws-todo li{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--ws-line);border-radius:16px}
@@ -498,12 +500,12 @@ a.ws-checkpoint:hover h3{text-decoration:underline}
 @media (min-width:960px){
 .ws-home .ws-hero{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);grid-template-areas:"head path" "next path";align-items:start}
 .ws-home .ws-hero-path{display:flex;flex-direction:column;align-self:stretch}
-.ws-home .ws-hero.is-timeline{grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "path"}
 .ws-home .ws-hero-path .ws-journey{flex:1;min-height:300px;margin:8px 0 0 12px}
 .ws-journey-line line{stroke-width:2.5}
 }
-@media (min-width:1200px){.ws-home .ws-hero.is-timeline{grid-template-columns:minmax(0,.7fr) minmax(0,1.7fr);grid-template-areas:"head path"}}
-@media (max-width:720px){.ws-tl-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.ws-tl-cards>.ws-tl-lock,.ws-tl-cards>.ws-tl-card:nth-child(odd):has(+.ws-tl-lock){grid-column:1/-1}}
+.ws-home .ws-hero.is-timeline{grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "path"}
+@container home (min-width:1080px){.ws-home .ws-hero.is-timeline{grid-template-columns:minmax(0,.7fr) minmax(0,1.7fr);grid-template-areas:"head path"}}
+.ws-home .ws-hero.is-timeline .ws-hero-path{container:timeline / inline-size}
 .ws-journey-line line{stroke:rgb(255 255 255 / .85);stroke-width:3;stroke-dasharray:none}
 .ws-journey-line line:not(.is-walked){stroke:rgb(255 255 255 / .3);stroke-width:2;stroke-dasharray:2 7}
 .ws-stop.is-next .ws-stop-node{position:relative;width:34px;height:34px;margin:-3px;cursor:pointer;box-shadow:0 0 18px 6px rgb(52 211 153 / .55),0 0 44px 14px rgb(52 211 153 / .28);animation:none}
@@ -524,9 +526,6 @@ a.ws-checkpoint:hover h3{text-decoration:underline}
 .ws-rate-line small{color:var(--ws-muted);font-size:12px;font-weight:500}
 .ws-profile-skill-row .ws-rate-skill{margin:0;padding:4px 12px;font-size:12.5px;font-weight:600;background:var(--rating-met);border-color:var(--rating-met);color:#fff}
 .ws-profile-skill-row .ws-rate-skill:hover:not(:disabled){filter:brightness(1.1)}
-@container workspace (max-width:900px){
- .ws-home .ws-hero.is-timeline{grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "path"}
-}
 @container workspace (max-width:760px){
  .ws-grid2,.ws-grid2.even,.ws-goal,.ws-cv{grid-template-columns:minmax(0,1fr)}
 }
@@ -538,9 +537,13 @@ a.ws-checkpoint:hover h3{text-decoration:underline}
  .ws-sk-row{grid-template-columns:minmax(0,1fr) minmax(88px,.75fr) 22px}
  .ws-sk-row .ws-lvlbar{grid-column:1 / -1;order:3}
 }
-@container workspace (max-width:640px){
- .ws-tl-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
- .ws-tl-cards>.ws-tl-lock,.ws-tl-cards>.ws-tl-card:nth-child(odd):has(+.ws-tl-lock){grid-column:1/-1}
+@container timeline (max-width:699px){
+ .ws-home .ws-tl-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ws-home .ws-tl-cards>.ws-tl-lock,.ws-home .ws-tl-cards>.ws-tl-card:nth-child(odd):has(+.ws-tl-lock){grid-column:1/-1}
+}
+@container timeline (max-width:339px){
+ .ws-home .ws-tl-cards{grid-template-columns:minmax(0,1fr)}
+ .ws-home .ws-tl-card{padding:14px}
 }
 @container workspace (max-width:560px){
  .ws-hero{padding:24px 20px;border-radius:24px}

@@ -1,5 +1,5 @@
 .skills-home{--cat-1:var(--ink);--cat-2:var(--mint);--cat-3:var(--slate);--cat-4:color-mix(in srgb,var(--mint) 45%,var(--ink));--cat-5:color-mix(in srgb,var(--slate) 55%,var(--white));--cat-rest:color-mix(in srgb,var(--slate) 28%,var(--white))}
-.cv-workspace .skills-hero{display:grid;grid-template-columns:minmax(0,1fr);padding:0;margin-bottom:16px;background:transparent;border:0;border-radius:0}
+.cv-workspace .skills-hero{display:grid;grid-template-columns:minmax(0,1fr);padding:0;margin-bottom:16px;overflow:visible;background:transparent;border:0;border-radius:0}
 .cv-workspace .skills-hero-copy{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 24px;align-items:start}
 .cv-workspace .skills-hero .ptitle{grid-column:1;margin:0;justify-content:flex-start;gap:12px 16px}
 .cv-workspace .skills-hero .ptitle h1{font-size:clamp(34px,3.8vw,50px);line-height:1.08;letter-spacing:-.045em}
@@ -451,6 +451,9 @@
 .skills-file-handling p{margin:0}
 @media (max-width:600px){
  .cv-workspace .skills-hero{margin-bottom:12px}
+ .cv-workspace .skills-hero .ptitle{position:relative}
+ .cv-workspace .skills-hero .info-tip{position:static}
+ .cv-workspace .skills-hero .info-tip-text{left:0;width:min(320px,100%);transform:none}
  .cv-workspace .skills-hero .ptitle h1,.cv-workspace h1{font-size:28px;line-height:1.15;letter-spacing:-.03em}
  .cv-workspace .skills-jump-links{flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}
  .cv-workspace .skills-jump-links::-webkit-scrollbar{display:none}

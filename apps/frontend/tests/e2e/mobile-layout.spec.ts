@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { review, roadmap, workspace } from '../fixtures/roadmap-workspace';
-import { emptyDeclarations, policy } from '../fixtures/cv';
+import careerWorkspace from '../fixtures/career-workspace.json';
+import { emptyDeclarations, emptySkillList, policy } from '../fixtures/cv';
 import { featureFlags } from '../../src/lib/feature-flags';
 
 test.use({ viewport: { width: 390, height: 844 } });
@@ -110,3 +111,51 @@ test('Pip stays docked above the tab bar and opens as a sheet with its composer 
  await expect.poll(async () => { const box = (await panel.boundingBox())!; return [box.width, Math.round(box.y + box.height)]; }).toEqual([390, 844]);
  await expect(pip).toBeHidden();
 });
+
+for (const locked of [true, false]) {
+ test(`dashboard keeps daily tasks and ${locked ? 'a locked preview' : 'four milestones'} inside their cards`, async ({ page }) => {
+  await signIn(page);
+  const plan = roadmap();
+  const first = plan.milestones[0];
+  plan.milestones = [
+   { ...first, title: 'Build AI and machine-learning foundations', projected_end: '2030-01-13' },
+   ...[14, 18, 22].map(day => ({ ...first, id: `m${day}`, key: `m${day}`, title: locked ? '' : 'Evaluate model performance', projected_start: `2030-01-${day}`, projected_end: `2030-01-${day + 3}` })),
+  ];
+  const skill = 'Selecting AI approaches for a research question';
+  const sessions = Array.from({ length: 30 }, (_, i) => ({
+   id: `s${i}`, task_id: `t${i}`, title: 'Assess a supervised-model option', date: `2030-01-${String(9 + Math.floor(i / 6)).padStart(2, '0')}`,
+   start_time: '12:00', duration_minutes: 60, status: 'scheduled', milestone_key: first.key, skills: [{ name: skill }],
+  }));
+  const state = workspace();
+  await page.route('**/career/goals/current', route => route.fulfill({ json: careerWorkspace.current }));
+  await page.route('**/cv/skills', route => route.fulfill({ json: { ...emptySkillList, skills: [{ key: 'python', name: 'Python', basis: 'declared', sources: [] }], skill_groups: { Python: 'Technical coding' }, skill_subgroups: {} } }));
+  await page.route('**/roadmaps/workspace*', route => route.fulfill({ json: { ...state, planner: {
+   ...state.planner, active: plan, active_review: review(plan), active_sessions: sessions,
+   overview: { weeks: [{ locked, start_date: '2030-01-14', end_date: '2030-01-27' }] },
+  } } }));
+  await page.goto('/dashboard');
+  await expect(page.locator('.ws-tl-head .meta').first()).toHaveText('0 of 30 sessions');
+  await expect(page.locator('.ws-tl-card')).toHaveCount(locked ? 1 : 4);
+  if (locked) await expect(page.locator('.ws-tl-lock')).toBeVisible();
+  await expect(page.locator('.ws-todo-meta .ws-pill').first()).toHaveText(skill);
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 375, 390, 430, 600, 768, 820, 821, 900, 1024, 1180, 1280, 1440, 1920]) {
+   await page.setViewportSize({ width, height: 1000 });
+   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Page overflow at ${width}px`).toBe(true);
+   const label = page.locator('.ws-tl-head .meta').first();
+   expect(await label.evaluate(el => el.clientHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight))), `Session count wraps at ${width}px`).toBe(true);
+   const clipped = await page.evaluate(() => {
+    const out: string[] = [];
+    for (const box of document.querySelectorAll<HTMLElement>('.ws-home .ws-hero, .ws-home .ws-tl-card, .ws-home .ws-card, .ws-home .ws-todo li')) {
+     const edge = box.getBoundingClientRect();
+     for (const item of box.querySelectorAll<HTMLElement>('*')) {
+      const rect = item.getBoundingClientRect();
+      if (rect.width && rect.height && getComputedStyle(item).position !== 'fixed' && (rect.right > edge.right + 1 || rect.left < edge.left - 1)) out.push(`${item.className || item.tagName} in ${box.className}`);
+     }
+    }
+    return out;
+   });
+   expect(clipped, `Clipped at ${width}px`).toEqual([]);
+  }
+ });
+}
