@@ -55,6 +55,40 @@ test('the Free network page opens the existing plan comparison and keeps the dir
  await expect(upgrade).toBeFocused();
 });
 
+test('the expert teaser moves to a single row above the offer on narrow screens', async ({ page }) => {
+ await signIn(page, 'free');
+ await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
+  ...network, operator: true, access: 'locked', experts: [], bookings: [], recommendation: null, expert_inbox: false, expert_application_status: 'none',
+ } }));
+ await page.setViewportSize({ width: 1440, height: 900 });
+ await page.goto('/chats-socials');
+ const row = page.locator('.teaser-row');
+ const columns = page.locator('.teaser-column:visible');
+ await expect(columns).toHaveCount(2);
+ await expect(row).toBeHidden();
+
+ await page.setViewportSize({ width: 390, height: 844 });
+ await expect(columns).toHaveCount(0);
+ await expect(row).toBeVisible();
+ const track = row.locator('.teaser-track');
+ await expect(track).toHaveCSS('animation-name', 'teaser-right');
+
+ const tabs = await page.getByRole('navigation', { name: 'Networking' }).boundingBox();
+ const preview = await row.boundingBox();
+ const offer = await page.locator('.network-offer').boundingBox();
+ expect(tabs!.y + tabs!.height).toBeLessThanOrEqual(preview!.y);
+ expect(preview!.y + preview!.height).toBeLessThanOrEqual(offer!.y);
+ expect(preview!.x + preview!.width).toBeLessThanOrEqual(390);
+
+ await page.emulateMedia({ reducedMotion: 'reduce' });
+ await expect(track).toHaveCSS('animation-name', 'none');
+
+ await page.setViewportSize({ width: 1440, height: 900 });
+ await expect(columns).toHaveCount(2);
+ await expect(columns.nth(0).locator('.teaser-track')).toHaveCSS('animation-name', 'none');
+ await expect(columns.nth(1).locator('.teaser-track')).toHaveCSS('animation-name', 'none');
+});
+
 test('a Free applicant can resume, verify, submit, revise and reach the inbox', async ({ page }) => {
  await signIn(page);
  await page.setViewportSize({ width: 390, height: 844 });
