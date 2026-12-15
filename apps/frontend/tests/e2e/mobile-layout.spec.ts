@@ -110,3 +110,25 @@ test('Pip stays docked above the tab bar and opens as a sheet with its composer 
  await expect.poll(async () => { const box = (await panel.boundingBox())!; return [box.width, Math.round(box.y + box.height)]; }).toEqual([390, 844]);
  await expect(pip).toBeHidden();
 });
+
+for (const width of [320, 375, 390, 430, 600, 768, 820, 900, 1024, 1180, 1280, 1440, 1920]) {
+ test(`/dashboard keeps its hero and cards inside the page at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 1000 });
+  await signIn(page);
+  await page.goto('/dashboard');
+  await expect(page.locator('main h1').first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const clipped = await page.evaluate(() => {
+   const out: string[] = [];
+   for (const box of document.querySelectorAll<HTMLElement>('.ws-home .ws-hero, .ws-home .ws-card')) {
+    const edge = box.getBoundingClientRect();
+    for (const item of box.querySelectorAll<HTMLElement>('*')) {
+     const rect = item.getBoundingClientRect();
+     if (rect.width && rect.height && getComputedStyle(item).position !== 'fixed' && (rect.right > edge.right + 1 || rect.left < edge.left - 1)) out.push(`${item.className || item.tagName} in ${box.className}`);
+    }
+   }
+   return out;
+  });
+  expect(clipped).toEqual([]);
+ });
+}
