@@ -86,7 +86,7 @@ export function PipChats({ onOpen }: { onOpen?: () => void }) {
     : <ul className="pip-chats-list" aria-label="Past chats with Pip">{byDay(chats).map(([day, dayChats]) => <li key={day}>
      <span className="pip-chats-day">{day}</span>
      <ul aria-label={day}>{dayChats.map(chat => <li key={chat.id}>
-      <button type="button" onClick={() => select(chat)}>
+      <button type="button" data-analytics="Open past Pip chat" onClick={() => select(chat)}>
        <span className="pip-chat-title">{chat.title}</span>
       </button>
      </li>)}</ul>

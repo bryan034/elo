@@ -12,7 +12,10 @@ def check(model):
         yield 'Use the isolated elo-production Compose project.'
     for name, service in services.items():
         env = service.get('environment', {})
-        if name != 'edge' and service.get('ports'):
+        ports = service.get('ports', [])
+        if name == 'umami':
+            ports = [port for port in ports if port.get('host_ip') != '127.0.0.1']
+        if name != 'edge' and ports:
             yield f'Remove public ports from {name}.'
         if name.endswith('-service') and env.get('APP_ENV') != 'production':
             yield f'Use production mode in {name}.'
@@ -43,7 +46,9 @@ def check(model):
     if build.get('target') != 'production' or args.get('NEXT_PUBLIC_ELO_PRODUCTION') != '1':
         yield 'Use the production frontend build with development tools excluded.'
     calendar_flag = 'NEXT_PUBLIC_GOOGLE_CALENDAR_COMING_SOON'
-    if (set(args) - {'NEXT_PUBLIC_GOOGLE_CLIENT_ID', 'NEXT_PUBLIC_ELO_PRODUCTION', calendar_flag}
+    public_args = {'NEXT_PUBLIC_GOOGLE_CLIENT_ID', 'NEXT_PUBLIC_ELO_PRODUCTION', 'NEXT_PUBLIC_UMAMI_WEBSITE_ID',
+                   calendar_flag}
+    if (set(args) - public_args
             or args.get(calendar_flag, 'true') != 'true'
             or frontend.get('environment') or frontend.get('env_file') or frontend.get('secrets')
             or build.get('secrets')):

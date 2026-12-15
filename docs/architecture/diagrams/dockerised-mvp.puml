@@ -38,7 +38,10 @@ node "Docker Compose — elo-profile (local) or elo-production" {
     node "Socials\n/api/v1/socials\nExpert listings, connections and messages\nBookings, credits and reports" as Socials
     node "Dashboard\n/api/v1/dashboard\nStateless progress aggregation" as Dashboard
   }
+  node "Umami\nAnalytics, third-party\nDashboard 127.0.0.1:${UMAMI_DASHBOARD_PORT:-3001}\nJoins backend and database networks" as Umami
   package "database network — internal: true" {
+    database "umami-db\nPostgreSQL" as UmamiDB
+    node "umami-retention\nDaily purge" as UmamiRetention
     node "MongoDB 8.2 local / 8.0 production" as Mongo {
       database "elo_profile\nProfile-owned" as ProfileDB
       database "elo_ingestion\nCV-owned" as CVDB
@@ -52,6 +55,7 @@ node "Docker Compose — elo-profile (local) or elo-production" {
   }
   artifact "certificates + caddy_config\nProduction only" as CaddyData
   artifact "profile_data\nPersistent MongoDB files" as Data
+  artifact "umami_data\nPersistent PostgreSQL files" as UmamiData
 }
 
 Browser --> Gateway : Local HTTP
@@ -61,6 +65,10 @@ Edge --> CaddyData
 Browser --> Stripe : Hosted Checkout and customer portal
 Stripe --> Edge : Signed production billing webhooks
 Gateway --> Web : Non-API routes
+Gateway --> Umami : /analytics/script.js and /analytics/api/send
+Umami --> UmamiDB
+UmamiRetention --> UmamiDB
+UmamiDB --> UmamiData
 Gateway --> Profile : /api/v1/profile
 Gateway --> CV : /api/v1/cv
 Gateway --> Career : /api/v1/career
@@ -95,7 +103,7 @@ Profile --> Identity
 Profile --> Stripe : Checkout, portal and subscriptions API
 
 legend bottom
-  Local HTTP goes to NGINX. Production publishes only Caddy.
+  Local HTTP goes to NGINX. Production publishes only Caddy. The Umami dashboard stays on loopback.
   NGINX blocks /internal/ and unknown /api/ paths.
   Seven services join both backend and database networks. Dashboard joins backend only.
   MongoDB runs init-profile.js on first startup. Other databases use one-shot initialisers.

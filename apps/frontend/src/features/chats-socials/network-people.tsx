@@ -45,7 +45,7 @@ function Bookmark({ expert }: { expert: Expert }) {
  if (!expert.accepting && !saved) return null;
  return <>
   <button type="button" className="network-bookmark" disabled={busy} onClick={toggle}
-   aria-pressed={saved} aria-label={saved ? `Remove ${expert.name} from saved` : `Save ${expert.name}`}>
+   aria-pressed={saved} data-analytics={saved ? 'Remove saved expert' : 'Save expert'} aria-label={saved ? `Remove ${expert.name} from saved` : `Save ${expert.name}`}>
    <Icon name="bookmark"/>
   </button>
   {error && <span role="alert" className="socials-error">{error}</span>}
@@ -72,7 +72,7 @@ function Connect({ expert, withdraw = false }: { expert: Expert; withdraw?: bool
 
 function ProfileLink({ expert, children }: { expert: Expert; children: ReactNode }) {
  const { tab } = useNetwork();
- return <Link href={networkPath(tab, expert.id)} scroll={false}>{children}</Link>;
+ return <Link href={networkPath(tab, expert.id)} scroll={false} data-analytics="Open expert profile">{children}</Link>;
 }
 
 function MessageLink({ expert }: { expert: Expert }) {

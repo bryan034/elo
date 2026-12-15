@@ -6,7 +6,7 @@ import {useEffect,useState} from 'react';
 import {humaniseText} from '@/lib/format';
 
 export function AgentMarkdown({children}:{children:string}){
- return <div className="agent-markdown"><Markdown skipHtml disallowedElements={['img']} components={{
+ return <div className="agent-markdown" data-analytics-ignore><Markdown skipHtml disallowedElements={['img']} components={{
   a:({href,children})=>{
    const source=href&&sourceLink(href);
    if(source)return <a className="agent-citation" href={source.url} title={source.url} target="_blank" rel="noopener noreferrer">{source.domain}</a>;

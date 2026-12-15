@@ -28,7 +28,7 @@ function MessageList({ threads, current }: { threads: Conversation[]; current?: 
   <div className="network-thread-list">
    {filtered.map(item => {
     const message = item.latest;
-    return <Link key={item.id} className="network-thread" href={messagePath('thread', item.id)} scroll={false} aria-current={item.id === current ? 'page' : undefined}>
+    return <Link key={item.id} className="network-thread" data-analytics="Open conversation" href={messagePath('thread', item.id)} scroll={false} aria-current={item.id === current ? 'page' : undefined}>
      <Avatar name={item.name}/>
      <span className="network-snippet">
       <span><strong>{item.name}</strong>{message && <time dateTime={message.sent_at}>{day(message.sent_at) === calendar.format(Date.now()) ? clock.format(Date.parse(message.sent_at)) : day(message.sent_at)}</time>}</span>
@@ -47,7 +47,7 @@ function MessageLog({ name, history }: { name: string; history: ReturnType<typeo
  useLayoutEffect(() => {
   if (log.current) log.current.scrollTop = log.current.scrollHeight;
  }, [last]);
- return <div className="network-log" role="log" aria-label={`Conversation with ${name}`} ref={log}>
+ return <div className="network-log" role="log" aria-label={`Conversation with ${name}`} ref={log} data-analytics-ignore>
   {history.more && <button type="button" className="btn ghost sm" onClick={history.loadEarlier} disabled={history.older}>Load earlier messages</button>}
   {history.loading && <CardSkeleton label="Loading messages"/>}
   {history.messages.map((item, index, all) => {

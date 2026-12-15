@@ -88,14 +88,14 @@ export function CvPicker({ cvs, activeId, shownId, busy, token, preview, makeAct
  return <div className={`cv-pick${open ? ' is-open' : ''}`} ref={root} data-shown-cv={shown.id} data-active-cv={activeId ?? undefined}>
   <p className="cv-pick-label"><span>CV shown</span><span>{cvs.length}{more ? '+' : ''} saved {cvs.length === 1 && !more ? 'CV' : 'CVs'}</span></p>
   {choosable ? <div className="cv-pick-anchor">
-   <button type="button" ref={trigger} className="cv-pick-trigger" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
+   <button type="button" ref={trigger} className="cv-pick-trigger" data-analytics="Switch CV" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
     onClick={() => setOpen(value => !value)} onKeyDown={event => { if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setOpen(true); } else if (event.key === 'Escape' && open) { event.preventDefault(); setOpen(false); } }}>
     <CurrentCv cv={shown} active={isActive(shown)}/>
     <span className="cv-pick-switch">Switch CV<svg className="cv-pick-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg></span>
    </button>
    {open && <ul className="cv-pick-menu" id={menuId} role="menu" aria-label="Saved CVs" ref={menu} onKeyDown={moveFocus}>
     {sorted.map(cv => <li key={cv.id} role="none" className={cv.id === shown.id ? 'is-shown' : undefined}>
-     <button type="button" role="menuitemradio" aria-checked={cv.id === shown.id} tabIndex={-1} className="cv-pick-option" data-cv-id={cv.id} onClick={() => { close(); if (cv.id !== shown.id) preview(cv.id); }}>
+     <button type="button" role="menuitemradio" aria-checked={cv.id === shown.id} tabIndex={-1} className="cv-pick-option" data-analytics="Show saved CV" data-cv-id={cv.id} onClick={() => { close(); if (cv.id !== shown.id) preview(cv.id); }}>
       <FileTile cv={cv} small/>
       <span className="cv-pick-text"><span className="cv-pick-name">{nameOf(cv)}</span><span className="cv-pick-meta">Uploaded {uploadedOn(cv.created_at)} · {isActive(cv) ? 'Active' : reviewState(cv)}</span></span>
       {cv.id === shown.id && <span className="cv-pick-tick" aria-hidden="true">✓</span>}

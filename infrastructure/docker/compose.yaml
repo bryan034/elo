@@ -13,6 +13,7 @@ services:
       dockerfile: apps/frontend/Dockerfile
       args:
         NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+        NEXT_PUBLIC_UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}
     networks: [web]
   profile-service:
     build:
@@ -326,6 +327,65 @@ services:
       timeout: 5s
       retries: 20
     networks: [database]
+  umami:
+    image: ghcr.io/umami-software/umami:3.5.1
+    ports: ["127.0.0.1:${UMAMI_DASHBOARD_PORT:-3001}:3000"]
+    environment:
+      DATABASE_URL: postgresql://umami:${UMAMI_DB_PASSWORD:?Set UMAMI_DB_PASSWORD}@umami-db:5432/umami
+      APP_SECRET: ${UMAMI_APP_SECRET:?Set UMAMI_APP_SECRET}
+      CLIENT_IP_HEADER: x-real-ip
+      SKIP_LOCATION_HEADERS: "1"
+      PRIVATE_MODE: "1"
+      DISABLE_TELEMETRY: "1"
+      DISABLE_UPDATES: "1"
+    depends_on:
+      umami-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:3000/api/heartbeat"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 6
+    networks: [backend, database]
+    mem_limit: 768m
+    pids_limit: 128
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+  umami-db:
+    image: &postgres postgres:17.12-alpine
+    environment:
+      POSTGRES_USER: umami
+      POSTGRES_PASSWORD: ${UMAMI_DB_PASSWORD:?Set UMAMI_DB_PASSWORD}
+      POSTGRES_DB: umami
+    volumes: ["umami_data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "--host", "127.0.0.1", "--username", "umami", "--dbname", "umami"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [database]
+  umami-retention:
+    image: *postgres
+    init: true
+    user: postgres
+    entrypoint: ["/bin/sh", "/setup/retention.sh"]
+    environment:
+      PGHOST: umami-db
+      PGUSER: umami
+      PGPASSWORD: ${UMAMI_DB_PASSWORD:?Set UMAMI_DB_PASSWORD}
+      PGDATABASE: umami
+      UMAMI_RETENTION_DAYS: ${UMAMI_RETENTION_DAYS:-365}
+    volumes: ["../umami:/setup:ro"]
+    depends_on:
+      umami:
+        condition: service_healthy
+    networks: [database]
+    read_only: true
+    mem_limit: 128m
+    pids_limit: 32
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
 networks:
   web: {}
   backend: {}
@@ -333,3 +393,4 @@ networks:
     internal: true
 volumes:
   profile_data: {}
+  umami_data: {}

@@ -350,7 +350,7 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
      <div><div><h2 tabIndex={-1}>Review your CV</h2><p>{detail?.id===chatCvId?(detail.display_name??detail.file_name):'Loading your CV…'}</p></div></div>
      <button type="button" className="btn ghost sm" onClick={()=>void reviewLater()}>Save and review later</button>
     </header>
-    <div className="cv-chat-messages">
+    <div className="cv-chat-messages" data-analytics-ignore>
      {detailError?<div role="alert" className="cv-error"><p>{detailError}</p><button type="button" className="btn ghost sm" onClick={()=>void getDetail(chatCvId)}>Retry loading CV</button></div>:detail?.id===chatCvId&&detail.status==='failed'?<div role="alert">
       <CvProcessingProgress cv={detail} retry={detail.source_available&&detail.error?.retryable?{onRetry:()=>void retry(),disabled:Boolean(busy)}:undefined}/>
      </div>:<div className="cv-chat-welcome" role="status">

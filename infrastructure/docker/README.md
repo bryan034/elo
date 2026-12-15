@@ -44,6 +44,10 @@ The implemented services communicate through authenticated APIs. CV receives `CA
 
 For existing installations, read the [rename and data migration notes](../../docs/setup.md#renamed-installations) before rebuilding with the new `elo-profile` project and `elo_*` database defaults. Old volumes are not migrated automatically.
 
+## Analytics
+
+`umami` serves the dashboard on `127.0.0.1:${UMAMI_DASHBOARD_PORT:-3001}` and receives events through the gateway. It joins `backend` and `database`. `umami-db` (PostgreSQL, `umami_data` volume) and the daily `umami-retention` purge in [`infrastructure/umami`](../umami/) join `database` only. The test overrides disable all three with the `umami` profile; Compose still needs `UMAMI_DB_PASSWORD` and `UMAMI_APP_SECRET` to render them. See [analytics setup](../../docs/setup.md#analytics-umami).
+
 ## Hot reload during development
 
 For shorter commands, load the repository's shell helper from the repository root

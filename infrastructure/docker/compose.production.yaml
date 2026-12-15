@@ -93,6 +93,12 @@ services:
   dashboard-service: *api
   jobs-service: *api
   socials-service: *api
+  umami:
+    <<: *running
+  umami-db:
+    <<: *running
+  umami-retention:
+    <<: *running
   mongodb:
     <<: *running
     image: &mongo mongo:8.0@sha256:a41c17abd625b1417858c7c316906cf295f219a8d2fa19340b96be04b3233908
