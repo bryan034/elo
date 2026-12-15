@@ -43,6 +43,7 @@ export async function createLocalAccount(page: Page, name = 'Synthetic test acco
  await page.getByRole('textbox', { name: 'Display name (optional)' }).fill(name);
  await page.getByRole('textbox',{name:'Email address',exact:true}).fill(email);
  await page.getByLabel('Password',{exact:true}).fill(TEST_PASSWORD);
+ await page.getByLabel('Confirm password',{exact:true}).fill(TEST_PASSWORD);
  await acceptLegalDocuments(page);
  await page.getByRole('button', { name: 'Create account', exact: true }).click();
  await expect(page.getByRole('heading',{name:'Verify your email.'})).toBeVisible();
