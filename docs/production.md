@@ -42,12 +42,14 @@ Edit that file privately on the server. Keep the development file on your Mac as
 | `MONGO_ROOT_PASSWORD` and `{PROFILE,CAREER,CV,ASSESSMENT,ROADMAP,JOBS,SOCIALS}_DB_PASSWORD` | Run `openssl rand -hex 24` separately for each of the eight passwords. Preserve them after initialisation. Editing them later does not rotate existing users. |
 | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `AI_ENABLED` | Use a separate production project/key and a tested model or preset. Enable Career AI for launch. Verify strict JSON schema and reasoning support for each enabled model. Leave service overrides blank if using the shared key. Keep all `*_LLM_ALLOW_HTTP` false. |
 | `CAREER_RESEARCH_API_KEY`, `CAREER_RESEARCH_MODEL` | Supply a direct OpenAI project key and an accessible web-search model for research and Opportunity Intelligence. Check [model routing and optional Decisions keys](setup.md#career-model-and-search-configuration). OpenRouter credentials do not authorise direct OpenAI calls. Keep CV Decisions off unless tested. Set provider budgets and alerts. |
+| `UMAMI_DB_PASSWORD`, `UMAMI_APP_SECRET` | Run `openssl rand -hex 24` separately for each. Required before the next deployment. |
+| `UMAMI_WEBSITE_ID` | Leave blank until you create the website in the [analytics dashboard](setup.md#analytics-umami), reached through `ssh -L 3001:127.0.0.1:3001 <server>`. Change the default login immediately, then rebuild the frontend. |
 | Calendar and Stripe | Leave their optional secrets blank until configured below. |
 
 ### Browser data
 
 The production override sets the fixed build flag `NEXT_PUBLIC_ELO_PRODUCTION=1`. The frontend
-accepts only this flag, the public Google client ID and the optional [Calendar coming soon flag](setup.md#optional-calendar-sync) as build arguments. The deployment check
+accepts only this flag, the public Google client ID, the public Umami website ID and the optional [Calendar coming soon flag](setup.md#optional-calendar-sync) as build arguments. The deployment check
 rejects frontend secrets, runtime environment overrides and additional build arguments. The image
 build checks public assets and static chunks for source maps, development API calls and common
 credential formats. This pattern check cannot detect every secret. Keep private data out of those files.
@@ -106,9 +108,9 @@ elo_prod up -d --wait --wait-timeout 180 --no-build
 elo_prod ps --all
 ```
 
-Confirm the four database initialisers exit with code 0, long-running containers stay up and services with health checks become healthy. The API probes check listening sockets. The gateway checks Profile configuration. Verify private startup with `elo_prod exec gateway wget -qO- http://127.0.0.1/api/v1/profile/auth-config`. Confirm development tools are disabled. Caddy needs public DNS and web ports for a public certificate.
+Confirm the four database initialisers exit with code 0, long-running containers stay up and services with health checks become healthy. The API probes check listening sockets. The gateway checks Profile configuration. Verify private startup with `elo_prod exec gateway wget -qO- http://127.0.0.1/api/v1/profile/auth-config`. Confirm development tools are disabled. Caddy needs public DNS and web ports for a public certificate. The Umami dashboard stays on the server’s loopback interface.
 
-**Public launch is a separate step.** Once approved, the DNS owner should point the chosen hostname’s A record at the server IPv4. Leave AAAA absent for this IPv4-only host. Use direct DNS without another proxy. Allow inbound TCP 80 and 443 for the public site on the Vultr firewall. Keep SSH restricted and all other ports private. Caddy acquires and renews HTTPS certificates. Only Caddy publishes container ports. Check [Docker firewall behaviour](https://docs.docker.com/engine/network/packet-filtering-firewalls/) before changing the host firewall.
+**Public launch is a separate step.** Once approved, the DNS owner should point the chosen hostname’s A record at the server IPv4. Leave AAAA absent for this IPv4-only host. Use direct DNS without another proxy. Allow inbound TCP 80 and 443 for the public site on the Vultr firewall. Keep SSH restricted and all other ports private. Caddy acquires and renews HTTPS certificates. Only Caddy publishes public container ports. Check [Docker firewall behaviour](https://docs.docker.com/engine/network/packet-filtering-firewalls/) before changing the host firewall.
 
 ```sh
 curl -I http://app.example.org/

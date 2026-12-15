@@ -26,6 +26,8 @@ per minute per IP with a burst of 10. `/api/v1/profile/billing/webhook` accepts
 up to 256 KiB and forwards `Stripe-Signature` to Profile. The gateway strips
 session cookies and bearer credentials on that route.
 
+Analytics uses two exact routes: `GET /analytics/script.js` and `POST /analytics/api/send` (64 KiB body limit), forwarded to Umami with the client address and without cookies or bearer credentials. Access logging is off. Other `/analytics/` paths return 404. NGINX resolves `umami` per request, so the gateway starts without it and these two routes return 502.
+
 ## Browser session boundary
 
 Profile sets `elo_session=<public marker>.<server credential>` with HttpOnly,

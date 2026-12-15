@@ -13,6 +13,7 @@ def render(override, **settings):
     env = {name: os.environ[name] for name in ('HOME', 'PATH')}
     for user in ('MONGO_ROOT', 'PROFILE_DB', 'CAREER_DB', 'CV_DB', 'ASSESSMENT_DB', 'ROADMAP_DB', 'JOBS_DB', 'SOCIALS_DB'):
         env[user + '_PASSWORD'] = 'synthetic-password-only-' + user
+    env.update(UMAMI_DB_PASSWORD='synthetic-umami-db', UMAMI_APP_SECRET='synthetic-umami-app')
     env.update(ELO_DOMAIN='app.example.org', OTP_HASH_SECRET='0' * 64, SMTP_USERNAME='synthetic',
                SMTP_PASSWORD='synthetic', SMTP_FROM='sender@example.org', AUTH_MODE='google',
                GOOGLE_CLIENT_ID='synthetic.apps.googleusercontent.com')
@@ -27,7 +28,8 @@ class ProductionTest(unittest.TestCase):
         model = render('production')
         self.assertEqual(list(check(model)), [])
         services = model['services']
-        self.assertEqual({n for n, s in services.items() if s.get('ports')}, {'edge'})
+        self.assertEqual({n for n, s in services.items() if s.get('ports')}, {'edge', 'umami'})
+        self.assertEqual([port['host_ip'] for port in services['umami']['ports']], ['127.0.0.1'])
         self.assertEqual({port['published'] for port in services['edge']['ports']}, {'80', '443'})
         self.assertEqual(set(services['edge']['networks']), {'ingress'})
         self.assertEqual(set(services['gateway']['networks']), {'ingress', 'web', 'backend'})
@@ -85,6 +87,11 @@ class ProductionTest(unittest.TestCase):
                 errors = list(check(model))
                 self.assertTrue(errors)
                 self.assertNotIn('private-synthetic', ' '.join(errors))
+
+    def test_rejects_a_public_analytics_dashboard(self):
+        model = render('production')
+        model['services']['umami']['ports'][0]['host_ip'] = '0.0.0.0'
+        self.assertEqual(list(check(model)), ['Remove public ports from umami.'])
 
     def test_billing_origin_must_match_the_front_door(self):
         settings = dict(STRIPE_SECRET_KEY='sk_live_synthetic', STRIPE_WEBHOOK_SECRET='whsec_synthetic',

@@ -659,6 +659,18 @@ Then rebuild with your usual Compose command. The `mongodb-jobs-init` job adds t
 
 To change employers, edit [`sources.json`](../services/jobs-service/app/sources.json) and rebuild `jobs-service`.
 
+## Analytics (Umami)
+
+The stack runs self-hosted [Umami](https://github.com/umami-software/umami) with its own PostgreSQL database. Before starting or rebuilding, set `UMAMI_DB_PASSWORD` and `UMAMI_APP_SECRET` in `infrastructure/docker/.env`, generating each with `openssl rand -hex 24`. Compose refuses to start without them, including for the other services. Preserve the database password: editing it later does not update the existing database.
+
+1. Run `dc up -d --build`, then `dc restart gateway`.
+2. Open the dashboard at `http://127.0.0.1:3001`. On a server, run `ssh -L 3001:127.0.0.1:3001 <server>` on your computer first. Change the port with `UMAMI_DASHBOARD_PORT`.
+3. Log in as `admin` with password `umami` and change the password immediately.
+4. Add a website and copy its website ID into `UMAMI_WEBSITE_ID`.
+5. Rebuild the frontend with `dc up -d --build frontend`, then `dc restart gateway`.
+
+Blank `UMAMI_WEBSITE_ID` keeps analytics off. The gateway publishes only the tracker at `/analytics/script.js` and event collection at `/analytics/api/send`; the dashboard is never public. Umami derives an approximate location from the client IP address and does not store the address. `umami-retention` deletes events and sessions older than `UMAMI_RETENTION_DAYS` (default 365) once a day. Data lives in the `umami_data` volume.
+
 ## Network with an Expert
 
 Set `SOCIALS_DB_PASSWORD` in `infrastructure/docker/.env` before starting or rebuilding the stack. Generate a separate value with `openssl rand -hex 24`. The `mongodb-socials-init` job creates the scoped `elo_socials` user on both new and existing MongoDB volumes.

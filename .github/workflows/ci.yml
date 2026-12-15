@@ -273,6 +273,8 @@ jobs:
       ROADMAP_DB_PASSWORD: ci-only-roadmap-password
       JOBS_DB_PASSWORD: ci-only-jobs-password
       SOCIALS_DB_PASSWORD: ci-only-socials-password
+      UMAMI_DB_PASSWORD: ci-only-umami-db-password
+      UMAMI_APP_SECRET: ci-only-umami-app-secret
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

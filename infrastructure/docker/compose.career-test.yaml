@@ -18,3 +18,9 @@ services:
       CAREER_LLM_ALLOW_HTTP: 'true'
       PYTHONPATH: /fixture:/service
     volumes: [../testing/career_fixture.py:/fixture/career_fixture.py:ro]
+  umami:
+    profiles: [umami]
+  umami-db:
+    profiles: [umami]
+  umami-retention:
+    profiles: [umami]

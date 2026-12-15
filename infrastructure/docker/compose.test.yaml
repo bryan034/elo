@@ -23,6 +23,12 @@ services:
   jobs-service:
     environment:
       ELO_SYNTHETIC_TEST_FIXTURES: '1'
+  umami:
+    profiles: [umami]
+  umami-db:
+    profiles: [umami]
+  umami-retention:
+    profiles: [umami]
   cv-model-fixture:
     image: python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
     command: [python, /fixture/cv-model.py]
