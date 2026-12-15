@@ -50,7 +50,7 @@ All routes below are under `/api/v1/socials`.
 
 ## Pilot operations
 
-Configured operators can open **Review applications** in Network with an Expert. Applicants can follow their review and revise a decline from **My profile**.
+The Docker stack configures no operators, so these actions are unavailable there. Configured operators can open **Review applications** in Network with an Expert. Applicants can follow their review and revise a decline from **My profile**.
 
 - `GET /operator/expert-applications` lists up to 100 pending applications.
 - `GET /operator/expert-applications/{account_id}` returns the private review details.

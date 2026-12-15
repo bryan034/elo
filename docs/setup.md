@@ -187,8 +187,8 @@ Use a Stripe sandbox and a separate elo database to try the full flow. Leave
 all `STRIPE_*` values blank to run elo with billing disabled.
 
 `STRIPE_PAYMENTS_ENABLED` is on by default in development and off with
-`compose.production.yaml`. While it is off, Premium buttons open the waitlist
-form, buying week tokens shows "Coming soon", and each click is stored in the
+`compose.production.yaml`. While it is off, the upgrade dialog links to the
+waitlist form, buying week tokens shows "Coming soon", and each click is stored in the
 `elo_profile.purchase_interest` collection (`account_id`, `kind`, `quantity`,
 `created_at`). To accept payments in production, set it to `true`.
 
@@ -663,7 +663,7 @@ To change employers, edit [`sources.json`](../services/jobs-service/app/sources.
 
 Set `SOCIALS_DB_PASSWORD` in `infrastructure/docker/.env` before starting or rebuilding the stack. Generate a separate value with `openssl rand -hex 24`. The `mongodb-socials-init` job creates the scoped `elo_socials` user on both new and existing MongoDB volumes.
 
-Set `SOCIALS_OPERATOR_ACCOUNT_IDS` to the comma-separated IDs of verified, onboarded Profile accounts that operate the pilot, then recreate `socials-service`. These accounts can open **Network with an Expert → Review applications** to approve submissions or return feedback. Approved hosts manage their listing and weekly time in **Expert inbox**. The operator API publishes curated expert profiles and availability, grants coffee-chat credits, and lists reports. An empty operator list leaves operator actions unavailable. See the [Socials service guide](../services/socials-service/README.md) for the operator workflow.
+The Docker stack configures no pilot operators, so operator actions, including application review, are unavailable. See the [Socials service guide](../services/socials-service/README.md) for the operator API.
 
 ## Optional calendar sync
 
