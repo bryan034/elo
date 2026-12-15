@@ -1,13 +1,14 @@
 'use client';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type SetStateAction, type Touch } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { Icon } from '@/components/ui/icon';
 import {
  clearAllNotifications, clearNotificationSection, deleteNotification, listNotifications, markNotificationRead,
  type AppNotification, type NotificationSection,
 } from '@/lib/api/notifications';
 import { groupNotifications, inAppPath, relativeTime, sectionIcons, sectionNames, type Stack } from './grouping';
+import { useNotificationSwipe } from './use-notification-swipe';
 import '@/styles/notifications.css';
 
 const LEAVE_MS = 220;
@@ -58,9 +59,8 @@ export function NotificationsPanel({ token, onClose, setUnread }: {
 }) {
  const router = useRouter();
  const titleId = useId();
- const touchStart = useRef<Touch | null>(null);
- const wheel = useRef({ time: 0, distance: 0 });
  const panel = useRef<HTMLDivElement>(null);
+ useNotificationSwipe(panel, onClose);
  const [items, setItems] = useState<AppNotification[] | null>(null);
  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
@@ -160,26 +160,7 @@ export function NotificationsPanel({ token, onClose, setUnread }: {
 
  const empty = items !== null && items.length === 0;
  return <div className="notif-veil" onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-  <div ref={panel} className="notif-panel" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={keys}
-   onTouchStart={event => { touchStart.current = event.touches.length === 1 ? event.touches[0] : null; }}
-   onTouchCancel={() => { touchStart.current = null; }}
-   onTouchEnd={event => {
-    const start = touchStart.current;
-    touchStart.current = null;
-    const end = event.changedTouches[0];
-    if (!start || start.identifier !== end.identifier) return;
-    const dx = end.clientX - start.clientX;
-    if (dx >= 64 && dx > Math.abs(end.clientY - start.clientY) * 1.5) onClose();
-   }}
-   onWheel={event => {
-    const { deltaX, deltaY, timeStamp } = event;
-    const previous = wheel.current;
-    const right = !event.ctrlKey && -deltaX > Math.abs(deltaY) * 1.5;
-    const distance = right ? (timeStamp - previous.time < 150 ? previous.distance : 0) - deltaX : 0;
-    wheel.current = { time: timeStamp, distance };
-    if (distance >= 64) onClose();
-   }}
-  >
+  <div ref={panel} className="notif-panel" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={keys}>
    <div className="notif-head">
     <h2 id={titleId}>Notifications</h2>
     {!empty && items !== null && <button type="button" className="notif-clear" aria-label="Clear all notifications" onClick={removeAll}><XMark/><span>Clear all</span></button>}
