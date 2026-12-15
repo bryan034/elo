@@ -1,11 +1,17 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
+import { ApiError } from '@/lib/api/profile';
 import { WorkspaceGuard } from './workspace-guard';
 const replace = vi.hoisted(() => vi.fn());
+const acceptLegal = vi.hoisted(() => vi.fn());
+const refreshSession = vi.hoisted(() => vi.fn());
+const signOut = vi.hoisted(() => vi.fn());
+const session = vi.hoisted(() => ({ gated: false }));
+vi.mock('@/lib/api/legal', () => ({ acceptLegal }));
 let developmentToolsEnabled = false; let complete = true;
 vi.mock('next/navigation', () => ({ usePathname: () => '/onboarding/preview', useRouter: () => ({ replace }) }));
-vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ developmentToolsEnabled, account: { id: 'synthetic' }, token: 'synthetic', profile: { onboarding_complete: complete }, loading: false, configError: '', loadError: '' }) }));
-beforeEach(() => { replace.mockReset(); developmentToolsEnabled = false; complete = true; });
+vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ developmentToolsEnabled, account: { id: 'synthetic', legal_acceptance_required: session.gated }, token: 'synthetic', legalVersions: { terms_version: '2026-12-15-beta', privacy_version: '2026-12-15-beta' }, refreshSession, signOut, profile: { onboarding_complete: complete }, loading: false, configError: '', loadError: '' }) }));
+beforeEach(() => { replace.mockReset(); acceptLegal.mockReset(); refreshSession.mockReset(); signOut.mockReset(); session.gated = false; developmentToolsEnabled = false; complete = true; });
 test('production cannot render the preview even through a direct URL or browser flag', async () => {
   localStorage.setItem('development_tools_enabled','true');
   render(<WorkspaceGuard><p>Preview content</p></WorkspaceGuard>);
@@ -27,4 +33,38 @@ test('inside the workspace shell the check shows a page-shaped placeholder, not 
   expect(screen.getByRole('status', { name: 'Checking your session and setup…' })).toBeInTheDocument();
   expect(container.querySelector('.skeleton-line')).not.toBeNull();
   await waitFor(() => expect(replace).toHaveBeenCalledWith('/profile'));
+});
+
+function tick(title: string, box: RegExp) {
+  fireEvent.click(screen.getByRole('button', { name: title }));
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: box }));
+}
+test('changed terms replace the workspace until both documents are opened and accepted', async () => {
+  session.gated = true; acceptLegal.mockResolvedValue({});
+  render(<WorkspaceGuard><p>Preview content</p></WorkspaceGuard>);
+  expect(screen.getByRole('heading', { name: 'We’ve updated our terms.' })).toBeInTheDocument();
+  expect(screen.queryByText('Preview content')).not.toBeInTheDocument();
+  expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+  expect(screen.getByRole('link', { name: 'Ask us to delete your account' })).toHaveAttribute('href', 'mailto:elosupportsg@gmail.com');
+  expect(replace).not.toHaveBeenCalled();
+  const proceed = screen.getByRole('button', { name: 'Continue to elo' });
+  expect(proceed).toBeDisabled();
+  tick('Terms of Service', /13 or older/);
+  expect(proceed).toBeDisabled();
+  tick('Privacy Policy', /I have read the Privacy Policy/);
+  fireEvent.click(proceed);
+  await waitFor(() => expect(refreshSession).toHaveBeenCalled());
+  expect(acceptLegal).toHaveBeenCalledWith('synthetic', { terms_version: '2026-12-15-beta', privacy_version: '2026-12-15-beta' });
+});
+test('a rejected acceptance is explained and the gate stays', async () => {
+  session.gated = true; acceptLegal.mockRejectedValue(new ApiError('These documents changed. Reload to read the latest versions.', 409));
+  render(<WorkspaceGuard><p>Preview content</p></WorkspaceGuard>);
+  tick('Terms of Service', /13 or older/);
+  tick('Privacy Policy', /I have read the Privacy Policy/);
+  fireEvent.click(screen.getByRole('button', { name: 'Continue to elo' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('These documents changed. Reload to read the latest versions.');
+  expect(refreshSession).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+  expect(signOut).toHaveBeenCalled();
 });

@@ -48,7 +48,7 @@ class Accounts:
             return {'verification_required': True, 'challenge_id': 'c' * 32, 'masked_email': 'p***@example.test',
                     'expires_at': expiry, 'resend_at': expiry}
         return {'id': 'synthetic', 'name': 'Synthetic', 'email': 'person@example.test', 'email_verified': True,
-                'provider': 'email', 'expires_at': expiry}
+                'provider': 'email', 'expires_at': expiry, 'legal_acceptance_required': False}
 
 
 def test_account_schema_matches_the_session_view():

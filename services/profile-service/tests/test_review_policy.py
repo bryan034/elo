@@ -8,7 +8,7 @@ from app.main import create_app
 class Accounts:
     def session(self, token, settings):
         return {'id': 'synthetic', 'name': 'Synthetic', 'email': 'person@example.test', 'email_verified': True,
-                'provider': 'email', 'expires_at': datetime.now(timezone.utc)}
+                'provider': 'email', 'expires_at': datetime.now(timezone.utc), 'legal_acceptance_required': False}
 
     def finish(self, data, settings, verify_google, source):
         return self.session('token', settings)

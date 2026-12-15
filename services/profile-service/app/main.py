@@ -28,6 +28,8 @@ from app.core.mail import SmtpMailer, mail_settings
 from app.api.v1.capabilities import router as capability_router
 from app.repositories.capabilities import CapabilityRepository
 from app.api.v1.skills_profile import router as skills_profile_router
+from app.api.v1.privacy import router as privacy_router
+from app.api.v1.legal import router as legal_router
 from app.schemas.accounts import AccountTypeChange
 
 logger = logging.getLogger(__name__)
@@ -74,6 +76,8 @@ def create_app(repository=None, accounts=None, mailer=None, capabilities=None):
     app.include_router(expert_email_router)
     app.include_router(capability_router)
     app.include_router(skills_profile_router)
+    app.include_router(privacy_router)
+    app.include_router(legal_router)
 
     if dev_reset_enabled():
         @app.post("/api/v1/profile/dev/reset", include_in_schema=False)

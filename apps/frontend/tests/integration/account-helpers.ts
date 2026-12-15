@@ -20,6 +20,14 @@ async function mailpitVerificationCode(page: Page, inbox: string, recipient: str
   return code;
 }
 
+export async function acceptLegalDocuments(page: Page) {
+ for (const [title, box] of [['Terms of Service', /13 or older/], ['Privacy Policy', /I have read the Privacy Policy/]] as const) {
+  await page.getByRole('button', { name: title, exact: true }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('checkbox', { name: box }).check();
+ }
+}
+
 export async function fillCurrentEmployment(page: Page) {
  await page.getByRole('textbox',{name:'Place of employment'}).fill('Synthetic company');
  await page.getByRole('button',{name:'Continue',exact:true}).click();
@@ -37,6 +45,7 @@ export async function createLocalAccount(page: Page, name = 'Synthetic test acco
  await page.getByRole('textbox', { name: 'Display name (optional)' }).fill(name);
  await page.getByRole('textbox',{name:'Email address',exact:true}).fill(email);
  await page.getByLabel('Password',{exact:true}).fill(TEST_PASSWORD);
+ await acceptLegalDocuments(page);
  await page.getByRole('button', { name: 'Create account', exact: true }).click();
  await expect(page.getByRole('heading',{name:'Verify your email.'})).toBeVisible();
  const code = mailbox.kind === 'gmail' ? await gmailVerificationCode(mailbox, email) : await mailpitVerificationCode(page, mailbox.url, email);
