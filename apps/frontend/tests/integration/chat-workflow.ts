@@ -3,6 +3,7 @@ import {expect, type Locator, type Page} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import path from 'node:path';
 import {createLocalAccount} from './account-helpers';
+import {postCvUpload} from './cv-upload';
 import {seedCanonicalGoal,confirmCanonicalGoal} from './canonical-career';
 import type {CvConversation, CvDetail} from '../../src/features/cv-ingestion/types';
 
@@ -19,9 +20,10 @@ export async function setupChatScenario(page: Page) {
   expect((await account.finish({expected_version: profile.version, occupational_status: 'employed', no_previous_education: true})).ok()).toBeTruthy();
   const target=await seedCanonicalGoal(account,{role:'Synthetic data analyst',field:'Data analytics',skills:[{name:'Python',evidence:'Build reports using Python.'},{name:'SQL',evidence:'Query data using SQL.'}]});
   await confirmCanonicalGoal(page,account,target);
-  const upload = await page.request.post('/api/v1/cv/uploads', {headers: account.headers,
-    multipart: {mutation_id: crypto.randomUUID(), file: {name: 'synthetic-chat-cv.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      buffer: readFileSync(path.resolve(__dirname, '../fixtures/synthetic-clarification-cv.docx'))}}});
+  const mutationId = crypto.randomUUID();
+  const upload = await postCvUpload(() => page.request.post('/api/v1/cv/uploads', {headers: account.headers,
+    multipart: {mutation_id: mutationId, file: {name: 'synthetic-chat-cv.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      buffer: readFileSync(path.resolve(__dirname, '../fixtures/synthetic-clarification-cv.docx'))}}}));
   expect(upload.status()).toBe(202); const cvId = (await upload.json()).id as string;
   await expect.poll(async () => (await (await account.get(`/api/v1/cv/${cvId}`)).json()).status, {timeout: 40_000}).toBe('ready');
   await expect.poll(async () => (await (await account.get('/api/v1/cv')).json()).selection.cv_id).toBe(cvId);

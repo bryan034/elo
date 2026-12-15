@@ -3,15 +3,14 @@ import { test, expect, type Page } from '@playwright/test';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { createLocalAccount } from './account-helpers';
+import { submitCvUpload } from './cv-upload';
 import { grantPremium } from './plan-fixtures';
 
 async function uploadCv(page: Page, files: Parameters<ReturnType<Page['getByLabel']>['setInputFiles']>[0]) {
  await expect(page.locator('.cv-workspace')).toHaveAttribute('aria-busy', 'false');
  await expect(page.locator('form[aria-busy="true"]')).toHaveCount(0);
  await page.getByLabel('CV document', { exact: true }).setInputFiles(files);
- const upload = page.getByRole('button', { name: 'Analyse CV', exact: true });
- await expect(upload).toBeEnabled();
- await upload.click();
+ expect((await submitCvUpload(page)).status()).toBe(202);
 }
 
 test('saved CVs keep the active CV and compose capability input through real services', async ({ page, browser }) => {

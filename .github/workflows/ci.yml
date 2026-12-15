@@ -90,10 +90,14 @@ jobs:
       - run: npm run typecheck --workspace apps/frontend
       - run: npm run test --workspace apps/frontend
 
-  frontend-e2e:
-    name: Frontend browser tests
+  frontend-e2e-shard:
+    name: Frontend browser tests (shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -103,19 +107,31 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
         working-directory: apps/frontend
-      - run: npm run test:e2e --workspace apps/frontend
+      - run: npm run test:e2e --workspace apps/frontend -- --shard "${{ matrix.shard }}/2"
         env:
           NEXT_PUBLIC_GOOGLE_CLIENT_ID: test-client.apps.googleusercontent.com
           NEXT_TELEMETRY_DISABLED: '1'
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             apps/frontend/playwright-report/
             apps/frontend/test-results/
           retention-days: 7
           if-no-files-found: ignore
+
+  frontend-e2e:
+    name: Frontend browser tests
+    if: ${{ always() }}
+    needs: [frontend-e2e-shard]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every browser test shard to pass
+        env:
+          SHARDS_RESULT: ${{ needs.frontend-e2e-shard.result }}
+        run: test "$SHARDS_RESULT" = success
 
   lint:
     name: Lint (${{ matrix.service }})
@@ -277,13 +293,17 @@ jobs:
       - name: Validate contracts and MongoDB repositories
         working-directory: services/${{ matrix.service }}-service
         run: |
+          args=()
           if [[ "$TEST_WORKERS" != 0 ]]; then
-            python -m pytest -n "$TEST_WORKERS"
-          else
-            python -m pytest
+            args+=(-n "$TEST_WORKERS")
           fi
+          if [[ -n "$TEST_SELECTION" ]]; then
+            args+=(-k "$TEST_SELECTION")
+          fi
+          python -m pytest "${args[@]}"
         env:
           TEST_WORKERS: ${{ (matrix.service == 'cv' || matrix.service == 'career') && '4' || '0' }}
+          TEST_SELECTION: ${{ matrix.service == 'cv' && 'mongo' || '' }}
           MONGODB_TEST_URI: mongodb://localhost:27017
 
   local-ui-integration:
@@ -293,7 +313,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     env:
       AI_ENABLED: 'false'
       APP_ENV: development
@@ -361,7 +381,7 @@ jobs:
       - run: npx playwright test --config playwright.integration.config.ts --shard "$PLAYWRIGHT_SHARD"
         working-directory: apps/frontend
         env:
-          PLAYWRIGHT_SHARD: ${{ matrix.shard }}/2
+          PLAYWRIGHT_SHARD: ${{ matrix.shard }}/3
           PROFILE_E2E_BASE_URL: http://localhost:8081
           ELO_TEST_GMAIL_ADDRESS: ${{ secrets.ELO_TEST_GMAIL_ADDRESS }}
           ELO_TEST_GMAIL_APP_PASSWORD: ${{ secrets.ELO_TEST_GMAIL_APP_PASSWORD }}

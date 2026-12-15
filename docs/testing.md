@@ -102,11 +102,15 @@ There are no path filters that could skip required jobs. The final `Test gate` f
 if any test job fails, is cancelled, or is skipped. Browser reports and failure
 traces are uploaded for seven days; use synthetic data because artifacts may contain
 page content. CI uses four pytest workers for both CV suites and the Career
-MongoDB suite. MongoDB tests use separate disposable databases per test.
-Each of the two full-stack Playwright shards builds its own disposable stack
-while installing browser dependencies. Playwright can split the independent CV
-profile compatibility cases across shards. Each stack still runs one browser
-worker and keeps the upload delays to respect its gateway rate limit.
+MongoDB suite. MongoDB tests use separate disposable databases per test. The CV
+MongoDB job runs only the `mongo` repository cases (`-k mongo`); `Backend tests
+(cv)` runs the rest, so the two jobs together cover the whole CV suite once.
+The fixture browser tests run in two shards, each against its own production
+build; the `Frontend browser tests` check passes only when both shards pass.
+Each of the three full-stack Playwright shards builds its own disposable stack
+while installing browser dependencies. Each stack runs one browser worker. CV
+uploads in those tests retry a gateway 429 until the per-IP upload bucket
+refills, instead of sleeping a fixed interval before every upload.
 The `lint` job runs Ruff and the elo quick-fix rules over career-service
 `app/` code against a shrink-only baseline; new violations and fixed-but-unpruned
 baseline entries fail it. See [lint](../tools/lint/README.md).

@@ -2,6 +2,7 @@ import {expect, test} from '@playwright/test';
 import path from 'node:path';
 import {createLocalAccount} from './account-helpers';
 import {chatAnswer, readChat, sendChat} from './chat-workflow';
+import {submitCvUpload} from './cv-upload';
 
 test('uploaded CV review saves and resumes the same question after leaving and reloading', async ({page}) => {
   test.setTimeout(120_000);
@@ -22,9 +23,7 @@ test('uploaded CV review saves and resumes the same question after leaving and r
   await page.getByLabel('CV document', {exact: true}).setInputFiles(
     path.resolve(__dirname, '../fixtures/synthetic-clarification-cv.docx'),
   );
-  const upload = page.getByRole('button', {name: 'Analyse CV', exact: true});
-  await expect(upload).toBeEnabled();
-  await upload.click();
+  expect((await submitCvUpload(page)).status()).toBe(202);
   await expect(page).toHaveURL(/\/cv\?review=/);
   const cvId = new URL(page.url()).searchParams.get('review')!;
   const chat = page.getByRole('region', {name: 'CV conversation', exact: true});
