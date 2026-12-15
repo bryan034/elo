@@ -9,6 +9,7 @@
 | Roadmap | R01-R09; E01-E07; T01-T06; A02-A04 | Study settings, consumed planning-input snapshots, milestones, timed sessions, progress history, self-reported outcomes, and proposed and applied revisions |
 | Jobs | No Jira stories yet | Live public Singapore listings from employer boards; private self-reported application snapshots, including user-supplied job links that Jobs never fetches |
 | Socials | Network | Member profiles, photos, expert applications, review, approved and curated listings, bookmarks, member connections, private messaging, career matching, weekly availability, bookable windows, booking decisions, private follow-up and reports |
+| Notification | In-app notifications | Per-account in-app notifications (section, title, body, optional action label, in-app link, read time) with a unique dedupe key per account; the newest 200 per account are kept |
 | Dashboard | D01-D06 | No persistent domain records; aggregate responses |
 | Review | A01 orchestration; S01-S06 | Planned only: review state, pace analysis, schedules and approval preferences; no ASGI application, Compose service or gateway route |
 
@@ -21,7 +22,7 @@
 - CV -> Profile: validate account/session, read account declarations with their revision, and submit conversational capability additions, saved automatically from chat, through the existing declaration API.
 - Profile -> CV: validate ownership, version and supporting skill evidence for an explicitly chosen matching CV item before a manual attachment; no CV is needed for a plain declaration.
 - CV -> Career: authenticate and validate the owner’s selected confirmed target, skill IDs and exact target/selection versions for relevant clarification.
-- Profile -> Socials/Jobs/Roadmap/Career/CV/Assessment: account deletion calls each service's private `DELETE /internal/v1/<prefix>/account` with the owner's bearer, Assessment last. Each route needs a verified session (not finished onboarding), erases only that owner and is safe to repeat.
+- Profile -> Socials/Jobs/Roadmap/Career/CV/Notification/Assessment: account deletion calls each service's private `DELETE /internal/v1/<prefix>/account` with the owner's bearer, Assessment last. Each route needs a verified session (not finished onboarding), erases only that owner and is safe to repeat.
 - Career -> Profile: validate the account/session and completed onboarding.
 - Career -> CV: read owner-scoped saved metadata and effective evidence through the CV API; preserve CV identifiers and provenance in its internal projection. Evaluation uses shared canonical identities and complete input revalidation; this Career CV projection remains a compatibility read.
 - Career -> Roadmap/Jobs: for the Pip helper only, through their public APIs, forwarding the owner's bearer. Career reads the owner's roadmap workspace and tracked applications, and writes only what the user asked Pip to do: curate, manually add, move, remove, finish or skip study tasks, and change an application's status. A planning message sent to Pip from the Roadmap page is forwarded to Roadmap's own adviser (`POST /api/v1/roadmaps/messages`), whose operation Career waits on through `GET /api/v1/roadmaps/progress` before showing its answer; the adviser decides and makes any roadmap change. Roadmap and Jobs keep enforcing ownership, validation and version checks. The reads are best-effort and transient: nothing is stored, and a failure leaves that information unknown. The workspace read resumes pending roadmap work exactly as opening the roadmap does. A failed write is reported to the user and is not retried.
@@ -35,6 +36,8 @@
 - Jobs -> Career/CV: for `sort=recommended` only, read the current goal and selected CV skills to rank live results. Other search orders do not make these reads.
 - Socials -> Profile: validate the account/session and completed onboarding. Private work-email code requests use Profile’s SMTP and rate limits. Socials owns the private application, proof timestamp and approval. Any onboarded account can apply. Profile supplies the effective Premium plan for discovery and new bookings. Socials checks the verified login email against its reviewer allowlist. Members on either plan can publish a profile with adult attestation and respond to inbound requests.
 - Socials -> Career: read the current goal’s role and company for matching published experience, plus field and canonical skill IDs for expert recommendations. Socials never sends the goal to other members. The browser supplies only the profile fields the owner saves. Socials has no access to CV documents. The browser reads confirmed chats from Socials to show follow-up in Roadmap. Pip uses fixed Career destinations for networking. The browser resolves live matches and host status through Socials without sharing directory entries, conversation IDs or booking details with Career.
+- Notification -> Profile: validate the account/session and completed onboarding for the public `/api/v1/notifications` routes. The owner is Profile's account `id` from `GET /api/v1/profile/auth/session`.
+- Services -> Notification: a service creates a notification for an account with `POST /internal/v1/notifications`, sending the shared `NOTIFICATION_INTERNAL_TOKEN` as `X-Notification-Token` and the recipient's Profile account `id` as `account_id`. This is the only route that accepts the token, and the token grants nothing else; with no token configured the route refuses every call. The gateway never exposes it. No emitter sends notifications yet, and Compose gives the token only to `notification-service`.
 - Planned Roadmap -> Review: verify the current automatic-application policy.
 - Dashboard -> Profile/Roadmap/Assessment: session/background validation and passive owner-scoped progress/assessment snapshots, with bounded version rechecks; no cross-service database access. The home dashboard instead uses browser calls to the domain APIs; it does not consume this aggregation API.
 - Planned Review -> Profile/Career/Roadmap: read inputs, request a revision, request authorised application.
@@ -53,6 +56,9 @@ verify ownership. Current CV/Profile calls forward the revocable owner bearer an
 keep both services private; public IDs do not confer access. A future autonomous
 service caller needs an explicit authenticated service identity plus validated
 owner context. This slice does not introduce that separate credential protocol.
+The one exception is the Notification write route, which trusts a shared service
+token instead of an owner bearer. It only creates notifications and returns the one
+matching the sent dedupe key; it cannot list, change or delete them.
 
 ## CV extraction runtime
 

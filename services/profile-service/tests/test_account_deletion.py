@@ -73,7 +73,7 @@ def test_deleting_erases_the_account_and_records_one_piece_of_feedback(setup):
 
     assert response.status_code == 200, response.text
     assert [url.rsplit('/internal/v1/', 1)[1] for url in purges] == [
-        f'{name}/account' for name in ('socials', 'jobs', 'roadmaps', 'career', 'cv', 'assessments')]
+        f'{name}/account' for name in ('socials', 'jobs', 'roadmaps', 'career', 'cv', 'notifications', 'assessments')]
     for name in ('accounts', 'auth_sessions', 'auth_flows', 'profile_versions', 'purchase_interest'):
         assert database[name].count_documents({}) == 0, name
     assert client.get(BASE + '/auth/session', headers=headers).status_code == 401
