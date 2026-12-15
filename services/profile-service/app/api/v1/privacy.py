@@ -30,6 +30,6 @@ def read(owner: Annotated[str, Depends(current_owner)], store=Depends(stores)):
 @router.put("", response_model=PrivacySettings, responses={401: {"description": SIGNED_OUT}})
 def save(data: PrivacySettingsWrite, owner: Annotated[str, Depends(current_owner)], store=Depends(stores)):
     accounts, profiles = store
-    if not accounts.update_one({"owner": owner}, {"$set": {"analytics_enabled": data.analytics_enabled}}).matched_count:
+    if not accounts.update_one({"owner": owner}, {"$set": data.model_dump(exclude_unset=True)}).matched_count:
         raise HTTPException(401, SIGNED_OUT)
     return settings(owner, accounts, profiles)

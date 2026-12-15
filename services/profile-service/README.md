@@ -126,10 +126,10 @@ supply inputs; they do not generate a roadmap.
 
 | Endpoint | What it does |
 |---|---|
-| `GET /api/v1/profile/auth-config` | Read safe email/Google capabilities and the server-selected mode. |
+| `GET /api/v1/profile/auth-config` | Read safe email/Google capabilities, the server-selected mode and the current terms and privacy versions. |
 | `GET /api/v1/profile/auth/local-accounts` | Choose an existing development account (disabled in Google mode). |
 | `POST /api/v1/profile/auth/attempts` | Start a registration or sign-in attempt. |
-| `POST /api/v1/profile/auth/complete` | Register with email/password (or configured Google), or sign in; new accounts require email verification. |
+| `POST /api/v1/profile/auth/complete` | Register with email/password (or configured Google), or sign in; new accounts require email verification. Registration needs `legal` with the current terms and privacy versions and the marketing-email choice (422 otherwise). |
 | `POST /api/v1/profile/auth/attempts/cancel` | Cancel an access attempt. |
 | `GET /api/v1/profile/auth/session` | Validate the current elo session. |
 | `POST /api/v1/profile/auth/logout` | Revoke that session without deleting saved data. |
@@ -190,14 +190,24 @@ verification proves mailbox access for one application. Sign-in details stay unc
 
 See [verification and retry rules](SPECIFICATION.md#expert-work-email).
 
+## Legal acceptance
+
+| Endpoint | What it does |
+|---|---|
+| `POST /api/v1/profile/legal/acceptance` | Record that the signed-in user accepts the current Terms of Service and Privacy Policy (409 if either version is out of date). |
+
+Accounts report `legal_acceptance_required: true` until both current versions are
+stored, including accounts created before acceptance was recorded. The current
+versions are set in `app/domain/legal.py`.
+
 ## Privacy settings
 
 | Endpoint | What it does |
 |---|---|
-| `GET /api/v1/profile/privacy` | Read the usage analytics choice. Until the user chooses, it is on, except for students in secondary school. |
-| `PUT /api/v1/profile/privacy` | Save the user's analytics choice. |
+| `GET /api/v1/profile/privacy` | Read the usage analytics and marketing email choices. Until the user chooses, analytics is on, except for students in secondary school; marketing emails are off. |
+| `PUT /api/v1/profile/privacy` | Save the analytics choice, the marketing email choice, or both. |
 
-Analytics collection itself is not implemented yet; this stores the choice it will follow.
+Analytics collection and marketing emails are not implemented yet; this stores the choices they will follow.
 
 ## Environment
 

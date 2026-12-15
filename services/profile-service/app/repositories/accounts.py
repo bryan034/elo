@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 from app.domain.billing import effective_account_type, premium_acc_access, week_token_balance
+from app.domain.legal import acceptance, acceptance_required, is_current
 from app.core.mail import normalize_email
 from app.core.passwords import PASSWORD_RULES, hasher, meets_password_rules, password_matches
 from app.core.security import digest, keyed, now
@@ -13,6 +14,8 @@ from app.repositories.billing import PremiumInviteRepository, WeekTokenRepositor
 from app.repositories.expert_email import ExpertEmailRepository
 from app.repositories.verification import VerificationRepository
 from app.repositories.password_reset import PasswordResetRepository
+
+CONSENT_REQUIRED = 'Open and accept the current Terms of Service and Privacy Policy to create an account.'
 
 
 class AccountRepository:
@@ -65,8 +68,10 @@ class AccountRepository:
 
     def finish(self, data, settings, verify, source):
         flow = self.attempt(data, settings)
+        consent = data.legal if flow['intent'] == 'register' else None
         fingerprint = keyed(settings.otp_secret, flow['intent'], data.name, data.email, data.password,
-                            data.credential, digest(data.session_token))
+                            data.credential, digest(data.session_token),
+                            *((consent.terms_version, consent.privacy_version, consent.marketing_emails) if consent else ()))
         if flow.get('fingerprint'):
             if flow['fingerprint'] != fingerprint:
                 raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
@@ -94,6 +99,8 @@ class AccountRepository:
         return self.publish(data, flow, account, settings)
 
     def authenticate(self, data, flow, settings, verify, source):
+        if flow['intent'] == 'register' and not (data.legal and is_current(data.legal.terms_version, data.legal.privacy_version)):
+            raise HTTPException(422, CONSENT_REQUIRED)
         google = data.credential is not None
         if google:
             if settings.mode != 'google' or data.email is not None or data.password is not None:
@@ -147,7 +154,8 @@ class AccountRepository:
         candidate = {'id': identifier, 'identity': identity, 'provider': provider, 'email': email,
                      'name': name, 'owner': identity if google else provider + ':' + identifier,
                      'created_at': now(), 'created_by': digest(data.attempt_id), 'email_verified': False,
-                     'account_type': 'free'}
+                     'account_type': 'free', 'marketing_emails': data.legal.marketing_emails,
+                     'legal': acceptance(data.legal.terms_version, data.legal.privacy_version, now())}
         if not google:
             candidate['password_hash'] = hasher.hash(data.password)
         return candidate, True, account['id'] if account else None, False
@@ -265,6 +273,7 @@ class AccountRepository:
                 'premium_welcome': (account.get('premium_welcome_version')
                                     if plan == 'premium' and account.get('premium_welcome') == 'pending' else None),
                 'week_tokens': week_token_balance(account), 'premium_acc_access': premium_acc_access(account),
+                'legal_acceptance_required': acceptance_required(account),
                 'expires_at': session['expires_at'].replace(tzinfo=now().tzinfo)}
 
     def logout(self, token):

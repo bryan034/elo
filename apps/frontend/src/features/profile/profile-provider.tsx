@@ -10,13 +10,14 @@ import { GOODBYE_TOKEN } from '@/lib/api/account';
 import { errorText } from '@/lib/errors';
 import { PREMIUM_REQUIRED_EVENT } from '@/lib/api/premium';
 import { isAccessEnd, isWeekTokenBalance } from '@/lib/api/week-access';
-export type Account = { id: string; name: string; email?: string; email_verified?: boolean; provider: 'google' | 'local_test' | 'email'; expires_at?: string; account_type?: 'free' | 'premium'; week_tokens?: number; premium_acc_access?: string | null; premium_welcome?: 'uat' | 'thanks' | null };
+import type { LegalChoice, LegalVersions } from '@/lib/api/legal';
+export type Account = { id: string; name: string; email?: string; email_verified?: boolean; provider: 'google' | 'local_test' | 'email'; expires_at?: string; account_type?: 'free' | 'premium'; week_tokens?: number; premium_acc_access?: string | null; premium_welcome?: 'uat' | 'thanks' | null; legal_acceptance_required?: boolean };
 type Access = { flow_id: string; attempt_id: string; marker: string; nonce: string; epoch: string };
 type Mode = 'google' | 'email' | 'local_test';
 export type Verification = { verification_required: true; challenge_id: string; masked_email: string; expires_at: string; resend_at: string };
-type Credentials = { name?: string; email?: string; password?: string; credential?: string };
+type Credentials = { name?: string; email?: string; password?: string; credential?: string; legal?: LegalChoice };
 type Session = {
- mode: Mode | null; googleEnabled: boolean; developmentToolsEnabled: boolean; paymentsEnabled?: boolean; verification: Verification | null; token?: string; account: Account | null; profile: Profile | null; categories: Category[];
+ mode: Mode | null; googleEnabled: boolean; developmentToolsEnabled: boolean; paymentsEnabled?: boolean; legalVersions?: LegalVersions; verification: Verification | null; token?: string; account: Account | null; profile: Profile | null; categories: Category[];
  loading: boolean; configError: string; loadError: string; logoutError: string; sessionError: string; sessionChecking: boolean;
  beginAccess: (intent: 'login' | 'register') => Promise<Access>;
  completeAccess: (input: Credentials) => Promise<boolean>;
@@ -36,6 +37,7 @@ function validAccount(value: unknown): value is Account {
   && ['google', 'email', 'local_test'].includes(account.provider || '')
   && (account.week_tokens === undefined || isWeekTokenBalance(account.week_tokens))
   && (account.premium_acc_access === undefined || isAccessEnd(account.premium_acc_access))
+  && (account.legal_acceptance_required === undefined || typeof account.legal_acceptance_required === 'boolean')
   && (account.expires_at === undefined || (typeof account.expires_at === 'string' && Number.isFinite(Date.parse(account.expires_at))));
 }
 function secret() { return crypto.randomUUID().replaceAll('-', '') + crypto.randomUUID().replaceAll('-', ''); }
@@ -49,6 +51,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
  const [googleEnabled, setGoogleEnabled] = useState(false);
  const [developmentToolsEnabled, setDevelopmentToolsEnabled] = useState(false);
  const [paymentsEnabled, setPaymentsEnabled] = useState(true);
+ const [legalVersions, setLegalVersions] = useState<LegalVersions>();
  const [verification, setVerification] = useState<Verification | null>(null);
  const latestProfile = useRef<Profile | null>(null);
  const currentAccount = useRef<Account | null>(null);
@@ -208,7 +211,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
    try {
     const [options, auth] = await Promise.all([
      profileApi<Category[]>('/school-categories', { signal: controller.signal }),
-     profileApi<{ mode: Mode; google_enabled?: boolean; development_tools_enabled?: boolean; payments_enabled?: boolean }>('/auth-config', { signal: controller.signal }),
+     profileApi<{ mode: Mode; google_enabled?: boolean; development_tools_enabled?: boolean; payments_enabled?: boolean; terms_version?: string; privacy_version?: string }>('/auth-config', { signal: controller.signal }),
     ]);
     if (controller.signal.aborted || id !== operation.current) return;
     if (process.env.NEXT_PUBLIC_ELO_PRODUCTION === '1' && (auth.mode === 'local_test' || auth.development_tools_enabled))
@@ -216,6 +219,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     if (!['google', 'email', 'local_test'].includes(auth.mode)) throw new Error('Invalid account configuration.');
     setCategories(options); setMode(auth.mode); setGoogleEnabled(auth.google_enabled === true); setDevelopmentToolsEnabled(auth.development_tools_enabled === true);
     setPaymentsEnabled(auth.payments_enabled !== false);
+    setLegalVersions(auth.terms_version && auth.privacy_version ? { terms_version: auth.terms_version, privacy_version: auth.privacy_version } : undefined);
     if (sessionStorage.getItem(PENDING)) { setLogoutError('Still signing you out. Try again, or sign in again.'); return; }
     let stored: { marker: string; epoch: string } | null;
     try { stored = JSON.parse(sessionStorage.getItem(SESSION) || 'null'); }
@@ -300,7 +304,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   const timer = expiry === null ? undefined : window.setTimeout(() => { if (activeToken.current === token) signOut(); }, Math.max(0, expiry));
   return () => { clearInterval(poll); if (timer !== undefined) clearTimeout(timer); };
  }, [token, account, signOut, validateSession]);
- return <Context.Provider value={{ mode, googleEnabled, developmentToolsEnabled, paymentsEnabled, verification, token, account, profile, categories, loading, configError, loadError, logoutError, sessionError, sessionChecking, beginAccess, completeAccess, verifyEmail, resendVerification, cancelAccess, signOut, forgetDeletedAccount, retryLogout, reload, retrySession, refreshSession, setProfile: acceptProfile }}>{children}</Context.Provider>;
+ return <Context.Provider value={{ mode, googleEnabled, developmentToolsEnabled, paymentsEnabled, legalVersions, verification, token, account, profile, categories, loading, configError, loadError, logoutError, sessionError, sessionChecking, beginAccess, completeAccess, verifyEmail, resendVerification, cancelAccess, signOut, forgetDeletedAccount, retryLogout, reload, retrySession, refreshSession, setProfile: acceptProfile }}>{children}</Context.Provider>;
 }
 export function useProfile() {
  const session = useContext(Context); if (!session) throw new Error('ProfileProvider is required.'); return session;

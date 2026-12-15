@@ -18,6 +18,7 @@ from app import premium_trial
 from app.clients.stripe_billing import StripeBilling
 from app.core.billing import stripe_settings
 from app.domain.billing import extended_access
+from app.domain.legal import PRIVACY_VERSION, TERMS_VERSION
 from app.main import create_app
 from app.repositories.billing import BillingRepository, PremiumInviteRepository, TrialRepository
 
@@ -145,7 +146,8 @@ def register(client, mail):
     access = {'flow_id': uuid4().hex, 'attempt_id': uuid4().hex}
     token = uuid4().hex
     assert client.post(BASE + '/auth/attempts', json={**access, 'generation': 1, 'intent': 'register'}).status_code == 200
-    body = {**access, 'session_token': token, 'email': uuid4().hex + '@example.test', 'password': 'Synthetic passphrase 2026!'}
+    body = {**access, 'session_token': token, 'email': uuid4().hex + '@example.test', 'password': 'Synthetic passphrase 2026!',
+            'legal': {'terms_version': TERMS_VERSION, 'privacy_version': PRIVACY_VERSION, 'marketing_emails': False}}
     challenge = client.post(BASE + '/auth/complete', json=body).json()['challenge_id']
     verified = client.post(BASE + '/auth/verify-email', json={**access, 'session_token': token,
                                                              'challenge_id': challenge, 'code': mail.code})

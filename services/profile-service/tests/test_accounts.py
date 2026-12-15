@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pymongo import MongoClient
 from pymongo.errors import AutoReconnect
+from app.domain.legal import PRIVACY_VERSION, TERMS_VERSION
 from app.main import create_app
 from app.repositories.accounts import AccountRepository, digest, now
 from app.repositories.profile import ProfileRepository
@@ -21,6 +22,7 @@ class CaptureMailer:
     def send_otp(self,email,code): self.messages.append((email,code))
 
 BASE = '/api/v1/profile'
+LEGAL = {'terms_version': TERMS_VERSION, 'privacy_version': PRIVACY_VERSION, 'marketing_emails': False}
 
 @pytest.fixture
 def setup(monkeypatch):
@@ -48,6 +50,8 @@ def complete(client, attempt, **fields):
         account = client.app.state.accounts.accounts.find_one({'id': selected}) if selected else None
         fields.setdefault('email', account['email'] if account else uuid4().hex + '@example.test')
         fields.setdefault('password', PASSWORD)
+    if attempt['intent'] == 'register':
+        fields.setdefault('legal', LEGAL)
     body = {'flow_id': attempt['flow_id'], 'attempt_id': attempt['attempt_id'], 'session_token': fields.pop('session_token', token_urlsafe(32)), **fields}
     response=client.post(BASE + '/auth/complete', json=body)
     if response.status_code==200 and response.json().get('verification_required'):
@@ -68,7 +72,7 @@ def test_browser_registration_verification_and_logout_never_expose_the_bearer(se
     attempt = begin(client)
     browser = {'X-Elo-Browser': '1'}
     body = {'flow_id': attempt['flow_id'], 'attempt_id': attempt['attempt_id'],
-            'session_token': token_urlsafe(32), 'email': uuid4().hex + '@example.test', 'password': PASSWORD}
+            'session_token': token_urlsafe(32), 'email': uuid4().hex + '@example.test', 'password': PASSWORD, 'legal': LEGAL}
     pending = client.post(BASE + '/auth/complete', json=body, headers=browser)
     assert pending.status_code == 200 and 'set-cookie' not in pending.headers
     verification = {key: body[key] for key in ('flow_id', 'attempt_id', 'session_token')}
@@ -267,7 +271,7 @@ def test_concurrent_google_creation_has_one_account(setup):
         for attempt in attempts:
             access = {key: attempt[key] for key in ('flow_id', 'attempt_id')}
             access['session_token'] = token_urlsafe(32)
-            pending = client.post(BASE + '/auth/complete', json={**access, 'credential': 'verified'})
+            pending = client.post(BASE + '/auth/complete', json={**access, 'credential': 'verified', 'legal': LEGAL})
             assert pending.status_code == 200
             proofs.append({**access, 'challenge_id': pending.json()['challenge_id'], 'code': repo.mailer.messages[-1][1]})
     assert repo.accounts.count_documents({}) == 0
@@ -338,7 +342,7 @@ def test_logout_storage_failure_is_retryable_without_deleting_saved_data(setup):
 def pending_account(client, email=None, password=PASSWORD):
     attempt=begin(client)
     body={'flow_id':attempt['flow_id'],'attempt_id':attempt['attempt_id'],'session_token':token_urlsafe(32),
-          'name':'Synthetic pending','email':email or uuid4().hex+'@example.test','password':password}
+          'name':'Synthetic pending','email':email or uuid4().hex+'@example.test','password':password,'legal':LEGAL}
     response=client.post(BASE+'/auth/complete',json=body)
     assert response.status_code==200,response.text
     assert response.json()['verification_required']
@@ -363,7 +367,8 @@ def legacy_reservation(client, repo, email=None):
     """Represent a pre-fix persisted signup, including its still-pending OTP."""
     body, proof, _ = pending_account(client, email=email)
     flow = repo.flows.find_one({'_id': digest(body['flow_id'])})
-    account = flow['registration_candidate']
+    account = {key: value for key, value in flow['registration_candidate'].items()
+               if key not in ('legal', 'marketing_emails')}
     repo.accounts.insert_one(account)
     repo.flows.update_one({'_id': flow['_id']}, {'$unset': {'registration_candidate': '', 'registration_replaces': ''}})
     return account, body, proof
@@ -396,7 +401,7 @@ def test_invalid_email_password_and_owner_payloads_do_not_create_accounts(setup)
     client,repo=setup
     attempt=begin(client)
     base={'flow_id':attempt['flow_id'],'attempt_id':attempt['attempt_id'],'session_token':token_urlsafe(32),
-          'email':'valid@example.test','password':PASSWORD}
+          'email':'valid@example.test','password':PASSWORD,'legal':LEGAL}
     for changes in [{'email':'not-an-email'},{'password':'short'},{'password':'x'*129},{'owner':'someone-else'}]:
         response=client.post(BASE+'/auth/complete',json={**base,**changes})
         assert response.status_code==422
@@ -653,7 +658,7 @@ def test_unverified_google_reservation_requires_its_subject_login_and_is_not_rec
     access = {key: attempt[key] for key in ('flow_id', 'attempt_id')}
     access['session_token'] = token_urlsafe(32)
     with patch('app.core.auth.id_token.verify_oauth2_token', return_value=claims(attempt)):
-        pending = client.post(BASE + '/auth/complete', json={**access, 'credential': 'verified'})
+        pending = client.post(BASE + '/auth/complete', json={**access, 'credential': 'verified', 'legal': LEGAL})
     assert pending.status_code == 200
     flow = repo.flows.find_one({'_id': digest(attempt['flow_id'])})
     legacy = flow['registration_candidate']
@@ -853,3 +858,75 @@ def test_email_mode_accepts_any_domain_requires_otp_and_rejects_google(setup):
         assert verified.json()['email'] == email and verified.json()['email_verified'] is True
         login, _ = complete(client, begin(client,'login'), email=email, password=PASSWORD)
         assert login.status_code == 200 and login.json()['id'] == verified.json()['id']
+
+
+@pytest.mark.parametrize('mode', ['local_test', 'email', 'google'])
+@pytest.mark.parametrize('consent', [
+    None,
+    {**LEGAL, 'terms_version': '2000-01-01'},
+    {**LEGAL, 'privacy_version': '2000-01-01'},
+    {**LEGAL, 'marketing_emails': 'true'},
+    {key: LEGAL[key] for key in ('terms_version', 'privacy_version')},
+    {**LEGAL, 'accepted_at': '2000-01-01T00:00:00Z'},
+])
+def test_registration_without_current_consent_creates_nothing(setup, mode, consent):
+    from dataclasses import replace
+    client, repo = setup
+    google(client)
+    client.app.state.auth_settings = replace(client.app.state.auth_settings, mode=mode)
+    attempt = begin(client)
+    with patch('app.core.auth.id_token.verify_oauth2_token', return_value=claims(attempt)):
+        fields = {'credential': 'verified'} if mode == 'google' else {}
+        response, _ = complete(client, attempt, legal=consent, **fields)
+    assert response.status_code == 422, response.text
+    assert repo.accounts.count_documents({}) == repo.sessions.count_documents({}) == 0
+    assert repo.flows.count_documents({'registration_candidate': {'$exists': True}}) == 0
+    assert repo.mailer.messages == []
+
+
+def test_missing_consent_explains_how_to_continue(setup):
+    client, _ = setup
+    response, _ = complete(client, begin(client), legal=None)
+    assert response.status_code == 422
+    assert response.json()['detail'] == 'Open and accept the current Terms of Service and Privacy Policy to create an account.'
+
+
+@pytest.mark.parametrize('marketing', [True, False])
+def test_consent_is_stored_on_the_account_created_by_verification(setup, marketing):
+    client, repo = setup
+    attempt = begin(client)
+    body = {'flow_id': attempt['flow_id'], 'attempt_id': attempt['attempt_id'], 'session_token': token_urlsafe(32),
+            'email': uuid4().hex + '@example.test', 'password': PASSWORD,
+            'legal': {**LEGAL, 'marketing_emails': marketing}}
+    pending = client.post(BASE + '/auth/complete', json=body)
+    assert pending.status_code == 200 and repo.accounts.count_documents({}) == 0
+    changed = {**body, 'legal': {**LEGAL, 'marketing_emails': not marketing}}
+    assert client.post(BASE + '/auth/complete', json=changed).status_code == 409
+    proof = {key: body[key] for key in ('flow_id', 'attempt_id', 'session_token')}
+    proof.update(challenge_id=pending.json()['challenge_id'], code=repo.mailer.messages[-1][1])
+    verified = client.post(BASE + '/auth/verify-email', json=proof)
+    assert verified.status_code == 200 and verified.json()['legal_acceptance_required'] is False
+    account = repo.accounts.find_one({'id': verified.json()['id']})
+    assert account['marketing_emails'] is marketing
+    assert (account['legal']['terms_version'], account['legal']['privacy_version']) == (TERMS_VERSION, PRIVACY_VERSION)
+    assert account['legal']['accepted_at'] <= account['email_verified_at']
+    headers = {'Authorization': 'Bearer ' + body['session_token']}
+    assert client.get(BASE + '/privacy', headers=headers).json()['marketing_emails'] is marketing
+    login, _ = complete(client, begin(client, 'login'), email=body['email'], legal={**LEGAL, 'marketing_emails': not marketing})
+    assert login.status_code == 200
+    assert repo.accounts.find_one({'id': account['id']})['legal'] == account['legal']
+    assert repo.accounts.find_one({'id': account['id']})['marketing_emails'] is marketing
+
+
+def test_legacy_account_signs_in_then_accepts_the_current_documents(setup):
+    client, repo = setup
+    account, headers, body, _ = register(client)
+    repo.accounts.update_one({'id': account['id']}, {'$unset': {'legal': '', 'marketing_emails': ''}})
+    assert client.get(BASE + '/auth/session', headers=headers).json()['legal_acceptance_required'] is True
+    login, _ = complete(client, begin(client, 'login'), email=body['email'])
+    assert login.status_code == 200 and login.json()['legal_acceptance_required'] is True
+    current = {key: LEGAL[key] for key in ('terms_version', 'privacy_version')}
+    accepted = client.post(BASE + '/legal/acceptance', headers=headers, json=current)
+    assert accepted.status_code == 200, accepted.text
+    assert client.post(BASE + '/legal/acceptance', headers=headers, json=current).json()['accepted_at'][:19] == accepted.json()['accepted_at'][:19]
+    assert client.get(BASE + '/auth/session', headers=headers).json()['legal_acceptance_required'] is False

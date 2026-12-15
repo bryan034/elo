@@ -8,6 +8,7 @@ import { Icon } from '@/components/ui/icon';
 import { DevTools } from '@/features/dev/dev-tools';
 import { useGoalActivity, type GoalActivity } from '@/features/career/goal-activity';
 import { useProfile } from '@/features/profile/profile-provider';
+import { LegalLinks } from '@/features/legal/legal-links';
 import { statuses, studyYearLabel } from '@/features/profile/types';
 import { MoreSheet } from './more-sheet';
 import { PipChats } from './pip-chats';
@@ -64,7 +65,6 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
  const [moreOpen, setMoreOpen] = useState(false);
  const moreButton = useRef<HTMLButtonElement>(null);
  const bar = useRef<HTMLDivElement>(null);
- const titleShown = useBarTitle(bar, pathname);
  useEffect(() => setMoreOpen(false), [pathname]);
  const closeMore = () => { moreButton.current?.focus(); setMoreOpen(false); };
  const isActive = (href: string) => matches(pathname, href);
@@ -77,7 +77,9 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
  };
  const { profile, account, mode, token, signOut, loading, configError, loadError, sessionChecking, sessionError } = useProfile();
  const locked = Boolean(sessionChecking || sessionError);
- const goalActivity = useGoalActivity(account?.id, locked ? null : token, pathname);
+ const gated = !!account?.legal_acceptance_required;
+ const titleShown = useBarTitle(bar, gated ? '' : pathname);
+ const goalActivity = useGoalActivity(account?.id, locked || gated ? null : token, pathname);
  const chatRoute = pathname.startsWith('/career-goal/chat') || pathname.startsWith('/career-goal/discovery');
  const status = statuses.find(s => s.id === profile?.occupational_status)?.label;
  const year = profile?.current_study_year && profile.school_category ? studyYearLabel(profile.school_category, profile.current_study_year) : null;
@@ -89,6 +91,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
    <div><strong>{account?.name || 'Your workspace'}</strong><div className="small">{detail}</div></div>
   </WorkspaceLink>
   <button type="button" className="btn ghost sm" onClick={signOut}>Sign out</button></>;
+ if (gated) return <>{children}</>;
  return <div className="app">
   <a href="#main-content" className="skip-link">Skip to content</a>
   <div ref={bar} className="workspace-topbar" hidden={locked} data-title={titleShown ? 'shown' : 'hidden'}>
@@ -101,6 +104,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
    <nav className="nav" aria-label="Main navigation"><NavLinks pathname={pathname} items={nav} activity={goalActivity}/></nav>
    <nav className="nav nav-more" aria-label="More"><NavLinks pathname={pathname} items={more}/><PipChats/></nav>
    <div className="side-bottom">{settingsLink}
+    <LegalLinks/>
     {profileRow}</div>
   </aside>
   <main id="main-content" tabIndex={-1}>{process.env.NEXT_PUBLIC_ELO_PRODUCTION !== '1' && <DevTools/>}{children}</main>
@@ -111,6 +115,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   {moreOpen && !locked && <MoreSheet onClose={closeMore}>
    <nav className="nav workspace-more-nav" aria-label="More pages"><NavLinks pathname={pathname} items={overflow}/><PipChats onOpen={closeMore}/></nav>
    {settingsLink}
+   <LegalLinks/>
    <div className="workspace-more-account">{profileRow}</div>
   </MoreSheet>}
  </div>;
