@@ -1,8 +1,8 @@
 import { expectActiveCv, openCvUploadPanel } from '../fixtures/cv-ui';
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 import { createLocalAccount } from './account-helpers';
+import { submitCvUpload } from './cv-upload';
 
 const lastSchool = { institution: { kind: 'custom', name: 'Synthetic Polytechnic', country_code: 'SG' }, course: 'Synthetic computing diploma' };
 const cases = [
@@ -28,11 +28,8 @@ for (const scenario of cases) {
     await page.goto('/cv');await openCvUploadPanel(page);
     expect(await (await account.get('/api/v1/profile')).json()).toEqual(background);
 
-    await delay(30_100);
     await page.getByLabel('CV document', { exact: true }).setInputFiles(path.join(process.cwd(), 'tests/fixtures/synthetic-cv.docx'));
-    const upload = page.waitForResponse(response => response.url().endsWith('/api/v1/cv/uploads') && response.request().method() === 'POST');
-    await page.getByRole('button', { name: 'Analyse CV', exact: true }).click();
-    expect((await upload).status()).toBe(202);
+    expect((await submitCvUpload(page)).status()).toBe(202);
     let cvId = '';
     await expect.poll(async () => {
       const result = await (await account.get('/api/v1/cv')).json();
