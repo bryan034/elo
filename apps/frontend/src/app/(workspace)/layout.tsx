@@ -6,6 +6,7 @@ import { JobApplicationCheck } from '@/features/jobs/application-check';
 import { PremiumDialog } from '@/components/ui/premium-dialog';
 import { featureFlags } from '@/lib/feature-flags';
 import { TourProvider } from '@/features/tour/tour-provider';
+import { AnalyticsLoader } from '@/features/analytics/analytics-loader';
 export default function WorkspaceLayout({ children }: { children: ReactNode }) {
- return <WorkspaceShell><WorkspaceGuard inShell><TourProvider><WorkspacePip/>{children}{featureFlags.jobs && <JobApplicationCheck/>}<PremiumDialog/></TourProvider></WorkspaceGuard></WorkspaceShell>;
+ return <WorkspaceShell><WorkspaceGuard inShell><TourProvider><AnalyticsLoader/><WorkspacePip/>{children}{featureFlags.jobs && <JobApplicationCheck/>}<PremiumDialog/></TourProvider></WorkspaceGuard></WorkspaceShell>;
 }
