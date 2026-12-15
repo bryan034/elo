@@ -14,6 +14,7 @@ from app.core.security import now
 from app.main import create_app
 from app.repositories.accounts import AccountRepository
 from app.repositories.profile import ProfileRepository
+from app.domain.legal import PRIVACY_VERSION, TERMS_VERSION
 
 pytestmark = pytest.mark.skipif(not os.getenv('MONGODB_TEST_URI'), reason='Requires disposable real MongoDB')
 BASE = '/api/v1/profile'
@@ -48,7 +49,8 @@ def register(client, database):
     assert client.post(BASE + '/auth/attempts', json={**attempt, 'generation': 1, 'intent': 'register'}).status_code == 200
     token = token_urlsafe(32)
     pending = client.post(BASE + '/auth/complete', json={**attempt, 'session_token': token,
-        'email': uuid4().hex + '@example.test', 'password': 'Synthetic passphrase 2026!'})
+        'email': uuid4().hex + '@example.test', 'password': 'Synthetic passphrase 2026!', 'legal': {
+        'terms_version': TERMS_VERSION, 'privacy_version': PRIVACY_VERSION, 'marketing_emails': False}})
     verified = client.post(BASE + '/auth/verify-email', json={**attempt, 'session_token': token,
         'challenge_id': pending.json()['challenge_id'], 'code': client.app.state.accounts.mailer.code})
     assert verified.status_code == 200, verified.text
