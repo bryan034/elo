@@ -14,18 +14,13 @@ export function LegalConsent({ value, onChange, marketing, disabled }: {
 }) {
  const id = useId();
  const [reading, setReading] = useState<LegalDocumentId | null>(null);
- const [opened, setOpened] = useState<Consent>(NO_CONSENT);
  const link = (doc: LegalDocumentId) => <button type="button" className="legal-link" aria-haspopup="dialog"
   onClick={event => { event.currentTarget.focus(); setReading(doc); }}>{legalDocuments[doc].title} <span aria-hidden="true">↗</span></button>;
  const row = (doc: LegalDocumentId, text: ReactNode) => {
-  const locked = !opened[doc] && !value[doc];
-  return <label className={`legal-row required${locked ? ' locked' : ''}${value[doc] ? ' done' : ''}`}>
-   <input type="checkbox" checked={value[doc]} disabled={disabled || locked} onChange={event => onChange({ ...value, [doc]: event.target.checked })}
-    aria-labelledby={`${id}-${doc}`} aria-describedby={locked ? `${id}-${doc}-hint` : undefined}/>
-   <span>
-    <span id={`${id}-${doc}`} className="legal-row-text">{text}</span>
-    {locked && <span id={`${id}-${doc}-hint`} className="legal-row-hint">Open the {legalDocuments[doc].title} to tick this box.</span>}
-   </span>
+  return <label className={`legal-row required${value[doc] ? ' done' : ''}`}>
+   <input type="checkbox" checked={value[doc]} disabled={disabled} onChange={event => onChange({ ...value, [doc]: event.target.checked })}
+    aria-labelledby={`${id}-${doc}`}/>
+   <span id={`${id}-${doc}`} className="legal-row-text">{text}</span>
   </label>;
  };
  return <div className="legal-consent">
@@ -35,6 +30,6 @@ export function LegalConsent({ value, onChange, marketing, disabled }: {
    <input type="checkbox" checked={marketing.checked} disabled={disabled} onChange={event => marketing.onChange(event.target.checked)}/>
    <span>Email me elo news and offers <span className="legal-optional">(optional)</span></span>
   </label>}
-  {reading && <LegalDialog doc={reading} onClose={() => { setOpened(current => ({ ...current, [reading]: true })); setReading(null); }}/>}
+  {reading && <LegalDialog doc={reading} onClose={() => setReading(null)}/>}
  </div>;
 }
