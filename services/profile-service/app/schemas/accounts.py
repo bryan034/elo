@@ -42,7 +42,7 @@ class Complete(Attempt):
     password: str | None = Field(None, min_length=8, max_length=128)
     credential: str | None = Field(None, max_length=12000)
     linkedin: LinkedInCallback | None = None
-    legal: SignupConsent | None = Field(None, description='Required with the current versions when the attempt intent is register; ignored for login.')
+    legal: SignupConsent | None = Field(None, description='Required with the current versions when a register attempt uses email and password; optional for Google and LinkedIn, which accept the documents after sign-in. Ignored for login.')
 
     @field_validator('email')
     @classmethod

@@ -4,6 +4,7 @@ import { SecurityNonceProvider } from '@/components/security-nonce';
 import '../styles/globals.css';
 import '../styles/career-briefing.css';
 import '../styles/elo-theme.css';
+import '../styles/access.css';
 import '../styles/pip-chat.css';
 import '../styles/processing.css';
 import { ProfileProvider } from '@/features/profile/profile-provider';

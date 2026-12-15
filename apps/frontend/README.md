@@ -32,7 +32,7 @@ the Inter OFL licence; no runtime font request is needed. The browser tab icon u
 | `/calendar` | Day, week and month views, connected busy times and incremental session downloads |
 | `/settings` | Plan card (Free: upgrade, monthly usage and Buy a week; Premium: next bill and Manage billing), calendar connections, browser theme, Privacy and email switches (usage analytics, news and offers) and a **Give me a tour** replay of [Pip's tour](#pips-tour), accessible from Profile |
 | `/career`, `/reviews` | Matching placeholders for existing reserved routes |
-| `/login`, `/register` | P09–P16 account screens: email/password, optional Google and email-code verification. Registration needs the [beta terms and privacy consent](#terms-and-privacy-consent) |
+| `/login`, `/register` | P09–P16 account screens: email/password, optional Google and email-code verification. Email registration needs the [beta terms and privacy consent](#terms-and-privacy-consent); Google and LinkedIn ask for it after sign-in |
 | `/privacy`, `/terms` | Public beta Privacy Policy and Terms of Service, readable signed out |
 
 Draft names, scores, achievements, applications, contacts and events are replaced
@@ -59,7 +59,7 @@ A walkthrough of up to seven steps covering Career Goal, Skills Profile, Evaluat
 
 ## Terms and privacy consent
 
-Document text lives in `src/features/legal/documents.ts`; the accepted version strings come from Profile's `auth-config`. On `/register` each required box stays locked until its document has been opened in the in-page dialog, and the news and offers box is optional and unticked. When a session reports `legal_acceptance_required`, the workspace and setup are replaced by a screen that records acceptance through `POST /legal/acceptance`.
+Document text lives in `src/features/legal/documents.ts`; the accepted version strings come from Profile's `auth-config`. On `/register` each required box stays locked until its document has been opened in the in-page dialog, and the news and offers box is optional and unticked. Google and LinkedIn sign-up send no consent; the new account lands on the acceptance screen. When a session reports `legal_acceptance_required`, the workspace and setup are replaced by a screen that records acceptance through `POST /legal/acceptance`.
 
 ## Usage analytics
 

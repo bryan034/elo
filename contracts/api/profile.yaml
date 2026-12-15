@@ -3221,7 +3221,7 @@
                 "type": "null"
               }
             ],
-            "description": "Required with the current versions when the attempt intent is register; ignored for login."
+            "description": "Required with the current versions when a register attempt uses email and password; optional for Google and LinkedIn, which accept the documents after sign-in. Ignored for login."
           }
         },
         "additionalProperties": false,

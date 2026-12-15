@@ -43,7 +43,7 @@ function tick(title: string, box: RegExp) {
 test('changed terms replace the workspace until both documents are opened and accepted', async () => {
   session.gated = true; acceptLegal.mockResolvedValue({});
   render(<WorkspaceGuard><p>Preview content</p></WorkspaceGuard>);
-  expect(screen.getByRole('heading', { name: 'We’ve updated our terms.' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Agree to our terms.' })).toBeInTheDocument();
   expect(screen.queryByText('Preview content')).not.toBeInTheDocument();
   expect(screen.getAllByRole('checkbox')).toHaveLength(2);
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };

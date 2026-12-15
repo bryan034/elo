@@ -10,18 +10,19 @@ import { LegalConsent, NO_CONSENT } from '@/features/legal/legal-consent';
 import { ApiError, profileApi } from '@/lib/api/profile';
 import { authorizeLinkedIn } from '@/lib/auth/linkedin-sign-in';
 import { GoogleSignIn } from '@/lib/auth/google-sign-in';
+import { LinkedInIcon } from './provider-icons';
 import type { LegalChoice } from '@/lib/api/legal';
 import { errorText } from '@/lib/errors';
 import { meetsPasswordRules, PasswordRules } from './password-rules';
 type Provider = 'Google' | 'LinkedIn';
 let pendingEmail: { email: string; provider?: Provider; destination: string; expires: number } | null = null;
-export function AccessFrame({ children, entry = false }: { children: ReactNode; entry?: boolean }) {
+export function AccessFrame({ children, entry = false, cardClass = '' }: { children: ReactNode; entry?: boolean; cardClass?: string }) {
  return <div className={`access-page${entry ? ' access-entry' : ''}`}>
   <a href="#access-content" className="skip-link">Skip to content</a>
   <header className="access-header"><Link href="/" className="brand" aria-label="Elo home"><BrandLogo/></Link><HeaderAction/></header>
   <main id="access-content" className="access-main" tabIndex={-1}>
    <section className="access-intro"><h1>A clearer path<br/>to your next<br/>career move.</h1><p>Bring your experience and ambitions together. Find a direction that feels like you.</p>{entry && <div className="entry-content">{children}</div>}</section>
-   {entry ? <div className="access-welcome"><JourneyVisual/><WavingPip className="access-welcome-pip"/><p className="access-welcome-bubble"><strong>Hi, I’m Pip!</strong>Ready to find your next move?</p></div> : <section className="access-card card">{children}</section>}
+   {entry ? <div className="access-welcome"><JourneyVisual/><WavingPip className="access-welcome-pip"/><p className="access-welcome-bubble"><strong>Hi, I’m Pip!</strong>Ready to find your next move?</p></div> : <section className={`access-card card${cardClass}`}>{children}</section>}
   </main>
  </div>;
 }
@@ -109,25 +110,24 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
  }, [intent, name, email, password, completeAccess, beginLinkedIn, beginAccess, cancelAccess, router]);
  function submit(event: FormEvent) { event.preventDefault(); void finish(); }
  if (account && !loadError) return null;
- return <AccessFrame>{intent === 'login' && <WavingPip className="access-card-pip"/>}<p className="k">{verification ? 'Check your inbox' : intent === 'register' ? 'Your first step' : 'Welcome back'}</p><h2>{verification ? 'Verify your email.' : intent === 'register' ? 'Create your account.' : 'Good to see you again.'}</h2><p className="muted">{verification ? 'One small step to make this account yours.' : intent === 'register' ? 'A fresh start for your next career move.' : 'Your next chapter is right where you left it.'}</p><AccessStatus/>
+ const nameField = <div className="access-field"><label htmlFor="account-name">Display name <span className="access-optional">(optional)</span></label><input id="account-name" autoComplete="nickname" maxLength={80} value={name} onChange={e => setName(e.target.value)} disabled={busy}/></div>;
+ const emailField = <div className="access-field"><label htmlFor="account-email">Email address</label><input id="account-email" type="email" autoComplete="email" maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} required disabled={busy}/></div>;
+ return <AccessFrame cardClass={intent === 'register' ? ' access-register' : ''}>{intent === 'login' && <WavingPip className="access-card-pip"/>}{(verification || intent === 'login') && <p className="k">{verification ? 'Check your inbox' : 'Welcome back'}</p>}<h2>{verification ? 'Verify your email.' : intent === 'register' ? 'Create your account.' : 'Good to see you again.'}</h2><p className="muted">{verification ? 'One small step to make this account yours.' : intent === 'register' ? 'A fresh start for your next career move.' : 'Your next chapter is right where you left it.'}</p><AccessStatus/>
  {account ? <><p role="status">{loadError}</p><button className="btn ghost" onClick={reload}>Retry profile</button><button className="btn ghost" onClick={signOut}>Sign out</button></> : verification ? <VerificationForm/> : loading || !mode ? <p role="status">Checking account access…</p> : !configError && <>
  {process.env.NEXT_PUBLIC_ELO_PRODUCTION !== '1' && mode === 'local_test' && <p className="access-note">Development mode · use a test email and password. Verification messages appear in your local test inbox.</p>}
  {!nonce && !error && <p role="status">Preparing secure access…</p>}
  {newHere && <p className="access-new" role="status"><strong>You’re new here.</strong> {newHere !== 'email' ? `Choose Continue with ${newHere} again to create an account.` : 'No account uses this email yet. Choose a password to create one.'}</p>}
  <form onSubmit={submit} className="access-form">
- {intent === 'register' && <><label htmlFor="account-name">Display name (optional)</label><input id="account-name" autoComplete="nickname" maxLength={80} value={name} onChange={e => setName(e.target.value)} disabled={busy}/></>}
  {process.env.NEXT_PUBLIC_ELO_PRODUCTION !== '1' && mode === 'local_test' && intent === 'login' && accounts.length > 0 && <><label htmlFor="local-account">Choose your development account (optional)</label><select id="local-account" value="" disabled={busy} onChange={e => { const choice=accounts.find(a=>a.id===e.target.value); if(choice) setEmail(choice.email); }}><option value="">Prefill an email</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.name} · {a.email}</option>)}</select></>}
- <label htmlFor="account-email">Email address</label><input id="account-email" type="email" autoComplete="email" maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} required disabled={busy}/>
- <label htmlFor="account-password">Password</label><input ref={passwordInput} id="account-password" type="password" autoComplete={intent === 'register' ? 'new-password' : 'current-password'} minLength={8} maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} required disabled={busy}/>
- {intent === 'register' && <><p className="small">We’ll email you a verification code. Your password needs:</p><PasswordRules password={password}/><LegalConsent value={consent} onChange={setConsent} marketing={{ checked: marketing, onChange: setMarketing }} disabled={busy}/></>}
+ {intent === 'register' ? <div className="access-pair">{nameField}{emailField}</div> : emailField}
+ <div className="access-field"><label htmlFor="account-password">Password</label><input ref={passwordInput} id="account-password" type="password" autoComplete={intent === 'register' ? 'new-password' : 'current-password'} minLength={8} maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} required disabled={busy}/>{intent === 'register' && <PasswordRules password={password}/>}</div>
+ {intent === 'register' && <><LegalConsent value={consent} onChange={setConsent} marketing={{ checked: marketing, onChange: setMarketing }} disabled={busy}/></>}
  {error && <div role="alert"><p className="error">{error}</p>{accountExists && <Link className="text-link small" href="/login" onClick={() => { pendingEmail = { email, destination: '/login', expires: Date.now() + 60_000 }; cancelAccess(); }}>Sign in instead</Link>}{!nonce && <button type="button" className="btn ghost sm" onClick={() => setRevision(n => n + 1)}>Try again</button>}</div>}
  <button className="btn pri" disabled={busy || !nonce || !email || password.length < 8 || (intent === 'register' && (!meetsPasswordRules(password) || !consented))}>{busy ? 'Please wait…' : intent === 'register' ? 'Create account' : 'Sign in'}</button></form>
  {(googleEnabled || linkedinEnabled) && nonce && <div className="access-providers">
-  {intent === 'register' && !consented ? <p className="small">Accept both documents above to continue with {[googleEnabled && 'Google', linkedinEnabled && 'LinkedIn'].filter(Boolean).join(' or ')}.</p> : <>
-   <p className="small">Or continue with</p>
-   {googleEnabled && <GoogleSignIn key={nonce} nonce={nonce} onCredential={credential => { void finish('Google', credential); }}/>}
-   {linkedinEnabled && <button type="button" className="btn ghost" disabled={busy} onClick={() => void finish('LinkedIn')}>Continue with LinkedIn</button>}
-  </>}
+  <p className="access-or"><span>or continue with</span></p>
+  {googleEnabled && <GoogleSignIn key={nonce} nonce={nonce} onCredential={credential => { void finish('Google', credential); }}/>}
+  {linkedinEnabled && <button type="button" className="btn access-linkedin" disabled={busy} onClick={() => void finish('LinkedIn')}><LinkedInIcon/>Continue with LinkedIn</button>}
  </div>}
  {waiting && <button type="button" className="text-link" onClick={() => popup.current?.abort()}>Cancel LinkedIn sign-in</button>}
  {intent === 'login' && <Link className="text-link small" href="/forgot-password">Forgot password?</Link>}
