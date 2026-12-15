@@ -27,8 +27,21 @@ it('saves only the switch that changed',async()=>{
  expect(save).toHaveBeenLastCalledWith('synthetic',{marketing_emails:true});
  const analytics=screen.getByRole('switch',{name:'Share usage analytics'});
  fireEvent.click(analytics);
+ expect(save).toHaveBeenCalledTimes(1);
+ fireEvent.click(screen.getByRole('button',{name:'Turn off'}));
  await waitFor(()=>expect(analytics).not.toBeChecked());
  expect(save).toHaveBeenLastCalledWith('synthetic',{analytics_enabled:false});
+});
+it('asks before turning a switch off and leaves it on when kept',async()=>{
+ read.mockResolvedValue(saved(true,true));
+ render(<AnalyticsSetting/>);
+ const marketing=await screen.findByRole('switch',{name:'Email me elo news and offers'});
+ fireEvent.click(marketing);
+ expect(screen.getByRole('alertdialog',{name:'Stop elo news and offers?'})).toBeVisible();
+ fireEvent.click(screen.getByRole('button',{name:'Keep on'}));
+ await waitFor(()=>expect(screen.queryByRole('alertdialog')).toBeNull());
+ expect(save).not.toHaveBeenCalled();
+ expect(marketing).toBeChecked();
 });
 it('keeps the old choice when saving fails',async()=>{
  read.mockResolvedValue(saved(true,false));
@@ -36,6 +49,7 @@ it('keeps the old choice when saving fails',async()=>{
  render(<AnalyticsSetting/>);
  const box=await screen.findByRole('switch',{name:'Share usage analytics'});
  fireEvent.click(box);
+ fireEvent.click(screen.getByRole('button',{name:'Turn off'}));
  expect(await screen.findByRole('alert')).toHaveTextContent('responding');
  expect(box).toBeChecked();
 });

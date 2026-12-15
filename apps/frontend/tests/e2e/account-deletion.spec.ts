@@ -31,7 +31,7 @@ test('deletes the account from Settings, then thanks them and takes feedback', a
 
   await page.goto('/settings');
   await page.getByRole('button', { name: 'Delete account' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Delete your account?' });
+  const dialog = page.getByRole('alertdialog', { name: 'Delete your account?' });
   await dialog.getByLabel(/to confirm/).fill('DELETE');
   await dialog.getByRole('button', { name: 'Delete forever' }).click();
 

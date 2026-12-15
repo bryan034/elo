@@ -49,6 +49,15 @@ it('replays Pip’s tour from settings',()=>{
  fireEvent.click(screen.getByRole('button',{name:'Give me a tour'}));
  expect(startTour).toHaveBeenCalledExactlyOnceWith('settings');
 });
+it('ends Settings with the legal links in new tabs',()=>{
+ render(<SettingsPage/>);
+ for(const [name,href] of [['Privacy Policy','/privacy'],['Terms of Service','/terms']]){
+  const link=screen.getByRole('link',{name});
+  expect(link).toHaveAttribute('href',href);
+  expect(link).toHaveAttribute('target','_blank');
+ }
+ expect(screen.getByRole('link',{name:'Contact'})).toHaveAttribute('href','mailto:elosupportsg@gmail.com');
+});
 it('keeps roadmap settings hidden while that page is not enabled',()=>{
  render(<SettingsPage/>);
  expect(screen.queryByRole('link',{name:/Roadmap/})).toBeNull();

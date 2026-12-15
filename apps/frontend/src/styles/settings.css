@@ -15,21 +15,6 @@
 .delete-account{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;padding:18px 22px}
 .delete-account .settings-card-copy{flex:1;min-width:200px}
 .delete-account .delete-account-open{color:var(--build-ink);border-color:color-mix(in srgb,var(--build-ink) 40%,transparent)}
-.delete-account-dialog{max-width:440px;padding:32px 32px 24px}
-.delete-account-dialog h2{margin:0 0 6px;font-size:26px;letter-spacing:-.045em}
-.delete-account-dialog ul{margin:0 0 14px;padding:14px 16px;list-style:none;display:grid;gap:8px;background:var(--white);border:1px solid var(--line);border-radius:14px;color:var(--slate);font-size:14px;line-height:1.5}
-.delete-account-dialog li{display:flex;align-items:center;gap:10px}
-.delete-account-dialog li::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--slate);opacity:.5}
-.delete-account-dialog p{margin:0 0 14px;font-size:14px;line-height:1.6}
-.delete-account-dialog .premium-dialog-sub{margin-bottom:14px}
-.delete-account-dialog label{display:grid;gap:8px;font-size:14px}
-.delete-account-dialog input{width:100%;box-sizing:border-box;border:1px solid var(--field-line);border-radius:12px;background:var(--white);color:var(--ink);padding:12px;font:inherit;font-size:16px}
-.delete-account-dialog .delete-account-warning{padding:14px 16px;border-radius:12px;background:var(--ink);color:var(--white)}
-.delete-account-dialog .delete-account-error{padding:10px 12px;border-radius:12px;background:var(--build-bg);color:var(--build-ink)}
-.delete-account-dialog .premium-dialog-actions{flex-direction:column-reverse;align-items:stretch;gap:10px;margin-top:22px}
-.delete-account-dialog .premium-dialog-actions>button{justify-content:center;min-height:48px;margin:0}
-.delete-account-confirm{border:1px solid var(--build-ink);border-radius:999px;padding:12px 20px;background:transparent;color:var(--build-ink);font:inherit;font-size:15px;font-weight:500;cursor:pointer}
-.delete-account-confirm:disabled{cursor:not-allowed;opacity:.4;border-color:var(--line)}
 .theme-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;min-width:0;margin:0;padding:0;border:0}
 .theme-option{position:relative;display:grid;align-content:start;gap:4px;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--white);cursor:pointer;transition:border-color .15s,box-shadow .15s}
 .theme-option:hover{border-color:var(--field-line)}

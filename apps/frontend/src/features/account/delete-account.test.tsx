@@ -35,6 +35,13 @@ it('deletes only after DELETE is typed, and offers a retry when it fails', async
  await vi.waitFor(() => expect(session.forgetDeletedAccount).toHaveBeenCalledExactlyOnceWith('receipt'));
 });
 
+it('keeps the account when the person backs out', () => {
+ openDialog();
+ fireEvent.click(screen.getByRole('button', { name: 'Keep my account' }));
+ expect(screen.queryByRole('alertdialog')).toBeNull();
+ expect(api.deleteAccount).not.toHaveBeenCalled();
+});
+
 it('warns Premium accounts what they lose', () => {
  session.account = { account_type: 'premium' };
  openDialog();
