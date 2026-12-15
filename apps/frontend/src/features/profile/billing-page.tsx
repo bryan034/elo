@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { PremiumPlans } from '@/components/ui/premium-plans';
-import { WaitlistLink } from '@/components/ui/waitlist-link';
+import { openPremium } from '@/lib/api/premium';
 import {
   billingDate, billingRedirect, billingStatus, changeCancellation, formatPrice, type BillingAction, type BillingView,
 } from '@/lib/api/billing';
@@ -158,7 +158,7 @@ function AccountBilling({ token, checkout }: { token: string; checkout: Checkout
             {upgradable && <button type="button" className="profile-plan-action" disabled={opening !== null} onClick={() => void openStripe('checkout')}>
               {opening === 'checkout' ? 'Opening Stripe…' : 'Continue to Stripe Checkout'}
             </button>}
-            {joinable && <WaitlistLink token={token} className="profile-plan-action">Join the waitlist<span aria-hidden="true">↗</span></WaitlistLink>}
+            {joinable && <button type="button" className="profile-plan-action" onClick={() => openPremium('plan')}>Upgrade to Premium<span aria-hidden="true">→</span></button>}
             {subscription && ends && <button type="button" className="profile-plan-action" disabled={changing} onClick={() => void setCancellation('resume')}>
               {changing ? 'Resuming…' : 'Resume plan'}
             </button>}
@@ -202,7 +202,7 @@ function AccountBilling({ token, checkout }: { token: string; checkout: Checkout
       </section>
       {(upgradable || joinable) && <section className="billing-offer" aria-labelledby="billing-offer-title">
         <h2 id="billing-offer-title">Plan your career <em>without the waiting.</em></h2>
-        <p className="billing-offer-sub">{waitlist ? 'Premium is opening soon. Join the waitlist to get a Premium account.' : 'Change direction whenever you need to.'}</p>
+        <p className="billing-offer-sub">Change direction whenever you need to.</p>
         <PremiumPlans />
         {!waitlist && <p className="small">Review the price and billing interval in Stripe Checkout.</p>}
       </section>}

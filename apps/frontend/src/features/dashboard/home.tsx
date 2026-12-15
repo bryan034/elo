@@ -41,12 +41,12 @@ function Unavailable({ message, retry, label }: { message: string; retry: () => 
  return <div className="ws-error" role="alert"><p>{message}</p><button type="button" className="ws-mini" onClick={retry}>Retry {label}</button></div>;
 }
 
-type Step = { label: string; when: string; title: string; chips: string[]; go: string; href: string; after: string };
+type Step = { when: string; title: string; chips: string[]; go: string; href: string; after: string };
 
 function SetupPath({ states }: { states: StopState[] }) {
  const done = states.filter(state => state === 'done').length;
  return <div className="ws-hero-path">
-  <div className="ws-tl-top"><span><b>Setting up</b></span>{!states.includes('unavailable') && <span>{done} of {stops.length} steps done</span>}</div>
+  <div className="ws-tl-top is-end">{!states.includes('unavailable') && <span>{done} of {stops.length} steps done</span>}</div>
   <div className="ws-journey">
    <svg className="ws-journey-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
     {stops.slice(1).map((stop, index) => { const from = stops[index], walked = states[index] === 'done' && (states[index + 1] === 'done' || states[index + 1] === 'next');
@@ -109,7 +109,7 @@ function RoadmapTimeline({ planner, today, sessions, lockedWeek }: { planner: No
 
 function NextStep({ step }: { step: Step }) {
  return <div className="ws-hero-next" data-tour="home-next"><div className="ws-next">
-  <div className="ws-next-top"><span>{step.label}</span><span className="when">{step.when}</span></div>
+  <div className="ws-next-top"><span className="when">{step.when}</span></div>
   <h2>{step.title}</h2>
   {step.chips.length > 0 && <div className="ws-chips">{step.chips.map(chip => <span key={chip} className="ws-chip sm">{chip}</span>)}</div>}
   <div className="ws-actions"><Link className="ws-btn primary" href={step.href}>{step.go}</Link></div>
@@ -345,7 +345,7 @@ export function HomeDashboard() {
 
  const open = states.indexOf('next');
  const step: Step | null = (() => {
-  const base = { label: 'Finish setting up', when: `Step ${open + 1} of ${stops.length}`, chips: [] as string[], after: 'Once your roadmap is accepted, your daily tasks will appear here.' };
+  const base = { when: `Step ${open + 1} of ${stops.length}`, chips: [] as string[], after: 'Once your roadmap is accepted, your daily tasks will appear here.' };
   if (open === 0) return { ...base, title: 'Tell Pip about your background', go: 'Add your background', href: '/profile' };
   if (open === 1) return { ...base, title: 'Choose the role you are aiming for', go: 'Set Career Goal', href: '/career-goal' };
   if (open === 2) return { ...base, title: reviewNeeded ? 'Finish your CV review so Pip understands what you did' : 'Add your CV so Pip can see your skills', go: reviewNeeded ? 'Continue CV review' : 'Build Skills Profile', href: '/cv' };

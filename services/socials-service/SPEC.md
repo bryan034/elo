@@ -2,8 +2,9 @@
 
 ## Pilot setup
 
-Place the Profile account IDs of pilot operators in
-`SOCIALS_OPERATOR_ACCOUNT_IDS` in the central Docker configuration. Each
+The service reads pilot operators' Profile account IDs from
+`SOCIALS_OPERATOR_ACCOUNT_IDS`. The Docker configuration does not set it, so
+operator actions are unavailable in the Docker stack. Each
 operator, expert, and member uses a verified Profile session and completes
 onboarding. Send API calls through the gateway under `/api/v1/socials`.
 
