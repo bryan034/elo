@@ -9,6 +9,7 @@ import httpx
 
 API = 'https://www.googleapis.com/calendar/v3'
 TOKEN = 'https://oauth2.googleapis.com/token'
+REVOKE = 'https://oauth2.googleapis.com/revoke'
 SCOPE = 'https://www.googleapis.com/auth/calendar.'
 
 
@@ -48,6 +49,11 @@ def moment(field, zone):
             return instant
         return instant.replace(tzinfo=ZoneInfo(field.get('timeZone') or zone))
     return datetime.fromisoformat(field['date']).replace(tzinfo=ZoneInfo(zone))
+
+
+async def revoke(client, refresh_token):
+    response = await client.post(REVOKE, data={'token': refresh_token})
+    response.raise_for_status()
 
 
 class GoogleCalendar:

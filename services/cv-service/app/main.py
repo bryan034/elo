@@ -6,8 +6,9 @@ from uuid import uuid4
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
-from elo_shared.dev_reset import dev_reset_enabled, reset_owner_data
-from app.api.v1.cv import authenticated
+from elo_shared.dev_reset import dev_reset_enabled
+from app.api.v1.cv import authenticated, bearer
+from app.core.auth import session_account_id
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pymongo import MongoClient
@@ -107,19 +108,19 @@ def create_app(repository=None, profile_client=None, extractor=None, settings=No
     @app.get('/health', include_in_schema=False)
     async def health(): return {'status': 'ok'}
 
+    @app.delete('/internal/v1/cv/account', status_code=204, include_in_schema=False)
+    async def delete_account(request: Request, credentials=Depends(bearer)):
+        owner = await session_account_id(request, credentials)
+        if getattr(request.app.state.repository, 'collection', None) is None:
+            raise HTTPException(503, 'This isn’t available right now. Please try again later.')
+        await run_in_threadpool(request.app.state.service.deletion.delete_account, owner)
+
     if dev_reset_enabled():
         @app.post('/api/v1/cv/dev/reset', include_in_schema=False)
         async def dev_reset(request: Request, account=Depends(authenticated)):
-            repository = request.app.state.repository
-            collection = getattr(repository, 'collection', None)
-            if collection is None: raise HTTPException(503, 'This isn’t available right now. Please try again later.')
-            def work():
-                identifiers = [str(row['_id']) for row in collection.find({'user_id': account['id']}, {'_id': 1})]
-                deleted = reset_owner_data(collection.database, account['id'], keep=('cv_upload_capacity',))
-                released = request.app.state.service.capacity.reset_deleted_owner(account['id'], identifiers)
-                if released: deleted['cv_upload_capacity'] = released
-                return deleted
-            return {'deleted': await run_in_threadpool(work)}
+            if getattr(request.app.state.repository, 'collection', None) is None:
+                raise HTTPException(503, 'This isn’t available right now. Please try again later.')
+            return {'deleted': await run_in_threadpool(request.app.state.service.deletion.delete_account, account['id'])}
 
         @app.post('/api/v1/cv/dev/sample', include_in_schema=False)
         async def dev_sample(request: Request, account=Depends(authenticated)):

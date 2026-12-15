@@ -150,3 +150,20 @@ def test_reset_is_absent_outside_development(reset_harness, monkeypatch):
     with TestClient(create_app(repository=app.state.repository, settings=app.state.settings,
                                start_worker=False)) as client:
         assert client.post('/api/v1/cv/dev/reset').status_code == 404
+
+
+def test_account_deletion_erases_uploads_and_leaves_no_capacity(reset_harness):
+    client, app, *_ = reset_harness
+    cv = upload(client).json()
+
+    assert client.delete('/internal/v1/cv/account').status_code == 204
+
+    assert client.get('/api/v1/cv').json()['cvs'] == []
+    assert not app.state.files.exists(cv['id'])
+    assert app.state.service.capacity.entry(cv['id']) is None
+
+
+def test_account_deletion_works_before_anything_was_ever_uploaded(reset_harness):
+    client, app, *_ = reset_harness
+
+    assert client.delete('/internal/v1/cv/account').status_code == 204

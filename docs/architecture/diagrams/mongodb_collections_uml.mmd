@@ -201,6 +201,16 @@ class purchase_interest["elo_profile.purchase_interest"] {
     +Integer quantity?
     +Date created_at
 }
+class deletion_feedback["elo_profile.deletion_feedback"] {
+    +String _id [deleted account id]
+    +String user_id
+    +String feedback?
+    +Integer account_age_days?
+    +Boolean premium
+    +Date deleted_at
+    +String token_hash?
+    +Date token_expires_at?
+}
 users "1" --> "0..*" purchase_interest : id matches account_id
 premium_invites "1" --> "0..*" users : id matches email
 users "1" --> "0..*" auth_sessions : id matches account_id

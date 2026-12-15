@@ -63,3 +63,9 @@ The Docker stack configures no operators, so these actions are unavailable there
 See the [pilot specification](SPEC.md) for operator payloads and booking rules
 and the [OpenAPI contract](../../contracts/api/socials.yaml) for schemas.
 Paid credits, in-person meetings, and CV sharing are planned.
+
+## Account deletion
+
+Private `DELETE /internal/v1/socials/account` erases the owner's listing, application,
+credits, connections, messages and reports. Other members' upcoming chats with a
+departed expert are cancelled and refunded, and the expert's name and link removed.

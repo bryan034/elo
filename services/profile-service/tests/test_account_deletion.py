@@ -1,0 +1,118 @@
+"""Deleting an account erases it everywhere and keeps only the departure record."""
+import os
+from datetime import timedelta
+from secrets import token_urlsafe
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+import requests
+from fastapi.testclient import TestClient
+from pymongo import MongoClient
+
+from app.core.security import now
+from app.main import create_app
+from app.repositories.accounts import AccountRepository
+from app.repositories.profile import ProfileRepository
+
+pytestmark = pytest.mark.skipif(not os.getenv('MONGODB_TEST_URI'), reason='Requires disposable real MongoDB')
+BASE = '/api/v1/profile'
+
+
+class Mailer:
+    def send_otp(self, email, code):
+        self.code = code
+
+
+@pytest.fixture
+def setup(monkeypatch):
+    monkeypatch.setenv('AUTH_MODE', 'local_test')
+    mongo = MongoClient(os.environ['MONGODB_TEST_URI'], serverSelectionTimeoutMS=5000)
+    database = mongo['elo_deletion_test_' + uuid4().hex]
+    purges, refusing = [], set()
+
+    def delete(_session, url, **kwargs):
+        purges.append(url)
+        return SimpleNamespace(status_code=503 if any(name in url for name in refusing) else 204)
+
+    monkeypatch.setattr(requests.Session, 'delete', delete)
+    accounts = AccountRepository(database, Mailer())
+    with TestClient(create_app(ProfileRepository(database), accounts)) as client:
+        yield client, database, purges, refusing
+    mongo.drop_database(database.name)
+    mongo.close()
+
+
+def register(client, database):
+    attempt = {'flow_id': token_urlsafe(32), 'attempt_id': token_urlsafe(32)}
+    assert client.post(BASE + '/auth/attempts', json={**attempt, 'generation': 1, 'intent': 'register'}).status_code == 200
+    token = token_urlsafe(32)
+    pending = client.post(BASE + '/auth/complete', json={**attempt, 'session_token': token,
+        'email': uuid4().hex + '@example.test', 'password': 'Synthetic passphrase 2026!'})
+    verified = client.post(BASE + '/auth/verify-email', json={**attempt, 'session_token': token,
+        'challenge_id': pending.json()['challenge_id'], 'code': client.app.state.accounts.mailer.code})
+    assert verified.status_code == 200, verified.text
+    database.accounts.update_one({'id': verified.json()['id']}, {'$set': {'created_at': now() - timedelta(days=40)}})
+    return {'Authorization': 'Bearer ' + token}, verified.json()['id']
+
+
+def delete(client, headers, body=None):
+    return client.request('DELETE', BASE + '/account', headers=headers, json=body or {'confirmation': 'DELETE'})
+
+
+def test_deleting_erases_the_account_and_records_one_piece_of_feedback(setup):
+    client, database, purges, _ = setup
+    headers, account = register(client, database)
+    owner = database.accounts.find_one({'id': account})['owner']
+    database.profile_versions.insert_one({'owner': owner, 'version': 1, 'mutation_id': str(uuid4())})
+    database.purchase_interest.insert_one({'account_id': account})
+
+    response = delete(client, headers)
+
+    assert response.status_code == 200, response.text
+    assert [url.rsplit('/internal/v1/', 1)[1] for url in purges] == [
+        f'{name}/account' for name in ('socials', 'jobs', 'roadmaps', 'career', 'cv', 'assessments')]
+    for name in ('accounts', 'auth_sessions', 'auth_flows', 'profile_versions', 'purchase_interest'):
+        assert database[name].count_documents({}) == 0, name
+    assert client.get(BASE + '/auth/session', headers=headers).status_code == 401
+    row = database.deletion_feedback.find_one({'_id': account})
+    assert (row['user_id'], row['feedback'], row['account_age_days'], row['premium']) == (account, None, 40, False)
+    body = {'feedback_token': response.json()['feedback_token'], 'feedback': '  Too many steps.  '}
+    assert client.post(BASE + '/account-feedback', json=body).status_code == 200
+    assert client.post(BASE + '/account-feedback', json=body).status_code == 409
+    assert database.deletion_feedback.find_one({'_id': account})['feedback'] == 'Too many steps.'
+
+
+def test_a_refused_service_keeps_the_account_so_deletion_can_be_repeated(setup):
+    client, database, _, refusing = setup
+    headers, account = register(client, database)
+    database.accounts.update_one({'id': account}, {'$set': {'account_type': 'premium'}})
+    refusing.add('/career/')
+
+    response = delete(client, headers)
+
+    assert response.status_code == 503 and 'Try again' in response.json()['detail']
+    assert database.accounts.count_documents({'id': account}) == 1
+    assert database.deletion_feedback.count_documents({}) == 0
+    refusing.clear()
+    assert delete(client, headers).status_code == 200
+    assert database.deletion_feedback.find_one({'_id': account})['premium'] is True
+
+
+def test_deletion_needs_a_session_and_the_confirmation_word(setup):
+    client, database, purges, _ = setup
+    headers, account = register(client, database)
+
+    assert delete(client, {}).status_code == 401
+    assert delete(client, headers, {'confirmation': 'delete'}).status_code == 422
+    assert purges == [] and database.accounts.count_documents({'id': account}) == 1
+
+
+def test_an_unreachable_subscription_blocks_deletion(setup):
+    client, database, purges, _ = setup
+    headers, account = register(client, database)
+    database.accounts.update_one({'id': account}, {'$set': {'billing': {
+        'customer_id': 'cus_synthetic', 'livemode': False, 'subscription_state': 'active'}}})
+
+    assert delete(client, headers).status_code == 503
+    assert purges == [] and database.accounts.count_documents({'id': account}) == 1

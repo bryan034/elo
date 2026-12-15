@@ -28,6 +28,7 @@ Browser → **NGINX gateway** (`127.0.0.1:${GATEWAY_PORT:-8080}`) → Next.js fr
 
 Service-to-service dependencies (through APIs only, forwarding the owner's revocable bearer):
 
+- Profile → every data-owning service (account deletion only, through `DELETE /internal/v1/<prefix>/account`; a new store of owner data must be covered there)
 - Profile → CV (validate matched source evidence); CV → Profile (session, declarations, confirmed additions), CV → Career (confirmed goal for clarification)
 - Career → Profile (session/onboarding), Career → CV (saved CV evidence), Career → Roadmap/Jobs (best-effort live reads, owner-authorised task and application-status writes, and Roadmap-page adviser messages for the Pip helper)
 - Assessment → Profile/CV/Career (including interview-prep reads); Profile/CV/Career → Assessment (legacy inputs-changed acknowledgement); Roadmap → Assessment (including internal roadmap Assessment) and Profile (including confirmed practice evidence writes and bought-week spends); Dashboard → Profile/Roadmap/Assessment
