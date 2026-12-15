@@ -4,8 +4,9 @@
 
 The service reads pilot operators' Profile account IDs from
 `SOCIALS_OPERATOR_ACCOUNT_IDS`. The Docker configuration does not set it, so
-operator actions are unavailable in the Docker stack. Each
-operator, expert, and member uses a verified Profile session and completes
+operator actions other than application review are unavailable in the Docker
+stack. Reviewers are set separately with `SOCIALS_REVIEWER_EMAILS` (see
+Application review). Each operator, reviewer, expert, and member uses a verified Profile session and completes
 onboarding. Send API calls through the gateway under `/api/v1/socials`.
 
 1. Approve an application as described below or create a curated expert with
@@ -21,12 +22,12 @@ onboarding. Send API calls through the gateway under `/api/v1/socials`.
    advertised duration defines the exclusive window for that expert.
    Times sit on the minute and fit within one Singapore day. Keep the UUID
    on retries so the same window is returned.
-3. Grant coffee-chat credits with `PUT /operator/members/{member_id}/access`. Supply
-   a fresh UUID as `mutation_id`, set `enabled: true`, and set `credits`
-   to the grant amount. Credits are additive. Retry the same grant with the
-   same UUID. Use a separate mutation with `enabled: false` and
-   `credits: 0` to pause access even for a Premium member. The operator
-   response describes the wallet setting only. It never grants Premium.
+3. Pause or restore a member's networking access with
+   `PUT /operator/members/{member_id}/access`. Supply a fresh UUID as
+   `mutation_id` and `enabled`. `enabled: false` pauses access even for a
+   Premium member, and `enabled: true` restores it. Retry the same change with
+   the same UUID. The response reports `locked` or `enabled` and never grants
+   Premium.
 4. Assign an operator to check `GET /operator/reports`. Each entry identifies
    the booking, reporter account, reason, and submission time. Follow up with
    the people involved through your existing support process.
@@ -34,16 +35,18 @@ onboarding. Send API calls through the gateway under `/api/v1/socials`.
 ## Access
 
 Socials checks the effective plan in Profile on every authenticated request.
-Premium members can browse without an invitation. A new wallet starts with zero
-credits. An explicit operator hold still takes precedence. A Free member sees
-a locked workspace without directory or recommendation data. Premium-only
-actions return HTTP 402 with `premium_required`. Existing bookings, follow-up,
-reports, applications and hosting remain accessible after a downgrade.
+Premium members can browse without an invitation. An explicit operator hold
+still takes precedence. A Free member sees a locked workspace without
+directory or recommendation data. Browsing, starting requests, saving and
+booking need Premium and return HTTP 402 with `premium_required` otherwise.
+A Free member who has published a profile can still receive, accept and reply
+to inbound peer requests. Existing bookings, follow-up, reports, applications
+and hosting remain accessible after a downgrade.
 
 ## Apply with the existing account
 
 Any verified, onboarded member can apply even if bookings are locked. Applying
-or becoming an expert does not grant booking access, chat credits or Premium.
+or becoming an expert does not grant booking access or Premium.
 The owner-only `GET /expert-application/status` and the workspace's
 `expert_application_status` distinguish `none`, `draft`, `submitted`,
 `approved`, `declined`, `listed` (active curated expert) and `inactive`.
@@ -74,11 +77,13 @@ and receives a fresh version after its first save. Refresh on a stale write.
    version. Applicants can revise a declined application with another PUT
    and must submit the revised version explicitly.
 
-## Operator review
+## Application review
 
-The workspace sets `operator` for configured team accounts. The Review
-applications tab and all review reads and writes use the same operator
-permissions as the rest of the pilot. The queue
+`SOCIALS_REVIEWER_EMAILS` holds comma-separated emails, trimmed and matched
+case-insensitively against the verified login email. Work emails never grant
+access. The workspace sets `operator` for these reviewers and the Review
+applications tab uses it. The setting grants review only. The other
+`/operator/*` routes still require `SOCIALS_OPERATOR_ACCOUNT_IDS`. The queue
 `GET /operator/expert-applications` shows up to 100 oldest submissions first,
 excluding the operator's own application. It includes no private contact
 fields. Read `GET /operator/expert-applications/{account_id}` for review.
@@ -135,15 +140,39 @@ null to remove the recurring offer. Otherwise send a weekday (Monday 0 through
 Sunday 6) and a half-hour start from 00:00 to 23:00 Singapore time. The next
 four weekly 30-minute windows are calculated on read. Existing appointments
 and manual windows take precedence. Each recurring time has a stable ID and
-joins the normal schedule and credit flow on request. Recovery rechecks the
+joins the normal schedule on request. Recovery rechecks the
 current offer before claiming an unheld time and honours existing holds.
+
+## Member profiles
+
+`GET /profile` returns the signed-in member's profile and creates a private
+empty one on first read. `PUT /profile` replaces it using `expected_version`.
+A stale version returns a 409. The body is limited to 768 KiB.
+
+- Headline up to 220 characters and up to 20 experiences. Each needs a role or
+  company. Role and company allow 120 characters, dates 80 and description
+  1,000.
+- The optional photo is a 400 × 400 JPEG data URL. The server validates it and
+  re-encodes it without metadata. Other formats and sizes return 422.
+- Profiles are private by default. `discoverable: true` requires
+  `adult_attested: true`.
+- A hidden profile exposes only name and ID to existing connections.
+- The owner enters experience. The browser may prefill suggestions from CV's
+  `GET /api/v1/cv/network-experience`. Socials never reads CVs.
 
 ## Discovery and connections
 
+The workspace returns `members`, `saved_members`, `connected_members` and
+`goal_company`. `members` lists published members, excluding the viewer and
+active experts, whose experience role or company matches the Career goal,
+matching entries first. Member IDs start with `member_` and reuse the
+`/experts/{id}/saved`, `/experts/{id}/connection`, connection decision and
+conversation routes. Experts stay application-based and are shown separately.
+
 The directory supports search by name, role, organisation, field or skill.
 Field and skill filters also include recommended profiles. A bookmark is
-private to its Premium member. Each member and listing pair has one
-connection, independent of bookmarks and coffee chat credits. Members send a
+private to its Premium member. Each pair has one
+connection, independent of bookmarks and coffee chats. Members send a
 request with expected version zero, or the current version after withdrawal.
 A pending request can be withdrawn by its sender, accepted by its active host
 or declined by its assigned host. Declining prevents repeat requests.
@@ -157,8 +186,8 @@ result. Inactive listings and self listings are absent from the member view.
 ## Private messages
 
 A Premium member can include one introduction with a connection request.
-The first send creates a pending request if needed. The expert can read the
-introduction and accept or decline on either plan. Both participants can send
+The first send creates a pending request if needed. The recipient can read the
+introduction and accept or decline on either plan, so a Free member with a published profile can answer a peer request. Both participants can send
 messages after acceptance. A withdrawal closes the conversation. A fresh
 request creates a separate channel. Messages require an active assigned
 listing, the correct participant and, for the member, current Premium access.
@@ -190,18 +219,16 @@ offers retry. Both states preserve the searchable directory.
 
 ## Booking, time, and privacy
 
-Adults request an offered time with the slot's current version. A 30-minute
-chat reserves one credit and a 60-minute chat reserves two. A pending request
-expires at its scheduled start if the expert has yet to decide. Accepting
-consumes the held credits. Decline or expiry returns them and releases the
-window. Each command uses a unique mutation ID that binds it to its payload.
+Adults request an offered time with the slot's current version. Durations are those the slot offers, such as 30 or 60 minutes. A pending
+request expires at its scheduled start if the expert has yet to decide.
+Accepting needs an HTTPS meeting link. Decline or expiry releases the window. Each command uses a unique mutation ID that binds it to its payload.
 Updates check the supplied booking version.
 
-The Mongo wallet document owns access, available credits, booking state,
-private notes, and mutation receipts for one member. A separate schedule
+The Mongo wallet document owns access, booking state, private notes, and
+mutation receipts for one member. A separate schedule
 document owns all the slots for one expert and Singapore date. Slot claims
 advance the slot version. To resolve an expired open slot, the service
-closes it with a Mongo clock check before returning the credit hold.
+closes it with a Mongo clock check before releasing the hold.
 The in-process worker retries unfinished claims, overdue decisions, and
 pending releases when the process restarts. It uses Socials data alone.
 
@@ -211,6 +238,13 @@ is used privately to match the directory. A failure to load the goal leaves
 the directory available after session verification. An accepted chat can
 appear in Roadmap independently of a study plan. Both participants retain
 reporting after a member loses booking access.
+
+## Account deletion
+
+Private `DELETE /internal/v1/socials/account` erases the owner's member
+profile and photo, listing, application, bookings, connections, messages and
+reports. Upcoming chats of other members with a departed expert are
+cancelled and the expert's name and link removed.
 
 ## Verification
 
