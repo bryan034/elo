@@ -2,6 +2,7 @@
 .access-card .access-form .btn, .access-card .access-providers .btn{ border-radius: 999px; }
 .access-field{ display: grid; gap: 6px; min-width: 0; }
 .access-field label{ font-size: 12px; font-weight: 600; }
+.access-label-row{ display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .access-optional{ font-weight: 400; color: var(--slate); }
 .access-pair{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .access-providers{ display: grid; justify-items: stretch; gap: 10px; margin: 14px auto 0; width: 100%; max-width: 400px; }
