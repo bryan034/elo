@@ -691,6 +691,12 @@ Set `SOCIALS_DB_PASSWORD` in `infrastructure/docker/.env` before starting or reb
 
 To enable expert application review, set `SOCIALS_REVIEWER_EMAILS` in the same file to comma-separated verified login addresses, for example `reviewer@example.test,second@example.test`. Blank disables review. Socials trims entries and compares them case-insensitively with the current verified login email. Work emails on applications never grant access. Recreate `socials-service` after changing the list. [Reviewer access](../services/socials-service/SPEC.md#application-review) excludes the other pilot operations.
 
+## Notifications
+
+Set `NOTIFICATION_DB_PASSWORD` in `infrastructure/docker/.env` before starting or rebuilding the stack. Generate a separate value with `openssl rand -hex 24`. The `mongodb-notification-init` job creates the scoped `elo_notification` user on both new and existing MongoDB volumes.
+
+`NOTIFICATION_INTERNAL_TOKEN` is the shared secret services send to create notifications. Generate it with `openssl rand -hex 32`. Blank keeps the bell working but refuses every service notification with HTTP 503. Recreate `notification-service` after changing it.
+
 ## Optional calendar sync
 
 Calendar connections are off by default. The .ics export works independently. The production Compose override shows Google Calendar as "coming soon" and disables its Connect button; remove `NEXT_PUBLIC_GOOGLE_CALENDAR_COMING_SOON` from `compose.production.yaml` to offer it.

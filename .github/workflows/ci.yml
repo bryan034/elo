@@ -159,7 +159,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [profile, cv, career, assessment, roadmap, jobs, socials, dashboard, review]
+        service: [profile, cv, career, assessment, roadmap, jobs, socials, notification, dashboard, review]
     defaults:
       run:
         working-directory: services/${{ matrix.service }}-service
@@ -225,7 +225,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [profile, cv, career, assessment, jobs, socials, dashboard, review]
+        service: [profile, cv, career, assessment, jobs, socials, notification, dashboard, review]
     defaults:
       run:
         working-directory: services/${{ matrix.service }}-service
@@ -270,7 +270,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [career, cv, jobs, socials]
+        service: [career, cv, jobs, socials, notification]
     services:
       mongodb:
         image: mongo:8.2
@@ -331,6 +331,7 @@ jobs:
       ROADMAP_DB_PASSWORD: ci-only-roadmap-password
       JOBS_DB_PASSWORD: ci-only-jobs-password
       SOCIALS_DB_PASSWORD: ci-only-socials-password
+      NOTIFICATION_DB_PASSWORD: ci-only-notification-password
       UMAMI_DB_PASSWORD: ci-only-umami-db-password
       UMAMI_APP_SECRET: ci-only-umami-app-secret
     steps:

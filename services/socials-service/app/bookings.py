@@ -12,6 +12,7 @@ from app.applications import Applications
 from app.listings import Listings, expert_view, require_accepting
 from app.matching import match_experts
 from app.messages import Messages
+from app.notifications import chat_accepted, chat_requested
 from app.network import Network
 from app.profiles import Profiles, is_member_id
 from app.schedules import RETRIES, Schedules, busy, save_revision, view_slot
@@ -222,7 +223,7 @@ class Socials:
         expert = self.expert(expert_id, member_id=account['id'])
         return [view_slot(slot) for slot in order_by_time(slot for _, slot in self.schedules.open_slots([expert]))]
 
-    def request_chat(self, account, command):
+    def request_chat(self, account, command, notify=None):
         self.require_network(account)
         account_id = account['id']
         for _ in range(RETRIES):
@@ -252,7 +253,10 @@ class Socials:
             updated['bookings'].append(booking)
             updated['receipts'][key] = {'payload': payload, 'booking_id': booking_id}
             if save_revision(self.wallets, previous, updated):
-                return booking_view(self.finish_submission(account_id, booking_id))
+                published = self.finish_submission(account_id, booking_id)
+                if notify and published['status'] == 'requested':
+                    notify(chat_requested(published))
+                return booking_view(published)
         raise busy()
 
     def finish_submission(self, owner_id, booking_id):
@@ -286,7 +290,7 @@ class Socials:
             item for item in wallet['bookings'] if item['status'] == 'accepted'
         )]
 
-    def decision(self, account_id, booking_id, command):
+    def decision(self, account_id, booking_id, command, notify=None):
         for _ in range(RETRIES):
             wallet = self.wallets.find_one({'bookings.id': booking_id})
             if wallet is None:
@@ -307,6 +311,8 @@ class Socials:
             if save_revision(self.wallets, wallet, updated, condition=condition):
                 if decided['release_pending']:
                     self.finish_release(wallet['_id'], booking_id)
+                if notify and status == 'accepted':
+                    notify(chat_accepted(wallet['_id'], decided))
                 return booking_view(decided, for_expert=True)
             self.expire(wallet, booking)
         raise busy()

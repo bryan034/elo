@@ -46,7 +46,7 @@ def run(args):
         'ELO_TEST_GMAIL_ADDRESS':gmail_address,'ELO_TEST_GMAIL_APP_PASSWORD':gmail_password,
         'CAREER_FLOW_E2E':'1','ELO_TEST_COMPOSE_PROJECT':project,
     })
-    for name in ('MONGO_ROOT_PASSWORD','PROFILE_DB_PASSWORD','CAREER_DB_PASSWORD','CV_DB_PASSWORD','ASSESSMENT_DB_PASSWORD','ROADMAP_DB_PASSWORD','JOBS_DB_PASSWORD','SOCIALS_DB_PASSWORD','UMAMI_DB_PASSWORD','UMAMI_APP_SECRET'):
+    for name in ('MONGO_ROOT_PASSWORD','PROFILE_DB_PASSWORD','CAREER_DB_PASSWORD','CV_DB_PASSWORD','ASSESSMENT_DB_PASSWORD','ROADMAP_DB_PASSWORD','JOBS_DB_PASSWORD','SOCIALS_DB_PASSWORD','NOTIFICATION_DB_PASSWORD','UMAMI_DB_PASSWORD','UMAMI_APP_SECRET'):
         env[name]='synthetic-career-flow-'+name.lower()
     compose=['docker','compose','--env-file','/dev/null','-p',project,
         '-f',str(ROOT/'infrastructure/docker/compose.yaml'),

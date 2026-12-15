@@ -11,7 +11,7 @@ DOCKER = Path(__file__).resolve().parent
 
 def render(override, **settings):
     env = {name: os.environ[name] for name in ('HOME', 'PATH')}
-    for user in ('MONGO_ROOT', 'PROFILE_DB', 'CAREER_DB', 'CV_DB', 'ASSESSMENT_DB', 'ROADMAP_DB', 'JOBS_DB', 'SOCIALS_DB'):
+    for user in ('MONGO_ROOT', 'PROFILE_DB', 'CAREER_DB', 'CV_DB', 'ASSESSMENT_DB', 'ROADMAP_DB', 'JOBS_DB', 'SOCIALS_DB', 'NOTIFICATION_DB'):
         env[user + '_PASSWORD'] = 'synthetic-password-only-' + user
     env.update(UMAMI_DB_PASSWORD='synthetic-umami-db', UMAMI_APP_SECRET='synthetic-umami-app')
     env.update(ELO_DOMAIN='app.example.org', OTP_HASH_SECRET='0' * 64, SMTP_USERNAME='synthetic',
@@ -70,6 +70,14 @@ class ProductionTest(unittest.TestCase):
         services = render('production', **{key: emails})['services']
         self.assertEqual({name: service['environment'][key] for name, service in services.items()
                           if key in service.get('environment', {})}, {'socials-service': emails})
+
+    def test_only_notification_emitters_receive_the_notification_token(self):
+        key = 'NOTIFICATION_INTERNAL_TOKEN'
+        services = render('production', **{key: 'synthetic-notification-token'})['services']
+        self.assertEqual({name for name, service in services.items() if key in service.get('environment', {})},
+                         {'notification-service', 'roadmap-service', 'socials-service'})
+        for name in ('roadmap-service', 'socials-service'):
+            self.assertEqual(services[name]['environment']['NOTIFICATION_SERVICE_URL'], 'http://notification-service:8000')
 
     def test_rejects_unsafe_or_incomplete_settings_without_echoing_values(self):
         for key, value in [('ELO_DOMAIN', 'http://localhost'), ('GOOGLE_CLIENT_ID', ''),

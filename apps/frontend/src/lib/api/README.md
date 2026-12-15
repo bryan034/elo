@@ -14,5 +14,7 @@ failures. Canonical schemas remain in `contracts/api/` and the owning service.
 
 `assessment.ts` reads the saved skill comparison for Career Goal. It is read-only and never starts an analysis.
 
+`notifications.ts` lists the owner's notifications and unread count, marks them read and deletes them. Failures leave the bell empty rather than showing an error.
+
 `billing.ts` reads the signed-in user's plan and opens Stripe Checkout or the customer portal.
 It validates Stripe-hosted links before the browser opens them.

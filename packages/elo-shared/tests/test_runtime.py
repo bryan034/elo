@@ -135,3 +135,48 @@ def test_mongo_lease_renewal_keeps_the_version_and_ignores_stale_tokens(store):
     store.renew('owner','current',60)
     row=store.load('owner')
     assert row['pending']['lease']>60 and row['version']==1
+
+
+def test_after_operation_runs_once_the_success_is_saved_and_its_failure_only_logs(caplog):
+    import asyncio
+    from types import SimpleNamespace
+    from elo_shared.runtime import MemoryStore, Problem, run_operation
+    class Body(BaseModel):
+        expected_version:int
+        mutation_id:str
+    class Upstream:
+        async def account(self,token):return {'id':'owner'}
+    async def worker(row,account):
+        row['messages'].append({'id':'reply'})
+        return row
+    seen=[]
+    async def after(owner,pending,row):
+        seen.append((owner,pending['id'],row['last_operation']['status'],store.load(owner)['version']==row['version']))
+        raise Problem('Private follow-up detail.',503,'unavailable')
+    store=MemoryStore()
+    begin(store,'owner',Body(expected_version=0,mutation_id='one'),'outline_generate')
+    app=SimpleNamespace(state=SimpleNamespace(store=store,model=SimpleNamespace(),slots=asyncio.Semaphore(1),upstream=Upstream(),after_operation=after))
+    with caplog.at_level('WARNING',logger='uvicorn.error'):
+        asyncio.run(run_operation(app,'owner','synthetic',worker))
+    assert seen==[('owner','one','succeeded',True)]
+    assert store.load('owner')['last_operation']['status']=='succeeded'
+    assert 'Follow-up after operation outline_generate failed' in caplog.text and 'Private follow-up' not in caplog.text
+
+
+def test_after_operation_is_skipped_when_the_operation_fails():
+    import asyncio
+    from types import SimpleNamespace
+    from elo_shared.runtime import MemoryStore, Problem, run_operation
+    class Body(BaseModel):
+        expected_version:int
+        mutation_id:str
+    class Upstream:
+        async def account(self,token):return {'id':'owner'}
+    async def worker(row,account):raise Problem('Failed.',409,'conflict')
+    seen=[]
+    async def after(owner,pending,row):seen.append(owner)
+    store=MemoryStore()
+    begin(store,'owner',Body(expected_version=0,mutation_id='one'),'outline_generate')
+    app=SimpleNamespace(state=SimpleNamespace(store=store,model=SimpleNamespace(),slots=asyncio.Semaphore(1),upstream=Upstream(),after_operation=after))
+    asyncio.run(run_operation(app,'owner','synthetic',worker))
+    assert seen==[] and store.load('owner')['last_operation']['status']=='failed'

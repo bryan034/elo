@@ -93,6 +93,7 @@ services:
   dashboard-service: *api
   jobs-service: *api
   socials-service: *api
+  notification-service: *api
   umami:
     <<: *running
   umami-db:
@@ -109,6 +110,8 @@ services:
   mongodb-jobs-init:
     image: *mongo
   mongodb-socials-init:
+    image: *mongo
+  mongodb-notification-init:
     image: *mongo
 
 networks:

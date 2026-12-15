@@ -20,6 +20,7 @@ test('workspace uses saved profile data, preserves navigation and leaves missing
     if (url.pathname.endsWith('/auth/logout')) return route.fulfill({json:{ok:true}});
   if (url.pathname === '/api/v1/career/workspace/progress') return route.fulfill({json:{phase:'empty',session_id:null,revision:0,goal_id:null,selection_version:0,result_version:null,research_id:null,activities:[],error:null}});
   if (url.pathname === '/api/v1/career/discoveries/current') return route.fulfill({json:{session:null}});
+  if (url.pathname.startsWith('/api/v1/notifications')) return route.fulfill({json:{items:[],unread_count:0}});
   apiCalls.push(url.pathname);
   if(url.pathname.endsWith('/cv/policy'))return route.fulfill({json:policy});
   if (url.pathname === '/api/v1/cv/skills') return route.fallback();

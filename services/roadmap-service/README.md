@@ -61,6 +61,10 @@ The workspace returns a generation checklist in `tasks`. It covers checking the 
 
 Static analysis: `python -m ruff check app` (unused arguments, nested imports, swallowed exceptions) and `python -m vulture` (unused code) run in CI with `.[lint]` installed. `tests/test_code_rules.py` adds checks they do not cover.
 
+## Notifications
+
+Roadmap sends best-effort in-app notifications through Notification when `NOTIFICATION_INTERNAL_TOKEN` is set: a first or next week planned in the background, a Pip reply in the Roadmap chat, and missed sessions in the backlog (once a week as they first appear and reach 5, 10 and 20). See the [Notification specification](../notification-service/SPEC.md#emitters).
+
 ## Account deletion
 
 Private `DELETE /internal/v1/roadmaps/account` (called by Profile) erases the owner's study data and calendar connections, and revokes Google Calendar access; events already in the calendar stay.

@@ -60,7 +60,7 @@ def verify(base):
     browser = {'X-Elo-Browser': '1', 'X-Elo-Session': MARKER}
     for prefix in ['profile', 'profile/billing', 'career/', 'cv', 'assessments', 'roadmaps', 'dashboard', 'jobs',
                    'socials/profile', 'socials/expert-application', 'socials/expert-application/status',
-                   'socials/expert-application/work-email/code', 'socials/operator/expert-applications']:
+                   'socials/expert-application/work-email/code', 'socials/operator/expert-applications', 'notifications']:
         path = '/api/v1/' + prefix
         assert request(path, cookie) == 401, f'{prefix}: cookie alone authenticated'
         assert request(path, browser) == 401, f'{prefix}: marker alone authenticated'
@@ -87,6 +87,9 @@ def verify(base):
     assert request(webhook, {'Stripe-Signature': 'synthetic-signature', **cookie,
                              'Authorization': 'Bearer ' + CREDENTIAL}, 'POST', b'{"test": true}') == 200
     assert request(webhook, {}, 'POST', b'x' * (256 * 1024 + 1)) == 413
+    assert request('/api/v1/notifications/read-all', {**browser, **cookie}, 'POST', b'x' * 2048) == 200
+    assert request('/api/v1/notifications/read-all', {**browser, **cookie}, 'POST', b'x' * 2049) == 413
+    assert request('/internal/v1/notifications', {**browser, **cookie, 'X-Notification-Token': 'synthetic'}, 'POST') == 404
     assert request('/internal/v1/private', {**browser, **cookie}) == 404
 
 
@@ -126,7 +129,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix='elo-gateway-security-') as directory:
             server = Path(directory) / 'server.py'
             server.write_text(UPSTREAM)
-            aliases = [value for service in ['profile', 'career', 'cv', 'assessment', 'roadmap', 'dashboard', 'jobs', 'socials']
+            aliases = [value for service in ['profile', 'career', 'cv', 'assessment', 'roadmap', 'dashboard', 'jobs', 'socials', 'notification']
                        for value in ['--network-alias', service + '-service']]
             upstream, gateway = name + '-upstream', name + '-gateway'
             docker('run', '-d', '--rm', '--name', upstream, '--network', network, *aliases,

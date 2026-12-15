@@ -36,6 +36,7 @@ node "Docker Compose — elo-profile (local) or elo-production" {
     node "Roadmap\n/api/v1/roadmaps\nAdviser, plans, sessions and progress\nOwner-scoped plan visibility" as Roadmap
     node "Jobs\n/api/v1/jobs\nLive search and self-reported applications" as Jobs
     node "Socials\n/api/v1/socials\nMember profiles, expert listings and messages\nConnections, bookings and reports" as Socials
+    node "Notification\n/api/v1/notifications\nIn-app notifications for the bell\nPrivate token-guarded create" as Notification
     node "Dashboard\n/api/v1/dashboard\nStateless progress aggregation" as Dashboard
   }
   node "Umami\nAnalytics, third-party\nDashboard 127.0.0.1:${UMAMI_DASHBOARD_PORT:-3001}\nJoins backend and database networks" as Umami
@@ -50,8 +51,9 @@ node "Docker Compose — elo-profile (local) or elo-production" {
       database "elo_roadmap\nRoadmap-owned" as RoadmapDB
       database "elo_jobs\nJobs-owned application snapshots" as JobsDB
       database "elo_socials\nSocials-owned" as SocialsDB
+      database "elo_notification\nNotification-owned" as NotificationDB
     }
-    node "One-shot database initialisers\nmongodb-career-init (Career + CV)\nmongodb-planning-init (Assessment + Roadmap)\nmongodb-jobs-init\nmongodb-socials-init" as Init
+    node "One-shot database initialisers\nmongodb-career-init (Career + CV)\nmongodb-planning-init (Assessment + Roadmap)\nmongodb-jobs-init\nmongodb-socials-init\nmongodb-notification-init" as Init
   }
   artifact "certificates + caddy_config\nProduction only" as CaddyData
   artifact "profile_data\nPersistent MongoDB files" as Data
@@ -76,6 +78,7 @@ Gateway --> Assessment : /api/v1/assessments
 Gateway --> Roadmap : /api/v1/roadmaps
 Gateway --> Jobs : /api/v1/jobs
 Gateway --> Socials : /api/v1/socials
+Gateway --> Notification : /api/v1/notifications
 Gateway --> Dashboard : /api/v1/dashboard
 
 Profile --> ProfileDB
@@ -85,6 +88,7 @@ Assessment --> AssessmentDB
 Roadmap --> RoadmapDB
 Jobs --> JobsDB
 Socials --> SocialsDB
+Notification --> NotificationDB
 Init --> Mongo : Bootstrap service users / databases
 Mongo --> Data
 CV --> Models
@@ -105,7 +109,7 @@ Profile --> Stripe : Checkout, portal and subscriptions API
 legend bottom
   Local HTTP goes to NGINX. Production publishes only Caddy. The Umami dashboard stays on loopback.
   NGINX blocks /internal/ and unknown /api/ paths.
-  Seven services join both backend and database networks. Dashboard joins backend only.
+  Eight services join both backend and database networks. Dashboard joins backend only.
   MongoDB runs init-profile.js on first startup. Other databases use one-shot initialisers.
   Production UI disables new Google Calendar connections. Existing links can still sync.
   See service-api-dependencies.mmd for HTTP calls between services.

@@ -625,4 +625,19 @@ SocialsWallet "1" --> "0..*" SocialsReport : embedded booking
 note for SocialsSchedule "elo_socials schedules. One document per expert and Singapore date."
 note for SocialsWallet "elo_socials wallets. A versioned document holds access, bookings, private notes and retry receipts."
 
+class notifications["elo_notification.notifications"] {
+    +String _id [ObjectId hex]
+    +String owner [Profile account id]
+    +String section [roadmap, network, pip_chats, calendar, skills_profile, career_goal]
+    +String title
+    +String body
+    +String action_label?
+    +String link [in-app path]
+    +String dedupe_key
+    +Date created_at
+    +Date read_at?
+}
+users "1" --> "0..200" notifications : receives
+note for notifications "Indexes: (owner, created_at desc), unique (owner, dedupe_key), (owner, section). Services create rows through the private token-guarded route; inserting beyond 200 per owner prunes the oldest."
+
 note for roadmap_workspaces "Milestones embed dated checkpoints with reached timestamps. Editable tasks retain original wording, skill links, anytime dates, structured notes, optional self-ratings and backlog move timestamps. Session rows and free-time proposals are derived on read. Tasks and batch moves use workspace CAS and mutation receipts. Task curation receipts include the outcome returned on replay."
