@@ -17,12 +17,12 @@ Browser → **NGINX gateway** (`127.0.0.1:${GATEWAY_PORT:-8080}`) → Next.js fr
 | Service (folder under `services/`) | API prefix | Database | Status | Owns |
 |---|---|---|---|---|
 | `profile-service` | `/api/v1/profile` | `elo_profile` | Live | Accounts, email/OTP, sessions, Stripe Premium access and bought roadmap weeks, onboarding, background, planning defaults, manual skill declarations |
-| `cv-service` | `/api/v1/cv` | `elo_ingestion` | Live | Saved CVs and temporary original uploads, extraction, clarification, private CV conversations, CV selection |
+| `cv-service` | `/api/v1/cv` | `elo_ingestion` | Live | Saved CVs and private original uploads, extraction, clarification, private CV conversations, CV selection |
 | `career-service` | `/api/v1/career` | `elo_career` | Live | Canonical goal + chat, JD extraction, public research, discovery, Opportunity Intelligence, CV confirmation stamp |
 | `assessment-service` | `/api/v1/assessments` | `elo_assessment` | Live | Evaluation (immutable versioned skill-gap comparisons) and roadmap Assessment (closing plans) |
 | `roadmap-service` | `/api/v1/roadmaps` | `elo_roadmap` | Live | Study settings, adviser chat, LLM roadmaps, timed sessions, progress |
 | `jobs-service` | `/api/v1/jobs` | `elo_jobs` | Live | Live Singapore employer-board search, self-reported application tracking |
-| `socials-service` | `/api/v1/socials` | `elo_socials` | Pilot | Expert profiles, availability, coffee-chat bookings, credits, follow-up and reports |
+| `socials-service` | `/api/v1/socials` | `elo_socials` | Pilot | Member and expert profiles, photos, availability, coffee-chat bookings, follow-up and reports |
 | `dashboard-service` | `/api/v1/dashboard` | none (stateless) | Backend only | Progress aggregation from Roadmap/Assessment |
 | `review-service` | `/api/v1/reviews`, `/api/v1/review-schedules` | — | Scaffold | Planned pace reviews; not routed by the gateway (404); the only service allowed an empty test suite |
 

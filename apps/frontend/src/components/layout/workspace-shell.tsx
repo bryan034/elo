@@ -21,7 +21,7 @@ const nav: NavItem[] = [
  ...(featureFlags.jobs ? [{ href: '/jobs', label: 'Search Jobs', tab: 'Jobs', icon: 'search' }] : []),
 ];
 const more = [
- { href: '/chats-socials', label: 'Network with an Expert', icon: 'people' },
+ { href: '/chats-socials', label: 'Network', icon: 'people' },
  { href: '/calendar', label: 'Calendar', icon: 'cal' },
 ];
 const sections = [...nav, ...more];

@@ -2,17 +2,14 @@ import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { Icon } from '@/components/ui/icon';
 import { changeConnection, decideConnection, saveExpert, SocialsError,
- type Connection, type ConnectionChange, type ConnectionDecision, type Expert, type IncomingConnection } from '@/lib/api/socials';
+ type Connection, type ConnectionChange, type ConnectionDecision, type Expert, type Member, type IncomingConnection } from '@/lib/api/socials';
 import { errorText } from '@/lib/errors';
 import { ChatDialog, useChatCommand } from './chat-controls';
 import { messagePath, networkPath, useNetwork } from './network-context';
+import { Avatar, Cover } from './network-art';
+import { MemberCard } from './member-profile';
 
-export function Avatar({ name }: { name: string }) {
- const words = name.trim().split(/\s+/);
- const letters = [words[0], ...(words.length > 1 ? [words.at(-1)!] : [])].map(word => Array.from(word)[0]).join('');
- return <span className="network-avatar" aria-hidden="true">{letters.toUpperCase() || '…'}</span>;
-}
-
+export { Avatar };
 export function ExpertName({ expert }: { expert: Pick<Expert, 'name' | 'verified'> }) {
  return <>{expert.name}{expert.verified && <span className="network-verified" title="Work email verified">
   <Icon name="check"/><span className="visually-hidden">Work email verified</span>
@@ -25,7 +22,7 @@ export function Tags({ expert }: { expert: Pick<Expert, 'skills'> }) {
  </ul> : null;
 }
 
-function Bookmark({ expert }: { expert: Expert }) {
+function Bookmark({ expert }: { expert: Expert | Member }) {
  const { token, data, refresh } = useNetwork();
  const saved = data.saved_expert_ids.includes(expert.id);
  const [busy, setBusy] = useState(false);
@@ -37,12 +34,12 @@ function Bookmark({ expert }: { expert: Expert }) {
    await saveExpert(token, expert.id, !saved);
    refresh();
   } catch (cause) {
-   setError(errorText(cause, 'Couldn’t update your saved experts. Please try again.'));
+   setError(errorText(cause, 'Couldn’t update your saved profiles. Please try again.'));
   } finally {
    setBusy(false);
   }
  }
- if (!expert.accepting && !saved) return null;
+ if ('accepting' in expert && !expert.accepting && !saved) return null;
  return <>
   <button type="button" className="network-bookmark" disabled={busy} onClick={toggle}
    aria-pressed={saved} data-analytics={saved ? 'Remove saved expert' : 'Save expert'} aria-label={saved ? `Remove ${expert.name} from saved` : `Save ${expert.name}`}>
@@ -52,10 +49,13 @@ function Bookmark({ expert }: { expert: Expert }) {
  </>;
 }
 
-function Connect({ expert, withdraw = false }: { expert: Expert; withdraw?: boolean }) {
+function Connect({ expert, withdraw = false }: { expert: Expert | Member; withdraw?: boolean }) {
  const { token, data, refresh } = useNetwork();
  const connection = data.connections.find(row => row.expert_id === expert.id);
  const { run, error, busy } = useChatCommand<ConnectionChange, Connection>(body => changeConnection(token, expert.id, body));
+ if (connection?.status === 'connected' && !('accepting' in expert)) {
+  return <Link href={messagePath('thread', connection.id)} className="btn ghost sm">Message</Link>;
+ }
  if (connection?.status === 'connected') return <span className="network-plan"><Icon name="check"/>Connected</span>;
  if (connection?.status === 'declined') return <span className="small">Request declined</span>;
  const pending = connection?.status === 'pending';
@@ -86,8 +86,8 @@ function Availability({ expert }: { expert: Expert }) {
 }
 
 export function BookButton({ expert }: { expert: Expert }) {
- const { book, data } = useNetwork();
- return <button type="button" className="btn ghost sm" disabled={!expert.open_slots || !data.credits} onClick={() => book(expert)}>
+ const { book } = useNetwork();
+ return <button type="button" className="btn ghost sm" disabled={!expert.open_slots} onClick={() => book(expert)}>
   <Icon name="chat"/>Request a chat
  </button>;
 }
@@ -96,10 +96,13 @@ export function ExpertRow({ expert, mode }: { expert: Expert; mode: 'browse' | '
  const { tab } = useNetwork();
  return <article className="network-row">
   <div className="network-person">
-   <Avatar name={expert.name}/>
+   <Avatar name={expert.name} photo={expert.photo}/>
    <div><h3><ProfileLink expert={expert}><ExpertName expert={expert}/></ProfileLink></h3><p>{expert.role} at {expert.organisation}</p></div>
   </div>
-  {mode === 'coffee' ? <Availability expert={expert}/> : <Tags expert={expert}/>}
+  {mode === 'coffee' ? <Availability expert={expert}/> : <div className="member-tags">
+   <Link className="member-expert" href={networkPath(tab, expert.id)} scroll={false}>✦ Expert</Link>
+   <Tags expert={expert}/>
+  </div>}
   <div className="network-actions">
    {mode === 'coffee' ? <BookButton expert={expert}/> : mode === 'pending' ? <Connect expert={expert} withdraw/>
     : mode === 'browse' ? <Link className="btn ghost sm" href={networkPath(tab, expert.id)} scroll={false}>View profile</Link>
@@ -111,11 +114,14 @@ export function ExpertRow({ expert, mode }: { expert: Expert; mode: 'browse' | '
 
 export function ExpertCard({ expert, reason, profile = false }: { expert: Expert; reason?: string; profile?: boolean }) {
  const years = expert.years_experience;
- const { data } = useNetwork();
+ const { tab } = useNetwork();
  return <article className="network-card">
-  <div className="network-cover" aria-hidden="true"/>
+  <Cover/>
   <div className="network-card-body">
-   <div className="network-split"><Avatar name={expert.name}/><Bookmark expert={expert}/></div>
+   <div className="network-split"><Avatar name={expert.name} photo={expert.photo}/><div className="member-tags">
+    {!profile && <Link className="member-expert" href={networkPath(tab, expert.id)} scroll={false}>✦ Expert</Link>}
+    <Bookmark expert={expert}/>
+   </div></div>
    <div>
     <h3>{profile ? <ExpertName expert={expert}/> : <ProfileLink expert={expert}><ExpertName expert={expert}/></ProfileLink>}</h3>
     <p>{expert.role} at {expert.organisation}</p>
@@ -126,12 +132,13 @@ export function ExpertCard({ expert, reason, profile = false }: { expert: Expert
    {reason && <p className="network-reason">{reason}</p>}
    {!expert.accepting && <p className="small">Not taking new requests</p>}
    <div className="network-actions">
-    <Connect expert={expert} withdraw={profile}/>
-    <MessageLink expert={expert}/>
+    {profile ? <><Connect expert={expert} withdraw/><MessageLink expert={expert}/></> : <>
+     <Link className="text-link" href={networkPath(tab, expert.id)} scroll={false}>View profile</Link>
+     <BookButton expert={expert}/>
+    </>}
    </div>
    {profile && <>
     <div className="network-split"><Availability expert={expert}/><BookButton expert={expert}/></div>
-    {!data.credits && <p className="small">You need a chat credit to book a 30-minute coffee chat.</p>}
     {expert.linkedin_url && <a className="text-link" href={expert.linkedin_url} target="_blank" rel="noreferrer">View LinkedIn profile ↗</a>}
    </>}
   </div>
@@ -142,23 +149,52 @@ export function ProfileDialog({ expert, close }: { expert: Expert; close: () => 
  return <ChatDialog title="Expert profile" close={close} busy={false}><ExpertCard expert={expert} profile/></ChatDialog>;
 }
 
+export function MemberRow({ member, withdraw = false }: { member: Member; withdraw?: boolean }) {
+ const [open, setOpen] = useState(false);
+ const match = member.experiences[0];
+ const actions = <>
+  <Connect expert={member} withdraw={withdraw}/>
+  <Bookmark expert={member}/>
+ </>;
+ return <article className="network-row">
+  <div className="network-person">
+   <Avatar name={member.name} photo={member.photo}/>
+   <div>
+    <h3><button type="button" className="member-name" onClick={() => setOpen(true)}>{member.name}</button></h3>
+    <p>{member.headline}</p>
+    {match && <p className="member-match">{[match.role, match.company].filter(Boolean).join(' at ')}{match.dates && ` · ${match.dates}`}</p>}
+   </div>
+  </div>
+  <div className="network-actions">{actions}</div>
+  {open && <ChatDialog title="Member profile" busy={false} close={() => setOpen(false)}>
+   <MemberCard member={member}/>
+   <div className="network-actions member-controls">{actions}</div>
+  </ChatDialog>}
+ </article>;
+}
+
 export function Contacts({ saved }: { saved: boolean }) {
  const { data, refresh } = useNetwork();
+ if (!saved && data.access === 'locked') return <MemberRequests peers/>;
  const relations = new Map(data.connections.map(row => [row.expert_id, row.status]));
  const sent = data.experts.filter(expert => relations.get(expert.id) === 'pending');
+ const pending = data.connected_members.filter(member => relations.get(member.id) === 'pending');
+ const members = saved ? data.saved_members : data.connected_members.filter(member => relations.get(member.id) === 'connected');
  const ids = new Set(data.saved_expert_ids);
  const people = data.experts.filter(expert => saved ? ids.has(expert.id) : relations.get(expert.id) === 'connected');
  return <>
-  {!saved && sent.length > 0 && <section>
+  {!saved && <MemberRequests peers/>}
+  {!saved && (sent.length > 0 || pending.length > 0) && <section>
    <h2>Sent requests</h2>
-   <div className="network-rows">{sent.map(expert => <ExpertRow key={expert.id} expert={expert} mode="pending"/>)}</div>
+   <div className="network-rows">{pending.map(member => <MemberRow member={member} withdraw key={member.id}/>)}{sent.map(expert => <ExpertRow key={expert.id} expert={expert} mode="pending"/>)}</div>
   </section>}
   <section>
-   <div className="network-split"><h2>{saved ? 'Saved experts' : 'My connections'}</h2>
+   <div className="network-split"><h2>{saved ? 'Saved profiles' : 'My connections'}</h2>
     <button type="button" className="btn ghost sm" onClick={refresh}><Icon name="refresh"/>Refresh</button>
    </div>
-   {people.length ? <div className="network-rows">{people.map(expert => <ExpertRow key={expert.id} expert={expert} mode={saved ? 'saved' : 'connections'}/>)}</div>
-    : <div className="network-empty"><p>{saved ? 'Save experts with the bookmark on their profile.' : 'Experts will appear here when they accept your request.'}</p>
+   {people.length || members.length ? <div className="network-rows">{members.map(member => <MemberRow member={member} key={member.id}/>)}{people.map(expert => <ExpertRow key={expert.id} expert={expert} mode={saved ? 'saved' : 'connections'}/>)}</div>
+    : !saved && data.incoming.some(item => item.expert_id.startsWith('member_')) ? null
+    : <div className="network-empty"><p>{saved ? 'Save people with the bookmark on their profile.' : 'People will appear here when they accept your request.'}</p>
      <Link className="btn ghost sm" href={networkPath('discover')}>Discover experts</Link>
     </div>}
   </section>
@@ -178,17 +214,17 @@ function MemberRequest({ item }: { item: IncomingConnection }) {
    {item.status === 'connected' && <Link className="btn ghost sm" href={messagePath('thread', item.id)}><Icon name="message"/>Message</Link>}
    {item.status === 'pending' ? <>
     <button type="button" className="btn ghost sm" disabled={busy} onClick={() => decide('decline')}>Decline request</button>
-    <button type="button" className="btn pri sm" disabled={busy || data.expert_application_status === 'inactive'} onClick={() => decide('accept')}>Accept request</button>
+    <button type="button" className="btn pri sm" disabled={busy || (!item.expert_id.startsWith('member_') && data.expert_application_status === 'inactive')} onClick={() => decide('accept')}>Accept request</button>
    </> : <span className="network-plan"><Icon name="check"/>Connected</span>}
    {error && <span role="alert" className="socials-error">{error}</span>}
   </div>
  </article>;
 }
 
-export function MemberRequests() {
+export function MemberRequests({ peers = false }: { peers?: boolean }) {
  const { data } = useNetwork();
  return <>{(['pending', 'connected'] as const).map(status => {
-  const rows = data.incoming.filter(item => item.status === status);
+  const rows = data.incoming.filter(item => item.status === status && item.expert_id.startsWith('member_') === peers);
   return rows.length ? <section key={status}>
    <h3>{status === 'pending' ? 'Connection requests' : 'Your connections'}</h3>
    <div className="network-rows">{rows.map(item => <MemberRequest item={item} key={item.id}/>)}</div>

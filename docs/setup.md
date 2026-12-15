@@ -671,11 +671,11 @@ The stack runs self-hosted [Umami](https://github.com/umami-software/umami) with
 
 Blank `UMAMI_WEBSITE_ID` keeps analytics off. The gateway publishes only the tracker at `/analytics/script.js` and event collection at `/analytics/api/send`; the dashboard is never public. Umami derives an approximate location from the client IP address and does not store the address. `umami-retention` deletes events and sessions older than `UMAMI_RETENTION_DAYS` (default 365) once a day. Data lives in the `umami_data` volume.
 
-## Network with an Expert
+## Network
 
 Set `SOCIALS_DB_PASSWORD` in `infrastructure/docker/.env` before starting or rebuilding the stack. Generate a separate value with `openssl rand -hex 24`. The `mongodb-socials-init` job creates the scoped `elo_socials` user on both new and existing MongoDB volumes.
 
-The Docker stack configures no pilot operators, so operator actions, including application review, are unavailable. See the [Socials service guide](../services/socials-service/README.md) for the operator API.
+Set `SOCIALS_REVIEWER_EMAILS` to a comma-separated list of verified account email addresses allowed to review expert applications. Leave it blank for no reviewers. Recreate the Socials container after changing it. This permission does not grant general operator access.
 
 ## Optional calendar sync
 

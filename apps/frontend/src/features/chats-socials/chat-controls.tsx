@@ -10,8 +10,8 @@ const singaporeTime = new Intl.DateTimeFormat('en-SG', {
 
 export const chatTime = (value: string) => `${singaporeTime.format(Date.parse(value))} SGT`;
 export const chatStatus: Record<ChatStatus, string> = {
- submitting: 'Sending request', requested: 'Waiting for reply', accepted: 'Confirmed', declined: 'Declined · credit returned',
- expired: 'Expired · credit returned', slot_unavailable: 'Time unavailable · credit returned',
+ submitting: 'Sending request', requested: 'Waiting for reply', accepted: 'Confirmed', declined: 'Declined',
+ expired: 'Expired', slot_unavailable: 'Time unavailable',
 };
 
 export function useChatCommand<T extends object, R>(submit: (body: T & { mutation_id: string }) => Promise<R>) {

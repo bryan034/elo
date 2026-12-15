@@ -4,6 +4,7 @@ import { Icon } from '@/components/ui/icon';
 import type { Expert, ExpertMatch } from '@/lib/api/socials';
 import { matchReason } from './match-reason';
 import { useNetwork } from './network-context';
+import { Cover } from './network-art';
 import { ExpertCard } from './network-people';
 
 function MatchCards({ matches }: { matches: { expert: Expert; match: ExpertMatch }[] }) {
@@ -44,10 +45,10 @@ export function Recommendations() {
   return expert ? [{ expert, match }] : [];
  });
  return <section className="network-matches" aria-labelledby="socials-recommended">
+  {(data.goal_role || data.goal_company) && <Link className="member-goal" href="/career-goal">
+   <Cover/><span>Your career goal</span><strong>{[data.goal_role, data.goal_company].filter(Boolean).join(' at ')}</strong>
+  </Link>}
   <h2 id="socials-recommended"><Icon name="spark"/>Recommended for you</h2>
-  {data.goal_role && <div className="network-goal-line">Career goal
-   <Link className="network-goal" href="/career-goal"><Icon name="brief"/>{data.goal_role}<Icon name="arrow"/></Link>
-  </div>}
   {matches.length ? <MatchCards key={data.goal_role} matches={matches}/> : <div className="network-empty">
    {!data.goal_available ? <>
     <p>We couldn’t load your career goal. You can still browse experts below.</p>

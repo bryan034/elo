@@ -12,6 +12,7 @@ import { BookingDetails, ExpertBooking, ReportChat } from './chat-booking';
 import { chatStatus } from './chat-controls';
 import { ChatRequest } from './chat-request';
 import { Discover } from './discover';
+import { MyProfile } from './member-profile';
 import { Messages } from './messages';
 import { useConversations } from './use-messages';
 import { ExpertListing } from './expert-listing';
@@ -101,15 +102,16 @@ function CoffeeChats({ report }: { report: (booking: ChatBooking) => void }) {
 
 function tabs(data: SocialsWorkspace, unread: number) {
  const member = data.access === 'enabled';
+ const peers = data.incoming.filter(item => item.expert_id.startsWith('member_'));
  const items: { id: NetworkTab; label: string; icon: string; compact?: string; count?: number }[] = [
   { id: 'discover', label: 'Discover', icon: 'compass' },
  ];
- if (member) items.push({ id: 'connections', label: 'My connections', compact: 'People', icon: 'people' });
- if (member || data.expert_inbox) items.push({ id: 'messages', label: 'Messages', icon: 'message', count: unread });
+ if (member || peers.length) items.push({ id: 'connections', count: peers.filter(item => item.status === 'pending').length, label: 'My connections', compact: 'People', icon: 'people' });
+ if (member || peers.length || data.expert_inbox) items.push({ id: 'messages', label: 'Messages', icon: 'message', count: unread });
  if (member || data.bookings.length) items.push({ id: 'coffee', label: 'Coffee chats', compact: 'Coffee', icon: 'chat' });
  if (member) items.push({ id: 'saved', label: 'Saved', icon: 'bookmark' });
  if (data.expert_inbox) items.push({ id: 'expert', label: 'Expert inbox', compact: 'Inbox', icon: 'brief',
-  count: data.incoming.filter(item => item.status === 'pending').length });
+  count: data.incoming.filter(item => !item.expert_id.startsWith('member_') && item.status === 'pending').length });
  if (data.operator) items.push({ id: 'review', label: 'Review applications', compact: 'Review', icon: 'lock' });
  return items;
 }
@@ -121,7 +123,7 @@ function Network({ token, premium, data, refresh }: { token: string; premium: bo
  const [booking, setBooking] = useState<Expert | null>(null);
  const [report, setReport] = useState<ChatBooking | null>(null);
  const [notice, setNotice] = useState('');
- const conversations = useConversations(data.access === 'enabled' || data.expert_inbox ? token : undefined, params.get('tab') === 'messages');
+ const conversations = useConversations(data.access === 'enabled' || data.expert_inbox || data.incoming.length ? token : undefined, params.get('tab') === 'messages');
  const threads = conversations.state.status === 'ready' ? conversations.state.data : [];
  const unread = threads.filter(item => item.unread).length;
  const introductions = new Set(threads.filter(item => item.as_expert && item.status === 'pending').map(item => item.id));
@@ -151,7 +153,7 @@ function Network({ token, premium, data, refresh }: { token: string; premium: bo
  return <NetworkContext value={{ token, tab, data, refresh, introductions, refreshInbox: conversations.retry, book: setBooking }}>
   <header className="socials-header network-header">
    <h1>Network</h1>
-   {data.access === 'enabled' && <ApplyLink status={data.expert_application_status}/>}
+   <MyProfile/>
    {data.expert_application_status === 'approved' && <span className="network-plan"><Icon name="check"/>Verified expert</span>}
   </header>
   {items.length > 1 && <nav ref={nav} className="network-nav" aria-label="Networking">
@@ -170,6 +172,7 @@ function Network({ token, premium, data, refresh }: { token: string; premium: bo
    {tab === 'coffee' && <CoffeeChats report={setReport}/>}
    {tab === 'expert' && <ExpertInbox report={setReport}/>}
    {tab === 'review' && data.operator && <ExpertReviews/>}
+   {tab === 'discover' && data.access === 'enabled' && <ApplyLink status={data.expert_application_status}/>}
   </div>
   {selected && !booking && <ProfileDialog expert={selected} close={close}/>}
   {booking && data.access === 'enabled' && <ChatRequest expert={booking} token={token} onClose={() => setBooking(null)} onSaved={chat => {

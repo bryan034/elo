@@ -2,7 +2,7 @@
 
 `WorkspaceShell` provides a persistent left sidebar on desktop. At 820px and below it shows a compact top bar
 and a bottom tab bar instead. Sidebar links follow the journey:
-Home, Career Goal, Skills Profile, Roadmap and Search Jobs (hidden while the `jobs` feature flag is off). Network with an Expert and
+Home, Career Goal, Skills Profile, Roadmap and Search Jobs (hidden while the `jobs` feature flag is off). Network and
 Calendar follow in a second **More** navigation, followed by **Pip chats** (marked with Pip’s avatar): a disclosure that
 lists past chats (`GET /api/v1/career/pip/chats`, newest first), grouped by day, in a window that fills the sidebar down to the profile card, with loading, empty
 and retry states. Besides the mascot’s chats it lists the skill rating and practice, roadmap, career goal, goal
@@ -37,7 +37,7 @@ replies. Career goal, roadmap, skills and job shortcuts navigate directly. Exper
 - **Career goal and discovery chats:** Pip keeps the message in memory for a single handoff within two minutes.
   The saved-goal chat sends it and the exploration and discovery chats pre-fill their composer.
   Reloading or ending the session discards undelivered messages.
-- **Network with an Expert** links to individual tabs, including when Pip opens on the same page. The browser
+- **Network** links to individual tabs, including when Pip opens on the same page. The browser
   checks Socials for current recommendations and application status. Profile and Message buttons open the
   selected expert and close Pip. No message or request is sent. Pip omits networking query parameters
   from the page context. Saved chats keep the general destination and refresh the most recent match on open.

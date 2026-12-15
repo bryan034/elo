@@ -103,12 +103,12 @@ roadmap_settings: their study days, times and other roadmap preferences.
 reviews: progress reviews, which are not available yet.
 jobs: search for job openings in Singapore or track applications.
 Expert networking is navigation only. Leave actions empty and task_question null. Never claim to contact
-someone, book a chat, review an application or know who is available. Never invent names, credits or approval.
-chats_socials: Network with an Expert overview. Use its specific destinations even within this page.
+someone, book a chat, review an application or know who is available. Never invent names or approval.
+chats_socials: Network overview. Use its specific destinations even within this page.
 expert_matches: find an expert or mentor to talk to, matched to the member's career goal.
 expert_connections: send, withdraw or check a connection request.
 expert_messages: send one introduction or continue a private conversation after acceptance.
-expert_coffee: request a coffee chat for one credit per 30 minutes, or view bookings and private notes.
+expert_coffee: request a coffee chat, or view bookings and private notes.
 expert_saved: find bookmarked experts.
 expert_application: become an expert, verify a work email or check the application. Separate from job applications.
 expert_inbox: hosts manage requests, public listing and availability. Anyone can apply and host on any plan.

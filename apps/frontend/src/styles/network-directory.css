@@ -47,13 +47,11 @@ main:has(> .socials-page, > .expert-page) { background: var(--white); }
 .network-stack h2 svg { color: var(--forest); }
 .network-stack section > h3 { font-size: 19px; letter-spacing: -.025em; font-weight: 600; }
 .network-stack section > .socials-list, .network-stack section > .small { margin-top: 12px; }
-.network-split, .network-actions, .network-search, .network-goal { display: flex; align-items: center; gap: 10px; }
+.network-split, .network-actions, .network-search { display: flex; align-items: center; gap: 10px; }
 .network-split { justify-content: space-between; flex-wrap: wrap; }
 .network-actions { flex-wrap: wrap; }
 .network-actions .btn, .network-search .btn, .network-split .btn, .network-header .btn { gap: 8px; border-radius: 99px; }
 .network-actions .socials-error, .network-card .socials-error { flex-basis: 100%; font-size: 13px; }
-.network-goal { min-width: 0; padding: 7px 12px; font-size: 13px; font-weight: 600; text-decoration: none; color: var(--forest); background: var(--mint-mist); border: 1px solid var(--mint-line); border-radius: 40px; overflow-wrap: anywhere; }
-.network-goal svg { width: 15px; height: 15px; flex: none; }
 .network-search label {
  display: flex;
  gap: 10px;
@@ -168,7 +166,7 @@ main:has(> .socials-page, > .expert-page) { background: var(--white); }
  .network-matches .network-cards { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: thin; }
  .network-matches .network-card { flex: 0 0 calc(50% - 8px); scroll-snap-align: start; }
  .network-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
- .network-row .socials-skills, .network-row .socials-availability { grid-column: 1; margin-left: 65px; }
+ .network-row .member-tags, .network-row .socials-availability { grid-column: 1; margin-left: 65px; }
  .network-row .network-actions { grid-column: 2; grid-row: 1 / span 2; }
 }
 @container socials-page (max-width: 750px) {
@@ -194,7 +192,7 @@ main:has(> .socials-page, > .expert-page) { background: var(--white); }
  .network-person { gap: 10px; }
  .network-person h3 { font-size: 16px; }
  .network-avatar { width: 42px; height: 42px; font-size: 14px; }
- .network-row .socials-skills, .network-row .socials-availability { margin-left: 0; }
+ .network-row .member-tags, .network-row .socials-availability { margin-left: 0; }
  .network-card-body { padding-inline: 16px; }
  .network-card .network-avatar { width: 64px; height: 64px; font-size: 22px; }
  .network-card-body > .network-split:first-child { margin-top: -32px; }
@@ -205,19 +203,15 @@ main:has(> .socials-page, > .expert-page) { background: var(--white); }
 }
 .network-matches { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 12px; }
 .network-matches .network-empty, .network-matches .network-cards { margin-top: 0; flex-basis: 100%; min-width: 0; }
-.network-goal-line { min-width: 0; display: flex; gap: 10px; align-items: center; margin-left: auto; color: var(--slate); font-size: 13px; }
 .network-pager { display: flex; gap: 7px; margin-left: auto; }
 .network-pager button.btn { display: grid; width: 36px; height: 36px; place-items: center; padding: 0; border-radius: 50%; }
 .network-pager button:last-child svg { transform: rotate(180deg); }
 @container socials-page (max-width: 920px) {
  .network-matches { gap: 12px 9px; }
- .network-matches .network-goal-line { margin-left: 0; font-size: 0; gap: 0; }
  .network-matches h2 { margin-right: auto; }
 }
 @container socials-page (max-width: 600px) {
  .network-matches h2 { width: 100%; }
- .network-goal-line { max-width: calc(100% - 90px); }
- .network-goal { padding: 8px 10px; gap: 6px; }
 }
 
 @media (max-width: 600px) {
@@ -227,6 +221,5 @@ main:has(> .socials-page, > .expert-page) { background: var(--white); }
  .network-search label input { font-size: 16px; }
  .network-search input::placeholder { font-size: 13px; }
  .network-filters select { font-size: 16px; }
- .network-goal { min-height: 44px; }
  .network-person p, .network-card p { font-size: 15px; }
 }

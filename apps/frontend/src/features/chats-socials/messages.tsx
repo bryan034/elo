@@ -134,7 +134,7 @@ function Thread({ thread, expert, reload, draft, update }: ThreadProps) {
   <header>
    <Link href={networkPath('messages')} className="network-back" aria-label="All conversations" scroll={false}><Icon name="chevronLeft"/></Link>
    {expert ? <Link className="network-person" href={`${messagePath('to', expert.id)}&expert=${encodeURIComponent(expert.id)}`} scroll={false}>
-    <Avatar name={expert.name}/><div><h3><ExpertName expert={expert}/></h3><p>{expert.role} at {expert.organisation}</p></div>
+    <Avatar name={expert.name} photo={expert.photo}/><div><h3><ExpertName expert={expert}/></h3><p>{expert.role} at {expert.organisation}</p></div>
    </Link> : <div className="network-person"><Avatar name={name}/><h3>{name}</h3></div>}
    {expert && <button type="button" className="btn ghost sm network-book" disabled={!expert.open_slots}
     aria-label="Request a coffee chat" title={!expert.open_slots ? 'No upcoming times' : 'Request a coffee chat'} onClick={() => book(expert)}>
