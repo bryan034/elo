@@ -134,8 +134,7 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
   {linkedinEnabled && <button type="button" className="btn access-linkedin" disabled={busy} onClick={() => void finish('LinkedIn')}><LinkedInIcon/>Continue with LinkedIn</button>}
   </div>
  </div>}
- {waiting && <button type="button" className="text-link" onClick={() => popup.current?.abort()}>Cancel LinkedIn sign-in</button>}
- {busy && <p role="status">Finishing account access…</p>}
+ {busy && <div className="access-wait" role="status"><span className="access-wait-dot" aria-hidden="true"/><span className="access-wait-text"><strong>{waiting ? 'Waiting for LinkedIn…' : 'Finishing account access…'}</strong>{waiting && <small>Complete sign-in in the LinkedIn window.</small>}</span>{waiting && <button type="button" className="btn ghost" aria-label="Cancel LinkedIn sign-in" onClick={() => popup.current?.abort()}>Cancel</button>}</div>}
  <p className="small access-switch">{intent === 'register' ? 'Already have an account?' : 'New to elo?'} <Link className="text-link" href={intent === 'register' ? '/login' : '/register'}>{intent === 'register' ? 'Sign in' : 'Create account'}</Link></p></>}
  </AccessFrame>;
 }
