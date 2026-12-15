@@ -29,9 +29,10 @@ the Inter OFL licence; no runtime font request is needed. The browser tab icon u
 | `/chats-socials` | Network with an Expert, Pip navigation and live match suggestions, Premium directory, goal-based recommendations, search, skill and field filters, private bookmarks, connections, direct messages, coffee chats, host profile and availability controls, expert inbox and team review |
 | `/chats-socials/apply` | Save an expert application, verify work email, review, submit and check status from Network with an Expert or My profile |
 | `/calendar` | Day, week and month views, connected busy times and incremental session downloads |
-| `/settings` | Plan card (Free: upgrade, monthly usage and Buy a week; Premium: next bill and Manage billing), calendar connections, browser theme and a **Give me a tour** replay of [Pip's tour](#pips-tour), accessible from Profile |
+| `/settings` | Plan card (Free: upgrade, monthly usage and Buy a week; Premium: next bill and Manage billing), calendar connections, browser theme, Privacy and email switches (usage analytics, news and offers) and a **Give me a tour** replay of [Pip's tour](#pips-tour), accessible from Profile |
 | `/career`, `/reviews` | Matching placeholders for existing reserved routes |
-| `/login`, `/register` | P09–P16 account screens: email/password, optional Google and email-code verification |
+| `/login`, `/register` | P09–P16 account screens: email/password, optional Google and email-code verification. Registration needs the [beta terms and privacy consent](#terms-and-privacy-consent) |
+| `/privacy`, `/terms` | Public beta Privacy Policy and Terms of Service, readable signed out |
 
 Draft names, scores, achievements, applications, contacts and events are replaced
 with empty states. Unimplemented service actions do not make API calls or imply a
@@ -54,6 +55,10 @@ terminal model or authentication errors still require the existing recovery flow
 ## Pip's tour
 
 A walkthrough of up to seven steps covering Career Goal, Skills Profile, Evaluation, Roadmap, Home and Pip chats, leaving out those already completed. It starts once, right after a new account finishes onboarding, and can be replayed from `/settings`. See the [tour README](src/features/tour/README.md).
+
+## Terms and privacy consent
+
+Document text lives in `src/features/legal/documents.ts`; the accepted version strings come from Profile's `auth-config`. On `/register` each required box stays locked until its document has been opened in the in-page dialog, and the news and offers box is optional and unticked. When a session reports `legal_acceptance_required`, the workspace and setup are replaced by a screen that records acceptance through `POST /legal/acceptance`. No analytics tool is loaded.
 
 ## Profile and authentication
 

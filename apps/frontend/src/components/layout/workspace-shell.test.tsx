@@ -4,11 +4,11 @@ import { fireEvent } from '@testing-library/react';
 import { WorkspaceShell, pageTitle, sectionHome } from './workspace-shell';
 
 const path = vi.hoisted(() => ({ current: '/cv' }));
-const session = vi.hoisted(() => ({ checking: false }));
+const session = vi.hoisted(() => ({ checking: false, gated: false }));
 vi.mock('next/navigation', () => ({ usePathname: () => path.current, useRouter: () => ({ push: vi.fn() }) }));
-vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ profile: null, account: { name: 'Synthetic Student' }, mode: 'local', token: 't', signOut: vi.fn(), loading: false, configError: '', loadError: '', sessionChecking: session.checking, sessionError: '' }) }));
+vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ profile: null, account: { name: 'Synthetic Student', legal_acceptance_required: session.gated }, mode: 'local', token: 't', signOut: vi.fn(), loading: false, configError: '', loadError: '', sessionChecking: session.checking, sessionError: '' }) }));
 
-beforeEach(() => { path.current = '/cv'; session.checking = false; });
+beforeEach(() => { path.current = '/cv'; session.checking = false; session.gated = false; });
 
 it('orders the sidebar by the journey and puts supporting pages below a divider', () => {
  render(<WorkspaceShell><p>Page</p></WorkspaceShell>);
@@ -77,7 +77,7 @@ it('opens a More sheet with the remaining pages and account actions', () => {
  const sheet = screen.getByRole('dialog', { name: 'More' });
  expect(sheet).toHaveAttribute('aria-modal', 'true');
  expect(moreTab()).toHaveAttribute('aria-expanded', 'true');
- expect(within(sheet).getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(['/chats-socials', '/calendar', '/settings', '/profile']);
+ expect(within(sheet).getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(['/chats-socials', '/calendar', '/settings', '/privacy', '/terms', 'mailto:elosupportsg@gmail.com', '/profile']);
  expect(within(sheet).getByRole('button', { name: 'Pip chats' })).toBeInTheDocument();
  expect(within(sheet).getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
  expect(within(sheet).getByRole('button', { name: 'Close' })).toHaveFocus();
@@ -131,4 +131,24 @@ it('clears an in-page view such as a CV review when the logo is pressed on its s
  expect(window.location.pathname + window.location.search).toBe('/cv');
  expect(restored).toHaveBeenCalledTimes(1);
  window.removeEventListener('popstate', restored);
+});
+
+it('links the legal documents in new tabs under Settings and in the More sheet', () => {
+ render(<WorkspaceShell><p>Page</p></WorkspaceShell>);
+ fireEvent.click(moreTab());
+ for (const scope of [screen.getByRole('complementary', { name: 'Workspace' }), screen.getByRole('dialog', { name: 'More' })]) {
+  for (const [name, href] of [['Privacy Policy', '/privacy'], ['Terms of Service', '/terms']]) {
+   const link = within(scope).getByRole('link', { name });
+   expect(link).toHaveAttribute('href', href);
+   expect(link).toHaveAttribute('target', '_blank');
+  }
+  expect(within(scope).getByRole('link', { name: 'Contact' })).toHaveAttribute('href', 'mailto:elosupportsg@gmail.com');
+ }
+});
+
+it('drops the workspace navigation while the terms still need accepting', () => {
+ session.gated = true;
+ render(<WorkspaceShell><p>Page</p></WorkspaceShell>);
+ expect(screen.getByText('Page')).toBeInTheDocument();
+ expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
 });
