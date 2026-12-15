@@ -28,8 +28,8 @@ export function LegalGate() {
   <form className="card legal-gate-card" onSubmit={accept}>
    <BrandLogo/>
    <div><p className="k">Before you continue</p>
-   <h1>We’ve updated our terms.</h1></div>
-   <p className="legal-gate-intro">Accept the Terms of Service and Privacy Policy to keep using elo. Your saved work is unchanged.</p>
+   <h1>Agree to our terms.</h1></div>
+   <p className="legal-gate-intro">Accept the Terms of Service and Privacy Policy to continue to elo.</p>
    <LegalConsent value={consent} onChange={setConsent} disabled={busy}/>
    {error && <p role="alert" className="error">{error}</p>}
    <button className="btn pri" disabled={busy || !legalVersions || !consent.terms || !consent.privacy}>{busy ? 'Please wait…' : 'Continue to elo'}</button>

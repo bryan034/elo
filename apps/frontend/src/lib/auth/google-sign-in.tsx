@@ -5,7 +5,7 @@ import { useSecurityNonce } from '@/components/security-nonce';
 
 type GoogleIdentity = { accounts: { id: {
   initialize: (options: { client_id: string; nonce?: string; callback: (response: { credential: string }) => void }) => void;
-  renderButton: (element: HTMLElement, options: { theme: string; size: string }) => void;
+  renderButton: (element: HTMLElement, options: { theme: string; size: string; shape: string; text: string; logo_alignment: string; width: number }) => void;
   disableAutoSelect: () => void;
 } } };
 declare global { interface Window { google?: GoogleIdentity } }
@@ -19,12 +19,13 @@ export function GoogleSignIn({ onCredential, nonce }: { nonce: string; onCredent
     if (!clientId || !button.current || !window.google) return;
     window.google.accounts.id.initialize({ client_id: clientId, nonce, callback: response => onCredential(response.credential) });
     button.current.replaceChildren();
-    window.google.accounts.id.renderButton(button.current, { theme: 'outline', size: 'large' });
+    const width = Math.min(400, Math.max(200, Math.round(button.current.clientWidth) || 320));
+    window.google.accounts.id.renderButton(button.current, { theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', logo_alignment: 'left', width });
   }, [clientId, onCredential, nonce]);
   if (!clientId) return <p role="status">Sign-in is not configured yet. Contact your elo administrator to enable saving.</p>;
   return <>
     <Script src="https://accounts.google.com/gsi/client" nonce={scriptNonce} strategy="afterInteractive" onReady={render}
       onError={() => setError('Google sign-in could not load. Check your connection and reload.')} />
-    <div ref={button} />{error && <p role="alert">{error}</p>}
+    <div ref={button} className="google-sign-in" />{error && <p role="alert">{error}</p>}
   </>;
 }

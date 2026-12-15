@@ -457,8 +457,10 @@ The browser integration suite sends OTPs to aliases of a dedicated Gmail account
 
 `app/domain/legal.py` holds the current terms and privacy versions, published by
 `auth-config`. Completing a `register` attempt requires `legal` with both current
-versions and `marketing_emails`; anything else is 422 and creates no account. The
-choice is held with the pending registration and stored on the account as
+versions and `marketing_emails`; anything else is 422 and creates no account.
+Google and LinkedIn registrations may omit `legal`: the account is created with no
+acceptance recorded, so `legal_acceptance_required` is true and the web app shows the
+acceptance gate after sign-in. A stale or malformed `legal` is still 422. The choice is held with the pending registration and stored on the account as
 `legal` (versions and `accepted_at`, the time of completion) and
 `marketing_emails` once the email is verified. Login attempts ignore `legal`.
 
