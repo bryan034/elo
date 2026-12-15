@@ -30,7 +30,7 @@ def auth_settings() -> AuthSettings:
         raise RuntimeError('AUTH_MODE must be google, email or local_test.')
     if mode == 'local_test' and environment != 'development':
         raise RuntimeError('Local test accounts require APP_ENV=development.')
-    audience = os.getenv('GOOGLE_CLIENT_ID', '') if mode == 'google' else ''
+    audience = os.getenv('GOOGLE_CLIENT_ID', '') if mode != 'local_test' else ''
     secret = os.getenv('OTP_HASH_SECRET', '')
     if environment == 'production':
         if mode == 'google' and not audience:

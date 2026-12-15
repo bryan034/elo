@@ -145,7 +145,7 @@ class AccountRepository:
                 claims = self.linkedin_claims(data.linkedin, flow, settings)
                 provider = 'linkedin'
             else:
-                if settings.mode != 'google':
+                if not settings.google_client_id:
                     raise HTTPException(401, 'Google sign-in didn’t work. Try again.')
                 claims = verify(data.credential, settings.google_client_id, flow['nonce'])
                 provider = 'google'

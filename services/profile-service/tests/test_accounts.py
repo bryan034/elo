@@ -841,6 +841,14 @@ def test_legacy_google_account_retains_owner_and_history_after_email_verificatio
     assert repo.accounts.count_documents({})==1
 
 
+def test_email_mode_offers_google_when_a_client_id_is_set(setup):
+    from dataclasses import replace
+    client, _ = setup
+    client.app.state.auth_settings = replace(client.app.state.auth_settings, mode='email', google_client_id='test-client')
+    config = client.get(BASE+'/auth-config').json()
+    assert config['mode'] == 'email' and config['google_enabled'] is True
+
+
 def test_email_mode_accepts_any_domain_requires_otp_and_rejects_google(setup):
     from dataclasses import replace
     client, repo = setup

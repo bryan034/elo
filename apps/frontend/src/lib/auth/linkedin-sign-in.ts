@@ -9,10 +9,17 @@ export async function authorizeLinkedIn(start: (signal: AbortSignal) => Promise<
   const { url, state } = await start(signal);
   signal.throwIfAborted();
   const target = new URL(url);
+  const redirect = target.searchParams.get('redirect_uri');
   if (target.origin !== 'https://www.linkedin.com' || target.pathname !== '/oauth/v2/authorization'
-      || target.searchParams.get('state') !== state || !/^[A-Za-z0-9_-]{32,128}$/.test(state)
-      || target.searchParams.get('redirect_uri') !== window.location.origin + '/linkedin-oauth.html')
+      || target.searchParams.get('state') !== state || !/^[A-Za-z0-9_-]{32,128}$/.test(state) || !redirect)
    throw new Error('LinkedIn sign-in is unavailable on this site. Use email instead.');
+  if (redirect !== window.location.origin + '/linkedin-oauth.html') {
+   let configured: URL | null = null;
+   try { configured = new URL(redirect); } catch {}
+   if (configured && configured.pathname === '/linkedin-oauth.html' && !configured.search && !configured.hash && /^https?:$/.test(configured.protocol))
+    throw new Error(`LinkedIn sign-in is set up for ${configured.origin}. Open elo there, or use email.`);
+   throw new Error('LinkedIn sign-in is unavailable on this site. Use email instead.');
+  }
   const channel = new BroadcastChannel('elo-linkedin-' + state);
   let timeout: ReturnType<typeof setTimeout>;
   let cancel: () => void;

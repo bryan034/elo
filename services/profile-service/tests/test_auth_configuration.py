@@ -104,13 +104,13 @@ def test_gmail_transport_uses_tls_and_sends_to_registered_address(monkeypatch):
         assert [call[0] for call in smtp.method_calls] == ['starttls', 'login', 'send_message']
 
 
-def test_default_authentication_is_email_and_ignores_unused_google_credentials(monkeypatch):
+def test_default_authentication_is_email_and_offers_google_when_a_client_id_is_set(monkeypatch):
     production(monkeypatch)
     monkeypatch.delenv('AUTH_MODE', raising=False)
     monkeypatch.setenv('GOOGLE_CLIENT_ID', 'unused-synthetic-client.apps.googleusercontent.com')
     settings = auth_settings()
     assert settings.mode == 'email'
-    assert settings.google_client_id == ''
+    assert settings.google_client_id == 'unused-synthetic-client.apps.googleusercontent.com'
 
 
 def test_reset_email_uses_reset_subject_and_never_exposes_smtp_failure_details(monkeypatch):
