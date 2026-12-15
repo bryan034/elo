@@ -121,6 +121,7 @@
 .ws-after b{color:#e2e8f0;font-weight:600}
 .ws-tl-top{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:#94a3b8;margin-bottom:10px}
 .ws-tl-top b{color:#fff;font-weight:600;margin-right:4px}
+.ws-tl-top.is-end{justify-content:flex-end}
 .ws-tl-bar{display:flex;gap:6px;height:14px}
 .ws-tl-bar i{display:block;border-radius:7px;min-width:14px}
 .ws-tl-bar .s1{background:var(--mint)}
