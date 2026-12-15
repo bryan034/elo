@@ -7,7 +7,8 @@ from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 from app.domain.billing import effective_account_type, premium_acc_access, week_token_balance
 from app.domain.legal import acceptance, acceptance_required, is_current
-from app.core.linkedin import verify_linkedin
+from dataclasses import replace as replace_fields
+from app.core.linkedin import for_browser_host, verify_linkedin
 from app.core.mail import normalize_email
 from app.core.passwords import PASSWORD_RULES, hasher, meets_password_rules, password_matches
 from app.core.security import digest, keyed, now
@@ -67,17 +68,19 @@ class AccountRepository:
             raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
         return flow
 
-    def start_linkedin(self, data, settings):
+    def start_linkedin(self, data, settings, host=None):
         if not settings.linkedin:
             raise HTTPException(404, 'LinkedIn sign-in is disabled.')
         flow = self.attempt(data, settings)
         state = token_urlsafe(32)
+        linkedin = for_browser_host(settings.linkedin, settings.environment, host)
+        saved = {'linkedin_state': digest(state), 'linkedin_redirect': linkedin.redirect_uri}
         result = self.flows.update_one(
             {'_id': flow['_id'], 'attempt': flow['attempt'], 'status': 'pending', 'fingerprint': {'$exists': False}},
-            {'$set': {'linkedin_state': digest(state)}})
+            {'$set': saved})
         if not result.modified_count:
             raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
-        return {'url': settings.linkedin.authorization_url(state), 'state': state}
+        return {'url': linkedin.authorization_url(state), 'state': state}
 
     def linkedin_claims(self, callback, flow, settings):
         if not settings.linkedin:
@@ -88,7 +91,10 @@ class AccountRepository:
             {'$unset': {'linkedin_state': ''}})
         if not pending.modified_count:
             raise HTTPException(409, 'That LinkedIn attempt has expired. Start again.')
-        return verify_linkedin(callback.code, settings.linkedin)
+        linkedin = settings.linkedin
+        if flow.get('linkedin_redirect') and flow['linkedin_redirect'] != linkedin.redirect_uri:
+            linkedin = replace_fields(linkedin, redirect_uri=flow['linkedin_redirect'])
+        return verify_linkedin(callback.code, linkedin)
 
     def confirm_name(self, account, name):
         result = self.accounts.update_one(

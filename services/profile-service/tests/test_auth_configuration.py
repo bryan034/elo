@@ -155,3 +155,14 @@ def test_email_delivery_errors_give_specific_safe_recovery_guidance(monkeypatch,
     assert expected in error.value.detail
     assert 'synthetic-private' not in error.value.detail
     assert 'recipient@example.test' not in error.value.detail
+
+
+def test_development_linkedin_redirect_follows_the_loopback_host_the_browser_uses():
+    from app.core.linkedin import LinkedInSettings, for_browser_host
+    settings = LinkedInSettings('client', 'secret', 'http://127.0.0.1:8080/linkedin-oauth.html')
+    assert for_browser_host(settings, 'development', 'localhost:8080').redirect_uri == 'http://localhost:8080/linkedin-oauth.html'
+    assert for_browser_host(settings, 'development', '127.0.0.1:8080') is settings
+    assert for_browser_host(settings, 'development', 'evil.test') is settings
+    assert for_browser_host(settings, 'production', 'localhost:8080') is settings
+    remote = LinkedInSettings('client', 'secret', 'https://elo.example.test/linkedin-oauth.html')
+    assert for_browser_host(remote, 'development', 'localhost:8080') is remote
