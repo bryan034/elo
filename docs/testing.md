@@ -481,6 +481,8 @@ Socials tests use standalone MongoDB via `MONGODB_TEST_URI` for plan and role ch
 
 For a local end-to-end check, use separate synthetic Free, Premium and reviewer accounts, a disposable mail inbox for verification codes and an isolated database. Set `SOCIALS_REVIEWER_EMAILS` to the reviewer's verified login email. Publish a Free member's profile and check that a Premium viewer with a matching goal can connect. Confirm the recipient can reply and hiding the profile removes it from discovery and bookmarks. Have a reviewer return an expert application for revision and approve the resubmission. Check the host’s listing and inbox, book a weekly slot, then reopen a saved Pip recommendation and follow its profile and message links.
 
+For a dev stack, `infrastructure/testing/seed-network.py` seeds sample experts and published members with past employers. Run it with `dc exec -T socials-service python - [--goal-role ROLE] [--goal-company COMPANY] < infrastructure/testing/seed-network.py`. Members appear only when an experience matches your goal, so pass the goal flags to add a match. Send a request, then run it with `--respond` to accept pending requests and receive replies, or `--remove` to delete the seeded records.
+
 ## Assessment and Roadmap adviser
 
 Run each service separately because they use independent `app` namespaces. With pinned dependencies installed, repository tests can use:
