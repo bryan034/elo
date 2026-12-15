@@ -12,7 +12,8 @@ from uuid import uuid4
 from urllib.parse import urlsplit
 
 import httpx
-from elo_shared.dev_reset import dev_reset_enabled, reset_owner_data
+from elo_shared.dev_reset import dev_reset_enabled
+from elo_shared.owner_data import delete_owner_data
 from elo_shared.model_sdk import async_model_response, effort_parameter, reasoning_effort, resolve_model_api_key, MODEL_TIMEOUT
 from elo_shared.model_telemetry import fingerprint, operation_scope
 from elo_shared.model_errors import ModelResponseError, raise_for_completion_error
@@ -256,6 +257,22 @@ async def authenticated(request:Request, credentials=Depends(bearer)):
     if credentials is None: raise Problem('Sign in to continue.',401,'session')
     return await request.app.state.upstream.account('Bearer '+credentials.credentials)
 
+async def session_owner(request:Request, credentials=Depends(bearer)):
+    """The verified account id, without requiring finished onboarding."""
+    if credentials is None: raise Problem('Sign in to continue.',401,'session')
+    account = await request.app.state.upstream.read('profile','/api/v1/profile/auth/session','Bearer '+credentials.credentials)
+    if not isinstance(account.get('id'),str) or not account['id']: raise Problem('Account verification is unavailable.',503,'session')
+    return account['id']
+
+def purge_store(store, owner):
+    database=getattr(store,'database',None)
+    if database is not None: return delete_owner_data(database,owner)
+    deleted={}
+    with getattr(store,'lock',nullcontext()):
+        for key in [k for k in getattr(store,'data',{}) if k==owner]: del store.data[key]; deleted['workspaces']=1
+        for key in [k for k in getattr(store,'results',{}) if k[0]==owner]: del store.results[key]; deleted['results']=deleted.get('results',0)+1
+    return deleted
+
 class BodyLimit:
     def __init__(self, app): self.app=app
     async def __call__(self,scope,receive,send):
@@ -268,7 +285,8 @@ class BodyLimit:
             return message
         await self.app(scope,bounded,send)
 
-def application(title,prefix,*,store=None,upstream=None,model=None,max_context_bytes=MAX_CONTEXT_BYTES):
+def application(title,prefix,*,store=None,upstream=None,model=None,max_context_bytes=MAX_CONTEXT_BYTES,before_purge=None):
+    """`before_purge(app, owner)` releases what a service holds outside its database before the account's rows go."""
     @asynccontextmanager
     async def lifespan(app):
         mongo=None
@@ -306,19 +324,19 @@ def application(title,prefix,*,store=None,upstream=None,model=None,max_context_b
     async def storage(request,exc): return JSONResponse({'detail':'Storage is unavailable. Retry your saved operation.','code':'storage'},503)
     @app.get('/health')
     async def health(): return {'status':'ok'}
+    path={'ASSESSMENT':'assessments','ROADMAP':'roadmaps','JOBS':'jobs'}.get(prefix,prefix.lower())
+    @app.delete(f'/internal/v1/{path}/account',status_code=204,include_in_schema=False)
+    async def delete_account(owner=Depends(session_owner)):
+        task=app.state.tasks.pop(owner,None)
+        if task:
+            task.cancel()
+            await asyncio.gather(task,return_exceptions=True)
+        if before_purge: await before_purge(app,owner)
+        await run_in_threadpool(purge_store,app.state.store,owner)
     if dev_reset_enabled():
-        path={'ASSESSMENT':'assessments','ROADMAP':'roadmaps','JOBS':'jobs'}.get(prefix,prefix.lower())
         @app.post(f'/api/v1/{path}/dev/reset',include_in_schema=False)
         async def dev_reset(account=Depends(authenticated)):
-            store=app.state.store
-            database=getattr(store,'database',None)
-            if database is not None: deleted=await run_in_threadpool(reset_owner_data,database,account['id'])
-            else:
-                deleted={}
-                with getattr(store,'lock',nullcontext()):
-                    for key in [k for k in getattr(store,'data',{}) if k==account['id']]: del store.data[key]; deleted['workspaces']=1
-                    for key in [k for k in getattr(store,'results',{}) if k[0]==account['id']]: del store.results[key]; deleted['results']=deleted.get('results',0)+1
-            return {'deleted':deleted}
+            return {'deleted':await run_in_threadpool(purge_store,app.state.store,account['id'])}
     return app
 
 def operation_view(row):

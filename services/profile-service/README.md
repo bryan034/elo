@@ -40,6 +40,19 @@ accounts receive one week token each Singapore month after the month they joined
 
 See the [billing lifecycle](SPECIFICATION.md#premium-subscriptions).
 
+## Account deletion
+
+| Endpoint | What it does |
+|---|---|
+| `DELETE /api/v1/profile/account` | Permanently delete the signed-in account and its data in every service. Body `{"confirmation":"DELETE"}`. |
+| `POST /api/v1/profile/account-feedback` | Attach optional feedback to a deleted account, once, with the token from deletion (valid 24 hours). No session. |
+
+Deletion signs out other sessions, deletes the Stripe customer, asks each data-owning
+service to erase the owner, then erases Profile last. A failure returns 503 and keeps
+the account so the request can be repeated; a subscription that cannot be cancelled
+blocks deletion. The `deletion_feedback` collection keeps the old account ID, account
+age in days, Premium status and any feedback.
+
 ## Manual capabilities — C07
 
 | Endpoint | What it does |

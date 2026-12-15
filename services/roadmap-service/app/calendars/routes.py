@@ -1,7 +1,9 @@
 import asyncio
+import logging
 import secrets
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import Depends, Request
 from starlette.concurrency import run_in_threadpool as thread
 
@@ -9,13 +11,15 @@ from elo_shared.runtime import Problem, authenticated, digest
 from app.calendars.repository import cipher, seal, unseal
 from app.calendars.sync import (FAILURES, PROVIDERS, apple_feeds, intervals, provider_client, synchronize,
                                 upcoming)
-from app.clients.google_calendar import client_settings, consent_url, exchange, redirect_uri
+from app.clients.google_calendar import (client_settings, consent_url, exchange, redirect_uri,
+                                         revoke)
 from app.clients.icloud import FEED
 from app.planning.calendar_busy import calendar_busy
 from app.schemas.calendars import (AppleDiscovery, CalendarRemoval, CalendarStatus, Consent, Disconnect,
                                     Discovery, Export, GoogleChoices, GoogleDiscovery, GoogleStart, Selection)
 
 APPLE_FEED_LIMIT = 10
+log = logging.getLogger(__name__)
 
 
 def available():
@@ -73,6 +77,16 @@ async def load_busy(request: Request, account=Depends(authenticated)):
         yield
     finally:
         calendar_busy.reset(token)
+
+
+async def revoke_google(app, owner):
+    """Withdraw elo's access to the account's Google Calendar; a failure never blocks deleting the account."""
+    record = await thread(app.state.calendars.records.load, owner)
+    if link := record.get('google'):
+        try:
+            await revoke(app.state.calendar_http, unseal(owner, 'google', link['credentials']))
+        except (Problem, httpx.HTTPError):
+            log.warning('Google Calendar access could not be revoked.')
 
 
 def register_calendars(app):

@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 from elo_shared import runtime
-from elo_shared.dev_reset import reset_owner_data
+from elo_shared.owner_data import delete_owner_data
 from elo_shared.runtime import MemoryStore, application
 
 
@@ -22,9 +22,9 @@ class FakeDatabase:
 def test_reset_deletes_only_the_owners_rows_and_honours_keep():
     db = FakeDatabase(goals=[{'user_id': 'a'}, {'user_id': 'b'}], state=[{'_id': 'a'}, {'_id': 'b'}],
                       jobs=[{'owner': 'a'}], postings=[{'source_id': 'x'}], system_x=[{'owner': 'a'}])
-    assert reset_owner_data(db, 'a', keep=('system_x',)) == {'goals': 1, 'state': 1, 'jobs': 1}
+    assert delete_owner_data(db, 'a', keep=('system_x',)) == {'goals': 1, 'state': 1, 'jobs': 1}
     assert db['goals'].rows == [{'user_id': 'b'}] and db['postings'].rows == [{'source_id': 'x'}] and db['system_x'].rows
-    assert reset_owner_data(db, '') == {} and reset_owner_data(None, 'a') == {}
+    assert delete_owner_data(db, '') == {} and delete_owner_data(None, 'a') == {}
 
 
 class Upstream:

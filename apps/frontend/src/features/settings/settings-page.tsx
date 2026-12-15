@@ -13,6 +13,7 @@ import { ThemeSetting } from './theme-setting';
 import { AnalyticsSetting } from './analytics-setting';
 import { useTour } from '@/features/tour/tour-provider';
 import { SettingsPlan } from './settings-plan';
+import { DeleteAccount } from '@/features/account/delete-account';
 import '@/styles/roadmap.css';
 import '@/styles/settings.css';
 
@@ -35,6 +36,7 @@ export function SettingsPage() {
    <button type="button" className="btn ghost" onClick={() => startTour('settings')}>Give me a tour</button>
   </section>
   {featureFlags.settings && featureFlags.roadmapSettings && <Link className="review-card settings-destination" href="/settings/roadmap"><h2>Roadmap</h2><p>Set your planning week, session limits and unfinished-work preferences.</p></Link>}
+  <DeleteAccount />
  </section>;
 }
 export function RoadmapSettingsPage() {

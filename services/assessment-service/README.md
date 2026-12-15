@@ -33,3 +33,7 @@ Each service has its own `*_LLM_BASE_URL`, `*_LLM_MODEL` and `*_LLM_API_KEY`;
 development. JSON/domain validation stays mandatory. See [model setup](../../docs/setup.md#career-model-and-search-configuration).
 
 Standalone comparison is available before a roadmap exists. Without a selected CV, saved Profile declarations can supply the evidence. Selected incomplete CVs still block comparison. Each completed comparison also includes `skill_profile`. A goal skill that Career split into sub-skills is compared against them: matched Skills Profile skills rate each sub-skill, and rated sub-skills roll up into the skill's level and target by importance ([rules](SPEC.md#sub-skills)); closing plans work from the sub-skill gaps. Context/current/dashboard reads expose evaluation freshness, processing state, completeness, evaluation time and change reasons. Assessment can raise or lower a reviewed CV level when the person adds a declaration explaining the skill. The comparison shows decimal levels, points from completed roadmap tasks, and what reaching the next whole level requires. Current and dashboard reads apply the points to the saved grades. History keeps the original grades. See [SPEC](SPEC.md#per-skill-profile-evaluation).
+
+## Account deletion
+
+Private `DELETE /internal/v1/assessments/account` (called by Profile) erases the owner's Evaluations, roadmap Assessments, practice points and skill chats.

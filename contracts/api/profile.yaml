@@ -1160,6 +1160,102 @@
         ]
       }
     },
+    "/api/v1/profile/account": {
+      "delete": {
+        "tags": [
+          "Account deletion"
+        ],
+        "summary": "Delete Account",
+        "operationId": "delete_account_api_v1_profile_account_delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountDeletion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionReceipt"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A verified account session is required."
+          },
+          "503": {
+            "description": "Deletion did not finish. Repeat the request to complete it."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/profile/account-feedback": {
+      "post": {
+        "tags": [
+          "Account deletion"
+        ],
+        "summary": "Account Feedback",
+        "operationId": "account_feedback_api_v1_profile_account_feedback_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeletionFeedback"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The feedback token was already used or has expired."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/profile/billing": {
       "get": {
         "tags": [
@@ -2118,6 +2214,21 @@
   },
   "components": {
     "schemas": {
+      "AccountDeletion": {
+        "properties": {
+          "confirmation": {
+            "type": "string",
+            "const": "DELETE",
+            "title": "Confirmation"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "confirmation"
+        ],
+        "title": "AccountDeletion"
+      },
       "AccountView": {
         "properties": {
           "id": {
@@ -3163,6 +3274,44 @@
           "updated_at"
         ],
         "title": "Declaration"
+      },
+      "DeletionFeedback": {
+        "properties": {
+          "feedback_token": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 32,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Feedback Token"
+          },
+          "feedback": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Feedback"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "feedback_token",
+          "feedback"
+        ],
+        "title": "DeletionFeedback"
+      },
+      "DeletionReceipt": {
+        "properties": {
+          "feedback_token": {
+            "type": "string",
+            "title": "Feedback Token",
+            "description": "Single-use token that attaches optional feedback within 24 hours."
+          }
+        },
+        "type": "object",
+        "required": [
+          "feedback_token"
+        ],
+        "title": "DeletionReceipt"
       },
       "Done": {
         "properties": {

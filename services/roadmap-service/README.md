@@ -60,3 +60,7 @@ Generated tasks have actionable titles under 12 words and a `description` contai
 The workspace returns a generation checklist in `tasks`. It covers checking the Evaluation, preparing closing plans, generating the outline and publishing the first week. A failed first week gets one automatic retry; after that the user plans it from the weekly planning card. Parts that still fail after the automatic retries are left out and listed (`partial_review` on the outline, `left_out` on a week). `auto_accept` is ignored. Experience confirmations are retired; saved answers stay readable.
 
 Static analysis: `python -m ruff check app` (unused arguments, nested imports, swallowed exceptions) and `python -m vulture` (unused code) run in CI with `.[lint]` installed. `tests/test_code_rules.py` adds checks they do not cover.
+
+## Account deletion
+
+Private `DELETE /internal/v1/roadmaps/account` (called by Profile) erases the owner's study data and calendar connections, and revokes Google Calendar access; events already in the calendar stay.
