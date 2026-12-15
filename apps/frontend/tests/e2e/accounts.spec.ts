@@ -9,7 +9,7 @@ async function acceptLegalDocuments(page: Page) {
 
 test('P09–P16 Google entry, OTP verification, initial setup, reload and logout', async ({ page }) => {
  let privateReads=0; let attempts=0; let completed=0; let nonce=''; let accessToken=''; let ended=false;
- const account={id:'synthetic-google',name:'Synthetic Google Account',provider:'google',email:'synthetic@example.test',email_verified:true};
+ const account={id:'synthetic-google',name:'Synthetic Google Account',provider:'google',email:'synthetic@example.test',email_verified:true,legal_acceptance_required:true};
  let profile={version:0,onboarding_complete:false,occupational_status:null,school_category:null,education_context:null,education_review_required:false,education:{}};
  await page.route('https://accounts.google.com/gsi/client', route=>route.fulfill({contentType:'application/javascript',body:`window.google={accounts:{id:{initialize:function(o){this.options=o;},renderButton:function(el){const b=document.createElement('button');b.textContent='Continue with Google (test)';b.onclick=()=>this.options.callback({credential:'verified-google-'+this.options.nonce});el.appendChild(b);},disableAutoSelect:function(){}}}};`}));
  await page.route('**/api/v1/profile**', route=>{
@@ -19,8 +19,9 @@ test('P09–P16 Google entry, OTP verification, initial setup, reload and logout
   if(path.endsWith('/auth/attempts')){attempts++;nonce='synthetic-nonce-'+attempts;return route.fulfill({json:{nonce}});}
   if(path.endsWith('/auth/attempts/cancel'))return route.fulfill({json:{ok:true}});
   if(path.endsWith('/auth/complete')){
-   const input=route.request().postDataJSON();expect(input.legal).toEqual({...versions,marketing_emails:false});expect(input.credential).toBe('verified-google-'+nonce);accessToken=input.session_token;expect(accessToken.length).toBeGreaterThanOrEqual(32);completed++;return route.fulfill({json:{verification_required:true,challenge_id:'synthetic-challenge',masked_email:'s***@example.test',expires_at:new Date(Date.now()+600000).toISOString(),resend_at:new Date(Date.now()+60000).toISOString()}});
+   const input=route.request().postDataJSON();expect(input.legal).toBeUndefined();expect(input.credential).toBe('verified-google-'+nonce);accessToken=input.session_token;expect(accessToken.length).toBeGreaterThanOrEqual(32);completed++;return route.fulfill({json:{verification_required:true,challenge_id:'synthetic-challenge',masked_email:'s***@example.test',expires_at:new Date(Date.now()+600000).toISOString(),resend_at:new Date(Date.now()+60000).toISOString()}});
   }
+  if(path.endsWith('/legal/acceptance')){expect(route.request().postDataJSON()).toEqual(versions);account.legal_acceptance_required=false;return route.fulfill({json:{...versions,legal_acceptance_required:false,accepted_at:new Date().toISOString()}});}
   if(path.endsWith('/auth/verify-email')){expect(route.request().postDataJSON().code).toBe('123456');return route.fulfill({json:account});}
   if(route.request().method()==='PATCH'){profile={...profile,...route.request().postDataJSON(),version:profile.version+1};return route.fulfill({json:profile});}
   if(path.endsWith('/onboarding/complete')){profile={...profile,...route.request().postDataJSON(),version:profile.version+1,onboarding_complete:true};return route.fulfill({json:profile});}
@@ -36,12 +37,14 @@ test('P09–P16 Google entry, OTP verification, initial setup, reload and logout
  await page.setViewportSize({width:390,height:844});
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.getByRole('link',{name:'Create account',exact:true}).click();
- await acceptLegalDocuments(page);
  await page.getByRole('button',{name:'Continue with Google (test)'}).click();
  await expect(page.getByRole('heading',{name:'Verify your email.'})).toBeVisible();
  expect(privateReads).toBe(0);
  await page.getByRole('textbox',{name:'Verification code'}).fill('123456');
  await page.getByRole('button',{name:'Verify email',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Agree to our terms.'})).toBeVisible();
+ await acceptLegalDocuments(page);
+ await page.getByRole('button',{name:'Continue to elo',exact:true}).click();
  await expect(page).toHaveURL(/\/onboarding$/);
  expect(completed).toBe(1);
  await page.reload();
@@ -143,12 +146,12 @@ test('signing in with an unused email moves to create account with the email fil
  await page.screenshot({path:'test-results/handoff.png',fullPage:true});
 });
 
-test('LinkedIn registration keeps consent and the callback in the initiating tab, then confirms only the name', async ({ page }) => {
+test('LinkedIn registration keeps the callback in the initiating tab, then asks for the legal documents and confirms only the name', async ({ page }) => {
  const state = 'synthetic-linkedin-state-for-this-attempt';
  const redirect = 'http://127.0.0.1:3000/linkedin-oauth.html';
  const url = 'https://www.linkedin.com/oauth/v2/authorization?' + new URLSearchParams({ state, redirect_uri: redirect });
  const account = { id: 'synthetic-linkedin', provider: 'linkedin', email: 'member@example.test',
-  name: 'Synthetic Member', email_verified: true, name_confirmation_required: true };
+  name: 'Synthetic Member', email_verified: true, name_confirmation_required: true, legal_acceptance_required: true };
  let completed = 0;
  let attempt: { flow_id: string; attempt_id: string };
  await page.context().route('https://www.linkedin.com/oauth/v2/authorization**', route => route.fulfill({
@@ -169,10 +172,15 @@ test('LinkedIn registration keeps consent and the callback in the initiating tab
   }
   if (path.endsWith('/auth/complete')) {
    expect(route.request().postDataJSON()).toEqual({ ...attempt, session_token: expect.any(String),
-    linkedin: { code: 'synthetic-code', state }, legal: { ...versions, marketing_emails: false } });
+    linkedin: { code: 'synthetic-code', state } });
    completed++;
    return route.fulfill({ json: { verification_required: true, challenge_id: 'synthetic', masked_email: 'm***@example.test',
     expires_at: new Date(Date.now() + 600000).toISOString(), resend_at: new Date(Date.now() + 60000).toISOString() } });
+  }
+  if (path.endsWith('/legal/acceptance')) {
+   expect(route.request().postDataJSON()).toEqual(versions);
+   account.legal_acceptance_required = false;
+   return route.fulfill({ json: { ...versions, legal_acceptance_required: false, accepted_at: new Date().toISOString() } });
   }
   if (path.endsWith('/auth/verify-email') || path.endsWith('/auth/session')) return route.fulfill({ json: account });
   if (path.endsWith('/auth/onboarding-name')) {
@@ -187,11 +195,13 @@ test('LinkedIn registration keeps consent and the callback in the initiating tab
  });
  await page.goto('/register');
  const button = page.getByRole('button', { name: 'Continue with LinkedIn' });
- await expect(button).toHaveCount(0);
- await acceptLegalDocuments(page);
+ await expect(button).toBeEnabled();
  await button.click();
  await page.getByLabel('Verification code').fill('123456');
  await page.getByRole('button', { name: 'Verify email', exact: true }).click();
+ await expect(page.getByRole('heading', { name: 'Agree to our terms.' })).toBeVisible();
+ await acceptLegalDocuments(page);
+ await page.getByRole('button', { name: 'Continue to elo', exact: true }).click();
  await expect(page).toHaveURL(/\/onboarding$/);
  await expect(page.getByLabel('Verified email')).toHaveValue(account.email);
  await expect(page.getByLabel('Verified email')).not.toBeEditable();

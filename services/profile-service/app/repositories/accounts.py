@@ -132,9 +132,10 @@ class AccountRepository:
         return self.publish(data, flow, account, settings)
 
     def authenticate(self, data, flow, settings, verify, source):
-        if flow['intent'] == 'register' and not (data.legal and is_current(data.legal.terms_version, data.legal.privacy_version)):
-            raise HTTPException(422, CONSENT_REQUIRED)
         federated = data.credential is not None or data.linkedin is not None
+        if flow['intent'] == 'register' and (data.legal or not federated) and not (
+                data.legal and is_current(data.legal.terms_version, data.legal.privacy_version)):
+            raise HTTPException(422, CONSENT_REQUIRED)
         if federated:
             if data.email is not None or data.password is not None or data.name is not None:
                 raise HTTPException(422, 'Choose one sign-in method.')
@@ -202,8 +203,10 @@ class AccountRepository:
         candidate = {'id': identifier, 'identity': identity, 'provider': provider, 'email': email,
                      'name': name, 'owner': identity if federated else provider + ':' + identifier,
                      'created_at': now(), 'created_by': digest(data.attempt_id), 'email_verified': False,
-                     'account_type': 'free', 'marketing_emails': data.legal.marketing_emails,
-                     'legal': acceptance(data.legal.terms_version, data.legal.privacy_version, now())}
+                     'account_type': 'free'}
+        if data.legal:
+            candidate['marketing_emails'] = data.legal.marketing_emails
+            candidate['legal'] = acceptance(data.legal.terms_version, data.legal.privacy_version, now())
         if federated:
             candidate['name_confirmation_required'] = True
         else:

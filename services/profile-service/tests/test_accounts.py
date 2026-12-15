@@ -875,6 +875,8 @@ def test_email_mode_accepts_any_domain_requires_otp_and_rejects_google(setup):
 ])
 def test_registration_without_current_consent_creates_nothing(setup, mode, consent):
     from dataclasses import replace
+    if mode == 'google' and consent is None:
+        pytest.skip('Google registration accepts the documents after sign-in')
     client, repo = setup
     google(client)
     client.app.state.auth_settings = replace(client.app.state.auth_settings, mode=mode)
@@ -886,6 +888,22 @@ def test_registration_without_current_consent_creates_nothing(setup, mode, conse
     assert repo.accounts.count_documents({}) == repo.sessions.count_documents({}) == 0
     assert repo.flows.count_documents({'registration_candidate': {'$exists': True}}) == 0
     assert repo.mailer.messages == []
+
+
+def test_federated_registration_without_consent_requires_acceptance_after_sign_in(setup):
+    client, repo = setup
+    google(client)
+    attempt = begin(client)
+    with patch('app.api.v1.accounts.verify_google', return_value=claims(attempt)):
+        response, body = complete(client, attempt, credential='verified', legal=None)
+    assert response.status_code == 200, response.text
+    assert response.json()['legal_acceptance_required'] is True
+    account = repo.accounts.find_one({'id': response.json()['id']})
+    assert 'legal' not in account and 'marketing_emails' not in account
+    headers = {'Authorization': 'Bearer ' + body['session_token']}
+    current = {key: LEGAL[key] for key in ('terms_version', 'privacy_version')}
+    assert client.post(BASE + '/legal/acceptance', headers=headers, json=current).status_code == 200
+    assert client.get(BASE + '/auth/session', headers=headers).json()['legal_acceptance_required'] is False
 
 
 def test_missing_consent_explains_how_to_continue(setup):
@@ -962,7 +980,7 @@ def test_linkedin_state_is_attempt_bound_replaced_consumed_and_cancelled(setup):
     with patch('app.repositories.accounts.verify_linkedin', return_value=claims(attempt, email_verified=False)) as verify:
         assert complete(client, other, linkedin=callback)[0].status_code == 409
         assert complete(client, attempt, linkedin=old)[0].status_code == 409
-        assert complete(client, attempt, linkedin=callback, legal=None)[0].status_code == 422
+        assert complete(client, attempt, linkedin=callback, legal={**LEGAL, 'terms_version': '2000-01-01'})[0].status_code == 422
         assert complete(client, attempt, linkedin=callback, credential='other')[0].status_code == 422
         assert complete(client, attempt, linkedin=callback, email='override@example.test')[0].status_code == 422
         verify.assert_not_called()

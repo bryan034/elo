@@ -12,6 +12,7 @@ const access = vi.hoisted(()=>({
 }));
 const navigation = vi.hoisted(()=>({pathname:'/login',push:vi.fn()}));
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>access}));
+vi.mock('@/lib/auth/linkedin-sign-in',()=>({authorizeLinkedIn:vi.fn().mockResolvedValue({code:'synthetic-code',state:'synthetic-state'})}));
 vi.mock('next/navigation',()=>({usePathname:()=>navigation.pathname,useRouter:()=>({replace:vi.fn(),push:navigation.push})}));
 
 beforeEach(()=>{
@@ -158,6 +159,19 @@ test('registration stays blocked until both documents are ticked, then sends wha
  await waitFor(()=>expect(create).toBeEnabled());
  fireEvent.click(create);
  await waitFor(()=>expect(access.completeAccess).toHaveBeenCalledWith({name:'',email:'synthetic@example.test',password:'Test123!',legal:{...versions,marketing_emails:true}}));
+});
+
+test('LinkedIn registration needs no consent boxes and sends no acceptance',async()=>{
+ Object.assign(access,{linkedinEnabled:true,beginLinkedIn:vi.fn()});
+ access.completeAccess.mockResolvedValue(true);
+ navigation.pathname='/register';
+ try {
+  render(<AccessScreen intent="register"/>);
+  const linkedin=await screen.findByRole('button',{name:'Continue with LinkedIn'});
+  expect(linkedin).toBeEnabled();
+  fireEvent.click(linkedin);
+  await waitFor(()=>expect(access.completeAccess).toHaveBeenCalledWith({linkedin:{code:'synthetic-code',state:'synthetic-state'}}));
+ } finally { Object.assign(access,{linkedinEnabled:false}); }
 });
 
 test('sign-in shows no consent boxes and sends no acceptance',async()=>{
