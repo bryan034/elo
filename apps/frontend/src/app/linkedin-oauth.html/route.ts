@@ -15,7 +15,8 @@ export function GET(request: NextRequest) {
  if (params.getAll('state').length === 1 && /^[A-Za-z0-9_-]{32,128}$/.test(state) && window.BroadcastChannel) {
   const channel = new BroadcastChannel('elo-linkedin-' + state);
   const code = !params.has('error') && params.getAll('code').length === 1 ? params.get('code') : null;
-  channel.postMessage({ state, code });
+  const denied = ['access_denied', 'user_cancelled_login', 'user_cancelled_authorize'].includes(params.get('error'));
+  channel.postMessage({ state, code, denied });
   channel.close();
  }
  window.close();
