@@ -173,3 +173,21 @@ test('sign-in shows no consent boxes and sends no acceptance',async()=>{
  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
  await waitFor(()=>expect(access.completeAccess).toHaveBeenCalledWith({email:'new@example.test',password:'Test1234'}));
 });
+
+test('a signed-in visitor sees no interstitial while being sent on',()=>{
+ Object.assign(access,{account:{id:'a1'},profile:{onboarding_complete:true}});
+ try {
+  const { container } = render(<AccessScreen intent="login"/>);
+  expect(container).toBeEmptyDOMElement();
+ } finally { Object.assign(access,{account:null,profile:null}); }
+});
+
+test('a signed-in visitor whose profile fails to load can retry or sign out',()=>{
+ Object.assign(access,{account:{id:'a1'},profile:null,loadError:'Profile unavailable'});
+ try {
+  render(<AccessScreen intent="login"/>);
+  expect(screen.getByText('Profile unavailable')).toBeInTheDocument();
+  expect(screen.getByRole('button',{name:'Retry profile'})).toBeInTheDocument();
+  expect(screen.getByRole('button',{name:'Sign out'})).toBeInTheDocument();
+ } finally { Object.assign(access,{account:null,loadError:''}); }
+});
