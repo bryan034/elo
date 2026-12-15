@@ -4,6 +4,7 @@ import { useProfile } from '@/features/profile/profile-provider';
 import { acceptLegal } from '@/lib/api/legal';
 import { ApiError } from '@/lib/api/profile';
 import { errorText } from '@/lib/errors';
+import { BrandLogo } from '@/components/ui/brand-logo';
 import { DeleteAccountLink } from '@/features/account/delete-account';
 import { LegalConsent, NO_CONSENT } from './legal-consent';
 
@@ -25,13 +26,14 @@ export function LegalGate() {
  }
  return <main className="legal-gate">
   <form className="card legal-gate-card" onSubmit={accept}>
-   <p className="k">Before you continue</p>
-   <h1>We’ve updated our terms.</h1>
+   <BrandLogo/>
+   <div><p className="k">Before you continue</p>
+   <h1>We’ve updated our terms.</h1></div>
    <p className="legal-gate-intro">Open and accept the Terms of Service and Privacy Policy to keep using elo. Your saved work is unchanged.</p>
    <LegalConsent value={consent} onChange={setConsent} disabled={busy}/>
    {error && <p role="alert" className="error">{error}</p>}
    <button className="btn pri" disabled={busy || !legalVersions || !consent.terms || !consent.privacy}>{busy ? 'Please wait…' : 'Continue to elo'}</button>
-   <p className="small legal-gate-exit">Don’t want to continue? <DeleteAccountLink className="legal-link"/> · <button type="button" className="legal-link" onClick={signOut}>Sign out</button></p>
+   <p className="small legal-gate-exit">Don’t want to continue? <DeleteAccountLink className="legal-link danger"/><button type="button" className="legal-link" onClick={signOut}>Sign out</button></p>
   </form>
  </main>;
 }
