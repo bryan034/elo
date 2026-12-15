@@ -210,10 +210,6 @@ main:has(> .socials-page, > .expert-page) { background: var(--white); }
  .network-matches { gap: 12px 9px; }
  .network-matches h2 { margin-right: auto; }
 }
-@container socials-page (max-width: 600px) {
- .network-matches h2 { width: 100%; }
-}
-
 @media (max-width: 600px) {
  .network-card, .network-rows, .network-empty { border-radius: var(--phone-radius); }
  .network-bookmark { width: 44px; height: 44px; }

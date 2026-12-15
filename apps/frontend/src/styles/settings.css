@@ -120,3 +120,6 @@
  .profile-editor-actions{bottom:calc(var(--tabbar-height) + env(safe-area-inset-bottom))}
  .profile-editor-actions>div{justify-content:flex-start}
 }
+@media(max-width:360px){
+ .profile-detail dl>div{grid-template-columns:minmax(0,1fr);gap:2px}
+}
