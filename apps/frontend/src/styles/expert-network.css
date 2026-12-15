@@ -82,3 +82,25 @@ a.network-apply { gap: 9px; white-space: nowrap; }
  .network-offer h2 { font-size: 24px; }
  .network-offer p { font-size: 15px; }
 }
+
+.network-stage { container-type: inline-size; display: block; }
+.teaser-column { display: none; }
+@container (min-width: 880px) {
+ .network-stage { display: grid; grid-template-columns: clamp(150px, 20cqw, 240px) minmax(0, 760px) clamp(150px, 20cqw, 240px); justify-content: center; gap: 20px; max-height: 760px; overflow: hidden; }
+ .network-stage > .network-upgrade { align-self: center; width: 100%; margin: 0; }
+ .teaser-column {
+  display: block; overflow: hidden; pointer-events: none; user-select: none; text-align: left;
+  mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent);
+ }
+ .teaser-track { display: flex; flex-direction: column; gap: 16px; animation: teaser-up 120s linear infinite; }
+ .teaser-column.reverse .teaser-track { animation-name: teaser-down; animation-duration: 140s; }
+ .teaser-track .network-card { flex: none; }
+ .teaser-track .network-card h3 { font-size: 16px; }
+ .teaser-track .network-card .network-avatar { width: 56px; height: 56px; font-size: 18px; }
+ .teaser-track .network-card-body { padding: 0 14px 14px; gap: 10px; }
+ .teaser-track .network-card-body > .network-split:first-child { margin-top: -28px; }
+ .teaser-blur { filter: blur(5px); }
+}
+@keyframes teaser-up { to { transform: translateY(calc(-50% - 8px)); } }
+@keyframes teaser-down { from { transform: translateY(calc(-50% - 8px)); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .teaser-track { animation: none; } }
