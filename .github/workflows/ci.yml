@@ -37,6 +37,44 @@ jobs:
             exit 1
           fi
 
+  env-files:
+    name: Reject stray example files
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Allow only infrastructure/docker/.env.example
+        shell: bash
+        run: |
+          strays=$(git ls-files -- ':(glob)**/.env' ':(glob)**/.env.*' ':(glob)*.env' ':(glob)*.env.*' | grep -vx 'infrastructure/docker/.env.example' || true)
+          if [[ -n "$strays" ]]; then
+            printf '%s\n' 'Environment files are forbidden outside infrastructure/docker/.env.example; move settings there and delete:' "$strays" >&2
+            exit 1
+          fi
+      - name: Allow only the environment template as an example file
+        shell: bash
+        run: |
+          examples=$(git ls-files -- ':(glob)**/*.example' ':(glob)*.example' | grep -vx 'infrastructure/docker/.env.example' || true)
+          if [[ -n "$examples" ]]; then
+            printf '%s\n' 'Example scaffold files are forbidden; use the implementation or delete:' "$examples" >&2
+            exit 1
+          fi
+
+  scratch-files:
+    name: Reject tracked scratch output
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check tracked paths for Playwright MCP scratch output
+        shell: bash
+        run: |
+          scratch=$(git ls-files -- ':(glob).playwright-mcp/**')
+          if [[ -n "$scratch" ]]; then
+            printf '%s\n' 'Playwright MCP scratch output must not be tracked; delete it and keep the folder ignored:' "$scratch" >&2
+            exit 1
+          fi
+
   frontend-unit:
     name: Frontend unit tests
     runs-on: ubuntu-latest
@@ -337,13 +375,15 @@ jobs:
   test-gate:
     name: Test gate
     if: ${{ always() }}
-    needs: [database-artifacts, lint, frontend-unit, frontend-e2e, backend, static-analysis, unused-code, profile-integration, analysis-integration, local-ui-integration]
+    needs: [database-artifacts, env-files, scratch-files, lint, frontend-unit, frontend-e2e, backend, static-analysis, unused-code, profile-integration, analysis-integration, local-ui-integration]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Require every test job to pass
         env:
           ARTIFACT_RESULT: ${{ needs.database-artifacts.result }}
+          ENV_FILES_RESULT: ${{ needs.env-files.result }}
+          SCRATCH_FILES_RESULT: ${{ needs.scratch-files.result }}
           LINT_RESULT: ${{ needs.lint.result }}
           UNIT_RESULT: ${{ needs.frontend-unit.result }}
           E2E_RESULT: ${{ needs.frontend-e2e.result }}
@@ -355,6 +395,8 @@ jobs:
           INTEGRATION_RESULT: ${{ needs.profile-integration.result }}
         run: |
           test "$ARTIFACT_RESULT" = success
+          test "$ENV_FILES_RESULT" = success
+          test "$SCRATCH_FILES_RESULT" = success
           test "$LINT_RESULT" = success
           test "$UNIT_RESULT" = success
           test "$E2E_RESULT" = success

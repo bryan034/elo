@@ -5,7 +5,7 @@ Thumbs.db
 
 .env
 .env.*
-!.env.example
+!infrastructure/docker/.env.example
 
 node_modules/
 .next/
@@ -43,3 +43,4 @@ work/
 
 playwright-report/
 test-results/
+.playwright-mcp/
