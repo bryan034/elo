@@ -4,7 +4,7 @@ import { useProfile } from '@/features/profile/profile-provider';
 import { acceptLegal } from '@/lib/api/legal';
 import { ApiError } from '@/lib/api/profile';
 import { errorText } from '@/lib/errors';
-import { LEGAL_CONTACT } from './documents';
+import { DeleteAccountLink } from '@/features/account/delete-account';
 import { LegalConsent, NO_CONSENT } from './legal-consent';
 
 export function LegalGate() {
@@ -31,7 +31,7 @@ export function LegalGate() {
    <LegalConsent value={consent} onChange={setConsent} disabled={busy}/>
    {error && <p role="alert" className="error">{error}</p>}
    <button className="btn pri" disabled={busy || !legalVersions || !consent.terms || !consent.privacy}>{busy ? 'Please wait…' : 'Continue to elo'}</button>
-   <p className="small legal-gate-exit">Don’t want to continue? <a className="legal-link" href={`mailto:${LEGAL_CONTACT}`}>Ask us to delete your account</a> · <button type="button" className="legal-link" onClick={signOut}>Sign out</button></p>
+   <p className="small legal-gate-exit">Don’t want to continue? <DeleteAccountLink className="legal-link"/> · <button type="button" className="legal-link" onClick={signOut}>Sign out</button></p>
   </form>
  </main>;
 }

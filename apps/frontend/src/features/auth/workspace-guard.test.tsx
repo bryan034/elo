@@ -10,7 +10,7 @@ const session = vi.hoisted(() => ({ gated: false }));
 vi.mock('@/lib/api/legal', () => ({ acceptLegal }));
 let developmentToolsEnabled = false; let complete = true;
 vi.mock('next/navigation', () => ({ usePathname: () => '/onboarding/preview', useRouter: () => ({ replace }) }));
-vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ developmentToolsEnabled, account: { id: 'synthetic', legal_acceptance_required: session.gated }, token: 'synthetic', legalVersions: { terms_version: '2026-12-15-beta', privacy_version: '2026-12-15-beta' }, refreshSession, signOut, profile: { onboarding_complete: complete }, loading: false, configError: '', loadError: '' }) }));
+vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ developmentToolsEnabled, account: { id: 'synthetic', account_type: 'free', legal_acceptance_required: session.gated }, token: 'synthetic', legalVersions: { terms_version: '2026-12-15-beta', privacy_version: '2026-12-15-beta' }, refreshSession, signOut, paymentsEnabled: true, forgetDeletedAccount: vi.fn(), profile: { onboarding_complete: complete }, loading: false, configError: '', loadError: '' }) }));
 beforeEach(() => { replace.mockReset(); acceptLegal.mockReset(); refreshSession.mockReset(); signOut.mockReset(); session.gated = false; developmentToolsEnabled = false; complete = true; });
 test('production cannot render the preview even through a direct URL or browser flag', async () => {
   localStorage.setItem('development_tools_enabled','true');
@@ -46,7 +46,10 @@ test('changed terms replace the workspace until both documents are opened and ac
   expect(screen.getByRole('heading', { name: 'We’ve updated our terms.' })).toBeInTheDocument();
   expect(screen.queryByText('Preview content')).not.toBeInTheDocument();
   expect(screen.getAllByRole('checkbox')).toHaveLength(2);
-  expect(screen.getByRole('link', { name: 'Ask us to delete your account' })).toHaveAttribute('href', 'mailto:elosupportsg@gmail.com');
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+  fireEvent.click(screen.getByRole('button', { name: 'Delete account' }));
+  expect(screen.getByRole('heading', { name: 'Delete your account?' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Keep my account' }));
   expect(replace).not.toHaveBeenCalled();
   const proceed = screen.getByRole('button', { name: 'Continue to elo' });
   expect(proceed).toBeDisabled();
