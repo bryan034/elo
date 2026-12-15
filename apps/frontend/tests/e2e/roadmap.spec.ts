@@ -523,7 +523,7 @@ test('shows Pip’s portrait beside his message in the mobile Roadmap side chat 
  const pip = thread.getByRole('article').filter({ hasText: 'Let’s plan around those six hours.' });
  const person = thread.getByRole('article').filter({ hasText: 'Six hours a week.' });
  const portrait = pip.locator('img');
- await expect(portrait).toHaveAttribute('src', '/brand/pip-avatar.svg');
+ await expect(portrait).toHaveAttribute('src', '/brand/pip-avatar.webp');
  const portraitWidth = (await portrait.boundingBox())?.width ?? 0;
  expect(portraitWidth).toBeGreaterThanOrEqual(34);
  expect(portraitWidth).toBeLessThan(48);

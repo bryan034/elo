@@ -27,7 +27,7 @@ export function WeekDialog({ title, close, children }: { title: string; close: (
  return <dialog ref={dialog} className="week-dialog" aria-labelledby={id}
   onCancel={event => { event.preventDefault(); close(); }} onKeyDown={event => event.stopPropagation()}>
   <div className="checkin-head">
-   <img src="/brand/pip-avatar.svg" width={40} height={40} alt="" />
+   <img src="/brand/pip-avatar.webp" width={40} height={40} alt="" />
    <h2 id={id}>{title}</h2>
    <button type="button" className="checkin-link" aria-label="Close" onClick={close}>×</button>
   </div>
