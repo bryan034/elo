@@ -2,6 +2,7 @@ import { Icon } from '@/components/ui/icon';
 import { openPremium } from '@/lib/api/premium';
 import type { ApplicationStatus } from '@/lib/api/socials';
 import { ApplyLink, hasExpertListing } from './expert-entry';
+import { ExpertTeaser } from './expert-teaser';
 import '@/styles/expert-network.css';
 
 export function NetworkUpgrade({ status, paused }: { status: ApplicationStatus; paused: boolean }) {
@@ -10,7 +11,7 @@ export function NetworkUpgrade({ status, paused }: { status: ApplicationStatus; 
   <p>Contact the elo team about your access. Your Premium plan is unchanged.</p>
   <ApplyLink status={status}/>
  </section>;
- return <section className="network-upgrade" aria-labelledby="network-offer">
+ return <ExpertTeaser><section className="network-upgrade" aria-labelledby="network-offer">
   <div className="network-offer">
    <div className="network-cover" aria-hidden="true"/>
    <div className="network-offer-body">
@@ -25,5 +26,5 @@ export function NetworkUpgrade({ status, paused }: { status: ApplicationStatus; 
    {status === 'none' && <span>Want to share your own experience? You can apply for free.</span>}
    <ApplyLink status={status}/>
   </div>}
- </section>;
+ </section></ExpertTeaser>;
 }
