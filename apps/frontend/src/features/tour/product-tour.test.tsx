@@ -368,7 +368,7 @@ it('offers only a dismissal when no tour is waiting', async () => {
  Object.assign(session, { account: { id: 'synthetic', name: 'Synthetic Person', premium_welcome: true } });
  render(app);
  await settle();
- press('Got it');
+ press('Start exploring');
  expect(screen.queryByRole('dialog')).toBeNull();
  expect(push).not.toHaveBeenCalled();
 });
