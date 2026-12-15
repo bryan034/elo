@@ -42,7 +42,7 @@ test('the Free network page opens the existing plan comparison and keeps the dir
   ...network, access: 'locked', experts: [], bookings: [], recommendation: null, expert_inbox: false, expert_application_status: 'none',
  } }));
  await page.goto('/chats-socials');
- await expect(page.getByRole('link', { name: 'Network' })).toHaveAttribute('aria-current', 'page');
+ await expect(page.getByRole('link', { name: 'Network', exact: true })).toHaveAttribute('aria-current', 'page');
  await expect(page.getByRole('heading', { name: 'Network' })).toBeVisible();
  await expect(page.getByRole('searchbox', { name: 'Search experts' })).toHaveCount(0);
  await expect(page.getByRole('heading', { name: 'All experts' })).toHaveCount(0);
@@ -712,7 +712,7 @@ test('relevant members can be saved and connected with independently of expert b
  await page.goto('/chats-socials');
  const matches = page.getByRole('region', { name: 'People with relevant experience' });
  await expect(matches.getByText(/Analyst at Sample Bank/)).toBeVisible();
- await matches.getByRole('button', { name: 'Sam Example' }).click();
+ await matches.getByRole('button', { name: 'Sam Example', exact: true }).click();
  const dialog = page.getByRole('dialog', { name: 'Member profile' });
  await expect(dialog.getByText('Worked on data.')).toBeVisible();
  await expect(dialog.getByText('Request a chat')).toHaveCount(0);
