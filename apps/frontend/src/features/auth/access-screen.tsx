@@ -120,7 +120,7 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
  <form onSubmit={submit} className="access-form">
  {process.env.NEXT_PUBLIC_ELO_PRODUCTION !== '1' && mode === 'local_test' && intent === 'login' && accounts.length > 0 && <><label htmlFor="local-account">Choose your development account (optional)</label><select id="local-account" value="" disabled={busy} onChange={e => { const choice=accounts.find(a=>a.id===e.target.value); if(choice) setEmail(choice.email); }}><option value="">Prefill an email</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.name} · {a.email}</option>)}</select></>}
  {intent === 'register' ? <div className="access-pair">{nameField}{emailField}</div> : emailField}
- <div className="access-field"><label htmlFor="account-password">Password</label><input ref={passwordInput} id="account-password" type="password" autoComplete={intent === 'register' ? 'new-password' : 'current-password'} minLength={8} maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} required disabled={busy}/>{intent === 'register' && <PasswordRules password={password}/>}</div>
+ <div className="access-field"><div className="access-label-row"><label htmlFor="account-password">Password</label>{intent === 'login' && <Link className="text-link small" href="/forgot-password">Forgot password?</Link>}</div><input ref={passwordInput} id="account-password" type="password" autoComplete={intent === 'register' ? 'new-password' : 'current-password'} minLength={8} maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} required disabled={busy}/>{intent === 'register' && <PasswordRules password={password}/>}</div>
  {intent === 'register' && <><LegalConsent value={consent} onChange={setConsent} marketing={{ checked: marketing, onChange: setMarketing }} disabled={busy}/></>}
  {error && <div role="alert"><p className="error">{error}</p>{accountExists && <Link className="text-link small" href="/login" onClick={() => { pendingEmail = { email, destination: '/login', expires: Date.now() + 60_000 }; cancelAccess(); }}>Sign in instead</Link>}{!nonce && <button type="button" className="btn ghost sm" onClick={() => setRevision(n => n + 1)}>Try again</button>}</div>}
  <button className="btn pri" disabled={busy || !nonce || !email || password.length < 8 || (intent === 'register' && (!meetsPasswordRules(password) || !consented))}>{busy ? 'Please wait…' : intent === 'register' ? 'Create account' : 'Sign in'}</button></form>
@@ -130,7 +130,6 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
   {linkedinEnabled && <button type="button" className="btn access-linkedin" disabled={busy} onClick={() => void finish('LinkedIn')}><LinkedInIcon/>Continue with LinkedIn</button>}
  </div>}
  {waiting && <button type="button" className="text-link" onClick={() => popup.current?.abort()}>Cancel LinkedIn sign-in</button>}
- {intent === 'login' && <Link className="text-link small" href="/forgot-password">Forgot password?</Link>}
  {busy && <p role="status">Finishing account access…</p>}
  <p className="small access-switch">{intent === 'register' ? 'Already have an account?' : 'New to elo?'} <Link className="text-link" href={intent === 'register' ? '/login' : '/register'}>{intent === 'register' ? 'Sign in' : 'Create account'}</Link></p></>}
  </AccessFrame>;
