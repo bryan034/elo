@@ -254,6 +254,10 @@ The week agent (`app/planning/week_agent.py`) turns a week’s brief into detail
 
 The planner no longer asks users to confirm experience against gaps. Users can still explicitly confirm separate proposals to write practice evidence to Profile. See the [Roadmap specification](../../services/roadmap-service/SPEC.md).
 
+## Analytics
+
+Self-hosted Umami is third-party infrastructure with its own PostgreSQL database. No elo service calls it or reads its data. The browser reaches only its tracker and event collection routes through the gateway. See [analytics setup](../setup.md#analytics-umami).
+
 ## Job search
 
 Jobs owns live public board aggregation and private application snapshots in its own `elo_jobs` database. Searches call configured Greenhouse, Lever and Ashby boards at request time and filter transient normalised results; no listing catalogue or scheduled worker is used. Only application snapshots and user-reported status history persist. Recommended ranking reads the owner's current Career goal, Profile declarations and selected CV skills through APIs; these inputs stay internal and are not sent to employer boards. External-search endpoints only generate browser links. Partial provider failures are visible; saved listings have unknown current availability until checked on the employer site. Career's single-job URL intake remains separate. See the [Jobs specification](../../services/jobs-service/SPEC.md).

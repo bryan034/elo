@@ -389,7 +389,8 @@ against a deterministic synthetic server. Start the disposable stack with both
 passwords including `CV_DB_PASSWORD` and `CAREER_DB_PASSWORD`. The override uses a development-only HTTP
 fixture and must not be used for personal CVs or production. It rejects sources
 without the explicit synthetic marker. Generate the committed synthetic DOCX
-fixtures with `python infrastructure/testing/make-cv-fixtures.py`.
+fixtures with `python infrastructure/testing/make-cv-fixtures.py`. Compose also needs synthetic
+`UMAMI_DB_PASSWORD` and `UMAMI_APP_SECRET` values, although this override does not start Umami.
 
 The saved CV journey checks manual entry before upload, extraction, no automatic
 selection, saved correction after reload and exact-source reprocessing, versioned
