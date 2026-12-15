@@ -198,3 +198,15 @@ test('a signed-in visitor whose profile fails to load can retry or sign out',()=
   expect(screen.getByRole('button',{name:'Sign out'})).toBeInTheDocument();
  } finally { Object.assign(access,{account:null,loadError:''}); }
 });
+
+test('forgot password sits beside the password field on sign in only',async()=>{
+ render(<AccessScreen intent="login"/>);
+ const link = await screen.findByRole('link',{name:'Forgot password?'});
+ expect(link).toHaveAttribute('href','/forgot-password');
+ expect(link.parentElement).toContainElement(screen.getByText('Password'));
+ cleanup();
+ navigation.pathname='/register';
+ render(<AccessScreen intent="register"/>);
+ await screen.findByLabelText('Password');
+ expect(screen.queryByRole('link',{name:'Forgot password?'})).not.toBeInTheDocument();
+});
