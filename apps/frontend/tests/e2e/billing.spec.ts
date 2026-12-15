@@ -304,7 +304,7 @@ for (const premium of [false, true]) test(`the weekly check-in for ${premium ? '
   else expect(requests[0]).toMatchObject({ confirm_token: true });
 });
 
-test('with payments off, offers the waitlist and records week token clicks', async ({ page, context }) => {
+test('with payments off, links the upgrade popup to the waitlist form and records week token clicks', async ({ page, context }) => {
   const interest: unknown[] = [];
   await signIn(page, { status: () => ({ ...freeView(), enabled: false, week_price: null }), checkout: () => checkoutUrl, paymentsEnabled: false, interest });
   await context.route('https://forms.gle/**', route => route.fulfill({ body: 'Synthetic waitlist form' }));
@@ -313,8 +313,10 @@ test('with payments off, offers the waitlist and records week token clicks', asy
   await expect(page.getByText('Online billing is currently unavailable.')).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('billing.png'), fullPage: true });
   const popup = page.waitForEvent('popup');
-  await page.getByRole('link', { name: 'Join the waitlist' }).click();
+  await page.getByRole('button', { name: 'Upgrade to Premium' }).click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Upgrade to Premium' }).click();
   await expect(await popup).toHaveURL('https://forms.gle/Pc9BjouMPQhyDkLcA');
+  await page.getByRole('dialog').getByRole('button', { name: 'Not now' }).click();
   await page.getByRole('button', { name: '+ Buy a week' }).click();
   const dialog = page.getByRole('dialog', { name: 'Buy week tokens' });
   await dialog.getByRole('button', { name: 'Buy 2 weeks' }).click();

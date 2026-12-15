@@ -131,7 +131,7 @@ it('with payments off, links to the waitlist form and records the click',()=>{
  vi.stubGlobal('fetch',fetch);
  render(<PremiumDialog/>);
  act(()=>openPremium('plan'));
- const link=screen.getByRole('link',{name:'Join the waitlist'});
+ const link=screen.getByRole('link',{name:'Upgrade to Premium'});
  expect(link).toHaveAttribute('href','https://forms.gle/Pc9BjouMPQhyDkLcA');
  expect(link).toHaveAttribute('target','_blank');
  expect(screen.queryByRole('button',{name:'Upgrade to Premium'})).toBeNull();
