@@ -6,7 +6,7 @@ import { Backlog, backlogItems } from './backlog';
 import { Overview, markOverviewShown, overviewShown } from './overview';
 import { WeekOverview, markWeekOverviewShown, weekOverviewShown } from './week-overview';
 import { MilestonesView, ProgressView } from './progress-views';
-import { LockedWeek, detailLocked } from './weekly-planning';
+import { LockedWeek, detailLocked, planningState } from './weekly-planning';
 import { fullDate, weekStart } from './roadmap-calendar';
 import { currentMilestone, daysBetween, lockLabel, planSessions, weekLock } from './roadmap-day';
 import { PipPlanLock } from '@/components/ui/pip-plan-lock';
@@ -39,7 +39,7 @@ function readAddress(today: string, fallback?: { view: ViewName; date: string })
 }
 
 export function RoadmapViews({ plan, review, planner, goal, version, frozen, paused = null, addFrozen, updates, openSettings, actions, weeklyPlanning, buyWeek, notices, premium = false, skillLevels, planWeek }: {
- plan: PlannedRoadmap; review: PlanReview; planner: Planner; goal: string; version: number; frozen: boolean; paused?: string | null; addFrozen?: boolean; updates: number; openSettings: (change?: StudyTimeChange) => void; actions: RoadmapActions; weeklyPlanning?: (viewWeek: (weekStart: string) => void, buyWeek: () => void, viewedWeek: string | null) => ReactNode; buyWeek: () => void; notices?: ReactNode; premium?: boolean; skillLevels?: SkillLevel[] | null; planWeek?: (weekStart: string) => void;
+ plan: PlannedRoadmap; review: PlanReview; planner: Planner; goal: string; version: number; frozen: boolean; paused?: string | null; addFrozen?: boolean; updates: number; openSettings: (change?: StudyTimeChange) => void; actions: RoadmapActions; weeklyPlanning?: (viewWeek: (weekStart: string) => void, buyWeek: () => void, viewedWeek: string | null, request: number) => ReactNode; buyWeek: () => void; notices?: ReactNode; premium?: boolean; skillLevels?: SkillLevel[] | null; planWeek?: (weekStart: string) => void;
 }) {
  const today = review.remaining.resolved.today;
  const firstWeek = planner.first_week;
@@ -75,7 +75,11 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, pau
   if (next.view === 'day' || next.view === 'week' || next.view === 'month') params.set('date', next.date); else params.delete('date');
   window.history.replaceState(window.history.state, '', `${window.location.pathname}?${params}`);
  };
- const context: ViewContext = { plan, review, sessions, today, nowMinute, version, catalog, frozen, addFrozen: addFrozen ?? frozen, paused, lockedWeek, actions, go };
+ const [planRequest, setPlanRequest] = useState(0);
+ const viewedWeek = place.view === 'week' ? weekStart(place.date, plan.config.week_start_day) : null;
+ const planning = planningState(planner, viewedWeek, frozen, paused);
+ const weekAction = planning.week ? { title: planning.title, blocked: planning.blocked, reason: planning.reason, request: () => setPlanRequest(count => count + 1) } : null;
+ const context: ViewContext = { plan, review, sessions, today, nowMinute, version, catalog, frozen, addFrozen: addFrozen ?? frozen, paused, lockedWeek, actions, go, weekAction };
  const editor = useTaskEditor(context);
  const balance = planner.week_allowance?.week_tokens ?? planner.week_tokens;
  const openBuy = () => editor.leaveNew(() => editor.leave(buyWeek));
@@ -92,7 +96,6 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, pau
  useEffect(() => { const back = () => setPlace(readAddress(today)); window.addEventListener('popstate', back); return () => window.removeEventListener('popstate', back); }, [today]);
  const target = plan.config.target_date; const left = target ? daysBetween(today, target) : null;
  const { list, index } = currentMilestone(plan);
- const viewedWeek = place.view === 'week' ? weekStart(place.date, plan.config.week_start_day) : null;
  const unplannableWeek = viewedWeek && !planner.week_blocks?.some(block => block.week_start === viewedWeek) && detailLocked(planner, premium, viewedWeek) ? planner.outline_active?.weeks?.find(week => week.week_start === viewedWeek)?.week_start : undefined;
  const summaryLock = planner.week_summary ? lockedWeek(planner.week_summary.week_start) : null;
  return <div className="rv">
@@ -109,7 +112,7 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, pau
       {balance === undefined && <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v10m-5-5h10" /></svg>}
       Week tokens{balance !== undefined && <span className="rv-token-count">{balance}</span>}
      </button>}
-     {weeklyPlanning?.(weekStart => leave('week', weekStart), openBuy, viewedWeek)}
+     {weeklyPlanning?.(weekStart => leave('week', weekStart), openBuy, viewedWeek, planRequest)}
     </div>
    </div>
   </header>

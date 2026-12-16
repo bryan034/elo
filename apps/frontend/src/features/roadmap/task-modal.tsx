@@ -8,6 +8,7 @@ import { clashWith, currentSession, earliestTaskStart, isDone, onDay, toMinutes 
 import { DEFAULT_TASK_TITLE, RatingScale, SkillPicker, isDirty, resourceUrl, titleFits, titleWords } from './task-form';
 import { CheckYourself, CopyTask, DoneWhen, FeelScale, Outcome, Prerequisites, Replan, Resources, Steps, TaskTags, type TaskPanel } from './task-sections';
 import { TaskTimer } from './task-timer';
+import { EndBar, EndOfTasks, TaskNav } from './task-nav';
 import { TimingBar, type FullScreen } from './task-timing';
 import './task-modal.css';
 import type { TaskEditor, ViewContext } from './day-list';
@@ -51,20 +52,21 @@ export const typing = (target: EventTarget) => target instanceof HTMLElement && 
 
 export const isDeleteShortcut = (event: { metaKey: boolean; ctrlKey: boolean; key: string }) => (event.metaKey || event.ctrlKey) && (event.key === 'Backspace' || event.key === 'Delete');
 
-function Shell({ label, onClose, onDelete, bar, children, foot, inert }: { label: string; inert?: boolean; onClose: () => void; onDelete?: () => void; bar: (fullScreen: FullScreen) => ReactNode; children: ReactNode; foot: ReactNode }) {
+function Shell({ label, onClose, onDelete, onStep, full, setFull, bar, children, foot, inert }: { label: string; inert?: boolean; onClose: () => void; onDelete?: () => void; onStep?: (delta: 1 | -1) => void; full: boolean; setFull: (on: boolean) => void; bar: (fullScreen: FullScreen) => ReactNode; children: ReactNode; foot?: ReactNode }) {
  const box = useRef<HTMLDivElement>(null);
- const [on, setOn] = useState(false);
+ const on = full;
  useDialogFocus(box);
  return createPortal(<div className="tm-veil" inert={inert} onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
   <div ref={box} className={`tm${on ? ' tm-full' : ''}`} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
    onKeyDown={event => {
     if (event.key === 'Escape') { event.stopPropagation(); onClose(); }
     else if (onDelete && isDeleteShortcut(event) && !typing(event.target)) { event.preventDefault(); onDelete(); }
+    else if (onStep && event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !typing(event.target)) { event.preventDefault(); onStep(event.key === 'ArrowRight' ? 1 : -1); }
     else trapTab(event);
    }}>
-   {bar({ on, toggle: () => setOn(value => !value) })}
+   {bar({ on, toggle: () => setFull(!on) })}
    <div className="tm-body">{children}</div>
-   <div className="tm-foot">{foot}</div>
+   {foot && <div className="tm-foot">{foot}</div>}
   </div>
  </div>, document.body);
 }
@@ -190,8 +192,8 @@ function ExistingTask({ context, editor, session }: { context: ViewContext; edit
    </>}
   </div>
  </>;
- return <><Shell label={session.title} onClose={close} onDelete={() => { if (!busy && !deleting) setConfirmDelete(true); }} foot={foot} inert={confirmDelete}
-  bar={fullScreen => <TimingBar fullScreen={fullScreen} lead={session.date === today ? 'Today' : weekdayName(session.date)} status={<span className={`rv-tag ${tone} tm-status`}>{label}</span>} timer={<TaskTimer sessionId={session.id} minutes={session.duration_minutes} />} draft={draft} others={others} days={dayChoices(context, session.date)} startDay={plan.config.week_start_day ?? 0} defaultTime={plan.config.blocks[0]?.start_time ?? '09:00'} locked={done || busy} onChange={editor.change} onClose={close} />}>
+ return <><Shell label={session.title} onClose={close} full={editor.full} setFull={editor.setFull} onStep={editor.step} onDelete={() => { if (!busy && !deleting) setConfirmDelete(true); }} foot={foot} inert={confirmDelete}
+  bar={fullScreen => <TimingBar fullScreen={fullScreen} lead={session.date === today ? 'Today' : weekdayName(session.date)} status={<span className={`rv-tag ${tone} tm-status`}>{label}</span>} timer={<TaskTimer sessionId={session.id} minutes={session.duration_minutes} />} nav={<TaskNav position={editor.position} total={editor.total} step={editor.step} />} draft={draft} others={others} days={dayChoices(context, session.date)} startDay={plan.config.week_start_day ?? 0} defaultTime={plan.config.blocks[0]?.start_time ?? '09:00'} locked={done || busy} onChange={editor.change} onClose={close} />}>
   <div className="tm-main">
    <h2 className="tm-title">{session.title}</h2>
    <TaskTags session={session} />
@@ -220,7 +222,7 @@ function ExistingTask({ context, editor, session }: { context: ViewContext; edit
 }
 
 type NewTaskContext = Pick<ViewContext, 'sessions' | 'frozen' | 'catalog' | 'today' | 'nowMinute' | 'plan'>;
-type NewTaskEditor = Pick<TaskEditor, 'changeNew' | 'add' | 'leaveNew' | 'cancelNew' | 'problem' | 'busy'>;
+type NewTaskEditor = Pick<TaskEditor, 'changeNew' | 'add' | 'leaveNew' | 'cancelNew' | 'problem' | 'busy' | 'full' | 'setFull'>;
 
 export function NewTask({ context, editor, adding, confirming }: {
  context: NewTaskContext;
@@ -251,7 +253,7 @@ export function NewTask({ context, editor, adding, confirming }: {
    <button className="rv-btn sm pri" type="button" disabled={!ready} onClick={() => void editor.add(!!clash)}>Add task</button>
   </div>
  </>;
- return <Shell label="New task" onClose={close} foot={foot} inert={confirming}
+ return <Shell label="New task" onClose={close} full={editor.full} setFull={editor.setFull} foot={foot} inert={confirming}
   bar={fullScreen => <TimingBar fullScreen={fullScreen} lead="New task" draft={draft} others={others} days={dayChoices(context, draft.date)} earliest={earliest} startDay={context.plan.config.week_start_day ?? 0} defaultTime={context.plan.config.blocks[0]?.start_time ?? '09:00'} locked={frozen || editor.busy} onChange={change} onClose={close} />}>
   <div className="tm-main">
    <label htmlFor={`${id}-title`} className="tm-lab">Task name</label>
@@ -280,6 +282,10 @@ export function NewTask({ context, editor, adding, confirming }: {
 }
 
 export function TaskModal({ context, editor }: { context: ViewContext; editor: TaskEditor }) {
+ if (editor.ended) return <Shell label="No more tasks" onClose={editor.close} onStep={editor.step} full={editor.full} setFull={editor.setFull}
+  bar={fullScreen => <EndBar fullScreen={fullScreen} nav={<TaskNav position={editor.position} total={editor.total} step={editor.step} />} onClose={editor.close} />}>
+  <div className="tm-end-screen"><EndOfTasks context={context} editor={editor} /></div>
+ </Shell>;
  if (editor.adding) return <NewTask context={{ ...context, frozen: context.addFrozen ?? context.frozen }} editor={editor} adding={editor.adding} />;
  if (editor.editing && editor.session) return <ExistingTask key={editor.session.id} context={context} editor={editor} session={editor.session} />;
  return null;
