@@ -113,14 +113,16 @@ def link_own_task(plan,task):
 def busy_on(plan,day,skip=None,extra=(),visible=None):
     """Scheduled time of every current task on a day, except the one session being placed, plus extra (title, slot) reservations."""
     spans=[]
+    before=(day-timedelta(days=1)).isoformat()
+    def add(slot,title):
+        begin=to_minute(slot['start_time']);end=begin+slot['duration_minutes']
+        if str(slot['date'])==day.isoformat():spans.append((begin,min(end,1440),title))
+        elif str(slot['date'])==before and end>1440:spans.append((0,end-1440,title))
     for task in ensure_tasks(plan):
         if task.get('removed'):continue
         for index,slot in enumerate(task.get('schedule') or []):
-            if str(slot['date'])!=day.isoformat() or skip==(task['id'],index):continue
-            begin=to_minute(slot['start_time']);spans.append((begin,begin+slot['duration_minutes'],task['title'] if visible is None or visible(task) else ''))
-    for title,slot in extra:
-        if str(slot['date'])==day.isoformat():
-            begin=to_minute(slot['start_time']);spans.append((begin,begin+slot['duration_minutes'],title))
+            if skip!=(task['id'],index):add(slot,task['title'] if visible is None or visible(task) else '')
+    for title,slot in extra:add(slot,title)
     return spans
 
 def slot_placer(plan,capacity,day,skip=None,extra=()):
@@ -135,14 +137,17 @@ def check_time(plan,capacity,skip,day,start,minutes,*,strict,require_upcoming=Fa
     skip is the (task id, slot index) being placed, or None; extra holds (title, slot) reservations not yet saved on the plan.
     """
     begin=to_minute(start);end=begin+minutes
-    if end>1440:raise Problem('A task must end by midnight. Choose an earlier start or a shorter duration.',422,'validation')
+    if strict and end>1440:raise Problem('A task must end by midnight. Choose an earlier start or a shorter duration.',422,'validation')
     upcoming=day>capacity.today or (day==capacity.today and begin>=capacity.now_minute)
     if (strict or require_upcoming) and not upcoming:raise Problem('That time has already passed. Choose a later time.',409,'time_passed')
     if strict and capacity.target and day>capacity.target:raise Problem('That day is after your target date.',409,'outside_plan')
-    require_calendar_free(capacity.calendar_windows, day, begin, end)
-    if day>=capacity.today and any(begin<high and low<end for low,high in capacity.blackout_windows(day)):
-        raise Problem('That time is blocked out in your plan settings. Choose another time.',409,'blackout')
-    clash=next((title for low,high,title in busy_on(plan,day,skip,extra,visible) if begin<high and low<end),None)
+    parts=[(day,begin,min(end,1440))]
+    if end>1440:parts.append((day+timedelta(days=1),0,end-1440))
+    for part_day,low_end,high_end in parts:
+        require_calendar_free(capacity.calendar_windows, part_day, low_end, high_end)
+        if part_day>=capacity.today and any(low_end<high and low<high_end for low,high in capacity.blackout_windows(part_day)):
+            raise Problem('That time is blocked out in your plan settings. Choose another time.',409,'blackout')
+    clash=next((title for part_day,low_end,high_end in parts for low,high,title in busy_on(plan,part_day,skip,extra,visible) if low_end<high and low<high_end),None)
     if clash is not None and (strict or not allow_overlap):
         conflict=f'“{clash}”' if clash else 'a scheduled task'
         message=f'That time overlaps {conflict}.'

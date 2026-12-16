@@ -96,7 +96,8 @@ def test_times_are_checked_and_a_task_can_be_anytime():
         assert overlap.status_code == 409 and overlap.json()['code'] == 'overlap' and 'Read the docs' in overlap.json()['detail']
         state = save(client, '/sessions/save', state, session_id=row['id'], changes={'duration_minutes': 90}, allow_overlap=True)
         assert next(r for r in sessions(state) if r['id'] == row['id'])['duration_minutes'] == 90
-        assert call(client, '/sessions/save', state, session_id=row['id'], changes={'start_time': '23:30'}).status_code == 422
+        state = save(client, '/sessions/save', state, session_id=row['id'], changes={'start_time': '23:30'})
+        assert next(r for r in sessions(state) if r['id'] == row['id'])['start_time'] == '23:30'
         blocked = call(client, '/sessions/save', state, session_id=row['id'], changes={'date': '2030-01-12', 'start_time': '10:00', 'duration_minutes': 30})
         assert blocked.status_code == 409 and blocked.json()['code'] == 'blackout'
         state = save(client, '/sessions/save', state, session_id=row['id'], changes={'start_time': None, 'duration_minutes': 45})

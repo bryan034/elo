@@ -63,7 +63,6 @@ export function useTaskEditor(context: ViewContext) {
  const leave = (next: () => void) => {
   if (!dirty || !editing || !session) { next(); return; }
   const { draft } = editing;
-  if (draft.time && toMinutes(draft.time) + draft.minutes > 1440) return;
   const clash = clashWith(onDay(sessions, draft.date).filter(item => item.id !== session.id), draft.time, draft.minutes);
   void save(!!clash, next);
  };

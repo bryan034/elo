@@ -26,11 +26,6 @@ class TaskSlot(Contract):
     date:date
     start_time:Clock
     duration_minutes:int=Field(strict=True,ge=1,le=480)
-    @model_validator(mode='after')
-    def end_on_same_day(self):
-        hour,minute=map(int,self.start_time.split(':'))
-        if hour*60+minute+self.duration_minutes>1440:raise ValueError('A scheduled segment must end by midnight.')
-        return self
 
 class SavedTaskSlot(TaskSlot):
     """A saved schedule slot. id is set by the service once a session must keep its identity when the schedule is reordered."""

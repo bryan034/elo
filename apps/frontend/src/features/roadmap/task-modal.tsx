@@ -152,7 +152,6 @@ function ExistingTask({ context, editor, session }: { context: ViewContext; edit
  const dirty = isDirty(draft, base);
  const others = onDay(sessions, draft.date).filter(item => item.id !== session.id);
  const clash = clashWith(others, draft.time, draft.minutes);
- const tooLate = !!draft.time && toMinutes(draft.time) + draft.minutes > 1440;
  const current = currentSession(sessions, today, nowMinute)?.id === session.id;
  const [label, tone] = done ? ['Done', 'sk'] : current ? ['Now', 'sk'] : session.missed ? ['Missed', 'am'] : session.date === today ? ['Today', 'dk'] : ['Scheduled', 'dk'];
  const close = () => editor.leave(editor.close);
@@ -188,7 +187,7 @@ function ExistingTask({ context, editor, session }: { context: ViewContext; edit
     <button className="rv-btn sm" type="button" disabled={busy} onClick={() => void actions.setDone(session, false)}>Mark not done</button>
     <button className="rv-btn sm pri" type="button" disabled={busy} onClick={close}>Done</button>
    </> : <>
-    <button className="rv-btn sm pri" type="button" disabled={busy || tooLate} onClick={() => void markDone()}>{marking ? 'Marking done…' : 'Mark done'}</button>
+    <button className="rv-btn sm pri" type="button" disabled={busy} onClick={() => void markDone()}>{marking ? 'Marking done…' : 'Mark done'}</button>
    </>}
   </div>
  </>;
@@ -236,13 +235,12 @@ export function NewTask({ context, editor, adding, confirming }: {
  const change = editor.changeNew;
  const others = onDay(sessions, draft.date);
  const clash = clashWith(others, draft.time, draft.minutes);
- const tooLate = !!draft.time && toMinutes(draft.time) + draft.minutes > 1440;
  const earliest = earliestTaskStart(draft.date, context.today, context.nowMinute);
  const elapsed = draft.time !== null && toMinutes(draft.time) < earliest;
  const words = titleWords(draft.title);
  const resourcesValid = draft.resources.every(validResource);
- const ready = titleFits(draft.title) && !elapsed && !tooLate && resourcesValid && !frozen && !editor.busy;
- const status = !titleFits(draft.title) ? 'Use at most 11 words and 160 characters' : elapsed ? 'Choose a later time or Anytime' : tooLate ? 'Choose a time that ends by midnight' : !resourcesValid ? 'Check your resource links' : 'Ready to add';
+ const ready = titleFits(draft.title) && !elapsed && resourcesValid && !frozen && !editor.busy;
+ const status = !titleFits(draft.title) ? 'Use at most 11 words and 160 characters' : elapsed ? 'Choose a later time or Anytime' : !resourcesValid ? 'Check your resource links' : 'Ready to add';
  const close = () => editor.leaveNew(editor.cancelNew);
  const setStep = (index: number, value: string) => change({ steps: draft.steps.map((step, at) => at === index ? value : step) });
  const foot = <>

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { blackoutOn, blockedOutDay, earliestTaskStart, isOverdue, spacedSpanText } from './roadmap-day';
+import { blackoutOn, blockedOutDay, earliestTaskStart, isOverdue, spacedSpanText, timeRange } from './roadmap-day';
 import { config } from '../../../tests/fixtures/roadmap-workspace';
 import type { BlackoutRule } from './types';
 
@@ -23,6 +23,12 @@ it('treats only whole-day blackouts as blocked-out days', () => {
 
 it('puts spaces around the dash in a spaced time range', () => {
  expect(spacedSpanText(17 * 60, 18 * 60 + 15)).toBe('17:00 – 18:15');
+});
+
+it('marks the end of a task that runs past midnight as the next day', () => {
+ expect(timeRange({ start_time: '23:30', duration_minutes: 60 })).toBe('23:30–0:30+1');
+ expect(timeRange({ start_time: '23:00', duration_minutes: 60 })).toBe('23:00–24:00');
+ expect(timeRange({ start_time: '10:15', duration_minutes: 60 })).toBe('10:15–11:15');
 });
 
 it('marks a task overdue once its day or its end time has passed', () => {
