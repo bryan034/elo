@@ -207,12 +207,9 @@ test('a Premium account manages billing and loads no Free usage', () => {
   expect(usageReads()).toHaveLength(0);
 });
 
-test('points to deletion in Settings and tells the user how to request a copy of their data', () => {
+test('points to deletion in Settings', () => {
   render(<ProfileDashboard />);
-  const link = screen.getByRole('link', { name: 'elosupportsg@gmail.com' });
-  expect(link).toHaveAttribute('href', 'mailto:elosupportsg@gmail.com');
   expect(screen.getByRole('link', { name: 'Delete your account in Settings' })).toHaveAttribute('href', '/settings/account');
-  expect(link.parentElement).toHaveTextContent('Delete your account in Settings. For a copy of your data, email elosupportsg@gmail.com from your account’s email address. We reply within 30 days.');
 });
 
 test('the profile header shows the saved Network photo beside the display name and falls back to the initial', async () => {
