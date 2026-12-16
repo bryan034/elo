@@ -98,12 +98,13 @@ for (const surface of ['Roadmap', 'Calendar']) {
   await expect(dialog.getByRole('button', { name: /^Date: Wed, 9 Jan/ })).toBeVisible();
   const submit = dialog.getByRole('button', { name: 'Add task', exact: true });
   await expect(submit).toBeEnabled();
-  const startHour = dialog.getByRole('textbox', { name: 'Start hour', exact: true });
-  await startHour.fill('8');
+  await dialog.getByRole('textbox', { name: 'Start hour', exact: true }).fill('8');
+  const period = dialog.getByRole('button', { name: 'Start AM or PM', exact: true });
+  await period.press('a');
   await expect(dialog.getByText('Choose a later time or Anytime')).toBeVisible();
   await expect(submit).toBeDisabled();
-  await startHour.fill('9');
-  await expect(dialog.getByRole('group', { name: /^Time: 9:20 AM/ })).toBeVisible();
+  await period.press('p');
+  await expect(dialog.getByRole('group', { name: /^Time: 8:\d\d PM/ })).toBeVisible();
   await expect(submit).toBeEnabled();
   const anytime = dialog.getByRole('button', { name: 'Anytime', exact: true });
   await anytime.click();
@@ -156,7 +157,7 @@ for (const surface of ['Roadmap', 'Calendar']) {
   const blank = page.locator('.rv-month-days .rv-cell').filter({ has: page.getByRole('button', { name: new RegExp(fullDate(date)) }) });
   await blank.dblclick({ position: { x: 25, y: 65 } });
   await expect(dialog.getByRole('button', { name: roadmapPage ? /^Date: Sat, 12 Jan/ : /^Date: Sat, 2 Feb/ })).toBeVisible();
-  if (roadmapPage) await expect(dialog.getByRole('button', { name: /^Time: Anytime/ })).toBeVisible();
+  if (roadmapPage) await expect(dialog.getByRole('button', { name: 'Anytime', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(dialog.getByRole('button', { name: '+ Add resource' })).toBeVisible();
  });
 }
