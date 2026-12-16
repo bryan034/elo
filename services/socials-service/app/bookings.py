@@ -9,6 +9,7 @@ from elo_shared.runtime import Problem, digest
 from pymongo.errors import DuplicateKeyError
 
 from app.applications import Applications
+from app.dev_roles import DevRoles
 from app.listings import Listings, expert_view, require_accepting
 from app.matching import match_experts
 from app.messages import Messages
@@ -74,6 +75,7 @@ class Socials:
         self.schedules = Schedules(database.schedules, self.experts)
         self.listings = Listings(self.experts, self.schedules)
         self.reports = database.reports
+        self.dev_roles = DevRoles(database, self.experts)
 
     def ensure_indexes(self):
         self.profiles.ensure_indexes()
@@ -130,6 +132,7 @@ class Socials:
         self.experts.delete_many({'account_id': account_id})
         self.applications.records.delete_one({'_id': account_id})
         self.reports.delete_many({'reporter_id': account_id})
+        self.dev_roles.roles.delete_one({'_id': account_id})
 
     def forget_expert(self, member_id, expert_account_id):
         """Cancel a member's upcoming chats with a departed expert, and drop the expert's details."""
