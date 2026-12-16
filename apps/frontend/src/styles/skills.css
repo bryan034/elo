@@ -106,8 +106,8 @@
 .skills-home{display:flex;flex-direction:column;gap:20px}
 .skills-hero-compact{padding:0;margin:0}
 
-.cv-top-grid.is-first-upload{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
-.cv-top-grid.is-first-upload .cv-upload-panel{flex:999 1 560px;min-width:0}
+.cv-top-grid.is-first-upload{grid-template-columns:minmax(0,1fr)}
+.cv-upload-hint{margin:0;text-align:center;font-size:13px;color:var(--slate)}
 .cv-upload-panel .cv-form{display:flex;flex-direction:column;gap:12px;margin-top:0}
 .cv-upload-panel .cv-form>h2{margin:0;font-size:21px;font-weight:600;letter-spacing:-.02em}
 .cv-upload-panel .skills-dropzone{display:flex;flex-direction:column;align-items:center;text-align:center;gap:0;margin:0;padding:20px 16px;border:1.5px dashed var(--haze-strong);border-radius:16px;background:var(--snow)}
@@ -136,15 +136,6 @@
 .cv-quota-upgrade{padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
 .cv-quota-upgrade:disabled{cursor:progress;opacity:.7}
 .cv-quota .cv-error{margin:8px 0 0}
-.skills-first-side{flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:16px}
-.skills-first-side h2{margin:0 0 16px;font-size:18px;font-weight:600}
-.skills-next-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:18px}
-.skills-next-steps li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px}
-.skills-next-steps li strong{display:block}
-.skills-next-steps li>span:last-child>span{color:var(--slate)}
-.skills-next-num{display:grid;place-items:center;line-height:1;width:28px;height:28px;border-radius:50%;background:var(--mint-mist,#ecfdf5);color:#0b5a43;font-size:13px;font-weight:600}
-.skills-first-note{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px;margin:0;padding:14px 16px;border-radius:14px;background:var(--cloud,#f1f5f9);color:#334155}
-.skills-first-note svg{width:18px;height:18px;margin-top:2px;color:var(--slate)}
 
 .skills-run{display:flex;flex-direction:column;gap:20px}
 .skills-run .skills-hero{margin-bottom:0}
@@ -162,7 +153,6 @@
 .cv-workspace .skills-hero-copy.is-stacked .skills-hero-line{grid-column:1;max-width:70ch;margin:0;color:var(--slate)}
 .cv-upload-panel .skills-dropzone .skills-drop-choose{display:inline-flex;flex-direction:row;align-items:center;justify-content:center;gap:8px;width:auto;margin:0;font-size:13px;font-weight:600}
 .cv-upload-panel .skills-dropzone .skills-drop-choose svg{width:16px;height:16px;flex:none}
-.skills-first-side>.card{padding:24px;border-radius:20px}
 
 .cv-workspace .cv-chat{background:var(--snow);box-shadow:none}
 .cv-workspace .cv-chat .cv-chat-header{gap:12px;padding:14px 28px;background:var(--white);border-bottom:1px solid var(--line)}
@@ -469,9 +459,6 @@
  .cv-upload-panel .skills-drop-title{margin-bottom:4px}
  .cv-upload-panel .skills-dropzone .skills-drop-choose{min-height:44px;width:100%}
  .cv-upload-panel>form>.btn{width:100%;justify-content:center;min-height:44px}
- .skills-next-steps{gap:12px}
- .skills-first-side .card{padding:var(--phone-card-pad)}
- .skills-first-note{font-size:13px}
  .cv-workspace .skills-unfinished-hero{padding:0;overflow:hidden}
  .cv-workspace .skills-unfinished-actions .btn{flex:1 1 100%;min-height:44px}
  .cv-workspace .skills-locked li{padding:12px 0;border:0;border-top:1px solid var(--line);border-radius:0;background:none}

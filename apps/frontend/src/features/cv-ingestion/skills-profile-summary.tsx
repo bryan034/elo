@@ -112,7 +112,7 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
   {error && <div role="alert" className="cv-error"><p>{error}</p><button type="button" className="btn ghost sm" onClick={retry}>Retry skills profile</button></div>}
   <ReviewNotFinished reviewTopics={reviewTopics} goalRole={goalRole} review={() => review(cv.id)} saveCv={saveCv} savingCv={savingCv} pending={pending}/></div>;
  if (firstUpload) return <div className="skills-home"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}
-  <p className="skills-hero-line">Upload your CV and Pip lists your skills and the experience behind each one, then compares them with {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}.</p>
+  <p className="skills-hero-line">Upload your CV to see your skills and how they match {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}.</p>
  </div></header></div>;
  if (preparing && workspace) return <div className="skills-home skills-run"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}</div></header>
   <ProcessingCard dark title="Pip is preparing your Career Goal" tasks={workspace.tasks ?? []} estimateMinutes={5} footer={<p>Your skills will appear here when Pip finishes preparing <Link href="/career-goal">your Career Goal</Link>. You can leave this page and come back.</p>}/></div>;

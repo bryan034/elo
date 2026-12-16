@@ -770,9 +770,9 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 :root[data-theme="dark"] .evaluate-banner-mark{ color: var(--snow); }
 :root[data-theme="dark"] .evaluate-banner.is-setup .evaluate-banner-mark{ color: var(--growing-ink); }
 :root[data-theme="dark"] .evaluate-banner p[role=alert]{ color: var(--build-ink); }
-:root[data-theme="dark"] :is(.add-task-options button, .evidence-banner p, .skills-first-note, .cv-chat-pill.is-out, .cv-skip-confirm p, .cv-answer-hints ul, .results-note p:last-child){ color: var(--slate); }
+:root[data-theme="dark"] :is(.add-task-options button, .evidence-banner p, .cv-chat-pill.is-out, .cv-skip-confirm p, .cv-answer-hints ul, .results-note p:last-child){ color: var(--slate); }
 :root[data-theme="dark"] .add-task-title::placeholder{ color: var(--slate); opacity: .6; }
-:root[data-theme="dark"] :is(.skills-next-num, .side .nav a.on){ color: var(--forest); }
+:root[data-theme="dark"] :is(.side .nav a.on){ color: var(--forest); }
 :root[data-theme="dark"] :is(.cv-chat-done-head p, .cv-chat-pill){ color: var(--ready-ink); }
 :root[data-theme="dark"] .ws-pill.part{ color: var(--partial-ink); }
 :root[data-theme="dark"] .ws-page .ws-check{ border-color: var(--haze-strong); }

@@ -11,7 +11,7 @@ import { CvConversationPanel } from './cv-conversation';
 import { CvProcessingProgress } from './cv-processing-progress';
 import { CvPicker } from './cv-picker';
 import { SkillsProfileSummary } from './skills-profile-summary';
-import { FirstUploadNextSteps, ReviewFinishing, SkillsProcessing } from './skills-states';
+import { ReviewFinishing, SkillsProcessing } from './skills-states';
 import type { CvDetail, CvList, CvPolicy, CvSummary, Declarations, SkillsProfile } from './types';
 import { errorText } from '@/lib/errors';
 import { isPremiumRequired, openPremium } from '@/lib/api/premium';
@@ -312,7 +312,7 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
    {allowanceUsed?<button type="button" className="btn pri sm skills-drop-choose" disabled={Boolean(busy)||uploadLocked} onClick={()=>openPremium('cv')}>Choose CV file</button>
    :<label className={`btn${file?'':' pri'} sm skills-drop-choose`}>{file?'Choose a different file':'Choose CV file'}<input ref={fileInput} id="cv-document" aria-label="CV document" type="file" accept={policy.formats.map(f=>`.${f}`).join(',')} disabled={Boolean(busy)||uploadLocked} onChange={e=>{const value=e.target.files?.[0];if(value)selectDroppedFile(value);else setFile(null);}}/></label>}
   </div>
-  <p className="small">Text-based {formats} only. Scanned PDFs need a text-based alternative.<span className="skills-file-wide"> {fileHandling}</span></p>
+  <p className="small">Text-based {formats} only.<span className="skills-file-wide"> {fileHandling}</span></p>
   <details className="skills-file-handling"><summary>How we handle your file</summary><p className="small">{fileHandling}</p></details>
   {premium?<p className="small">You can save up to {policy.max_saved_cvs} CVs{list?` (${list.cvs.length} saved)`:''}.</p>:<div className="cv-quota">
    <p><b>Free plan: {monthlyLimit===1?'1 CV upload':`${monthlyLimit} CV uploads`} per month.</b></p>
@@ -324,6 +324,7 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
   {atCapacity&&<p className="cv-warning" role="status">You’ve saved {policy.max_saved_cvs} of {policy.max_saved_cvs} CVs. Delete a saved CV before uploading another.</p>}
   {!policy.extraction_configured&&<p className="cv-warning">CV extraction is not configured on this server. Your existing saved CVs and manual capabilities remain available. New files cannot be processed until it is configured.</p>}
   {(file||!allowanceUsed)&&<button className="btn pri" disabled={!file||Boolean(busy)||uploadLocked||!policy.extraction_configured||atCapacity||allowanceUsed}><Icon name="up"/>{busy==='upload'?'Uploading…':pendingUpload.current?'Retry upload':reuploadTarget?'Re-upload same source':'Analyse CV'}</button>}
+ {firstUpload&&!file&&<p className="cv-upload-hint">Pip reads it in a minute or two, then asks a few quick questions.</p>}
  </form></>:<p className="small">{policyError||'Loading supported formats and upload limit…'}</p>}{policyError&&<button className="btn ghost sm" onClick={()=>void getPolicy()}>Retry upload settings</button>}</section>;
  const uploadPanel=uploadContent;
  return <CvDrafts.Provider value={drafts}>{dialog}<CvLeftOutNotice cv={detail}/><section aria-busy={!initialized} className={`page on cv-workspace${chatOpen&&!waitingProcessing?' cv-review-screen':''}`}><div hidden={(chatOpen&&!waitingProcessing)||summaryOpen}>
@@ -331,7 +332,7 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
   <div>
   <p aria-label="Selected CV" className={`small cv-baseline-status${firstUpload||readingCv||inSummary?' cv-visually-hidden':''}`}>{list?.selection.cv_id?<>Active CV: <strong>{list.cvs.find(cv=>cv.id===list.selection.cv_id)?.display_name??list.cvs.find(cv=>cv.id===list.selection.cv_id)?.file_name??selectedCv?.display_name??selectedCv?.file_name??'Saved CV'}</strong></>:list?'No active CV yet.':''}</p>
   {!inSummary&&<div className={`cv-top-grid${firstUpload?' is-first-upload':''}`} id="your-cvs" data-tour="skills-profile">{uploadPanel}
-   {firstUpload?<FirstUploadNextSteps/>:<section className="card pad cv-saved-panel" aria-label="Saved CVs"><p className="ws-section-eyebrow">Your CV</p><h2>Saved CVs</h2><p className="small">Pip uses your <strong>active CV</strong> for your skills, goal match and roadmap.</p>{savedCvs}{list&&!list.cvs.length&&<EmptyState icon="doc" title="No saved CV yet">Upload a readable CV.</EmptyState>}</section>}
+   {!firstUpload&&<section className="card pad cv-saved-panel" aria-label="Saved CVs"><p className="ws-section-eyebrow">Your CV</p><h2>Saved CVs</h2><p className="small">Pip uses your <strong>active CV</strong> for your skills, goal match and roadmap.</p>{savedCvs}{list&&!list.cvs.length&&<EmptyState icon="doc" title="No saved CV yet">Upload a readable CV.</EmptyState>}</section>}
   </div>}
   {busy==='upload'&&<p role="status" className="cv-notice">Uploading the file. Once accepted, processing status is saved and can be checked after returning.</p>}{error&&<div role="alert" className="cv-error">{error}</div>}{notice&&<p role="status" className="cv-notice">{notice}</p>}
   {!inSummary && detail && !readingCv && detail.id!==list?.selection.cv_id && <p className="cv-viewing-notice">Reviewing <strong>{detail.file_name}</strong>. {list?.selection.cv_id?'Your active CV stays unchanged until you make a different one active.':'Make this ready CV active when you want to use it for analysis.'}</p>}
