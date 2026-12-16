@@ -56,11 +56,8 @@ html:has(.legal-dialog-veil){overflow:hidden}
 .legal-gate-exit .legal-link{color:var(--slate);font-weight:500}
 .legal-gate-exit .legal-link.danger{color:var(--build-ink)}
 
-.legal-links{display:flex;flex-wrap:nowrap;gap:6px;margin:0;padding:0 4px;color:var(--slate);font-size:13px;line-height:1.7;white-space:nowrap}
-.legal-links a:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 
 @media(max-width:600px){
  .legal-dialog-head,.legal-dialog-body,.legal-dialog-foot{padding-left:16px;padding-right:16px}
  .legal-gate-card{padding:20px}
- .legal-links a{padding:8px 0}
 }

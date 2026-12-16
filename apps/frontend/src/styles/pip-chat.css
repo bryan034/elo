@@ -189,22 +189,6 @@
   display: none;
  }
 
- .workspace-pip[data-size] .workspace-pip-toggle {
-  left: calc(100% - var(--pip-size));
-  top: calc(100% - var(--pip-size) - var(--pip-rest));
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: var(--white);
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--black) 14%, transparent);
-  cursor: pointer;
-  touch-action: manipulation;
- }
-
- .workspace-pip-toggle > img {
-  width: 86%;
-  height: 86%;
- }
-
  .workspace-pip ~ .side-chat .side-chat-choice {
   display: none;
  }

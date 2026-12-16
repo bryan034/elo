@@ -18,7 +18,7 @@ import { useUnreadCount } from '@/features/notifications/use-unread-count';
 type NavItem = { href: string; label: string; tab?: string; icon: string };
 const nav: NavItem[] = [
  { href: '/dashboard', label: 'Home', icon: 'home' },
- { href: '/career-goal', label: 'Career Goal', tab: 'Goal', icon: 'brief' },
+ { href: '/career-goal', label: 'Career Goal', tab: 'Goal', icon: 'target' },
  { href: '/cv', label: 'Skills Profile', tab: 'Skills', icon: 'doc' },
  { href: '/roadmap', label: 'Roadmap', icon: 'road' },
  ...(featureFlags.jobs ? [{ href: '/jobs', label: 'Search Jobs', tab: 'Jobs', icon: 'search' }] : []),
