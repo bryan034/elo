@@ -22,6 +22,7 @@ def test_a_departing_expert_is_removed_and_upcoming_chats_are_cancelled(socials_
     database.direct_messages.insert_many([{'channel': channel, 'sender': 'member', 'mutation_id': channel}
                                           for channel in ('now', 'before')])
     database.expert_applications.insert_one({'_id': 'expert'})
+    database.dev_roles.insert_one({'_id': 'expert', 'role': 'reviewer'})
     database.reports.insert_one({'_id': 'report', 'reporter_id': 'expert', 'mutation_id': 'm'})
     database.wallets.insert_one({**new_wallet('member'), 'version': 1, 'bookings': [
         booking('expert', 'accepted', 3), booking('expert', 'accepted', -3)]})
@@ -29,7 +30,7 @@ def test_a_departing_expert_is_removed_and_upcoming_chats_are_cancelled(socials_
     socials.delete_account('expert')
     socials.delete_account('expert')
 
-    for name in ('experts', 'schedules', 'saved_experts', 'connections', 'direct_messages', 'expert_applications', 'reports'):
+    for name in ('experts', 'schedules', 'saved_experts', 'connections', 'direct_messages', 'expert_applications', 'reports', 'dev_roles'):
         assert database[name].count_documents({}) == 0, name
     wallet = database.wallets.find_one({'_id': 'member'})
     assert [item['status'] for item in wallet['bookings']] == ['declined', 'accepted']

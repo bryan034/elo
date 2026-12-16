@@ -14,7 +14,7 @@ export function ProfilePhoto({ change, cancel }: { change: (photo: string | null
   const ctx = canvas.current?.getContext('2d');
   if (!ctx || !image) return;
   const length = Math.min(image.width, image.height) * 100 / crop.zoom;
-  ctx.fillStyle = getComputedStyle(ctx.canvas).backgroundColor;
+  ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, 400, 400);
   ctx.drawImage(image, (image.width - length) * crop.horizontal / 100,
    (image.height - length) * crop.vertical / 100, length, length, 0, 0, 400, 400);
