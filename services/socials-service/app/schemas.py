@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
@@ -105,6 +106,12 @@ class ChatSkill(Contract):
 
 
 SKILLS = {item['id']: ChatSkill(id=item['id'], name=item['names'][0]) for item in REGISTRY['skills']}
+MAX_DISCUSSION_SKILLS = 5
+CUSTOM_SKILL = re.compile(r'^[A-Za-z0-9][A-Za-z0-9+#.\-]*(?: [A-Za-z0-9+#.\-]+)?$')
+
+
+def custom_skill_view(name):
+    return ChatSkill(id='custom.' + re.sub(r'[^a-z0-9]+', '-', name.casefold()).strip('-'), name=name)
 
 
 class Expert(ExpertProfile):
@@ -272,7 +279,9 @@ class ReadReceipt(Contract):
 
 
 class DiscussionSkills(Contract):
-    skill_ids: Annotated[list[str], Field(max_length=4)]
+    skill_ids: Annotated[list[str], Field(max_length=MAX_DISCUSSION_SKILLS)]
+    custom_skills: Annotated[list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=24)]],
+                             Field(max_length=MAX_DISCUSSION_SKILLS)] = Field(default_factory=list)
 
     @field_validator('skill_ids')
     @classmethod
@@ -280,6 +289,24 @@ class DiscussionSkills(Contract):
         if len(set(values)) != len(values) or any(value not in SKILLS for value in values):
             raise ValueError('Choose distinct skills from the list.')
         return values
+
+    @field_validator('custom_skills')
+    @classmethod
+    def own_skills(cls, values):
+        cleaned = [' '.join(value.split()) for value in values]
+        if any(not CUSTOM_SKILL.match(value) for value in cleaned):
+            raise ValueError('Use up to two words per skill, with letters and numbers only.')
+        if len({value.casefold() for value in cleaned}) != len(cleaned):
+            raise ValueError('Each skill can only be added once.')
+        return cleaned
+
+    @model_validator(mode='after')
+    def skill_limit(self):
+        if len(self.skill_ids) + len(self.custom_skills) > MAX_DISCUSSION_SKILLS:
+            raise ValueError(f'Choose up to {MAX_DISCUSSION_SKILLS} skills.')
+        if {value.casefold() for value in self.custom_skills} & {SKILLS[key].name.casefold() for key in self.skill_ids}:
+            raise ValueError('Each skill can only be added once.')
+        return self
 
 
 class WeeklyTime(Contract):
@@ -307,8 +334,14 @@ class ListingMutation(Mutation):
 
 
 class EditListing(ListingMutation, DiscussionSkills):
-    bio: Bio
+    bio: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=260)]
     years_experience: Experience
+
+    @model_validator(mode='after')
+    def has_skill(self):
+        if not self.skill_ids and not self.custom_skills:
+            raise ValueError('Choose at least one skill.')
+        return self
 
 
 class Availability(ListingMutation):

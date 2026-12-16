@@ -10,7 +10,7 @@ import type { Profile } from '@/features/profile/types';
 import { loadExpertApplication, type ExpertApplication } from '@/lib/api/socials';
 import { useSection } from '@/lib/api/workspace-summary';
 import { hasExpertListing } from './expert-entry';
-import { AboutFields, CodeField, ContactFields, hasLongPrefill, ListingPreview } from './expert-fields';
+import { AboutFields, CodeField, ContactFields, hasLongPrefill, isAboutComplete, ListingPreview } from './expert-fields';
 import { detailsOf, initialValues, useExpertApplication, type ExpertForm } from './use-expert-application';
 import '@/styles/chats-socials.css';
 import '@/styles/expert-application.css';
@@ -97,8 +97,8 @@ function ExpertEditor({ initial, name, employment, token, refresh }: Applicant &
   const next = initialValues(latest, name, employment);
   if (keepEdits) {
    for (const key of Object.keys(values) as (keyof ExpertForm)[]) {
-    if (key === 'skill_ids') {
-     if (JSON.stringify(values[key]) !== JSON.stringify(previous[key])) next.skill_ids = values.skill_ids;
+    if (key === 'skill_ids' || key === 'custom_skills') {
+     if (JSON.stringify(values[key]) !== JSON.stringify(previous[key])) next[key] = values[key];
     } else if (values[key] !== previous[key]) next[key] = values[key];
    }
   }
@@ -180,6 +180,7 @@ function ExpertEditor({ initial, name, employment, token, refresh }: Applicant &
      </div>
     </div>}
     <div className="expert-actions">
+     {step === 1 && <span className="expert-required-note">All other fields are required.</span>}
      {step > 1 && <button type="button" className="text-link" onClick={event => {
       if (step !== 2 || validDraftContacts(event.currentTarget.form!)) back();
      }} disabled={busy || stale}>Back</button>}
@@ -188,7 +189,7 @@ function ExpertEditor({ initial, name, employment, token, refresh }: Applicant &
        const form = event.currentTarget.form!;
        if (step === 1 ? form.reportValidity() : validDraftContacts(form)) void proceed(true);
       }}>Save and exit</button>}
-      <button type="submit" value="next" className="btn pri" disabled={preventSave || (step === 3 && !adult)}>
+      <button type="submit" value="next" className="btn pri" disabled={preventSave || (step === 1 && !isAboutComplete(values)) || (step === 3 && !adult)}>
        {busy ? 'Please wait…' : primary}<span aria-hidden="true">→</span>
       </button>
      </div>

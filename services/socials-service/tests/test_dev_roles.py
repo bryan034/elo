@@ -62,3 +62,16 @@ def test_reviewer_role_unlocks_review_for_that_account_only(development):
 def test_rejects_an_unknown_role(development):
     client, _ = development
     assert call(client, 'PUT', ROLE, body={'role': 'admin'}).status_code == 422
+
+
+def test_listing_edit_keeps_custom_skills_and_requires_a_bio_and_a_skill(development):
+    client, _ = development
+    ok(call(client, 'PUT', ROLE, body={'role': 'expert'}))
+    listing = ok(call(client, 'GET', '/expert/listing'))
+    edit = {'bio': 'I review SQL projects.', 'years_experience': 6, 'skill_ids': ['language.sql'], 'custom_skills': ['Prompt design']}
+    body = {**edit, 'expected_version': listing['version'], 'mutation_id': '00000000-0000-4000-8000-000000000001'}
+    saved = ok(call(client, 'PUT', '/expert/listing', body=body))
+    assert saved['expert']['skills'] == [{'id': 'language.sql', 'name': 'SQL'}, {'id': 'custom.prompt-design', 'name': 'Prompt design'}]
+    for changes in ({'bio': ''}, {'skill_ids': [], 'custom_skills': []}):
+        rejected = {**edit, **changes, 'expected_version': saved['version'], 'mutation_id': '00000000-0000-4000-8000-000000000002'}
+        assert call(client, 'PUT', '/expert/listing', body=rejected).status_code == 422

@@ -143,7 +143,7 @@ test('a Free applicant can resume, verify, submit, revise and reach the inbox', 
  await expect(page.getByRole('heading', { name: 'Your chats' })).toHaveCount(0);
  await expect(page.getByText('Premium members only')).toBeVisible();
  await page.getByRole('link', { name: 'Become an expert' }).click();
- await expect(page.getByLabel('Full name')).toHaveValue('Synthetic Member');
+ await expect(page.getByLabel('Display name')).toHaveValue('Synthetic Member');
  await page.getByLabel('Organisation').fill('Synthetic Studio');
  await page.getByLabel('Job title').fill('Analyst');
  await page.getByLabel('Field', { exact: true }).fill('Data');
@@ -152,8 +152,16 @@ test('a Free applicant can resume, verify, submit, revise and reach the inbox', 
  await page.getByLabel('How can you help members?').fill('I can review a portfolio project.');
  await page.getByLabel('Qualifications or certifications').fill('Private certificate');
  for (const skill of skills.slice(0, 4)) await page.getByRole('button', { name: skill.name, exact: true }).click();
+ const own = page.getByLabel('Add your own skill');
+ await own.fill('Prompt design engineering');
+ await page.getByRole('button', { name: 'Add', exact: true }).click();
+ await expect(page.getByRole('alert').filter({ hasText: 'up to two words' })).toBeVisible();
+ await own.fill('Prompt design');
+ await own.press('Enter');
+ await expect(page.getByRole('button', { name: 'Remove Prompt design' })).toBeVisible();
+ await expect(page.getByText('5 of 5')).toBeVisible();
  await expect(page.getByRole('button', { name: 'Java', exact: true })).toBeDisabled();
- await expect(page.getByText('4 of 4')).toBeVisible();
+ await expect(own).toBeDisabled();
  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
  await page.getByRole('button', { name: 'Save and exit' }).click();
  await expect(page.getByRole('link', { name: 'Continue application' })).toBeVisible();
@@ -167,7 +175,7 @@ test('a Free applicant can resume, verify, submit, revise and reach the inbox', 
  const pip = await page.getByRole('button', { name: 'Open Pip', exact: true }).boundingBox();
  const tabbar = await page.getByRole('navigation', { name: 'Main sections' }).boundingBox();
  expect(pip!.y + pip!.height).toBeLessThanOrEqual(tabbar!.y);
- expect(state.details).toMatchObject({ work_email: 'analyst@company.test', mobile: '+6580000000', skill_ids: skills.slice(0, 4).map(skill => skill.id) });
+ expect(state.details).toMatchObject({ work_email: 'analyst@company.test', mobile: '+6580000000', skill_ids: skills.slice(0, 4).map(skill => skill.id), custom_skills: ['Prompt design'] });
  await page.getByLabel('Verification code').fill('999999');
  await page.getByRole('button', { name: 'Verify and continue' }).click();
  await expect(page.locator('form').getByRole('alert')).toContainText('didn’t match');
@@ -215,8 +223,8 @@ test('clearing a private phone number survives Back and Save and exit while a co
  await signIn(page);
  let draft: ExpertApplication = {
   status: 'draft', version: 7, email_verified: false, reason: null, skills,
-  details: { bio: '', qualification: '', name: 'Synthetic Member', role: 'Analyst', field: 'Data', organisation: 'Synthetic Studio',
-   years_experience: 5, linkedin_url: 'https://www.linkedin.com/in/synthetic-member', skill_ids: [], work_email: 'member@company.test', mobile: '+6580000000' },
+  details: { bio: 'I can review a portfolio project.', qualification: '', name: 'Synthetic Member', role: 'Analyst', field: 'Data', organisation: 'Synthetic Studio',
+   years_experience: 5, linkedin_url: 'https://www.linkedin.com/in/synthetic-member', skill_ids: ['language.sql'], custom_skills: [], work_email: 'member@company.test', mobile: '+6580000000' },
   challenge: { challenge_id: 'pending', masked_email: 'm***@company.test', resend_at: new Date(Date.now() + 60_000).toISOString(),
    expires_at: new Date(Date.now() + 600_000).toISOString() },
  };
@@ -562,7 +570,7 @@ test('only a reviewer can see the queue and decline with feedback or approve the
   const item = pending.find(entry => route.request().url().endsWith('/' + entry.account_id))!;
   return route.fulfill({ json: {
    ...item, status: 'submitted', skills, email_verified_at: slot.starts_at, expert_id: null, reason: null,
-   details: { ...item, field: expert.field, years_experience: 5, skill_ids: [skills[0].id], linkedin_url: null,
+   details: { ...item, field: expert.field, years_experience: 5, skill_ids: [skills[0].id], custom_skills: [], linkedin_url: null,
     mobile: null, bio: 'I can help with SQL.', qualification: 'Private certificate', work_email: 'work@company.test' },
   } });
  });
@@ -802,3 +810,27 @@ test('removing the profile photo saves immediately, confirms with a toast and re
  await expect(page.getByRole('button', { name: 'Add photo' })).toBeVisible();
  expect(writes).toEqual([null]);
 });
+
+for (const viewport of [{ width: 360, height: 760 }, { width: 1280, height: 900 }]) {
+ test(`the edit expert profile dialog keeps its controls inside the dialog at ${viewport.width}px`, async ({ page }) => {
+  await page.setViewportSize(viewport);
+  await signIn(page);
+  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
+   ...network, access: 'locked', experts: [], recommendation: null, bookings: [], expert_inbox: true, expert_application_status: 'approved',
+  } }));
+  await page.route('**/api/v1/socials/expert/requests', route => route.fulfill({ json: [] }));
+  await page.goto('/chats-socials?tab=expert#expert-inbox');
+  await page.getByRole('button', { name: 'Edit expert profile' }).click();
+  const dialog = page.getByRole('dialog');
+  await page.getByLabel('Add your own skill').fill('Prompt design');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  const box = await dialog.boundingBox();
+  for (const control of [page.getByLabel('Add your own skill'), page.getByRole('button', { name: 'Add', exact: true }), page.getByRole('button', { name: 'Save expert profile' })]) {
+   await control.scrollIntoViewIfNeeded();
+   const inner = await control.boundingBox();
+   expect(inner!.x).toBeGreaterThanOrEqual(box!.x);
+   expect(inner!.x + inner!.width).toBeLessThanOrEqual(box!.x + box!.width);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+ });
+}

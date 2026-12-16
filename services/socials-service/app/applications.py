@@ -9,7 +9,7 @@ from pymongo.errors import DuplicateKeyError
 from starlette.concurrency import run_in_threadpool
 
 from app.schedules import save_revision
-from app.schemas import SKILLS, ApplicationView, ExpertProfile, VerifyEmail
+from app.schemas import SKILLS, ApplicationView, ExpertProfile, VerifyEmail, custom_skill_view
 
 logger = logging.getLogger(__name__)
 RETENTION = timedelta(days=30)
@@ -49,7 +49,8 @@ def application_view(row, status):
 def review_view(row):
     return {
         'account_id': row['_id'], 'version': row['version'], 'details': row['details'],
-        'skills': [SKILLS[key] for key in row['details']['skill_ids'] if key in SKILLS],
+        'skills': [SKILLS[key] for key in row['details']['skill_ids'] if key in SKILLS]
+        + [custom_skill_view(name) for name in row['details'].get('custom_skills', [])],
         'status': 'submitted' if row['status'] == 'approving' else row['status'],
         'submitted_at': row['submitted_at'], 'email_verified_at': row['verified_at'],
         'reason': row.get('reason'), 'expert_id': row.get('expert_id'),
@@ -198,6 +199,8 @@ class Applications:
             return self.read(account_id)
         if not row['details'].get('linkedin_url'):
             raise Problem('Add your LinkedIn profile before submitting.', 422, 'linkedin_required')
+        if not row['details'].get('bio') or not (row['details']['skill_ids'] or row['details'].get('custom_skills')):
+            raise Problem('Describe how you can help and choose at least one skill before submitting.', 422, 'profile_incomplete')
         if not row.get('verified_at') or not row['details']['work_email']:
             raise Problem('Verify your email before submitting.', 409, 'verification_required')
         return self.save(row, command, status='submitted', submitted_at=datetime.now(UTC), adult_attested=True)
@@ -248,6 +251,7 @@ class Applications:
         expert_id = row['expert_id']
         fields = {key: row['details'][key] for key in (*ExpertProfile.model_fields, 'years_experience', 'skill_ids')}
         fields['bio'] = row['details'].get('bio', '')
+        fields['custom_skills'] = row['details'].get('custom_skills', [])
         assignment = {'_id': expert_id, 'account_id': row['_id'], 'verified': True}
         try:
             self.experts.update_one(

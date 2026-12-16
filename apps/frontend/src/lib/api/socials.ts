@@ -7,7 +7,7 @@ export type ApplicationStatus = 'none' | 'draft' | 'submitted' | 'approved' | 'd
 export type ExpertDetails = {
  bio: string; qualification: string;
  name: string; role: string; field: string; organisation: string; years_experience: number;
- linkedin_url: string | null; skill_ids: string[]; work_email: string | null; mobile: string | null;
+ linkedin_url: string | null; skill_ids: string[]; custom_skills: string[]; work_email: string | null; mobile: string | null;
 };
 type WorkEmailChallenge = { challenge_id: string; masked_email: string; expires_at: string; resend_at: string };
 export type ExpertApplication = {
@@ -75,7 +75,8 @@ const isExperience = (value: unknown): value is number => isCount(value) && valu
 export const isDetails = (value: unknown): value is ExpertDetails => isObject(value) && isText(value.bio) && isText(value.qualification)
  && isText(value.name) && isText(value.role)
  && isText(value.field) && isText(value.organisation) && isExperience(value.years_experience)
- && (value.linkedin_url === null || isLink(value.linkedin_url)) && isList(value.skill_ids, isText) && value.skill_ids.length <= 4
+ && (value.linkedin_url === null || isLink(value.linkedin_url)) && isList(value.skill_ids, isText) && isList(value.custom_skills, isText)
+ && value.skill_ids.length + value.custom_skills.length <= 5
  && (value.work_email === null || isText(value.work_email)) && (value.mobile === null || isText(value.mobile));
 const isChallenge = (value: unknown): value is WorkEmailChallenge => isObject(value) && isText(value.challenge_id)
  && isText(value.masked_email) && isDate(value.expires_at) && isDate(value.resend_at);
