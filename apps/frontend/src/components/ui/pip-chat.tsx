@@ -10,10 +10,9 @@ export function PipAvatar() {
 export function PipWorking({ paused = false }: { paused?: boolean }) {
  const mascot = '/brand/pip-the-sprout.svg';
  const still = usePreference(prefersReducedMotion, false);
- const pose = still ? 'working-still' : 'working';
  return <picture className="pip-working">
-  {!paused && <source media="(prefers-reduced-motion: reduce)" srcSet={`${mascot}?pose=working-still#working-still`} />}
-  <Image src={paused ? mascot : `${mascot}?pose=${pose}#${pose}`} alt="" width={128} height={128} unoptimized />
+  {!paused && <source media={still ? 'all' : '(prefers-reduced-motion: reduce)'} srcSet={`${mascot}?pose=working-still#working-still`} />}
+  <Image src={paused ? mascot : `${mascot}?pose=working#working`} alt="" width={128} height={128} unoptimized />
  </picture>;
 }
 
