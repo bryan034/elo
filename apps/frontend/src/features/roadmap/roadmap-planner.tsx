@@ -290,6 +290,11 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const alignment = planner.goal_alignment;
  const outdated = planner.outdated !== undefined ? planner.outdated : alignment?.status === 'misaligned' ? 'goal' : null;
  const misaligned = outdated === 'goal';
+ const paused = misaligned ? 'This roadmap was made for a different career goal. Regenerate it to make changes.'
+  : running ? 'Pip is still working on your last request. Changes are paused until it finishes.'
+  : workspace.operation?.retry_after ? 'Pip is waiting for capacity. Changes resume in a moment.'
+  : error || unknown || pending ? 'Your last change didn’t finish. Reload your saved work to continue.'
+  : null;
  const review = planner.active_review;
  const showOutline = !!planner.outline_active && !configuring;
  const showRoadmap = !!plan && !!review && !configuring;
@@ -334,7 +339,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const weekFailure = activeView && failedWeek && !failedOutline ? { message: friendlyOperationError(planningError, 'The week could not be planned. Your saved work is unchanged.') } : null;
  const weekGenerationId = running && workspace.operation?.kind === 'week_generate' ? workspace.operation.id : undefined;
  const buyWeek = () => setBuyingWeek(true);
- const weeklyPlanning = (viewWeek?: (weekStart: string) => void, openBuy = buyWeek, viewedWeek: string | null = null) => <WeeklyPlanning viewedWeek={viewedWeek} buyWeek={openBuy} planner={planner} premium={premium} generationId={weekGenerationId} failure={weekFailure} requestError={error} frozen={frozen || misaligned} change={(path,data,method) => change(path,data,false,method)} viewWeek={viewWeek}/>;
+ const weeklyPlanning = (viewWeek?: (weekStart: string) => void, openBuy = buyWeek, viewedWeek: string | null = null) => <WeeklyPlanning viewedWeek={viewedWeek} buyWeek={openBuy} planner={planner} premium={premium} generationId={weekGenerationId} failure={weekFailure} requestError={error} frozen={frozen || misaligned} paused={paused} change={(path,data,method) => change(path,data,false,method)} viewWeek={viewWeek}/>;
  const recovery = <>
   {error && <div className="roadmap-notice" role="alert"><p>{error}</p><button className="btn ghost" disabled={busy} onClick={() => void load()}>Reload saved work</button>{pending && <button className="btn" disabled={busy || running} onClick={() => void send(pending)}>Recover sent message</button>}{unknown && <button className="btn" disabled={busy || running} onClick={() => void change('', {}, true)}>Recover saved change</button>}</div>}
   {pending && !busy && !error && <div className="roadmap-notice"><p>The sent message is awaiting confirmation.</p><button className="btn" disabled={running} onClick={() => void send(pending)}>Recover sent message</button></div>}
@@ -376,7 +381,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   {!activeView && notices}
   <div id="plan-panel">
    {!configuring && !activeView && weeklyPlanning()}
-   {activeView ? <RoadmapViews buyWeek={buyWeek} plan={plan!} review={review!} planner={planner} goal={goalName} version={workspace.version} frozen={frozen || misaligned} addFrozen={frozen} updates={updates} openSettings={openSettings} actions={actions} weeklyPlanning={weeklyPlanning} notices={notices} premium={premium} skillLevels={context.skill_levels} planWeek={weekStart => void change('/planner/weeks/generate', { week_start: weekStart })} />
+   {activeView ? <RoadmapViews buyWeek={buyWeek} plan={plan!} review={review!} planner={planner} goal={goalName} version={workspace.version} frozen={frozen || misaligned} paused={paused} addFrozen={frozen} updates={updates} openSettings={openSettings} actions={actions} weeklyPlanning={weeklyPlanning} notices={notices} premium={premium} skillLevels={context.skill_levels} planWeek={weekStart => void change('/planner/weeks/generate', { week_start: weekStart })} />
    : blocked || showOutline ? null : <>{!!plan && signals.length > 0 && <ul className="plan-updates" aria-label="Changes since this roadmap was prepared">{signals.map(signal => <li key={signal.kind + signal.message}>{signal.message}</li>)}</ul>}<SettingsPanel processing={starting} workspace={workspace} settings={settings} evaluation={evaluation} premium={premium} frozen={frozen} generate={() => void generate()} save={() => void saveSettings()} autosave={autosave} returnToReview={returnToRoadmap} studyChange={studyChange} dismissStudyChange={() => setStudyChange(current => current && { ...current, dismissed: true })} /></>}
 
   </div>

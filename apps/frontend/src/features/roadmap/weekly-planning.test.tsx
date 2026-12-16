@@ -147,7 +147,11 @@ it('honours unavailable planning state without generating',async()=>{
  const card=within(screen.getByRole('region',{name:'Weekly planning'}));
  expect(card.queryByRole('dialog')).toBeNull();
  expect(card.queryByRole('button',{name:'Buy a week token'})).toBeNull();
- expect(card.getByRole('button',{name:'Plan next week'})).toBeDisabled();
+ const button=card.getByRole('button',{name:'Plan next week'});
+ expect(button).toHaveAttribute('aria-disabled','true');
+ expect(button).toHaveAccessibleDescription('You can plan next week from Sunday, 20 Jan, the replan day in Plan settings, or as soon as you finish all of this week’s tasks.');
+ fireEvent.click(button);
+ expect(card.queryByRole('dialog')).toBeNull();
 });
 it('keeps the picker available without inventing a missing balance',async()=>{
  const state=thirdWeek();
