@@ -133,6 +133,7 @@ supply inputs; they do not generate a roadmap.
 | `POST /api/v1/profile/auth/attempts/cancel` | Cancel an access attempt. |
 | `POST /api/v1/profile/auth/linkedin/start` | Return the LinkedIn authorisation URL and a single-use state bound to the attempt (404 when LinkedIn is not configured). `complete` then takes `linkedin: {code, state}`. |
 | `POST /api/v1/profile/auth/onboarding-name` | Save the display name a new Google or LinkedIn account confirms once during onboarding. |
+| `PATCH /api/v1/profile/auth/name` | Change the signed-in account's display name (1–80 characters). Socials cards pick it up on the member's next profile read or save. |
 | `GET /api/v1/profile/auth/session` | Validate the current elo session. |
 | `POST /api/v1/profile/auth/logout` | Revoke that session without deleting saved data. |
 | `POST /api/v1/profile/auth/forgot-password` | Email a password reset code for an existing verified email/password account. |

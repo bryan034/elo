@@ -1017,6 +1017,52 @@
         ]
       }
     },
+    "/api/v1/profile/auth/name": {
+      "patch": {
+        "tags": [
+          "P09–P16 account access"
+        ],
+        "summary": "Change Name",
+        "operationId": "change_name_api_v1_profile_auth_name_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/profile/auth/attempts/cancel": {
       "post": {
         "tags": [

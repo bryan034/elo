@@ -214,6 +214,21 @@ def claims(attempt, **updates):
     return {'iss': 'https://accounts.google.com', 'sub': 'stable-subject', 'nonce': attempt['nonce'], 'name': 'Synthetic Google', 'email':'synthetic-google@example.test', 'email_verified':True, **updates}
 
 
+def test_signed_in_account_can_change_its_display_name(setup):
+    client, repo = setup
+    google(client)
+    attempt = begin(client)
+    with patch('app.core.auth.id_token.verify_oauth2_token', return_value=claims(attempt)):
+        response, body = complete(client, attempt, credential='google-credential')
+    headers = {'Authorization': 'Bearer ' + body['session_token']}
+    assert client.patch(BASE + '/auth/name', json={'name': '  Renamed  '}, headers=headers).status_code == 200
+    session = client.get(BASE + '/auth/session', headers=headers).json()
+    assert session['name'] == 'Renamed' and not session['name_confirmation_required']
+    assert client.patch(BASE + '/auth/name', json={'name': ''}, headers=headers).status_code == 422
+    assert client.patch(BASE + '/auth/name', json={'name': 'x' * 81}, headers=headers).status_code == 422
+    assert client.patch(BASE + '/auth/name', json={'name': 'Nope'}).status_code == 401
+
+
 def test_google_verified_registration_existing_identity_and_name_changes(setup):
     client, repo = setup
     google(client)
