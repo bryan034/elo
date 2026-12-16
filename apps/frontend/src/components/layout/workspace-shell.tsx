@@ -3,7 +3,7 @@ import { BrandLogo } from '@/components/ui/brand-logo';
 import { featureFlags } from '@/lib/feature-flags';
 import { WorkspaceLink } from '@/components/ui/workspace-link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { Icon } from '@/components/ui/icon';
 import { DevTools } from '@/features/dev/dev-tools';
 import { useGoalActivity, type GoalActivity } from '@/features/career/goal-activity';
@@ -62,18 +62,53 @@ export function sectionHome(pathname: string) {
  if (pathname === '/profile' || pathname.startsWith('/profile/')) return '/profile';
  return section(pathname)?.href ?? '/dashboard';
 }
-const wideKey = 'elo-sidebar-wide';
-function useWideSidebar() {
- const [wide, setWide] = useState(false);
+const widthKey = 'elo-sidebar-width';
+const minSide = 232;
+const maxSide = 360;
+const clampSide = (value: number) => Math.min(maxSide, Math.max(minSide, Math.round(value)));
+function useSidebarWidth() {
+ const [width, setWidth] = useState<number | null>(null);
  useEffect(() => {
-  try { setWide(window.localStorage.getItem(wideKey) === '1'); } catch {}
+  try {
+   const stored = Number(window.localStorage.getItem(widthKey));
+   if (Number.isFinite(stored) && stored > 0) setWidth(clampSide(stored));
+  } catch {}
  }, []);
- const update = (next: (current: boolean) => boolean) => setWide(current => {
-  const value = next(current);
-  try { window.localStorage.setItem(wideKey, value ? '1' : '0'); } catch {}
-  return value;
- });
- return [wide, update] as const;
+ const commit = (value: number | null) => {
+  setWidth(value);
+  try {
+   if (value === null) window.localStorage.removeItem(widthKey);
+   else window.localStorage.setItem(widthKey, String(value));
+  } catch {}
+ };
+ return [width, setWidth, commit] as const;
+}
+function SideResizer({ width, onPreview, onCommit }: { width: number | null; onPreview: (value: number) => void; onCommit: (value: number | null) => void }) {
+ const current = width ?? minSide;
+ const drag = useRef<{ x: number; start: number } | null>(null);
+ const down = (event: PointerEvent<HTMLDivElement>) => {
+  if (event.button !== 0) return;
+  event.currentTarget.setPointerCapture(event.pointerId);
+  drag.current = { x: event.clientX, start: current };
+ };
+ const move = (event: PointerEvent<HTMLDivElement>) => {
+  if (drag.current) onPreview(clampSide(drag.current.start + event.clientX - drag.current.x));
+ };
+ const up = (event: PointerEvent<HTMLDivElement>) => {
+  if (!drag.current) return;
+  const next = clampSide(drag.current.start + event.clientX - drag.current.x);
+  drag.current = null;
+  onCommit(next === minSide ? null : next);
+ };
+ const key = (event: KeyboardEvent<HTMLDivElement>) => {
+  const step = event.key === 'ArrowRight' ? 16 : event.key === 'ArrowLeft' ? -16 : 0;
+  if (!step) return;
+  event.preventDefault();
+  const next = clampSide(current + step);
+  onCommit(next === minSide ? null : next);
+ };
+ return <div className="side-resizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" aria-valuemin={minSide} aria-valuemax={maxSide} aria-valuenow={current} tabIndex={0}
+  onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key} onDoubleClick={() => onCommit(null)}/>;
 }
 export function WorkspaceShell({ children }: { children: ReactNode }) {
  const pathname = usePathname();
@@ -81,7 +116,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
  const moreButton = useRef<HTMLButtonElement>(null);
  const bar = useRef<HTMLDivElement>(null);
  const [notifOpen, setNotifOpen] = useState(false);
- const [wide, setWide] = useWideSidebar();
+ const [sideWidth, setSideWidth, commitSideWidth] = useSidebarWidth();
  const notifOpener = useRef<HTMLElement | null>(null);
  useEffect(() => setMoreOpen(false), [pathname]);
  useEffect(() => setNotifOpen(false), [pathname]);
@@ -119,7 +154,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   </WorkspaceLink>
   <button type="button" className="btn ghost sm" onClick={signOut}>Sign out</button></>;
  if (gated) return <>{children}</>;
- return <div className="app" data-wide={wide ? 'true' : undefined}>
+ return <div className="app" style={sideWidth ? { '--sidebar-custom': `${sideWidth}px` } as CSSProperties : undefined}>
   <a href="#main-content" className="skip-link">Skip to content</a>
   <div ref={bar} className="workspace-topbar" hidden={locked} data-title={titleShown ? 'shown' : 'hidden'}>
    <WorkspaceLink href={home} className="brand" aria-label={`elo: back to ${pageTitle(home)}`} onClick={goHome}><BrandLogo compact decorative/></WorkspaceLink>
@@ -137,9 +172,9 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     {notifications && <div className="nav nav-notifications"><button type="button" className="notif-toggle" aria-label={bellLabel} aria-haspopup="dialog" aria-expanded={notifOpen} onClick={toggleNotifications}>
     <Icon name="bell"/>Notifications{unread > 0 && <span className="notif-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
    </button></div>}
-    {settingsLink}
-    <button type="button" className="side-expand" aria-pressed={wide} onClick={() => setWide(w => !w)}><Icon name={wide ? 'chevronLeft' : 'arrow'}/>{wide ? 'Collapse sidebar' : 'Expand sidebar'}</button></div>
+    {settingsLink}</div>
     {profileRow}</div>
+   {!locked && <SideResizer width={sideWidth} onPreview={setSideWidth} onCommit={commitSideWidth}/>}
   </aside>
   <main id="main-content" tabIndex={-1}>{process.env.NEXT_PUBLIC_ELO_PRODUCTION !== '1' && <DevTools/>}{children}</main>
   <nav className="workspace-tabbar" hidden={locked || chatRoute} aria-label="Main sections">
