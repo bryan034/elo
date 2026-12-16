@@ -142,7 +142,7 @@
 .skills-next-steps li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px}
 .skills-next-steps li strong{display:block}
 .skills-next-steps li>span:last-child>span{color:var(--slate)}
-.skills-next-num{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--mint-mist,#ecfdf5);color:#0b5a43;font-size:13px;font-weight:600}
+.skills-next-num{display:grid;place-items:center;line-height:1;width:28px;height:28px;border-radius:50%;background:var(--mint-mist,#ecfdf5);color:#0b5a43;font-size:13px;font-weight:600}
 .skills-first-note{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px;margin:0;padding:14px 16px;border-radius:14px;background:var(--cloud,#f1f5f9);color:#334155}
 .skills-first-note svg{width:18px;height:18px;margin-top:2px;color:var(--slate)}
 

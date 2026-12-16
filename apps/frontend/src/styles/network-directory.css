@@ -40,7 +40,7 @@ main:has(> .socials-page, > .expert-page) { background: var(--white); }
 }
 .network-nav:has(a:nth-child(6)) { justify-content: space-between; gap: 14px; }
 .network-nav svg, .network-actions svg, .network-search svg, .network-split .btn svg { width: 17px; height: 17px; }
-.network-count { min-width: 20px; padding: 3px 5px; color: var(--ink); background: var(--mint); border-radius: 20px; font-size: 11px; text-align: center; }
+.network-count { line-height: 1; min-width: 20px; padding: 3px 5px; color: var(--ink); background: var(--mint); border-radius: 20px; font-size: 11px; text-align: center; }
 .network-short { display: none; }
 .network-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; }
 .network-stack h2 { display: flex; align-items: center; gap: 10px; font-size: clamp(20px, 2.1cqw, 24px); letter-spacing: -.035em; font-weight: 600; }
