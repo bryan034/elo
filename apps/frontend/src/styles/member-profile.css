@@ -27,6 +27,9 @@
 .socials-dialog .member-editor, .socials-dialog > div.socials-form, .member-controls { padding: 20px; min-width: 0; border: 0; margin: 0; }
 .member-position { border-left: 2px solid var(--mint); padding-left: 12px; overflow-wrap: anywhere; }
 .member-position p { white-space: pre-line; }
+.member-position-toggle { display: block; margin-top: 4px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--forest); cursor: pointer; }
+.member-position-toggle:hover { text-decoration: underline; }
+.member-char-count { text-align: right; margin: -6px 0 0; }
 .member-suggestions { padding: 15px; background: var(--mint-mist); border-radius: 12px; display: grid; gap: 10px; overflow-wrap: anywhere; }
 .member-editor .network-split { flex-wrap: wrap; }
 .member-editor .network-split > :first-child { flex: 1; min-width: min(150px,100%); }
