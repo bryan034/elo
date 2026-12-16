@@ -207,6 +207,8 @@ test('a Free applicant can resume, verify, submit, revise and reach the inbox', 
  await expect(inbox.getByRole('button', { name: 'Availability' })).toBeEnabled();
  await expect(inbox.getByRole('button', { name: 'Edit expert profile' })).toBeVisible();
  await expect(page.getByText('Expert', { exact: true })).toBeVisible();
+ const [badgeBox, myProfileBox] = await Promise.all([page.locator('.network-plan').boundingBox(), page.getByRole('link', { name: 'My profile' }).boundingBox()]);
+ expect(myProfileBox!.x).toBeGreaterThan(badgeBox!.x);
  await expect(page.getByRole('link', { name: 'Apply to be an expert' })).toHaveCount(0);
  expect(sent).toBe(1);
 });

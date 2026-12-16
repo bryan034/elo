@@ -154,8 +154,8 @@ function Network({ token, premium, data, refresh }: { token: string; premium: bo
   <header className="socials-header network-header">
    <h1>Network</h1>
    {data.access === 'enabled' && <ApplyLink status={data.expert_application_status}/>}
-   <MyProfile/>
    {data.expert_application_status === 'approved' && <span className="network-plan"><Icon name="check"/>Expert</span>}
+   <MyProfile/>
   </header>
   {items.length > 1 && <nav ref={nav} className="network-nav" aria-label="Networking">
    {items.map(item => <Link key={item.id} aria-label={item.label} aria-current={tab === item.id ? 'page' : undefined}
