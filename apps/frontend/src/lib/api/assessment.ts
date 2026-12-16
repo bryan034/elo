@@ -58,28 +58,21 @@ export function skillMatches(result: Evaluation): Record<string, SkillMatch> {
  return Object.fromEntries(result.job_skill_gaps.map(item => [item.ref.slice(4), item.match_status !== 'supported' && covered.has(item.ref) ? 'covered' : item.match_status]));
 }
 
-/** A level the person set for a skill elo could not rate. Shown as self-rated; it never changes a model score. */
 export type SkillRating = { key: string; name: string; canonical_skill_id: string | null; score: number; updated_at: string };
 export type SkillRatings = { version: number; ratings: SkillRating[] };
 export const skillRatings = (token: string, signal?: AbortSignal) => assessmentApi<SkillRatings>('/skill-ratings', token, undefined, signal);
-/** Sets (1–10) or clears (null) one self-rating against the expected workspace version. */
 export const rateSkill = (token: string, body: { expected_version: number; name: string; canonical_skill_id: string | null; score: number | null }) =>
  assessmentApi<SkillRatings>('/skill-ratings', token, body);
-/** Re-judges one skill after the person added evidence for it; only that skill's evidence reaches the model. */
 export type ReevaluatedSkill = { version: number; skill: Pick<EvaluatedSkill, 'name' | 'canonical_skill_id' | 'competence_score' | 'required_score' | 'relevance' | 'explanation' | 'assessed_score' | 'practice_points' | 'next_step'> };
 export const reevaluateSkill = (token: string, body: { name: string; canonical_skill_id: string | null }, signal?: AbortSignal) =>
  assessmentApi<ReevaluatedSkill>('/skills/reevaluate', token, body, signal);
 type ChatSkill = { name: string; canonical_skill_id: string | null };
-/** Re-judges every sub-skill of one goal skill together after the person explained the whole skill; the goal skill's level rolls up from them. */
 export type ReevaluatedSkillGroup = { version: number; level_before: number | null; level_after: number | null; required_score: number | null; sub_skills: ReevaluatedSkill['skill'][] };
 export const reevaluateSkillGroup = (token: string, body: ChatSkill & { sub_skills: ChatSkill[] }, signal?: AbortSignal) =>
  assessmentApi<ReevaluatedSkillGroup>('/skills/reevaluate-group', token, body, signal);
-/** A saved turn of one skill's Skills Helper conversation; `level` marks elo re-judging the skill. */
 export type SkillChatEntry = { role: 'person' | 'elo'; text: string; evidence: string | null; level: { before: number | null; after: number | null } | null; created_at: string };
-/** The saved conversation about one skill, oldest turn first. */
 export const skillChatHistory = (token: string, skill: ChatSkill, signal?: AbortSignal) =>
  assessmentApi<{ turns: SkillChatEntry[] }>(`/skills/chat?${new URLSearchParams(skill.canonical_skill_id ? { name: skill.name, canonical_skill_id: skill.canonical_skill_id } : { name: skill.name })}`, token, undefined, signal);
-/** elo's reply; `evidence` is what the person described or explained, to save and re-evaluate, or null. The service saves both turns. */
 export type SkillChatReply = { reply: string; evidence: string | null };
 export const skillChat = (token: string, body: ChatSkill & { message: string }, signal?: AbortSignal) =>
  assessmentApi<SkillChatReply>('/skills/chat', token, body, signal);
@@ -88,7 +81,6 @@ export const ratingKey = (skill: { canonicalId?: string | null; name: string }) 
 export type NextStep = { level: number; message: string };
 export type SkillLevel = { name: string; canonical_skill_id: string | null; level: number | null; assessed_level?: number | null; practice_points?: number; next_step?: NextStep | null; target?: number | null };
 
-/** Derived by Assessment from the saved result and live source revisions. */
 export type GoalRequirementChange = { ref: string; name: string; change: 'added' | 'edited' | 'removed' };
 export const refreshGoalRequirements = (token: string, version: number, signal?: AbortSignal) =>
  assessmentApi<{ version: number; result_id: string; refreshed: GoalRequirementChange[] }>('/requirements/refresh', token, { expected_version: version }, signal);

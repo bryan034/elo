@@ -104,7 +104,6 @@ export function CalendarConnectFlow({ provider, token, mode = 'connect', onConne
   } finally { if (!finished.current) setWorking(false); }
  }
 
- // The server keeps one selection ticket per account, so a repeated mount must not request a second one.
  useEffect(() => {
   if (mode !== 'choose' || requested.current) return;
   requested.current = true;

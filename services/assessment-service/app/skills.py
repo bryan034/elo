@@ -360,7 +360,6 @@ async def evaluate_skills(model, snapshot, outcomes, progress, update, saved=Non
         await update('score', 'done')
         return {'status': 'empty', 'rubric_version': RUBRIC_VERSION, 'skills': []}
     if not progress.get('scoped_skills') and _skill_containers(snapshot['evidence']):
-        # An older checkpoint counted CV containers, shifting both batch boundaries and positional skill keys.
         for field in ('skill_plan', 'skill_batches', 'link_batches'):
             progress.pop(field, None)
         progress['scoped_skills'] = True

@@ -133,7 +133,6 @@ class SavedTaskObject(Contract):
 
     @model_serializer(mode='wrap')
     def present_fields_only(self, handler):
-        # Serialize sparse histories without added nulls/defaults.
         serialized=handler(self)
         present=set(self.model_fields_set)
         for name in self.model_fields_set:

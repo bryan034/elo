@@ -431,7 +431,6 @@ class UnretrievedSection(BaseModel):
 
 
 class CvSummary(BaseModel):
-    # Topics covered so far in the guided review; null until a review has started.
     review_progress: ReviewProgress | None = None
     tasks: list[ProgressTask] = Field(default_factory=list)
     profile_reviewed_effective_version: int | None = None

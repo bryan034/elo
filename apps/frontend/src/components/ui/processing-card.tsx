@@ -37,9 +37,6 @@ export function formatElapsed(ms: number) {
  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }
 
-/** Start/end times per top-level task, kept in localStorage so a reload keeps them. A task first
- * seen running starts now; one that skipped straight from pending to finished starts where the
- * previous task ended. A finished span restarts when its task runs again. */
 export function nextSpans(previous: Spans, tasks: ProgressTask[], seenPending: Set<string>, now: number): Spans {
  const spans: Spans = {};
  let lastEnd: number | undefined;
@@ -54,7 +51,6 @@ export function nextSpans(previous: Spans, tasks: ProgressTask[], seenPending: S
  return spans;
 }
 
-/** Spans the backend recorded; they win over locally observed ones so time spent away from the screen still counts. */
 export function serverSpans(tasks: ProgressTask[]): Spans {
  const spans: Spans = {};
  for (const task of tasks) {
@@ -66,8 +62,6 @@ export function serverSpans(tasks: ProgressTask[]): Spans {
  return spans;
 }
 
-/** Stored spans that belong to the current run: spans from before the backend's earliest recorded
- * start, or a stored set in which every task already finished, are left over from an earlier run. */
 export function currentRunSpans(stored: Spans, tasks: ProgressTask[], server: Spans): Spans {
  const starts = Object.values(server).map(span => span.start);
  const runStart = starts.length ? Math.min(...starts) : -Infinity;

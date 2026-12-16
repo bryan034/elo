@@ -117,7 +117,6 @@ class Applications:
             return self.experts.find_one_and_update({'_id': expert_id, 'account_id': command.account_id},
                                                     {'$set': fields}, return_document=ReturnDocument.AFTER)
 
-        # Reserve the same account key as a first draft until the curated listing is visible.
         claim = {'_id': command.account_id, 'status': 'assigning', 'assignment_id': str(uuid4())}
         try:
             self.records.insert_one({**claim, 'version': 0, 'expires_at': datetime.now(UTC) + timedelta(minutes=1)})
@@ -151,7 +150,6 @@ class Applications:
         else:
             updated.pop('expires_at', None)
         new = not previous['version']
-        # An expired application's old review version must never match a new submission.
         if save_revision(self.records, None if new else previous, updated, initial_version=time_ns() // 1_000_000):
             if new and self.listing(previous['_id']):
                 self.records.delete_one({'_id': previous['_id'], 'version': updated['version']})

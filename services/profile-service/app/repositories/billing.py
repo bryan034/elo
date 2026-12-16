@@ -66,7 +66,6 @@ class PremiumInviteRepository:
             {'$unset': {'premium_trial_through': '', 'premium_welcome': '', 'premium_welcome_version': ''}},
         ).modified_count
 
-    # Gives an invited, verified account open-ended Premium the first time it is seen.
     def claim(self, account: dict) -> dict:
         if 'premium_welcome' in account:
             return account

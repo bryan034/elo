@@ -34,7 +34,6 @@ export const earliestTaskStart = (date: string, today: string, nowMinute: number
 export const isOverdue = (session: Session, today: string, nowMinute: number | null) => session.date < today || (session.date === today && session.start_time !== null && nowMinute !== null && toMinutes(session.start_time) + session.duration_minutes <= nowMinute);
 export const onDay = (sessions: Session[], day: string) => sessions.filter(item => item.date === day);
 
-/** The 1-based number of the locked overview week holding a date, or null when the date is open. */
 export type WeekLock = (date: string) => number | null;
 export function weekLock(overview: Planner['overview'], premium: boolean): WeekLock {
  const weeks = premium ? [] : overview?.weeks ?? [];
@@ -43,7 +42,6 @@ export function weekLock(overview: Planner['overview'], premium: boolean): WeekL
 
 export const lockLabel = (firstWeek: number, lastWeek = firstWeek) => firstWeek === lastWeek ? `Week ${firstWeek} requires Premium` : `Weeks ${firstWeek}–${lastWeek} require Premium`;
 export const milestoneLockLabel = (first: number, last = first) => first === last ? `Milestone ${first} requires Premium` : `Milestones ${first}–${last} require Premium`;
-/** Groups neighbouring non-null week numbers into runs of column indexes. */
 export function weekRuns(weekNumbers: (number | null)[]) {
  const runs: { from: number; to: number; firstWeek: number; lastWeek: number }[] = [];
  weekNumbers.forEach((week, index) => {
@@ -54,7 +52,6 @@ export function weekRuns(weekNumbers: (number | null)[]) {
  return runs;
 }
 
-/** Splits a month grid into row groups, giving each unbroken span of locked dates one lock below the rows it covers. */
 export function monthLockGroups<Row extends { dates: string[] }>(rows: Row[], lockedWeek: WeekLock) {
  const runs = weekRuns(rows.flatMap(row => row.dates.map(lockedWeek)));
  const groups: { rows: Row[]; lock: { label: string; gridColumn: string } | null }[] = [];
@@ -101,12 +98,10 @@ export function nextFree(config: PlannerConfig, day: string, others: Session[], 
 }
 export const clashWith = (others: Session[], start: string | null, minutes: number) => start ? others.find(item => item.start_time && toMinutes(item.start_time) < toMinutes(start) + minutes && toMinutes(item.start_time) + item.duration_minutes > toMinutes(start)) : undefined;
 
-/** The unfinished timed task running at `nowMinute` today, if any. */
 export function currentSession(sessions: Session[], today: string, nowMinute: number | null) {
  if (nowMinute === null) return null;
  return onDay(sessions, today).filter(item => !isDone(item) && item.start_time).sort(listOrder).find(item => toMinutes(item.start_time!) <= nowMinute && nowMinute < toMinutes(item.start_time!) + item.duration_minutes) ?? null;
 }
-/** Back-to-back or overlapping timed tasks merged into the day's study blocks, as [start, end] minutes. */
 export function taskBlocks(sessions: Session[]) {
  const spans = sessions.filter(item => item.start_time).map(item => [toMinutes(item.start_time!), toMinutes(item.start_time!) + item.duration_minutes]).sort((a, b) => a[0] - b[0]);
  const merged: number[][] = [];
