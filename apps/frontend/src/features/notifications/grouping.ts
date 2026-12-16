@@ -7,7 +7,7 @@ export const sectionNames: Record<NotificationSection, string> = {
  roadmap: 'Roadmap', network: 'Network', pip_chats: 'Pip chats', calendar: 'Calendar', skills_profile: 'Skills Profile', career_goal: 'Career Goal',
 };
 export const sectionIcons: Record<NotificationSection, string | null> = {
- roadmap: 'road', network: 'people', pip_chats: null, calendar: 'cal', skills_profile: 'doc', career_goal: 'brief',
+ roadmap: 'road', network: 'people', pip_chats: null, calendar: 'cal', skills_profile: 'doc', career_goal: 'target',
 };
 
 const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Singapore' });

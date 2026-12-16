@@ -88,7 +88,7 @@ test('the top bar names the page only once its heading has scrolled away', async
  await expect(page.locator('.workspace-topbar')).toBeInViewport();
 });
 
-test('Pip stays docked above the tab bar and opens as a sheet with its composer on screen', async ({ page }) => {
+test('Pip rests above the tab bar, can be dragged, and opens as a sheet with its composer on screen', async ({ page }) => {
  await signIn(page);
  await page.goto('/roadmap');
  const pip = page.getByRole('button', { name: 'Open Pip' });
@@ -103,7 +103,10 @@ test('Pip stays docked above the tab bar and opens as a sheet with its composer 
  await page.mouse.down();
  await page.mouse.move(start.x - 100, start.y - 200, { steps: 4 });
  await page.mouse.up();
- expect(await pip.boundingBox()).toEqual(start);
+ const moved = (await pip.boundingBox())!;
+ expect(moved.x).toBeLessThan(start.x - 50);
+ expect(moved.y).toBeLessThan(start.y - 100);
+ expect(moved.y + moved.height).toBeLessThanOrEqual(bar.y);
  await page.keyboard.press('Escape');
  await pip.click();
  const panel = page.getByRole('region', { name: 'Ask Pip for help' });

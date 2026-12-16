@@ -19,6 +19,7 @@ const paths: Record<string, ReactNode> = {
  bell: <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4"/>,
  book: <path d="M4 19V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 1-2-2zM4 17h16"/>,
  brief: <><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V3h6v4"/></>,
+ target: <><circle cx="11" cy="13" r="8"/><circle cx="11" cy="13" r="4"/><path d="M11 13 20 4M16 4h4v4"/></>,
  bolt: <path d="M13 2L4 14h7l-1 8 9-12h-7z"/>,
  user: <><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></>,
  trash: <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>,
