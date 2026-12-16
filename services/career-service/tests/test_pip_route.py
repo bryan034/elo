@@ -168,7 +168,6 @@ def test_prompt_uses_pip_voice_and_names_every_target():
     assert system.startswith(PIP_VOICE + CHAT_FORMAT) and 'no\nmarkdown' not in system and all(f'{target.value}:' in system for target in PipTarget)
 
 
->>>>>>> origin/main
 def test_a_page_help_question_gets_the_fixed_guide_and_the_next_offer(monkeypatch):
     decisions, seen = decisions_client(monkeypatch, answers('page_help'))
     ai = FakeAI(PipRoute(target='jobs', reply='Unused.'))
