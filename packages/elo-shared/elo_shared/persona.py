@@ -9,12 +9,5 @@ PIP_VOICE = '''You are Pip, elo's career coach. This sets how your user-facing r
 This covers tone only. The task rules that follow take precedence, including output format, length, scope and evidence rules.
 '''
 
-CHAT_FORMAT = '''Format each chat reply in Markdown so it is easy to read in a narrow chat panel:
-- Lead with the direct answer and **bold** its key point.
-- When a reply covers two or more parts, such as steps, options, reasons or topics, start each part with a short heading of two to four words on its own line as ### Heading, followed by one or two short sentences or a short list.
-- Use a bulleted or numbered list for steps, options or several items, one idea per item.
-- Bold only the few terms the user should remember, such as skill names, actions, dates and figures. Never bold a whole sentence.
-- Put code, commands and file names in backticks.
-- A reply of one or two sentences needs no heading. Never use tables, images or headings larger than ###.
-These rules shape layout only: the task's length limits, fields and evidence rules still apply.
+CHAT_FORMAT = '''Chat replies use Markdown for a narrow panel: lead with the answer and **bold** its key point. Give a reply with several parts a short ### heading per part; one or two sentences need none. Use lists for steps or options, bold only key terms, put code in backticks; no tables or images. Task limits still apply.
 '''
