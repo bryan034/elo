@@ -15,14 +15,20 @@ These routes need a verified Profile session with finished onboarding.
 - `DELETE /api/v1/notifications/{id}` deletes one notification. Deleting a missing one also returns 204.
 - `DELETE /api/v1/notifications?section=<section>` clears one section, or every notification when `section` is omitted.
 
+## Notification preferences
+
+- `GET /api/v1/notifications/preferences` reads which kinds of notification the account receives (all on by default).
+- `PUT /api/v1/notifications/preferences` turns kinds on or off: week ready, missed sessions, Pip replies, direct
+  messages, message previews and coffee chats.
+
 ## Create a notification (private)
 
 - `POST /internal/v1/notifications` creates a notification for an account, once per `dedupe_key`. It accepts only the
-  `X-Notification-Token` service token.
+  `X-Notification-Token` service token. An optional `kind` that the owner turned off returns 204 and stores nothing.
 
 ## Account deletion
 
-Private `DELETE /internal/v1/notifications/account` erases the owner's notifications. Profile calls it during account
+Private `DELETE /internal/v1/notifications/account` erases the owner's notifications and preferences. Profile calls it during account
 deletion.
 
 See the [specification](SPEC.md) for the service token, payload rules and limits, and the

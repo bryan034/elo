@@ -7,12 +7,13 @@ import httpx
 from elo_shared.runtime import BodyLimit, ErrorView, Problem, Upstream, authenticated, session_owner
 from fastapi import Depends, FastAPI, Header, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 from starlette.concurrency import run_in_threadpool
 
-from app.schemas import Identifier, Notification, NotificationCreate, NotificationPage, Section, UnreadCount
+from app.schemas import (Identifier, Notification, NotificationCreate, NotificationPage, NotificationPreferences,
+                         NotificationPreferencesWrite, Section, UnreadCount)
 from app.store import Notifications
 
 PREFIX = '/api/v1/notifications'
@@ -98,6 +99,8 @@ def create_app(*, store=None, upstream=None, internal_token=None):
               dependencies=[Depends(internal_caller)])
     def create_notification(command: NotificationCreate, notifications: Store):
         notification, created = notifications.create(command)
+        if notification is None:
+            return Response(status_code=204)
         return JSONResponse(Notification.model_validate(notification).model_dump(mode='json'), 201 if created else 200)
 
     @app.delete(f'{INTERNAL}/account', status_code=204, include_in_schema=False)
@@ -112,6 +115,14 @@ def create_app(*, store=None, upstream=None, internal_token=None):
     @app.get(f'{PREFIX}/unread-count', response_model=UnreadCount)
     def unread_count(account: Account, notifications: Store):
         return {'unread_count': notifications.unread(account['id'])}
+
+    @app.get(f'{PREFIX}/preferences', response_model=NotificationPreferences)
+    def read_preferences(account: Account, notifications: Store):
+        return notifications.preferences(account['id'])
+
+    @app.put(f'{PREFIX}/preferences', response_model=NotificationPreferences)
+    def save_preferences(command: NotificationPreferencesWrite, account: Account, notifications: Store):
+        return notifications.save_preferences(account['id'], command.model_dump(exclude_unset=True))
 
     @app.post(f'{PREFIX}/read-all', status_code=204)
     def read_all(account: Account, notifications: Store):
