@@ -6,11 +6,6 @@
 .notif-badge{ display: grid; place-items: center; line-height: 1; min-width: 22px; height: 20px; margin-left: auto; padding: 0 6px; box-sizing: border-box; border-radius: 99px; background: var(--mint-mist); color: var(--forest); font-size: 11.5px; font-weight: 700; }
 .side-foot{ display: flex; flex-direction: column; gap: 4px; }
 .side-foot > .nav{ margin: 0; }
-.side-expand{ display: none; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; padding: 10px 12px; border: 0; border-radius: 12px; background: none; color: var(--slate); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
-.side-expand:hover{ background: var(--cloud); }
-.side-expand svg{ display: block; width: 18px; height: 18px; flex-shrink: 0; }
-.side-expand:focus-visible{ outline: 2px solid var(--forest); outline-offset: 2px; }
-@media (min-width: 1280px) { .side-expand{ display: flex; } .app[data-wide="true"]{ --sidebar-width: 304px; } }
 
 .workspace-topbar-bell{ position: relative; display: none; place-items: center; width: 44px; height: 44px; padding: 0; flex: none; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
 .workspace-topbar-bell[aria-expanded="true"]{ background: var(--cloud); }
@@ -109,3 +104,9 @@
   .notif-it, .notif-x, .notif-clear, .notif-clear span, .notif-b{ transition: none; }
 }
 .visually-hidden.notif-announcer{ position: fixed; top: 0; left: 0; }
+.side-resizer{ display: none; }
+@media (min-width: 1280px) {
+  .app{ --sidebar-width: var(--sidebar-custom, 232px); }
+  .side-resizer{ display: block; position: absolute; top: 0; right: 0; bottom: 0; width: 6px; cursor: col-resize; touch-action: none; z-index: 2; }
+  .side-resizer:hover, .side-resizer:focus-visible{ background: var(--mint); outline: none; opacity: .6; }
+}
