@@ -1,12 +1,12 @@
 "use client";
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { PipPlanLock } from '@/components/ui/pip-plan-lock';
 import { ProcessingCard } from '@/components/ui/processing-card';
 import { WeekCheckin, WeekDialog } from './week-checkin';
 import type { Planner } from './types';
 import { longDate } from './settings-panel';
 import { openPremium } from '@/lib/api/premium';
-import { singaporeDayMonth } from './roadmap-calendar';
+import { longWeekday, shortDate, singaporeDayMonth } from './roadmap-calendar';
 type Change = (path: string, data: Record<string, unknown>, method?: 'PATCH') => Promise<boolean>;
 const FREE_DETAIL_WEEKS = 2;
 export function detailLocked(planner: Planner, premium: boolean, weekStart: string) {
@@ -27,9 +27,10 @@ export function LockedWeek({ weekStart, showPreview, nextTokenAt, buyWeek }: { b
  </div>;
 }
 type PlanFailure = { message: string };
-export function WeeklyPlanning({ planner, frozen, change, premium = false, generationId, failure = null, requestError, viewWeek, viewedWeek, buyWeek }: {viewedWeek?: string | null; buyWeek: () => void; planner: Planner; frozen: boolean; change: Change; premium?: boolean; generationId?: string; failure?: PlanFailure | null; requestError?: string; viewWeek?: (weekStart: string) => void}) {
+export function WeeklyPlanning({ planner, frozen, paused = null, change, premium = false, generationId, failure = null, requestError, viewWeek, viewedWeek, buyWeek }: {viewedWeek?: string | null; buyWeek: () => void; planner: Planner; frozen: boolean; paused?: string | null; change: Change; premium?: boolean; generationId?: string; failure?: PlanFailure | null; requestError?: string; viewWeek?: (weekStart: string) => void}) {
  const [checkIn, setCheckIn] = useState<{ week: string } | null>(null);
  const trigger = useRef<HTMLButtonElement>(null);
+ const tipId = useId();
  const submitting = useRef(false);
  const next = planner.week_planning;
  const future = (planner.week_blocks ?? []).filter(block => block.week_start > planner.runway.resolved.today)
@@ -44,6 +45,10 @@ export function WeeklyPlanning({ planner, frozen, change, premium = false, gener
  const needsToken = !revision && !premium && next?.action !== 'review' && (allowance?.needs_token ?? (!!week && detailLocked(planner, premium, week)));
  const locked = needsToken && !balance;
  const close = () => { setCheckIn(null); trigger.current?.focus(); };
+ const blocked = frozen || !available;
+ const reason = !available && next?.plan_day
+  ? `You can plan next week from ${longWeekday(next.plan_day)}, ${shortDate(next.plan_day)}, the replan day in Plan settings, or as soon as you finish all of this week’s tasks.`
+  : frozen ? paused : null;
  useEffect(() => {
   if (checkIn && (week !== checkIn.week || !available || generationId)) setCheckIn(null);
  }, [week, available, generationId, checkIn]);
@@ -54,12 +59,12 @@ export function WeeklyPlanning({ planner, frozen, change, premium = false, gener
  if (!next?.action && !revision && !failure) return null;
  return <section className="week-action" aria-label="Weekly planning">
   {revision && viewedWeek !== week && viewWeek ? <button type="button" className="rv-btn pri" onClick={() => viewWeek(revision.week_start)}>View next week</button>
-   : week && <button ref={trigger} className="rv-btn pri" type="button" disabled={frozen || !available}
-   aria-haspopup="dialog" onClick={() => setCheckIn({ week })}>
+   : week && <span className="rv-tip-wrap"><button ref={trigger} className="rv-btn pri" type="button" disabled={blocked && !reason} aria-disabled={blocked || undefined}
+   aria-describedby={blocked && reason ? tipId : undefined} aria-haspopup="dialog" onClick={() => { if (!blocked) setCheckIn({ week }); }}>
    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
     <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-9 3v5m-2.5-2.5h5"/>
    </svg>{title}
-  </button>}
+  </button>{blocked && reason && <span role="tooltip" id={tipId} className="rv-tip">{reason}</span>}</span>}
   {week && checkIn?.week === week && <WeekDialog title={title} close={close}>
    <p className="week-dates">Week of {longDate(revision ? week : next?.start_date ?? week)}</p>
    {revision && <p>Updating replaces the remaining planned work for this week.</p>}

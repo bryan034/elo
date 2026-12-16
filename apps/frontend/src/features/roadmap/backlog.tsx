@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { addDays, monthName, dayOfMonth, shortDate, weekStart, weekdayName } from './roadmap-calendar';
 import { minutesOf, shortLength, toClock, toMinutes } from './roadmap-day';
 import { SkillTags } from './skill-gains';
@@ -70,6 +70,7 @@ export function ReschedulePanel({ session, context, onMoved, onClose }: { sessio
    </>}
    {note && <p className="rv-rs-warn" role="status">{note}</p>}
   </>}
+  {frozen && context.paused && <p className="rv-rs-warn" role="status">{context.paused}</p>}
   <div className="rv-chips"><button className="rv-btn sm pri" type="button" disabled={!valid || busy || frozen} onClick={() => void confirm()}>{valid ? `Move to ${dayText(choice!.date, today)}, ${range(choice!.start, session.duration_minutes)}` : 'Choose a day'}</button><button className="rv-btn sm" type="button" onClick={onClose}>Cancel</button></div>
   <div className="rv-rs-more"><button type="button" className="rv-link" disabled={!days || busy} onClick={() => void eloPick()}>Let Pip pick a time</button>
    {session.missed && <button type="button" className="rv-link danger" disabled={busy || frozen} onClick={() => void actions.skip(session.id).then(done => { if (done) onMoved(`Skipped “${session.title}”.`); })}>Skip this session</button>}</div>
@@ -81,12 +82,19 @@ const Grip = () => <span className="rv-grip" aria-hidden="true"><svg width="16" 
 export const backlogItems = (sessions: Session[]) => sessions.filter(item => item.missed);
 
 export function Backlog({ context, panel = false, autoOpen = 0 }: { context: ViewContext; panel?: boolean; autoOpen?: number }) {
- const { sessions, actions, today, frozen } = context;
+ const { sessions, actions, today, frozen, paused } = context;
  const items = backlogItems(sessions);
  const [openId, setOpenId] = useState<string | null>(null);
+ const [expanded, setExpanded] = useState(false);
+ const listId = useId();
  const [proposal, setProposal] = useState<BacklogProposal[] | null>(null);
- const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false);
- async function propose() { setOpenId(null); setBusy(true); const plan = await actions.backlogPlan(); setBusy(false); if (plan) setProposal(plan.moves); }
+ const [message, setMessage] = useState(''); const [failure, setFailure] = useState(''); const [busy, setBusy] = useState(false);
+ async function propose() {
+  setOpenId(null); setFailure(''); setBusy(true);
+  const plan = await actions.backlogPlan();
+  setBusy(false);
+  if (plan) setProposal(plan.moves); else setFailure('Pip couldn’t suggest times right now. Try again in a moment.');
+ }
  useEffect(() => { if (autoOpen && items.length) void propose(); }, [autoOpen]);
  const placed = proposal?.filter(item => item.date && item.start_time) || [];
  async function apply() {
@@ -96,29 +104,36 @@ export function Backlog({ context, panel = false, autoOpen = 0 }: { context: Vie
   if (moved) { setProposal(null); setMessage(`Pip moved ${placed.length} ${placed.length === 1 ? 'task' : 'tasks'} into free times this week and next.`); }
  }
  if (!items.length && !panel && !message) return null;
- const autoButton = items.length > 0 && <button className="rv-btn sm warn" type="button" disabled={busy || frozen} onClick={() => void propose()}>Let Pip reschedule all</button>;
+ const showList = panel || expanded;
+ const autoButton = items.length > 0 && <button className="rv-btn sm warn" type="button" disabled={busy} onClick={() => void propose()}>Let Pip reschedule all</button>;
+ const toggle = items.length > 0 && <button type="button" className="rv-backlog-toggle" aria-expanded={expanded} aria-controls={expanded ? listId : undefined} onClick={() => setExpanded(value => !value)}>
+  <span>Backlog · {items.length} to reschedule</span>
+  <svg className={expanded ? 'open' : undefined} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+ </button>;
  return <section className={panel ? 'rv-card rv-backlog panel' : 'rv-backlog'} aria-label="Backlog">
-  {items.length > 0 || panel ? <div className="rv-row-between" style={{ padding: panel ? 0 : '8px 0', alignItems: panel ? 'baseline' : 'center' }}>
-   {panel ? <h2 className="rv-lab">Backlog · {items.length}</h2> : <p className="rv-lab">Backlog · {items.length} to reschedule</p>}
+  {items.length > 0 || panel ? <div className="rv-row-between rv-backlog-head" style={{ alignItems: panel ? 'baseline' : 'center' }}>
+   {panel ? <h2 className="rv-lab">Backlog · {items.length}</h2> : toggle}
    {panel ? items.length > 0 && <span className="rv-note" style={{ fontSize: 12, color: 'var(--growing-ink)' }}>{shortLength(minutesOf(items))}</span> : autoButton}
   </div> : null}
   {panel && <p className="rv-note" style={{ margin: '8px 0 12px' }}>Sessions you didn’t tick off. Choose where each one goes, or let Pip place them all.</p>}
   {panel && autoButton && <div style={{ marginBottom: 12 }}>{autoButton}</div>}
+  {failure && <p className="rv-rs-warn" role="alert">{failure}</p>}
   {proposal && items.length > 0 && <div className="rv-rs" role="region" aria-label="Pip’s suggested times for your backlog">
    <p className="rv-rs-h">Pip’s suggested times</p>
    <p className="rv-note" style={{ fontSize: 12 }}>Spread over this week and next, inside your study blocks. No overlaps, rest days skipped, and at most one moved task per day while there’s room.</p>
    <ul className="rv-auto-rows">{proposal.map(item => <li key={item.session_id}><span>{item.title}</span><strong className={item.date ? undefined : 'none'}>{item.date && item.start_time ? `${dayLabel(item.date, today)}, ${range(item.start_time, item.duration_minutes)}` : 'No free time in the next two weeks'}</strong></li>)}</ul>
+   {frozen && paused && <p className="rv-rs-warn" role="status">{paused}</p>}
    <div className="rv-chips"><button className="rv-btn sm pri" type="button" disabled={!placed.length || busy || frozen} onClick={() => void apply()}>Move {placed.length} {placed.length === 1 ? 'task' : 'tasks'}</button><button className="rv-btn sm" type="button" onClick={() => setProposal(null)}>Cancel</button></div>
    <p className="rv-note" style={{ fontSize: 12 }}>You can still move any of them afterwards.</p>
   </div>}
   {message && <p className="rv-status" role="status" style={{ margin: '0 0 12px' }}>{message}</p>}
   {panel && !items.length && <p className="rv-status" style={{ margin: 0 }}>Backlog clear. Nice work.</p>}
-  <ul className="rv-backlog-list">{items.map(item => [
+  {showList && items.length > 0 && <ul className="rv-backlog-list" id={listId}>{items.map(item => [
    <li className="rv-backlog-item" key={item.id}><Grip />
     <div className="rv-task-body"><div className="rv-ttl">{item.title}</div><div className="rv-task-meta"><span>Missed {weekdayName(item.date)}, {shortDate(item.date)}</span><span>{shortLength(item.duration_minutes)}</span><SkillTags skills={item.skills} gains={item.skill_gains} /></div></div>
     <button className="rv-btn sm" type="button" aria-expanded={openId === item.id} aria-label={`Reschedule ${item.title}`} onClick={() => { setProposal(null); setOpenId(openId === item.id ? null : item.id); }}>Reschedule</button>
    </li>,
-   openId === item.id && <li key={`${item.id}-panel`} style={{ listStyle: 'none' }}><ReschedulePanel session={item} context={context} onClose={() => setOpenId(null)} onMoved={text => { setOpenId(null); setMessage(text); }} /></li>,
-  ])}</ul>
+   openId === item.id && <li key={`${item.id}-panel`} className="rv-backlog-panel"><ReschedulePanel session={item} context={context} onClose={() => setOpenId(null)} onMoved={text => { setOpenId(null); setMessage(text); }} /></li>,
+  ])}</ul>}
  </section>;
 }

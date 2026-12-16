@@ -39,6 +39,50 @@ it('shows the backlog as its own view from the Backlog tab', async () => {
  expect(window.location.search).toContain('view=backlog');
 });
 
+it('keeps the Today backlog to one collapsed box that opens and closes from the same button', async () => {
+ show(withMissed());
+ const backlog = await screen.findByRole('region', { name: 'Backlog' });
+ const toggle = within(backlog).getByRole('button', { name: 'Backlog · 1 to reschedule' });
+ expect(toggle).toHaveAttribute('aria-expanded', 'false');
+ expect(within(backlog).getByRole('button', { name: 'Let Pip reschedule all' })).toBeEnabled();
+ expect(within(backlog).queryByText('Read the request docs.')).toBeNull();
+ fireEvent.click(toggle);
+ expect(toggle).toHaveAttribute('aria-expanded', 'true');
+ expect(within(backlog).getByText('Read the request docs.')).toBeVisible();
+ fireEvent.click(toggle);
+ expect(toggle).toHaveAttribute('aria-expanded', 'false');
+ expect(within(backlog).queryByText('Read the request docs.')).toBeNull();
+});
+
+it('lets Pip suggest backlog times while changes are paused and says why moving waits', async () => {
+ const plan = withMissed();
+ const state = workspace({ planner: planner({ active: plan, active_review: review(plan), outdated: 'goal' }) });
+ api.mockImplementation(async (path: string) => path === '/planner/runway' ? state.planner.runway
+  : path === '/planner/sessions/backlog-plan' ? { version: state.version, moves: [{ session_id: 'a0', title: 'Read the request docs.', duration_minutes: 55, date: '2030-01-10', start_time: '09:00' }] }
+  : state);
+ render(<RoadmapPlanner />);
+ const backlog = await screen.findByRole('region', { name: 'Backlog' });
+ fireEvent.click(within(backlog).getByRole('button', { name: 'Let Pip reschedule all' }));
+ const proposal = await within(backlog).findByRole('region', { name: 'Pip’s suggested times for your backlog' });
+ expect(within(proposal).getByText('Read the request docs.')).toBeVisible();
+ expect(within(proposal).getByRole('button', { name: 'Move 1 task' })).toBeDisabled();
+ expect(within(proposal).getByText('This roadmap was made for a different career goal. Regenerate it to make changes.')).toBeVisible();
+ expect(api.mock.calls.some(call => call[0] === '/planner/sessions/move')).toBe(false);
+});
+
+it('says so when Pip cannot suggest backlog times', async () => {
+ const plan = withMissed();
+ const state = workspace({ planner: planner({ active: plan, active_review: review(plan) }) });
+ api.mockImplementation(async (path: string) => {
+  if (path === '/planner/sessions/backlog-plan') throw new Error('offline');
+  return path === '/planner/runway' ? state.planner.runway : state;
+ });
+ render(<RoadmapPlanner />);
+ const backlog = await screen.findByRole('region', { name: 'Backlog' });
+ fireEvent.click(within(backlog).getByRole('button', { name: 'Let Pip reschedule all' }));
+ expect(await within(backlog).findByRole('alert')).toHaveTextContent('Pip couldn’t suggest times right now. Try again in a moment.');
+});
+
 it('opens milestones from the address with Progress marked as the current tab', async () => {
  window.history.replaceState({}, '', '/roadmap?view=milestones');
  show();
