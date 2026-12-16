@@ -64,7 +64,7 @@ def register_session_routes(app,mutate):
             add_session(plan,calendar(plan,app.state.clock()),source,identifier,body.session.model_dump(mode='json'),body.allow_overlap,
                 visible=active_visibility(planner_state(row),account,app.state.clock()).task_visible)
             return row
-        return await mutate(body,account,apply,operation='sessions.add')
+        return await mutate(body,account,apply,allow_goal_replacement=True,operation='sessions.add')
 
     @app.post(prefix+'/skip',response_model=Workspace)
     async def skip(body:SkipSession,request:Request,account=Depends(authenticated)):

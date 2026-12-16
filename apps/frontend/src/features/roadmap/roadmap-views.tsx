@@ -38,8 +38,8 @@ function readAddress(today: string, fallback?: { view: ViewName; date: string })
  return { view: views.includes(view as ViewName) ? view as ViewName : 'day', date: isDay(date) ? date : today };
 }
 
-export function RoadmapViews({ plan, review, planner, goal, version, frozen, paused = null, updates, openSettings, actions, weeklyPlanning, buyWeek, notices, premium = false, skillLevels, planWeek }: {
- plan: PlannedRoadmap; review: PlanReview; planner: Planner; goal: string; version: number; frozen: boolean; paused?: string | null; updates: number; openSettings: (change?: StudyTimeChange) => void; actions: RoadmapActions; weeklyPlanning?: (viewWeek: (weekStart: string) => void, buyWeek: () => void, viewedWeek: string | null) => ReactNode; buyWeek: () => void; notices?: ReactNode; premium?: boolean; skillLevels?: SkillLevel[] | null; planWeek?: (weekStart: string) => void;
+export function RoadmapViews({ plan, review, planner, goal, version, frozen, paused = null, addFrozen, updates, openSettings, actions, weeklyPlanning, buyWeek, notices, premium = false, skillLevels, planWeek }: {
+ plan: PlannedRoadmap; review: PlanReview; planner: Planner; goal: string; version: number; frozen: boolean; paused?: string | null; addFrozen?: boolean; updates: number; openSettings: (change?: StudyTimeChange) => void; actions: RoadmapActions; weeklyPlanning?: (viewWeek: (weekStart: string) => void, buyWeek: () => void, viewedWeek: string | null) => ReactNode; buyWeek: () => void; notices?: ReactNode; premium?: boolean; skillLevels?: SkillLevel[] | null; planWeek?: (weekStart: string) => void;
 }) {
  const today = review.remaining.resolved.today;
  const firstWeek = planner.first_week;
@@ -75,7 +75,7 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, pau
   if (next.view === 'day' || next.view === 'week' || next.view === 'month') params.set('date', next.date); else params.delete('date');
   window.history.replaceState(window.history.state, '', `${window.location.pathname}?${params}`);
  };
- const context: ViewContext = { plan, review, sessions, today, nowMinute, version, catalog, frozen, paused, lockedWeek, actions, go };
+ const context: ViewContext = { plan, review, sessions, today, nowMinute, version, catalog, frozen, addFrozen: addFrozen ?? frozen, paused, lockedWeek, actions, go };
  const editor = useTaskEditor(context);
  const balance = planner.week_allowance?.week_tokens ?? planner.week_tokens;
  const openBuy = () => editor.leaveNew(() => editor.leave(buyWeek));

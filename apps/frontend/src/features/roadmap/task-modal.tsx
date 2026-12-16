@@ -278,7 +278,7 @@ export function NewTask({ context, editor, adding, confirming }: {
 }
 
 export function TaskModal({ context, editor }: { context: ViewContext; editor: TaskEditor }) {
- if (editor.adding) return <NewTask context={context} editor={editor} adding={editor.adding} />;
+ if (editor.adding) return <NewTask context={{ ...context, frozen: context.addFrozen ?? context.frozen }} editor={editor} adding={editor.adding} />;
  if (editor.editing && editor.session) return <ExistingTask key={editor.session.id} context={context} editor={editor} session={editor.session} />;
  return null;
 }

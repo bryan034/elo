@@ -1470,6 +1470,18 @@ it('adds an anytime task with steps from Today with the saved workspace version'
  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New task' })).not.toBeInTheDocument());
 });
 
+it('still adds a task while the roadmap is out of date for a new goal, but keeps generated tasks locked', async () => {
+ const state = withActive(undefined, { goal_alignment: { status: 'misaligned', changes: [] } });
+ serve(state, { '/planner/sessions/add': () => state }); render(<RoadmapPlanner />);
+ await screen.findByRole('region', { name: 'Roadmap out of date' });
+ expect(screen.getAllByRole('button', { name: /^Mark done/ })[0]).toBeDisabled();
+ fireEvent.click(screen.getByRole('button', { name: 'Add a task' }));
+ const dialog = screen.getByRole('dialog', { name: 'New task' });
+ fireEvent.change(within(dialog).getByRole('textbox', { name: 'Task name' }), { target: { value: 'Own practice' } });
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Add task' }));
+ await waitFor(() => expect(calls('/planner/sessions/add')[0][2]).toMatchObject({ session: { title: 'Own practice' } }));
+});
+
 it('keeps the new-task name to 11 words and asks before discarding a started task', async () => {
  serve(withActive()); render(<RoadmapPlanner />);
  fireEvent.click(await screen.findByRole('button', { name: 'Add a task' }));

@@ -179,3 +179,17 @@ it('ignores a completed write after the account changes', async () => {
   window.removeEventListener('elo:workspace-changed:roadmap', changed);
  }
 });
+
+it('still adds a task when the roadmap is out of date for a new goal', async () => {
+ const outdated = workspace({ version: 4, planner: planner({
+  active: plan, active_review: review(plan), active_sessions: [], outdated: 'goal', goal_alignment: { status: 'misaligned', changes: [] },
+ }) });
+ const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(outdated));
+ vi.stubGlobal('fetch', fetch);
+ render(<Calendar value={outdated} />);
+ const form = open();
+ fill(form.getByLabelText('Task name'), 'Own practice');
+ submit();
+ await added();
+ expect(fetch.mock.calls[0][0]).toBe(addUrl);
+});
