@@ -18,6 +18,7 @@
  align-items: center;
  justify-content: center;
  gap: 8px;
+ line-height: 1;
  min-height: 38px;
  padding: 0 16px;
  background: var(--white);
@@ -27,7 +28,7 @@
  font-size: 14px;
  font-weight: 500;
 }
-.socials-views span { font-size: 12px; font-variant-numeric: tabular-nums; }
+.socials-views span { font-size: 12px; line-height: 1; font-variant-numeric: tabular-nums; text-box: trim-both cap alphabetic; }
 .socials-views button:hover { background: var(--snow); }
 .socials-views button[aria-pressed="true"] { color: var(--forest-ink); background: var(--mint-mist); border-color: var(--mint-line-strong); }
 .socials-skills { display: flex; align-items: center; flex-wrap: wrap; min-width: 0; gap: 6px; margin: 0; padding: 0; list-style: none; }
