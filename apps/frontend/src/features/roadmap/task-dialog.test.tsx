@@ -152,7 +152,7 @@ it('asks three questions one at a time, then shows Pip’s review and grade', as
  expect(reviews[2]).not.toHaveTextContent('What you got right');
  expect(reviews[2]).toHaveTextContent('In short: Use TestClient to call the route.');
  expect(within(reviews[1]).getByRole('heading', { name: 'Partly right Question 2' })).toBeVisible();
- const saved = vi.mocked(recordPipChat).mock.lastCall![1].messages.at(-1)!;
+ const saved = vi.mocked(recordPipChat).mock.lastCall![1].messages!.at(-1)!;
  expect(saved.role).toBe('pip');
  expect(saved.content).toMatch(/^### 6\/10 · Partial\n\n/);
  expect(saved.content).toContain('#### Question 2 · Partly right\n\n*');
