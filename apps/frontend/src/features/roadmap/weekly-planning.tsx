@@ -27,11 +27,7 @@ export function LockedWeek({ weekStart, showPreview, nextTokenAt, buyWeek }: { b
  </div>;
 }
 type PlanFailure = { message: string };
-export function WeeklyPlanning({ planner, frozen, paused = null, change, premium = false, generationId, failure = null, requestError, viewWeek, viewedWeek, buyWeek }: {viewedWeek?: string | null; buyWeek: () => void; planner: Planner; frozen: boolean; paused?: string | null; change: Change; premium?: boolean; generationId?: string; failure?: PlanFailure | null; requestError?: string; viewWeek?: (weekStart: string) => void}) {
- const [checkIn, setCheckIn] = useState<{ week: string } | null>(null);
- const trigger = useRef<HTMLButtonElement>(null);
- const tipId = useId();
- const submitting = useRef(false);
+export function planningState(planner: Planner, viewedWeek: string | null | undefined, frozen: boolean, paused: string | null) {
  const next = planner.week_planning;
  const future = (planner.week_blocks ?? []).filter(block => block.week_start > planner.runway.resolved.today)
   .sort((a,b) => a.week_start.localeCompare(b.week_start));
@@ -40,15 +36,29 @@ export function WeeklyPlanning({ planner, frozen, paused = null, change, premium
  const available = !!revision || !!next?.available;
  const planThis = next?.action === 'plan_this';
  const title = revision ? 'Update week' : planThis ? 'Plan this week' : 'Plan next week';
+ const blocked = frozen || !available;
+ const reason = !available && next?.plan_day
+  ? `You can plan next week from ${longWeekday(next.plan_day)}, ${shortDate(next.plan_day)}, the replan day in Plan settings, or as soon as you finish all of this week’s tasks.`
+  : frozen ? paused : null;
+ return { next, revision, week, available, planThis, title, blocked, reason };
+}
+export function WeeklyPlanning({ planner, frozen, paused = null, change, premium = false, generationId, failure = null, requestError, viewWeek, viewedWeek, buyWeek, request = 0 }: {request?: number; viewedWeek?: string | null; buyWeek: () => void; planner: Planner; frozen: boolean; paused?: string | null; change: Change; premium?: boolean; generationId?: string; failure?: PlanFailure | null; requestError?: string; viewWeek?: (weekStart: string) => void}) {
+ const [checkIn, setCheckIn] = useState<{ week: string } | null>(null);
+ const trigger = useRef<HTMLButtonElement>(null);
+ const tipId = useId();
+ const submitting = useRef(false);
+ const { next, revision, week, available, planThis, title, blocked, reason } = planningState(planner, viewedWeek, frozen, paused);
+ const handled = useRef(request);
  const allowance = planner.week_allowance;
  const balance = allowance?.week_tokens ?? planner.week_tokens;
  const needsToken = !revision && !premium && next?.action !== 'review' && (allowance?.needs_token ?? (!!week && detailLocked(planner, premium, week)));
  const locked = needsToken && !balance;
  const close = () => { setCheckIn(null); trigger.current?.focus(); };
- const blocked = frozen || !available;
- const reason = !available && next?.plan_day
-  ? `You can plan next week from ${longWeekday(next.plan_day)}, ${shortDate(next.plan_day)}, the replan day in Plan settings, or as soon as you finish all of this week’s tasks.`
-  : frozen ? paused : null;
+ useEffect(() => {
+  if (request === handled.current) return;
+  handled.current = request;
+  if (!blocked && week) setCheckIn({ week });
+ }, [request, blocked, week]);
  useEffect(() => {
   if (checkIn && (week !== checkIn.week || !available || generationId)) setCheckIn(null);
  }, [week, available, generationId, checkIn]);
@@ -65,17 +75,21 @@ export function WeeklyPlanning({ planner, frozen, paused = null, change, premium
     <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-9 3v5m-2.5-2.5h5"/>
    </svg>{title}
   </button>{blocked && reason && <span role="tooltip" id={tipId} className="rv-tip">{reason}</span>}</span>}
-  {week && checkIn?.week === week && <WeekDialog title={title} close={close}>
+  {week && checkIn?.week === week && <WeekDialog title={locked ? 'Keep your plan moving' : title} close={close}>
    <p className="week-dates">Week of {longDate(revision ? week : next?.start_date ?? week)}</p>
    {revision && <p>Updating replaces the remaining planned work for this week.</p>}
-   {locked ? <>
-    <p>{balance === 0 ? 'You have 0 week tokens.' : 'You need 1 week token for this plan.'} Upgrade to Premium to plan every week, or buy an extra week.</p>
-    <p className="small" id="next-token">{nextTokenLabel(allowance?.next_token_at)}</p>
+   {locked ? <div className="week-upgrade">
+    <p className="week-upgrade-bubble">You’re out of week tokens, so I can’t {revision ? 'update' : 'plan'} {planThis ? 'this' : 'next'} week yet. Premium keeps your plan moving every week.</p>
+    <div className="week-upgrade-meter"><span className="week-upgrade-coin" aria-hidden="true">0</span><span><strong>{balance ?? 0} week tokens left.</strong> <span id="next-token">{nextTokenLabel(allowance?.next_token_at)}</span></span></div>
+    <ul>
+     <li><i aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5 9-10" /></svg></i>Plan every week, no tokens needed</li>
+     <li><i aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5 9-10" /></svg></i>See full task details for every week</li>
+    </ul>
     <div className="checkin-nav">
-     <button className="rv-btn" type="button" aria-describedby="next-token" onClick={() => { close(); buyWeek(); }}>Buy a week token</button>
      <button className="rv-btn pri" type="button" onClick={() => { close(); openPremium('plan'); }}>See Premium</button>
+     <button className="rv-btn" type="button" aria-describedby="next-token" onClick={() => { close(); buyWeek(); }}>Buy a week token</button>
     </div>
-   </> : <WeekCheckin planThis={planThis} unfinished={next?.unfinished ?? []} focus={next?.focus}
+   </div> : <WeekCheckin planThis={planThis} unfinished={next?.unfinished ?? []} focus={next?.focus}
     disabled={frozen} tokens={needsToken ? balance : undefined} buyMore={() => { close(); buyWeek(); }} close={close} error={requestError || failure?.message}
     submit={async feedback => {
      if (submitting.current) return;

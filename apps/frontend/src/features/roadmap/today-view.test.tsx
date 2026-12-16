@@ -162,13 +162,12 @@ it('shows the next timed task when no task is active', async () => {
  expect(screen.getByRole('dialog', { name: 'Write the handler.' })).toBeVisible();
 });
 
-it('puts Up next at the right of a tinted row and ticks only the clicked session', async () => {
+it('shows no Up next on rows and ticks only the clicked session', async () => {
  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2030-01-09T00:55:00Z'));
  showDay();
  const row = (await screen.findByRole('button', { name: 'Write the handler.' })).closest('li')!;
- expect(row).toHaveClass('next');
- expect(row.querySelector('.rv-task-meta')).not.toHaveTextContent('Up next');
- expect(row.querySelector('.rv-next')).toHaveTextContent('Up next');
+ expect(row).not.toHaveClass('next');
+ expect(row.querySelector('.rv-next')).toBeNull();
  fireEvent.click(within(row).getByRole('button', { name: 'Mark done: Write the handler.' }));
  await waitFor(() => expect(calls('/planner/tasks/status')[0][2]).toMatchObject({ task_id: 't1', session_id: 's1', status: 'completed' }));
 });
@@ -331,6 +330,62 @@ it('keeps the box open and saves nothing when the task would run past midnight',
  fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
  expect(screen.getByRole('dialog', { name: 'Write the handler.' })).toBeVisible();
  expect(calls('/planner/sessions/save')).toHaveLength(0);
+});
+
+it('moves between tasks with Previous and Next, keeps full screen, and ends on a no-more-tasks screen', async () => {
+ showDay();
+ fireEvent.click(await screen.findByRole('button', { name: 'Write the handler.' }));
+ let dialog = screen.getByRole('dialog', { name: 'Write the handler.' });
+ expect(within(dialog).getByRole('button', { name: 'Previous task' })).toBeDisabled();
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Full screen' }));
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Next task' }));
+ dialog = screen.getByRole('dialog', { name: 'Read the request docs.' });
+ expect(dialog).toHaveClass('tm-full');
+ fireEvent.keyDown(dialog, { key: 'ArrowRight', altKey: true });
+ expect(screen.getByRole('dialog', { name: 'Refactor the router.' })).toBeVisible();
+ fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Next task' }));
+ fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Next task' }));
+ dialog = screen.getByRole('dialog', { name: 'No more tasks' });
+ expect(dialog).toHaveClass('tm-full');
+ expect(within(dialog).getByText('No more tasks after this')).toBeVisible();
+ expect(within(dialog).getByRole('button', { name: 'Next task' })).toBeDisabled();
+ expect(within(dialog).getByRole('button', { name: '+ Add a task' })).toBeEnabled();
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Previous task' }));
+ expect(screen.getByRole('dialog', { name: 'Note three questions.' })).toBeVisible();
+});
+
+it('opens Plan next week from the end screen and shows the upgrade prompt when no week tokens are left', async () => {
+ const plan = roadmap({ assignments: [] });
+ const state = workspace({ planner: planner({ active: plan, active_review: review(plan), active_sessions: day,
+  week_allowance: { week_tokens: 0, premium_acc_access: null, next_token_at: '2030-01-31T16:00:00Z', needs_token: true },
+  week_planning: { action: 'plan_next', week_start: '2030-01-14', available: true, plan_day: '2030-01-13', week_done: false, unfinished_count: 0 } }) });
+ api.mockImplementation(async (path: string) => path === '/planner/runway' ? state.planner.runway : state);
+ render(<RoadmapPlanner />);
+ fireEvent.click(await screen.findByRole('button', { name: 'Refactor the router.' }));
+ for (let step = 0; step < 2; step += 1) fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Next task' }));
+ fireEvent.click(within(screen.getByRole('dialog', { name: 'No more tasks' })).getByRole('button', { name: 'Plan next week' }));
+ expect(screen.queryByRole('dialog', { name: 'No more tasks' })).not.toBeInTheDocument();
+ expect(await screen.findByRole('dialog', { name: 'Keep your plan moving' })).toBeVisible();
+ expect(screen.getByRole('button', { name: 'See Premium' })).toBeVisible();
+});
+
+it('offers Rate this task only on done tasks and saves the rating from the day list', async () => {
+ showDay();
+ await screen.findByRole('button', { name: 'Write the handler.' });
+ const rate = screen.getAllByRole('button', { name: 'Rate this task' });
+ expect(rate).toHaveLength(1);
+ fireEvent.click(rate[0]);
+ const confidence = screen.getByRole('radiogroup', { name: 'How confident are you that you could do this again on your own?' });
+ fireEvent.click(within(confidence).getByRole('radio', { name: '7 out of 10' }));
+ await waitFor(() => expect(calls('/planner/sessions/save')[0][2]).toMatchObject({ session_id: 's2', changes: { confidence: 7 } }));
+ expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+it('shows a check instead of the Rate button once a done task is rated', async () => {
+ showDay(day.map(item => item.id === 's2' ? { ...item, confidence: 6 } : item));
+ await screen.findByRole('button', { name: 'Write the handler.' });
+ expect(screen.queryByRole('button', { name: 'Rate this task' })).not.toBeInTheDocument();
+ expect(screen.getByRole('button', { name: 'Rated: Read the request docs.. Change rating' })).toBeVisible();
 });
 
 it('toggles the task box between normal and full screen', async () => {
