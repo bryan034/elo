@@ -691,6 +691,10 @@ test('review selected CV experience, crop a private photo and publish only the e
  await page.getByRole('button', { name: 'Review', exact: true }).click();
  const dialog = page.getByRole('dialog');
  await dialog.getByLabel('Job title').fill('Data Analyst');
+ await expect(dialog.getByText('14/120')).toBeVisible();
+ await dialog.getByLabel('Description').fill('x'.repeat(130));
+ await expect(dialog.getByText('120/120')).toBeVisible();
+ await dialog.getByLabel('Description').fill(experience.description);
  await dialog.getByRole('button', { name: 'Use experience' }).click();
  await page.getByRole('button', { name: 'Add photo' }).click();
  const image = await page.evaluate(() => {
@@ -707,6 +711,8 @@ test('review selected CV experience, crop a private photo and publish only the e
  await expect(dialog).toHaveCount(0);
  await page.getByRole('button', { name: 'Preview card' }).click();
  await expect(dialog.getByText('Data Analyst at Example Studio')).toBeVisible();
+ await expect(dialog.getByText('Built reports.')).toBeHidden();
+ await dialog.getByRole('button', { name: 'Show description' }).click();
  await expect(dialog.getByText('Built reports.')).toBeVisible();
  await dialog.getByRole('button', { name: 'Close' }).click();
  expect(writes).toBe(0);
@@ -748,6 +754,8 @@ test('relevant members can be saved and connected with independently of expert b
  await expect(matches.getByText(/Analyst at Sample Bank/)).toBeVisible();
  await matches.getByRole('button', { name: 'Sam Example', exact: true }).click();
  const dialog = page.getByRole('dialog', { name: 'Member profile' });
+ await expect(dialog.getByText('Worked on data.')).toBeHidden();
+ await dialog.getByRole('button', { name: 'Show description' }).click();
  await expect(dialog.getByText('Worked on data.')).toBeVisible();
  await expect(dialog.getByText('Request a chat')).toHaveCount(0);
  await dialog.getByRole('button', { name: 'Save Sam Example' }).click();

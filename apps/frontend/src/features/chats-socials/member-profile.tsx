@@ -20,19 +20,27 @@ export function MemberCard({ member }: { member: Member }) {
   <div className="network-card-body">
    <div className="network-split"><Avatar name={member.name} photo={member.photo}/></div>
    <div><h3>{member.name}</h3><p>{member.headline}</p></div>
-   {member.experiences.map((work, i) => <div className="member-position" key={i}>
-    <strong>{[work.role, work.company].filter(Boolean).join(' at ')}</strong>
-    <p className="small">{work.dates}</p><p>{work.description}</p>
-   </div>)}
+   {member.experiences.map((work, i) => <MemberPosition work={work} key={i}/>)}
   </div>
  </article>;
 }
 
+function MemberPosition({ work }: { work: WorkExperience }) {
+ const [open, setOpen] = useState(false);
+ return <div className="member-position">
+  <strong>{[work.role, work.company].filter(Boolean).join(' at ')}</strong>
+  <p className="small">{work.dates}</p>
+  {work.description && open && <p>{work.description}</p>}
+  {work.description && <button type="button" className="member-position-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide description' : 'Show description'}</button>}
+ </div>;
+}
+
 type Edit = { index: number; work: WorkExperience };
+const DESCRIPTION_LIMIT = 120;
 const blank = { role: '', company: '', dates: '', description: '' };
 
 function ExperienceForm({ edit, save, cancel }: { edit: Edit; save: (entry: WorkExperience) => void; cancel: () => void }) {
- const [work, setWork] = useState(edit.work);
+ const [work, setWork] = useState({ ...edit.work, description: Array.from(edit.work.description).slice(0, DESCRIPTION_LIMIT).join('') });
  return <form className="socials-form" onSubmit={event => {
   event.preventDefault();
   save({ role: work.role.trim(), company: work.company.trim(), dates: work.dates.trim(), description: work.description.trim() });
@@ -41,7 +49,8 @@ function ExperienceForm({ edit, save, cancel }: { edit: Edit; save: (entry: Work
    {{ role: 'Job title', company: 'Company', dates: 'Dates' }[key]}
    <input value={work[key]} maxLength={key === 'dates' ? 80 : 120} onChange={e => setWork({ ...work, [key]: e.target.value })}/>
   </label>)}
-  <label>Description<textarea maxLength={1000} rows={4} value={work.description} onChange={e => setWork({ ...work, description: e.target.value })}/></label>
+  <label>Description<textarea maxLength={DESCRIPTION_LIMIT} rows={4} value={work.description} onChange={e => setWork({ ...work, description: e.target.value })}/></label>
+  <p className="small member-char-count" aria-live="polite">{Array.from(work.description).length}/{DESCRIPTION_LIMIT}</p>
   <p className="small">Keep contact details private. Changes here only affect Network.</p>
   <div className="network-actions">
    <button type="button" className="btn ghost" onClick={cancel}>Cancel</button>
