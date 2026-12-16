@@ -21,7 +21,7 @@
  .member-goal .network-cover.member-cover { width: 38%; mask-image: linear-gradient(to right, transparent 25%, var(--black)); }
 }
 .member-goal:hover strong, .member-name:hover { text-decoration: underline; }
-.member-expert { color: var(--forest); background: var(--mint-mist); padding: 5px 10px; text-decoration: none; border-radius: 20px; font-size: 12px; font-weight: 600; }
+.member-expert { color: var(--white); background: var(--forest); padding: 5px 10px; text-decoration: none; border-radius: 20px; font-size: 12px; font-weight: 600; }
 .member-name { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; text-align: left; }
 .network-person p.member-match { color: var(--forest); margin-top: 5px; }
 .socials-dialog .member-editor, .socials-dialog > div.socials-form, .member-controls { padding: 20px; min-width: 0; border: 0; margin: 0; }
