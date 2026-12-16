@@ -22,7 +22,7 @@ DETAILS = {
     'bio': 'I can review your SQL project.', 'qualification': 'Private qualification for review',
     'name': 'Example Applicant', 'role': 'Data Analyst', 'field': 'Analytics', 'organisation': 'Example Studio',
     'linkedin_url': 'https://www.linkedin.com/in/synthetic-applicant', 'years_experience': 4,
-    'skill_ids': ['language.sql', 'tool.power_bi'], 'work_email': 'applicant@studio.example', 'mobile': '+6590000000',
+    'skill_ids': ['language.sql', 'tool.power_bi'], 'custom_skills': ['Prompt design'], 'work_email': 'applicant@studio.example', 'mobile': '+6590000000',
 }
 
 
@@ -95,7 +95,7 @@ def test_locked_applicant_verified_submission_and_public_listing(pilot):
     start = ok(call(client, 'GET', APPLY))
     assert (start['version'], start['details'], start['email_verified']) == (0, None, False)
     assert {'id': 'language.sql', 'name': 'SQL'} in start['skills']
-    partial = save(client, work_email=None, mobile=None, linkedin_url=None, skill_ids=[])
+    partial = save(client, work_email=None, mobile=None, linkedin_url=None, skill_ids=[], custom_skills=[])
     assert partial['status'] == 'draft'
     assert call(client, 'POST', CODE, body=mutation(partial['version'])).status_code == 422
     assert call(client, 'GET', f'{REVIEWS}/{OWNER}', OPERATOR).status_code == 404
@@ -159,7 +159,8 @@ def test_locked_applicant_verified_submission_and_public_listing(pilot):
     listing, = result['experts']
     assert (listing['id'], listing['verified'], listing['years_experience'], listing['open_slots']) == (
         approved['expert_id'], True, 4, 0)
-    assert listing['skills'] == [{'id': 'language.sql', 'name': 'SQL'}, {'id': 'tool.power_bi', 'name': 'Power BI'}]
+    assert listing['skills'] == [{'id': 'language.sql', 'name': 'SQL'}, {'id': 'tool.power_bi', 'name': 'Power BI'},
+                                 {'id': 'custom.prompt-design', 'name': 'Prompt design'}]
 
     path = f'/experts/{listing["id"]}/slots'
     offer = ok(call(client, 'POST', '/operator' + path, OPERATOR, slot_body()))
@@ -462,3 +463,30 @@ def test_submission_requires_a_linkedin_profile(pilot):
     with_profile = save(client, verified['version'], linkedin_url=DETAILS['linkedin_url'], work_email='applicant@gmail.com')
     assert with_profile['email_verified']
     assert ok(call(client, 'POST', SUBMIT, body=mutation(with_profile['version'], adult_attested=True)))['status'] == 'submitted'
+
+
+@pytest.mark.parametrize('changes', [
+    {'custom_skills': ['Prompt design engineering']},
+    {'custom_skills': ['Prompt <b>']},
+    {'custom_skills': ['RAG', 'rag']},
+    {'custom_skills': ['sql'], 'skill_ids': ['language.sql']},
+    {'skill_ids': ['language.sql', 'tool.power_bi', 'language.python'], 'custom_skills': ['A', 'B', 'C']},
+])
+def test_custom_skills_are_short_distinct_and_share_the_five_skill_limit(pilot, changes):
+    client, *_ = pilot
+    body = mutation(0, details={**DETAILS, **changes})
+    assert call(client, 'PUT', APPLY, body=body).status_code == 422
+
+
+def test_five_skills_across_the_list_and_custom_names_are_accepted(pilot):
+    client, *_ = pilot
+    saved = save(client, skill_ids=['language.sql', 'tool.power_bi', 'language.python'], custom_skills=['  Prompt   design ', 'RAG'])
+    assert saved['details']['custom_skills'] == ['Prompt design', 'RAG']
+
+
+@pytest.mark.parametrize('changes', [{'bio': ''}, {'skill_ids': [], 'custom_skills': []}])
+def test_submission_requires_a_bio_and_a_skill(pilot, changes):
+    client, *_ = pilot
+    verified = verify(client, save(client, **changes))
+    response = call(client, 'POST', SUBMIT, body=mutation(verified['version'], adult_attested=True))
+    assert response.status_code == 422 and response.json()['code'] == 'profile_incomplete'

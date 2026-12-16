@@ -61,7 +61,10 @@ and receives a fresh version after its first save. Refresh on a stale write.
 1. Read `GET /expert-application`. Use the supplied registry of skill IDs
    and names. Save `details` with `PUT /expert-application`. Public fields
    are name, role, field, organisation, years of experience, LinkedIn
-   profile (required to submit), optional bio and zero to four distinct skills. Private fields
+   profile (required to submit), a bio (required to submit) and discussion skills: distinct registry
+   `skill_ids` plus optional `custom_skills` (one or two words of letters and
+   numbers, 24 characters at most, shown on the listing but never used for matching), five in total,
+   with at least one to submit. Private fields
    are email, optional qualifications and an optional international
    mobile number for backup chat contact. All private fields can be omitted
    on the first step. The regular Profile is unchanged.
@@ -129,8 +132,8 @@ any stale number for an inactive listing.
 
 `GET /expert/listing` identifies the listing from the signed-in account.
 Only the assigned, active host can write settings, using `expected_version`
-and a UUID `mutation_id`. `PUT /expert/listing` updates bio, experience and
-discussion skills. Reviewed identity, organisation, verification and the
+and a UUID `mutation_id`. `PUT /expert/listing` updates bio (required), experience and
+discussion skills (`skill_ids` and `custom_skills`, five in total, at least one). Custom skills appear in the listing's `skills` with a `custom.` ID. Reviewed identity, organisation, verification and the
 private application remain unchanged.
 
 `PUT /expert/availability` sets `accepting` and an optional `weekly` rule.

@@ -40,7 +40,7 @@ All routes below are under `/api/v1/socials`.
 ## Expert inbox
 
 - `GET /expert/listing` reads the assigned expert's listing, skills, weekly time and version.
-- `PUT /expert/listing` edits their public bio, experience and discussion skills.
+- `PUT /expert/listing` edits their public bio, experience and discussion skills, including up to five skills in total with their own custom skills (two words at most).
 - `PUT /expert/availability` pauses or resumes requests and sets an optional weekly coffee chat in Singapore time.
 
 ## Private messages
