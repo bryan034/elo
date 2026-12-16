@@ -66,7 +66,6 @@ async function check(owner: string, token: string, pathname: string, signal: Abo
  return values.includes('failed') ? 'failed' : 'idle';
 }
 
-/** Whether Pip is still working on the Career Goal, or finished while the user was elsewhere. */
 export function useGoalActivity(owner: string | undefined, token: string | null | undefined, pathname: string): GoalActivity {
  const [activity, setActivity] = useState<GoalActivity>(null);
  useEffect(() => {

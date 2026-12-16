@@ -116,7 +116,6 @@ export type InterviewSuggestions={goal_id:string;goal_version:number;research_id
 export type RoleSummaryView={status:'ready'|'missing';summary:{goal_version:number;cards:{card_id:'eligibility'|'work';bullets:{text:string;refs:string[]}[]}[]}|null};
 export type InterviewPrepView={status:'ready'|'researching'|'missing';suggestions:InterviewSuggestions|null};
 
-/** Version 2 research briefs (`/goals/{id}/v2/role-research`, `/v2/interview-research`): short structured data; citations are source indexes 1..N. */
 export type Citations=number[];
 export type BriefReport={text:string;citations:Citations};
 export type BriefSource={index:number;title:string;domain:string;url:string};

@@ -19,7 +19,6 @@ const MAX_STEPS = 12;
 const MAX_RESOURCES = 8;
 const validResource = ({ name, url }: TaskResource) => !url?.trim() || (!!name.trim() && !!resourceUrl(url.trim()));
 
-/** Days a task can be moved to: today up to the plan's target date (at least eight weeks ahead), plus the task's own day. */
 function dayChoices(context: Pick<ViewContext, 'today' | 'plan'>, current: string) {
  const { today, plan } = context;
  const first = plan.config.start_date && plan.config.start_date < today ? plan.config.start_date : today;

@@ -26,7 +26,6 @@ export type Runway = {notices?: Issue[]; windows?:{date:string;start_time:string
 export type PlanTask = { id: string; title: string; detail: string | null; est_minutes: number };
 export type ClosingStep = { id: string; title: string; done_when: string; diagnostic: boolean; level_after: number | null; proves_example: string | null; tasks: PlanTask[] };
 export type PlanLevel = { level: number | null; summary: string };
-/** Assessment's plan for closing one gap: the evaluated baseline, what the goal expects, and ordered steps between them. `ref` equals its gap's `requirement_ref`. */
 export type ClosingPlan = { ref: string; kind: 'job_skill' | 'interview_preparation'; name: string; canonical_skill_id: string | null; priority: number; baseline: PlanLevel; target: PlanLevel; steps: ClosingStep[]; input_hash: string };
 export type BriefItem = { id: string; title: string; plan_ref: string; step_id: string; task_ids: string[]; minutes: number; done_when: string; deliverable?: string | null; quantity?: number | null };
 export type FirstWeek = { week_start: string | null; status: 'queued' | 'running' | 'planned' | 'failed'; attempts: number; outline_id: string; error?: { detail: string; code: string } | null };
@@ -93,7 +92,6 @@ export type WeekAllowance = { week_tokens: number; premium_acc_access: string | 
 export type LearningPlan = { has_roadmap: boolean; roadmap_id: string | null; skills_total: number; skills_started: number; skills_done: number; steps: LearningStep[]; week_allowance?: WeekAllowance | null };
 export type Workspace = { tasks?: ProgressTask[]; planner: Planner; version: number; messages: { id: string; role: 'user' | 'assistant'; content: string; created_at: string }[]; operation: Operation | null; active: Plan | null; draft: Plan | null; assessment: Evaluation | null; context: Context; stale: boolean; retry_request?: MessageRequest | null };
 
-/** A task's notes: Word-like text with inserted checkboxes and single-choice questions. Never HTML. */
 export type NoteRun = { text: string; bold?: boolean; italic?: boolean; underline?: boolean };
 export type NoteBlock =
  | { type: 'paragraph' | 'heading' | 'bullet' | 'numbered'; runs: NoteRun[] }
@@ -101,11 +99,9 @@ export type NoteBlock =
  | { type: 'choice'; id: string; question: string; options: { id: string; text: string }[]; selected: string | null };
 export type NotesDocument = { blocks: NoteBlock[] };
 
-/** A skill a task works on. `gap_id` is set when it is one of this plan's skill gaps. */
 export type TaskSkill = { name: string; canonical_skill_id?: string | null; gap_id?: string | null };
 export type TaskSkillGain = TaskSkill & { points: number };
 type SessionSkillGain = TaskSkillGain & { level?: number | null; target?: number | null; projected_level?: number | null };
-/** One to-do row from the roadmap service: a scheduled slot, or an anytime day (`start_time` null), of a task. */
 export type Session = { id: string; task_id: string; title: string; instructions: string; description?: string | null; label?: string | null; materials?: string[]; category?: TaskCategory | null; outcome?: string | null; steps?: { text: string; minutes: number | null }[] | null; check_questions?: string[]; prerequisites?: { task_id: string; title: string; done: boolean; session_id: string | null }[]; repeat_of?: { task_id: string; title: string; reason: string } | null; completion_criterion: string; date: string; start_time: string | null; duration_minutes: number; status: 'scheduled' | 'completed'; completed_at?: string | null; missed: boolean; origin: 'generated' | 'user'; kind?: 'study' | 'diagnostic'; milestone_key: string | null; checkpoint_key?: string | null; skills: TaskSkill[]; skill_gains?: SessionSkillGain[]; edited?: boolean; original?: { title: string; completion_criterion: string } | null; notes?: NotesDocument | null; confidence?: number | null; difficulty?: number | null; feel?: TaskFeel | null; rated_at?: string | null; moved_from_backlog?: boolean; slots?: number };
 export type TaskCategory = 'practice' | 'learn' | 'review' | 'project' | 'interview_prep';
 export type TaskFeel = 'too_easy' | 'right' | 'too_hard';

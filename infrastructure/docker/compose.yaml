@@ -352,7 +352,6 @@ services:
     networks: [database]
     restart: "no"
   mongodb:
-    # See docs/setup.md for volume upgrades and host kernel compatibility.
     image: mongo:8.2
     environment:
       MONGO_INITDB_ROOT_USERNAME: elo_admin

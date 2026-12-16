@@ -18,7 +18,6 @@ RefLabel=Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_
 
 
 class Gap(Model):
-    # None means the whole process: sources describe no rounds, or nothing at all.
     round_number:int|None=Field(default=None,ge=1,le=10,strict=True)
     round_name:str|None=Field(default=None,max_length=80)
     field:GapField
@@ -38,7 +37,6 @@ class Suggestion(Model):
 class InterviewSuggestions(Model):
     goal_id:str
     goal_version:int
-    # The research revision the gaps were computed from; None when no research exists yet.
     research_id:str|None=None
     generated_at:datetime
     gaps:list[Gap]=Field(default_factory=list,max_length=48)

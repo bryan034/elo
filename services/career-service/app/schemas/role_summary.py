@@ -29,7 +29,6 @@ def markup_issue(text):
 
 class Bullet(Model):
     text:BulletText
-    # Card item refs: req:<requirement_id> or resp:<index>.
     refs:list[str]=Field(min_length=1,max_length=MAX_REFS)
 
 

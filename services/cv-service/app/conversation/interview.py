@@ -917,7 +917,6 @@ class InterviewHarness:
             current.update(interview_memory=normalized, interview_progress=progress(normalized, document),
                            active_question=active, interview_targets=targets)
             if active: current['last_item_id'] = active['item_id']
-        # A new answer can arrive as soon as the question is visible, while the rater still owns the model slot.
         async with self.rating_lock:
             saved = await run_in_threadpool(self.service.update, account['id'], identifier, save)
             if not exclude_from_model:

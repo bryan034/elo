@@ -51,7 +51,6 @@ function rangeTitle(view: View, focus: string, startDay: number) {
 }
 
 type Timed = Session & { start_time: string };
-/** Picks the minute the week grid scrolls to: the window holding the most timed sessions, centred on them. */
 export function focusTop(timed: Timed[], visible: number) {
  if (!timed.length) return 8 * 60;
  const spans = timed.map(item => ({ from: toMinutes(item.start_time), to: toMinutes(item.start_time) + item.duration_minutes })).sort((a, b) => a.from - b.from);
@@ -63,7 +62,6 @@ export function focusTop(timed: Timed[], visible: number) {
 function escapeIcs(value: string) { return value.replace(/[\\,;]/g, match => `\\${match}`).replace(/\r\n?|\n/g, '\\n'); }
 function icsStamp(date: string, minutes: number) { const day = addDays(date, Math.floor(minutes / 1440)), rest = minutes % 1440; return `${day.replace(/-/g, '')}T${String(Math.floor(rest / 60)).padStart(2, '0')}${String(rest % 60).padStart(2, '0')}00`; }
 export const upcomingTimed = (sessions: Session[], today: string) => sessions.filter(item => !isDone(item) && item.start_time && item.date >= today);
-/** Builds an iCalendar file of upcoming timed sessions in the roadmap's local time. */
 export function sessionsIcs(sessions: Session[], today: string, timeZone: string | null) {
  const zone = timeZone ? `;TZID=${timeZone}` : '';
  const events = upcomingTimed(sessions, today).sort((a, b) => a.date.localeCompare(b.date) || listOrder(a, b)).map(item => {

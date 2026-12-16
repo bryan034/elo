@@ -48,7 +48,6 @@ export function EvaluationHandoff({ comparison, title, footer, dark }: { compari
  return <EvaluationProcessing comparison={comparison} title={title} footer={footer} dark={dark}/>;
 }
 
-/** Explains, once per finished Evaluation, what it left out after automatic retries. */
 export function EvaluationLeftOutNotice({ comparison }: { comparison: Pick<Comparison, 'phase' | 'result'> }) {
  const result = comparison.phase === 'current' ? comparison.result : null;
  const sections = result?.unretrieved ?? [];
