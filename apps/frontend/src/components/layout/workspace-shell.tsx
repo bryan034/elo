@@ -62,12 +62,26 @@ export function sectionHome(pathname: string) {
  if (pathname === '/profile' || pathname.startsWith('/profile/')) return '/profile';
  return section(pathname)?.href ?? '/dashboard';
 }
+const wideKey = 'elo-sidebar-wide';
+function useWideSidebar() {
+ const [wide, setWide] = useState(false);
+ useEffect(() => {
+  try { setWide(window.localStorage.getItem(wideKey) === '1'); } catch {}
+ }, []);
+ const update = (next: (current: boolean) => boolean) => setWide(current => {
+  const value = next(current);
+  try { window.localStorage.setItem(wideKey, value ? '1' : '0'); } catch {}
+  return value;
+ });
+ return [wide, update] as const;
+}
 export function WorkspaceShell({ children }: { children: ReactNode }) {
  const pathname = usePathname();
  const [moreOpen, setMoreOpen] = useState(false);
  const moreButton = useRef<HTMLButtonElement>(null);
  const bar = useRef<HTMLDivElement>(null);
  const [notifOpen, setNotifOpen] = useState(false);
+ const [wide, setWide] = useWideSidebar();
  const notifOpener = useRef<HTMLElement | null>(null);
  useEffect(() => setMoreOpen(false), [pathname]);
  useEffect(() => setNotifOpen(false), [pathname]);
@@ -105,7 +119,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   </WorkspaceLink>
   <button type="button" className="btn ghost sm" onClick={signOut}>Sign out</button></>;
  if (gated) return <>{children}</>;
- return <div className="app">
+ return <div className="app" data-wide={wide ? 'true' : undefined}>
   <a href="#main-content" className="skip-link">Skip to content</a>
   <div ref={bar} className="workspace-topbar" hidden={locked} data-title={titleShown ? 'shown' : 'hidden'}>
    <WorkspaceLink href={home} className="brand" aria-label={`elo: back to ${pageTitle(home)}`} onClick={goHome}><BrandLogo compact decorative/></WorkspaceLink>
@@ -117,13 +131,14 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   </div>
   <aside hidden={locked} inert={locked} className="side" aria-label="Workspace">
    <WorkspaceLink href={home} className="brand" aria-label={`elo: back to ${pageTitle(home)}`} onClick={goHome}><BrandLogo/></WorkspaceLink>
-   {notifications && <div className="nav nav-notifications"><button type="button" className="notif-toggle" aria-label={bellLabel} aria-haspopup="dialog" aria-expanded={notifOpen} onClick={toggleNotifications}>
-    <Icon name="bell"/>Notifications{unread > 0 && <span className="notif-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
-   </button></div>}
    <nav className="nav" aria-label="Main navigation"><NavLinks pathname={pathname} items={nav} activity={goalActivity}/></nav>
    <nav className="nav nav-more" aria-label="More"><NavLinks pathname={pathname} items={more}/><PipChats/></nav>
    <div className="side-bottom"><div className="side-foot">
-    {settingsLink}</div>
+    {notifications && <div className="nav nav-notifications"><button type="button" className="notif-toggle" aria-label={bellLabel} aria-haspopup="dialog" aria-expanded={notifOpen} onClick={toggleNotifications}>
+    <Icon name="bell"/>Notifications{unread > 0 && <span className="notif-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
+   </button></div>}
+    {settingsLink}
+    <button type="button" className="side-expand" aria-pressed={wide} onClick={() => setWide(w => !w)}><Icon name={wide ? 'chevronLeft' : 'arrow'}/>{wide ? 'Collapse sidebar' : 'Expand sidebar'}</button></div>
     {profileRow}</div>
   </aside>
   <main id="main-content" tabIndex={-1}>{process.env.NEXT_PUBLIC_ELO_PRODUCTION !== '1' && <DevTools/>}{children}</main>
