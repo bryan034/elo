@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { loadMemberProfile, saveMemberProfile, SocialsError, type Member, type MemberProfile, type WorkExperience } from '@/lib/api/socials';
 import { loadNetworkExperience } from '@/lib/api/network-experience';
 import { useSection } from '@/lib/api/workspace-summary';
+import { useToast } from '@/components/ui/toast';
 import { errorText } from '@/lib/errors';
 import { ChatDialog } from './chat-controls';
 import { Avatar, Cover } from './network-art';
@@ -106,9 +107,29 @@ export function useMemberProfileEdit(token: string | undefined, identity?: Membe
    setBusy(false);
   }
  }
+ async function removePhoto() {
+  const owner = token;
+  if (!owner || !base) return false;
+  setBusy(true);
+  setError('');
+  try {
+   const next = await saveMemberProfile(owner, { ...base, photo: null }, base.discoverable);
+   setSaved(next);
+   setDraft(current => current && { ...current, photo: null, version: next.version });
+   setStale(false);
+   return true;
+  } catch (cause) {
+   const conflict = cause instanceof SocialsError && cause.status === 409;
+   setStale(conflict);
+   setError(conflict ? 'Your profile changed elsewhere. Review your edits here before reloading the saved version.' : errorText(cause, 'Could not remove your photo. Try again.'));
+   return false;
+  } finally {
+   setBusy(false);
+  }
+ }
  return {
   profile, status: loaded.state.status, message: loaded.state.status === 'error' ? loaded.state.message : '',
-  retry: loaded.retry, dirty: profileDirty || nameDirty, setProfile: setDraft, name, setName: setNameDraft, adult, setAdult: (value: boolean) => { setAdultDraft(value); setFlagged(false); }, flagged, flag: () => setFlagged(true), busy, error, stale, cv,
+  retry: loaded.retry, dirty: profileDirty || nameDirty, setProfile: setDraft, name, setName: setNameDraft, adult, setAdult: (value: boolean) => { setAdultDraft(value); setFlagged(false); }, flagged, flag: () => setFlagged(true), busy, error, stale, cv, removePhoto,
   preview, setPreview, reload, check, save, discard: () => { setDraft(null); setAdultDraft(null); setNameDraft(null); setFlagged(false); setError(''); setStale(false); },
  };
 }
@@ -133,6 +154,7 @@ function Section({ variant, title, desc, action, children }: { variant: 'rows' |
 
 export function MemberProfileFields({ edit, variant }: { edit: MemberProfileEdit; variant: 'rows' | 'cards' }) {
  const { profile, setProfile, cv } = edit;
+ const [toast, showToast] = useToast();
  const [item, setItem] = useState<Edit>();
  const [photo, setPhoto] = useState(false);
  if (!profile) return null;
@@ -150,7 +172,7 @@ export function MemberProfileFields({ edit, variant }: { edit: MemberProfileEdit
      <input aria-label="Display name" maxLength={80} value={edit.name} onChange={e => edit.setName(e.target.value)}/>
      <div className="network-actions">
       <button type="button" className="btn ghost sm" onClick={() => setPhoto(true)}>{profile.photo ? 'Change photo' : 'Add photo'}</button>
-      {profile.photo && <button type="button" className="btn ghost sm" onClick={() => setProfile({ ...profile, photo: null })}>Remove photo</button>}
+      {profile.photo && <button type="button" className="btn ghost sm" onClick={async () => { if (await edit.removePhoto()) showToast('Photo removed'); }}>Remove photo</button>}
      </div>
     </div>
    </div>
@@ -201,6 +223,7 @@ export function MemberProfileFields({ edit, variant }: { edit: MemberProfileEdit
    <div className="member-preview"><MemberCard member={{ ...profile, name: edit.name }}/></div>
   </ChatDialog>}
  </>, document.body)}
+ {toast}
  </>;
 }
 
