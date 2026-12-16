@@ -8,7 +8,7 @@ from app.ai.adapter import AIAdapter, Operation
 from app.ai.errors import AIError
 from app.ai.config import AISettings
 from app.ai.contracts import AIInput
-from elo_shared.persona import PIP_VOICE
+from elo_shared.persona import CHAT_FORMAT,PIP_VOICE
 
 
 def settings(**values):
@@ -388,8 +388,9 @@ def test_pip_voice_leads_chat_replies_but_not_extraction():
             adapter=AIAdapter(settings(model='openai/gpt-4o-mini'),client)
             chat=adapter._payload(AIInput(stage='career_guidance',context='{}',conversation=[{'role':'user','content':'Hi'}]))
             extraction=adapter._payload(AIInput(stage='jd_extraction',source_text='SQL required'))
-            assert chat['messages'][0]['content'].startswith(PIP_VOICE)
+            assert chat['messages'][0]['content'].startswith(PIP_VOICE+CHAT_FORMAT)
             assert PIP_VOICE not in extraction['messages'][0]['content']
+            assert CHAT_FORMAT not in extraction['messages'][0]['content']
     asyncio.run(invoke())
 
 

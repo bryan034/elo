@@ -1,18 +1,11 @@
 "use client";
 
-import Markdown from 'react-markdown';
 import {sourceLink} from './source-links';
 import {useEffect,useState} from 'react';
-import {humaniseText} from '@/lib/format';
+import {ChatMarkdown} from '@/components/ui/chat-markdown';
 
 export function AgentMarkdown({children}:{children:string}){
- return <div className="agent-markdown" data-analytics-ignore><Markdown skipHtml disallowedElements={['img']} components={{
-  a:({href,children})=>{
-   const source=href&&sourceLink(href);
-   if(source)return <a className="agent-citation" href={source.url} title={source.url} target="_blank" rel="noopener noreferrer">{source.domain}</a>;
-   return href&&/^(\/(?!\/)|#)/.test(href)&&!/[\\\u0000-\u0020\u007f]|%(?:5c|0[0-9a-f]|1[0-9a-f]|7f)/i.test(href)?<a href={href}>{children}</a>:<span>{children}</span>;
-  },
- }}>{humaniseText(children)}</Markdown></div>;
+ return <ChatMarkdown className="agent-markdown" cite={sourceLink}>{children}</ChatMarkdown>;
 }
 
 export function AgentActivity({label,detail,step=false}:{label:string;detail?:string;step?:boolean}){

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { ChatMarkdown } from './chat-markdown';
 import { PipAvatar, PipThinkingLabel } from './pip-chat';
 import { ChatInput } from './chat-input';
 import { useSwipeClose } from './use-swipe-close';
@@ -86,7 +87,7 @@ export function SideChatStatus({ children }: { children: ReactNode }) {
 
 export function SideChatMessage({ from, status, className, children }: { from: 'pip' | 'you'; status?: boolean; className?: string; children: ReactNode }) {
  const pip = from === 'pip';
- return <article className={`adviser-message ${pip ? 'assistant' : 'user'}${className ? ` ${className}` : ''}`} role={status ? 'status' : undefined}>{pip && <PipAvatar />}<div className="adviser-bubble"><span className="cv-visually-hidden">{pip ? 'Pip: ' : 'You: '}</span>{children}</div></article>;
+ return <article className={`adviser-message ${pip ? 'assistant' : 'user'}${className ? ` ${className}` : ''}`} role={status ? 'status' : undefined}>{pip && <PipAvatar />}<div className="adviser-bubble"><span className="cv-visually-hidden">{pip ? 'Pip: ' : 'You: '}</span>{pip && typeof children === 'string' ? <ChatMarkdown>{children}</ChatMarkdown> : children}</div></article>;
 }
 
 export function SideChatThinking() {

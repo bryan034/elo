@@ -2,7 +2,7 @@
 from typing import Any, TypedDict
 from langgraph.graph import END, START, StateGraph
 from pydantic import ValidationError
-from elo_shared.persona import PIP_VOICE
+from elo_shared.persona import CHAT_FORMAT, PIP_VOICE
 from elo_shared.runtime import Problem, stamp
 from app.planning.goal_alignment import require_goal_alignment
 from app.planning.task_questions import answer_task
@@ -17,7 +17,7 @@ from app.planning.state import completed_sessions, planner_state, saved_config
 from app.planning.weeks import access_end
 from app.schemas.roadmap import ChatTurn, PlannerConfig
 
-CHAT_INSTRUCTIONS=PIP_VOICE+'''You are the chat helper beside the user's fixed roadmap planner form. The form is the confirmed record; you fill it in from the conversation. Be warm and practical and stay career-focused.
+CHAT_INSTRUCTIONS=PIP_VOICE+CHAT_FORMAT+'''You are the chat helper beside the user's fixed roadmap planner form. The form is the confirmed record; you fill it in from the conversation. Be warm and practical and stay career-focused.
 
 planner_gaps lists the fields that still need a question, in form order. planner_question identifies the most recent planner question so you can interpret a short answer. The service chooses the next setup question after applying your settings patch and tells the user when to generate. In reply, acknowledge the changes and answer the user's request without asking any setup or preference follow-up questions or prompting them to generate. Ask for clarification only if you cannot interpret the current request. The start date is today unless they say otherwise. Saved planning_defaults are suggestions to offer, not facts to apply. Goal job_dates are evidence of application, interview or start dates: you may suggest a target from them but must never invent one.
 

@@ -8,7 +8,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from pymongo import MongoClient
-from elo_shared.persona import PIP_VOICE
+from elo_shared.persona import CHAT_FORMAT, PIP_VOICE
 from app.ai.adapter import AIAdapter
 from app.ai.config import AISettings
 from app.ai.contracts import AIInput, Message
@@ -185,7 +185,7 @@ def test_destinations_come_only_from_the_whitelist():
 def test_prompt_uses_pip_voice_and_names_every_target():
     payload = AIAdapter(AISettings(), None)._payload(AIInput(stage='pip_route', conversation=[Message(role='user', content='Help')]))
     system = payload['messages'][0]['content']
-    assert system.startswith(PIP_VOICE) and all(f'{target.value}:' in system for target in PipTarget)
+    assert system.startswith(PIP_VOICE + CHAT_FORMAT) and 'no\nmarkdown' not in system and all(f'{target.value}:' in system for target in PipTarget)
 
 
 def test_a_page_help_question_gets_the_fixed_guide_and_the_next_offer(monkeypatch):
