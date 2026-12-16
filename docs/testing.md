@@ -77,8 +77,10 @@ Put the file filter first when passing Playwright options. Append `:line` to a
 spec path to select a case. `--list` shows the tests without starting Next.js
 or Chromium. The runner rejects an empty selection before building. A selected
 run builds and starts Next.js on port 3000 and uses one Chromium worker by default.
-Run one browser command at a time on the same machine to avoid port conflicts and
-competing builds. CI runs the full suite. To run it deliberately on your machine,
+Local browser runs limit Next.js build workers and Turbopack parallelism to two.
+Local Vitest runs also default to two workers. These limits apply per run, so
+combine related cases in one command and run one browser command at a time
+across worktrees to avoid competing builds and port conflicts. CI runs the full suite. To run it deliberately on your machine,
 use `npm run test:e2e --workspace apps/frontend -- --all`.
 
 Browser tests cover public entry, nonce-bound Google access, session reload/logout, workspace editing and mobile layout using boundary fixtures. A separate full-stack browser job exercises the actual gateway, profile service and disposable MongoDB.
