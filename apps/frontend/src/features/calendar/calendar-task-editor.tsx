@@ -118,6 +118,7 @@ function CalendarTaskDialog({ opening, snapshot, nowMinute, close }: { opening: 
   }
  }
 
+ const [full, setFull] = useState(false);
  function leaveNew(next: () => void) {
   if (request.current) return;
   if (isDirty(draft, base)) setConfirming(true);
@@ -126,7 +127,7 @@ function CalendarTaskDialog({ opening, snapshot, nowMinute, close }: { opening: 
 
  return <>
   <NewTask context={{ plan, sessions, today, nowMinute, catalog: skillCatalog(plan, workspace.planner), frozen }}
-   adding={{ draft, base }} confirming={confirming} editor={{ busy, problem, add, leaveNew, cancelNew: close,
+   adding={{ draft, base }} confirming={confirming} editor={{ busy, problem, add, leaveNew, cancelNew: close, full, setFull,
     changeNew: patch => { if (!request.current) setDraft(currentDraft => ({ ...currentDraft, ...patch })); },
    }} />
   {confirming && <UnsavedDialog title="Discard this task?" text="You’ve started a new task. It hasn’t been added yet." canSave={false}
