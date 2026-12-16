@@ -52,7 +52,6 @@
  font-weight: 600;
 }
 .network-plan svg { width: 16px; height: 16px; }
-.network-header .network-plan { background: var(--forest); color: var(--white); }
 .network-offer h2 {
  margin: 15px 0;
  max-width: 19ch;
