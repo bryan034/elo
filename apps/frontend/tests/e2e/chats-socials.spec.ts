@@ -214,7 +214,9 @@ test('a Free applicant can resume, verify, submit, revise and reach the inbox', 
  const inbox = page.getByRole('region', { name: 'Expert inbox' });
  await expect(inbox.getByRole('button', { name: 'Availability' })).toBeEnabled();
  await expect(inbox.getByRole('button', { name: 'Edit expert profile' })).toBeVisible();
- await expect(page.getByText('Expert', { exact: true })).toBeVisible();
+ await expect(page.locator('.network-header').getByText('✦ Expert')).toBeVisible();
+ const [badgeBox, myProfileBox] = await Promise.all([page.locator('.network-header .member-expert').boundingBox(), page.getByRole('link', { name: 'My profile' }).boundingBox()]);
+ expect(myProfileBox!.x).toBeGreaterThan(badgeBox!.x);
  await expect(page.getByRole('link', { name: 'Apply to be an expert' })).toHaveCount(0);
  expect(sent).toBe(1);
 });
@@ -631,7 +633,7 @@ test('a Free expert can edit their listing and publish weekly times from the mob
   return route.fulfill({ json: { expert: host, active: true, skills, version, weekly } });
  });
  await page.goto('/chats-socials');
- await expect(page.getByText('Expert', { exact: true })).toBeVisible();
+ await expect(page.locator('.network-header').getByText('✦ Expert')).toBeVisible();
  await page.getByRole('button', { name: 'Edit expert profile' }).click();
  await page.getByLabel('How can you help members?').fill('I can help with SQL.');
  await page.getByRole('button', { name: 'Save expert profile' }).click();
