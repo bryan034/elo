@@ -57,6 +57,12 @@ def confirm_name(data: OnboardingName, account: Annotated[dict, Depends(current_
     return Done(ok=True)
 
 
+@router.patch('/name', response_model=Done)
+def change_name(data: OnboardingName, account: Annotated[dict, Depends(current_account)], accounts=Depends(repo)):
+    accounts.change_name(account, data.name)
+    return Done(ok=True)
+
+
 @router.post('/attempts/cancel', response_model=Done)
 def cancel(data: Attempt, accounts=Depends(repo)):
     accounts.cancel(data)

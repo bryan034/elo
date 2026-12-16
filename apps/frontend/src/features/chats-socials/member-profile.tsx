@@ -49,7 +49,9 @@ function ExperienceForm({ edit, save, cancel }: { edit: Edit; save: (entry: Work
  </form>;
 }
 
-export function useMemberProfileEdit(token: string | undefined) {
+export type MemberIdentity = { name: string; rename: (name: string) => Promise<void> };
+
+export function useMemberProfileEdit(token: string | undefined, identity?: MemberIdentity) {
  const loaded = useSection(loadMemberProfile, token);
  const [saved, setSaved] = useState<MemberProfile | null>(null);
  const [draft, setDraft] = useState<MemberProfile | null>(null);
@@ -58,25 +60,38 @@ export function useMemberProfileEdit(token: string | undefined) {
  const [error, setError] = useState('');
  const [stale, setStale] = useState(false);
  const [preview, setPreview] = useState(false);
+ const [nameDraft, setNameDraft] = useState<string | null>(null);
+ const [flagged, setFlagged] = useState(false);
  const base = saved ?? (loaded.state.status === 'ready' ? loaded.state.data : null);
  const profile = draft ?? base;
  const adult = adultDraft ?? base?.discoverable ?? false;
+ const savedName = identity?.name ?? profile?.name ?? '';
+ const name = nameDraft ?? savedName;
+ const nameDirty = !!identity && nameDraft !== null && nameDraft.trim() !== savedName;
+ const profileDirty = draft !== null;
  const cv = useSection(loadNetworkExperience, token);
  function reload() {
-  setSaved(null); setDraft(null); setAdultDraft(null); setStale(false); setError('');
+  setSaved(null); setDraft(null); setAdultDraft(null); setNameDraft(null); setStale(false); setError('');
   loaded.retry();
  }
  function check() {
+  if (nameDirty && !name.trim()) return 'Enter a display name.';
   return profile?.discoverable && !adult ? 'Confirm you are 18 or older to show your profile in Discover.' : '';
  }
  async function save() {
   const owner = token;
-  if (!profile || !owner) return true;
+  if (!owner || (!profile && !nameDirty)) return true;
   const problem = check();
-  if (problem) { setError(problem); return false; }
+  if (problem) { setError(problem); setFlagged(true); return false; }
   setBusy(true);
   setError('');
   try {
+   if (nameDirty && identity) {
+    await identity.rename(name.trim());
+    setNameDraft(null);
+    if (!profileDirty || !profile) return true;
+   }
+   if (!profile) return true;
    setSaved(await saveMemberProfile(owner, profile, profile.discoverable && adult));
    setDraft(null);
    setAdultDraft(null);
@@ -93,8 +108,8 @@ export function useMemberProfileEdit(token: string | undefined) {
  }
  return {
   profile, status: loaded.state.status, message: loaded.state.status === 'error' ? loaded.state.message : '',
-  retry: loaded.retry, dirty: draft !== null, setProfile: setDraft, adult, setAdult: setAdultDraft, busy, error, stale, cv,
-  preview, setPreview, reload, check, save, discard: () => { setDraft(null); setAdultDraft(null); setError(''); setStale(false); },
+  retry: loaded.retry, dirty: profileDirty || nameDirty, setProfile: setDraft, name, setName: setNameDraft, adult, setAdult: (value: boolean) => { setAdultDraft(value); setFlagged(false); }, flagged, flag: () => setFlagged(true), busy, error, stale, cv,
+  preview, setPreview, reload, check, save, discard: () => { setDraft(null); setAdultDraft(null); setNameDraft(null); setFlagged(false); setError(''); setStale(false); },
  };
 }
 
@@ -130,11 +145,14 @@ export function MemberProfileFields({ edit, variant }: { edit: MemberProfileEdit
  <fieldset className={`socials-form member-editor member-${variant}`} disabled={edit.busy}>
   <Section variant={variant} title={variant === 'rows' ? 'Identity' : 'Photo and headline'} desc="Your photo and headline appear on your card.">
    <div className="network-person">
-    <Avatar name={profile.name} photo={profile.photo}/>
-    <div><h3>{profile.name}</h3><div className="network-actions">
-     <button type="button" className="btn ghost sm" onClick={() => setPhoto(true)}>{profile.photo ? 'Change photo' : 'Add photo'}</button>
-     {profile.photo && <button type="button" className="btn ghost sm" onClick={() => setProfile({ ...profile, photo: null })}>Remove photo</button>}
-    </div></div>
+    <Avatar name={edit.name} photo={profile.photo}/>
+    <div className="member-name-row">
+     <input aria-label="Display name" maxLength={80} value={edit.name} onChange={e => edit.setName(e.target.value)}/>
+     <div className="network-actions">
+      <button type="button" className="btn ghost sm" onClick={() => setPhoto(true)}>{profile.photo ? 'Change photo' : 'Add photo'}</button>
+      {profile.photo && <button type="button" className="btn ghost sm" onClick={() => setProfile({ ...profile, photo: null })}>Remove photo</button>}
+     </div>
+    </div>
    </div>
    <label>Headline<input maxLength={220} placeholder="Your current role or field" value={profile.headline} onChange={e => setProfile({ ...profile, headline: e.target.value })}/></label>
   </Section>
@@ -161,10 +179,10 @@ export function MemberProfileFields({ edit, variant }: { edit: MemberProfileEdit
    <label className="member-visibility"><input type="checkbox" checked={profile.discoverable} onChange={e => setProfile({ ...profile, discoverable: e.target.checked })}/> Show my profile in Discover</label>
    <p className="small">Eligible members can see your name, photo, headline and listed experience and send connection requests. Your saved Network entries stay here if you delete the CV.</p>
    {profile.discoverable && <label className="member-visibility">
-    <input type="checkbox" checked={edit.adult} onChange={e => edit.setAdult(e.target.checked)}/> I confirm I am 18 or older
+    <input type="checkbox" aria-invalid={(edit.flagged && !edit.adult) || undefined} checked={edit.adult} onChange={e => edit.setAdult(e.target.checked)}/> I confirm I am 18 or older
    </label>}
   </Section>
-  {edit.error && <p role="alert" className="socials-error">{edit.error}</p>}
+  {edit.error && <p role="alert" className="socials-error form-error">{edit.error}</p>}
   {edit.stale && <button type="button" className="btn ghost" onClick={edit.reload}>Discard edits and reload</button>}
  </fieldset>
  {createPortal(<>
@@ -180,7 +198,7 @@ export function MemberProfileFields({ edit, variant }: { edit: MemberProfileEdit
    <ProfilePhoto cancel={() => setPhoto(false)} change={next => { setProfile({ ...profile, photo: next }); setPhoto(false); }}/>
   </ChatDialog>}
   {edit.preview && <ChatDialog title="Preview card" busy={false} centered close={() => edit.setPreview(false)}>
-   <div className="member-preview"><MemberCard member={profile}/></div>
+   <div className="member-preview"><MemberCard member={{ ...profile, name: edit.name }}/></div>
   </ChatDialog>}
  </>, document.body)}
  </>;
