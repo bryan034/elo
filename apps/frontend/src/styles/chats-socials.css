@@ -158,6 +158,9 @@
  .app:has(.socials-page) .workspace-pip:not([data-placed]) {
   --pip-edge: max(4px, env(safe-area-inset-right));
  }
+ .app:has(.network-composer) .workspace-pip {
+  --pip-rest: 112px;
+ }
 }
 
 @media (max-width: 600px) {
