@@ -110,8 +110,6 @@ main:has(> .socials-page, > .expert-page) { background: var(--white); }
 .network-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .network-row:nth-child(3n+2) .network-avatar, .network-card:nth-child(3n+2) .network-avatar { background: var(--partial-bg); color: var(--partial-ink); }
 .network-row:nth-child(3n+3) .network-avatar, .network-card:nth-child(3n+3) .network-avatar { background: var(--gap-bg); color: var(--gap-ink); }
-.network-verified { position: relative; display: inline-flex; vertical-align: -.08em; margin-left: 6px; color: var(--forest); }
-.network-verified svg { width: .92em; height: .92em; stroke-width: 2.5; }
 .network-bookmark {
  display: grid;
  flex: none;

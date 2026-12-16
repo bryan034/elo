@@ -205,7 +205,7 @@ test('a Free applicant can resume, verify, submit, revise and reach the inbox', 
  const inbox = page.getByRole('region', { name: 'Expert inbox' });
  await expect(inbox.getByRole('button', { name: 'Availability' })).toBeEnabled();
  await expect(inbox.getByRole('button', { name: 'Edit expert profile' })).toBeVisible();
- await expect(page.getByText('Verified expert', { exact: true })).toBeVisible();
+ await expect(page.getByText('Expert', { exact: true })).toBeVisible();
  await expect(page.getByRole('link', { name: 'Apply to be an expert' })).toHaveCount(0);
  expect(sent).toBe(1);
 });
@@ -299,7 +299,7 @@ test('members can filter by skill and field without duplicating the recommended 
  } }));
  await page.goto('/chats-socials');
  await expect(page.getByText('Synthetic can discuss SQL and Power BI.')).toBeVisible();
- await expect(page.getByText('Work email verified')).toHaveCount(1);
+ await expect(page.getByText('Work email verified')).toHaveCount(0);
  await page.getByRole('button', { name: 'Filters' }).click();
  await page.getByRole('combobox', { name: 'Skill' }).selectOption('language.sql');
  await page.getByRole('button', { name: 'Show results' }).click();
@@ -617,7 +617,7 @@ test('a Free expert can edit their listing and publish weekly times from the mob
   return route.fulfill({ json: { expert: host, active: true, skills, version, weekly } });
  });
  await page.goto('/chats-socials');
- await expect(page.getByText('Verified expert', { exact: true })).toBeVisible();
+ await expect(page.getByText('Expert', { exact: true })).toBeVisible();
  await page.getByRole('button', { name: 'Edit expert profile' }).click();
  await page.getByLabel('How can you help members?').fill('I can help with SQL.');
  await page.getByRole('button', { name: 'Save expert profile' }).click();

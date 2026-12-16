@@ -1,19 +1,17 @@
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '@/components/ui/icon';
-import { changeConnection, decideConnection, saveExpert, SocialsError,
- type Connection, type ConnectionChange, type ConnectionDecision, type Expert, type Member, type IncomingConnection } from '@/lib/api/socials';
+import { changeConnection, decideConnection, loadChatSlots, saveExpert, SocialsError,
+ type ChatSlot, type Connection, type ConnectionChange, type ConnectionDecision, type Expert, type Member, type IncomingConnection } from '@/lib/api/socials';
 import { errorText } from '@/lib/errors';
-import { ChatDialog, useChatCommand } from './chat-controls';
+import { ChatDialog, chatTime, useChatCommand } from './chat-controls';
 import { messagePath, networkPath, useNetwork } from './network-context';
 import { Avatar, Cover } from './network-art';
 import { MemberCard } from './member-profile';
 
 export { Avatar };
-export function ExpertName({ expert }: { expert: Pick<Expert, 'name' | 'verified'> }) {
- return <>{expert.name}{expert.verified && <span className="network-verified" title="Work email verified">
-  <Icon name="check"/><span className="visually-hidden">Work email verified</span>
- </span>}</>;
+export function ExpertName({ expert }: { expert: Pick<Expert, 'name'> }) {
+ return <>{expert.name}</>;
 }
 
 export function Tags({ expert }: { expert: Pick<Expert, 'skills'> }) {
@@ -82,7 +80,27 @@ function MessageLink({ expert }: { expert: Expert }) {
 }
 
 function Availability({ expert }: { expert: Expert }) {
- return <span className="socials-availability">{expert.open_slots ? `${expert.open_slots} ${expert.open_slots === 1 ? 'time' : 'times'} available` : 'No upcoming times'}</span>;
+ const { token } = useNetwork();
+ const [open, setOpen] = useState(false);
+ const [slots, setSlots] = useState<ChatSlot[] | null>(null);
+ const [failed, setFailed] = useState(false);
+ useEffect(() => {
+  if (!open || slots) return;
+  const controller = new AbortController();
+  setFailed(false);
+  loadChatSlots(token, expert.id, controller.signal).then(setSlots, cause => { if (!controller.signal.aborted) setFailed(true); });
+  return () => controller.abort();
+ }, [open, slots, token, expert.id]);
+ if (!expert.open_slots) return <span className="socials-availability">No upcoming times</span>;
+ return <span className="socials-availability socials-times" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}
+  onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}>
+  <span tabIndex={0} aria-describedby={open ? `times-${expert.id}` : undefined}>
+   {expert.open_slots} {expert.open_slots === 1 ? 'time' : 'times'} available
+  </span>
+  {open && <div id={`times-${expert.id}`} role="tooltip" className="socials-times-popup">
+   {slots ? <ul>{slots.map(slot => <li key={slot.id}>{chatTime(slot.starts_at)}</li>)}</ul> : failed ? 'Couldn’t load times.' : 'Loading times…'}
+  </div>}
+ </span>;
 }
 
 export function BookButton({ expert }: { expert: Expert }) {
