@@ -3,17 +3,18 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { ProfileDashboard } from './profile-dashboard';
 import type { Profile } from './types';
 let profile: Profile; let developmentToolsEnabled = false; let fail = false; let accountType: 'free' | 'premium' = 'free';
-let weekAllowance: Record<string, unknown> | null = null; let cvFails = false;
+let weekAllowance: Record<string, unknown> | null = null; let cvFails = false; let memberPhoto: string | null = null;
 const resetsAt = '2030-01-31T16:00:00+00:00';
 const policy = { max_file_bytes: 2097152, formats: ['pdf', 'docx'], max_answer_chars: 2000, max_item_chars: 500, extraction_configured: true, max_saved_cvs: 1, max_stored_original_bytes: 2097152, upload_allowance: { monthly_limit: 1, used: 0, resets_at: resetsAt } };
 vi.mock('./profile-provider', () => ({ useProfile: () => ({ profile, developmentToolsEnabled, mode: 'email', token: 'synthetic-session', categories: [{id:'university',label:'University'}], loading: false, configError: '', loadError: '', setProfile: (next: Profile) => { profile=next; return true; }, account: { name: 'Synthetic user', email: 'synthetic@example.test', account_type: accountType } }) }));
 const usageReads = () => vi.mocked(fetch).mock.calls.filter(([url]) => !String(url).includes('/profile') && !String(url).endsWith('/socials/expert-application/status'));
 beforeEach(() => {
-  developmentToolsEnabled = false; fail = false; accountType = 'free'; cvFails = false;
+  developmentToolsEnabled = false; fail = false; accountType = 'free'; cvFails = false; memberPhoto = null;
   weekAllowance = { week_tokens: 0, premium_acc_access: null, next_token_at: resetsAt, needs_token: true };
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const path = String(url);
     if (path.endsWith('/socials/expert-application/status')) return Response.json({ status: 'none' });
+    if (path.endsWith('/socials/profile')) return Response.json({ id: 'member_1', name: 'Synthetic user', headline: '', photo: memberPhoto, version: 1, discoverable: false, experiences: [] });
     if (path.endsWith('/career/goals/current')) return Response.json({ goal: null, selection_version: 0, dependent_results_need_review: false, goal_allowance: { monthly_limit: 1, used: 1, resets_at: resetsAt } });
     if (path.endsWith('/cv/policy')) return cvFails ? Response.json({ detail: 'Synthetic outage' }, { status: 503 }) : Response.json(policy);
     if (path.endsWith('/roadmaps/learning')) return Response.json({ has_roadmap: true, roadmap_id: 'r1', skills_total: 0, skills_started: 0, skills_done: 0, steps: [], week_allowance: weekAllowance });
@@ -32,7 +33,7 @@ test('expert status can fail and retry without blocking a Premium profile or loa
   fireEvent.click(await screen.findByRole('button', { name: /Expert application.*Try again/ }));
   expect(await screen.findByRole('link', { name: /Apply to be an expert/ })).toHaveAttribute('href', '/chats-socials/apply');
   expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).toEqual([
-    '/api/v1/socials/expert-application/status', '/api/v1/socials/expert-application/status',
+    '/api/v1/socials/expert-application/status', '/api/v1/socials/profile', '/api/v1/socials/expert-application/status',
   ]);
 });
 
@@ -212,4 +213,15 @@ test('points to deletion in Settings and tells the user how to request a copy of
   expect(link).toHaveAttribute('href', 'mailto:elosupportsg@gmail.com');
   expect(screen.getByRole('link', { name: 'Delete your account in Settings' })).toHaveAttribute('href', '/settings');
   expect(link.parentElement).toHaveTextContent('Delete your account in Settings. For a copy of your data, email elosupportsg@gmail.com from your account’s email address. We reply within 30 days.');
+});
+
+test('the profile header shows the saved Network photo beside the display name and falls back to the initial', async () => {
+  memberPhoto = 'data:image/jpeg;base64,AAAA';
+  const { container, unmount } = render(<ProfileDashboard />);
+  await waitFor(() => expect(container.querySelector('.profile-hero-person img.network-avatar')).toHaveAttribute('src', memberPhoto));
+  unmount();
+  memberPhoto = null;
+  const empty = render(<ProfileDashboard />);
+  await waitFor(() => expect(empty.container.querySelector('.profile-hero-person span.network-avatar')).toHaveTextContent('SU'));
+  expect(empty.container.querySelector('.profile-hero-person img')).toBeNull();
 });
