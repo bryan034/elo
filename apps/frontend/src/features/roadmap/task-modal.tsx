@@ -22,9 +22,10 @@ const validResource = ({ name, url }: TaskResource) => !url?.trim() || (!!name.t
 /** Days a task can be moved to: today up to the plan's target date (at least eight weeks ahead), plus the task's own day. */
 function dayChoices(context: Pick<ViewContext, 'today' | 'plan'>, current: string) {
  const { today, plan } = context;
+ const first = plan.config.start_date && plan.config.start_date < today ? plan.config.start_date : today;
  const last = [plan.config.target_date, addDays(today, 56)].filter((value): value is string => !!value).sort().pop()!;
  const days: string[] = [];
- for (let day = today; day <= last && days.length < 366; day = addDays(day, 1)) days.push(day);
+ for (let day = first; day <= last && days.length < 366; day = addDays(day, 1)) days.push(day);
  return days.includes(current) ? days : [current, ...days];
 }
 const focusable = 'button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';

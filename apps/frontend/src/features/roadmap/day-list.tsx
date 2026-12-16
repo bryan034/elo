@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { clashWith, earliestTaskStart, isDone, listOrder, nextFree, onDay, shortLength, timeRange, toMinutes, type WeekLock } from './roadmap-day';
+import { clashWith, earliestTaskStart, isDone, isOverdue, listOrder, nextFree, onDay, shortLength, timeRange, toMinutes, type WeekLock } from './roadmap-day';
 import { SkillLine } from './skill-gains';
 import { RatingScale, UnsavedDialog, blankDraft, changesOf, draftOf, isDirty, newSessionOf, type SkillOption, type TaskDraft } from './task-form';
 import { FeelScale } from './task-sections';
@@ -135,7 +135,7 @@ function RateCard({ session, actions, disabled, close }: { session: Session; act
  </section>;
 }
 
-export function TaskList({ items, context, editor, nextId = null, currentId = null, readOnly = false }: { items: Session[]; context: ViewContext; editor: TaskEditor | null; nextId?: string | null; currentId?: string | null; readOnly?: boolean }) {
+export function TaskList({ items, context, editor, currentId = null, readOnly = false }: { items: Session[]; context: ViewContext; editor: TaskEditor | null; currentId?: string | null; readOnly?: boolean }) {
  const { actions, frozen } = context;
  const [ticking, setTicking] = useState<Record<string, boolean>>({});
  const [rating, setRating] = useState<string | null>(null);
@@ -143,8 +143,8 @@ export function TaskList({ items, context, editor, nextId = null, currentId = nu
  const shown = items.map(item => item.id in ticking ? { ...item, status: ticking[item.id] ? 'completed' as const : 'scheduled' as const } : item).sort(listOrder);
  return <ul className="rv-list">
   {shown.map(session => {
-   const done = isDone(session); const now = session.id === currentId && !done; const next = session.id === nextId && !done && !now;
-   return <li key={session.id} id={`row-${session.id}`} className={`rv-task${done ? ' done' : ''}${now ? ' now' : ''}${next ? ' next' : ''}${editor ? ' open' : ''}`} onClick={editor ? () => editor.open(session.id) : undefined}>
+   const done = isDone(session); const now = session.id === currentId && !done; const overdue = !done && !now && isOverdue(session, context.today, context.nowMinute);
+   return <li key={session.id} id={`row-${session.id}`} className={`rv-task${done ? ' done' : ''}${now ? ' now' : ''}${overdue ? ' overdue' : ''}${editor ? ' open' : ''}`} onClick={editor ? () => editor.open(session.id) : undefined}>
     {readOnly ? <span className="rv-ck static" aria-hidden="true" /> : <button type="button" className="rv-ck" aria-pressed={done} aria-label={`${done ? 'Mark not done' : 'Mark done'}: ${session.title}`} disabled={frozen} onClick={event => { event.stopPropagation(); tick(session, !done); }}>{done && <Tick />}</button>}
     <div className="rv-task-body">
      {editor ? <button type="button" className="rv-ttl" aria-haspopup="dialog" onClick={event => { event.stopPropagation(); editor.open(session.id); }}>{session.title}</button> : <div className="rv-ttl">{session.title}</div>}
@@ -162,7 +162,7 @@ export function TaskList({ items, context, editor, nextId = null, currentId = nu
      ? <button type="button" className="rv-rated" aria-expanded={rating === session.id} aria-label={`Rated: ${session.title}. Change rating`} onClick={event => { event.stopPropagation(); setRating(rating === session.id ? null : session.id); }}><Tick size={16} /></button>
      : <button type="button" className="rv-rate-btn" aria-expanded={rating === session.id} disabled={frozen} onClick={event => { event.stopPropagation(); setRating(rating === session.id ? null : session.id); }}>Rate this task</button>)}
     {now && <span className="rv-now">Now</span>}
-    {next && <span className="rv-next">Up next</span>}
+    {overdue && <span className="rv-overdue">Overdue</span>}
    </li>;
   })}
  </ul>;

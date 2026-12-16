@@ -1059,13 +1059,15 @@ it('ignores a quick click and clears a cancelled drag without opening a draft', 
  expect(within(friday).queryByText('New task')).not.toBeInTheDocument();
 });
 
-it('supports a touch hold, preserves scrolling gestures and ignores past and blocked-out days', async () => {
+it('supports a touch hold, preserves scrolling gestures and opens past days but not blocked-out days', async () => {
  const week = await weekOf(toDoPlan());
  const seven = hourTop(week, '19:00');
  press(body(week, 'Tue 8 Jan')!, 'pointerDown', seven + 1);
  press(body(week, 'Tue 8 Jan')!, 'pointerMove', seven + 52);
  press(body(week, 'Tue 8 Jan')!, 'pointerUp', seven + 52);
- expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+ const past = screen.getByRole('dialog', { name: 'New task' });
+ expect(within(past).getByRole('button', { name: /^Date: Tue, 8 Jan/ })).toBeVisible();
+ fireEvent.click(within(past).getByRole('button', { name: 'Cancel' }));
  expect(body(week, 'Thu 10 Jan')).toHaveClass('open');
  press(body(week, 'Sat 12 Jan')!, 'pointerDown', seven + 1);
  press(body(week, 'Sat 12 Jan')!, 'pointerMove', seven + 52);
@@ -1097,7 +1099,7 @@ it('picks another day from the week strip, including a past day', async () => {
  expect(window.location.search).toContain('date=2030-01-08');
  expect(screen.getByText(/This day has passed/)).toBeVisible();
  expect(screen.getByRole('button', { name: 'Mark not done: Read the framework guide.' })).toBeVisible();
- expect(screen.queryByRole('button', { name: 'Add a task' })).not.toBeInTheDocument();
+ expect(screen.getByRole('button', { name: 'Add a task' })).toBeVisible();
 });
 
 it('lists only the chosen day, with a later task shown as up next beside it', async () => {
@@ -1132,7 +1134,7 @@ it('opens a calendar day from Month in Today', async () => {
  expect(screen.getByRole('button', { name: 'Mark done: Add input validation.' })).toBeVisible();
 });
 
-it('adds from the Month toolbar or by double-clicking blank space on an eligible day', async () => {
+it('adds from the Month toolbar or by double-clicking blank space on a day', async () => {
  serve(withActive(toDoPlan())); render(<RoadmapPlanner />);
  fireEvent.click(await screen.findByRole('button', { name: 'Month' }));
  const month = screen.getByRole('region', { name: 'January 2030' });
@@ -1141,7 +1143,9 @@ it('adds from the Month toolbar or by double-clicking blank space on an eligible
  expect(within(dialog).getByRole('button', { name: /^Date: Wed, 9 Jan/ })).toBeVisible();
  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
  fireEvent.doubleClick(within(month).getByRole('button', { name: 'Open Tue, 8 Jan 2030 in Today' }).closest('.rv-cell')!);
- expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+ dialog = screen.getByRole('dialog', { name: 'New task' });
+ expect(within(dialog).getByRole('button', { name: /^Date: Tue, 8 Jan/ })).toBeVisible();
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
  const cell = within(month).getByRole('button', { name: 'Open Fri, 11 Jan 2030 in Today' }).closest('.rv-cell')!;
  fireEvent.click(cell);
  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

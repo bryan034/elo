@@ -130,10 +130,10 @@ export function TodayView({ context, day, editor }: { context: ViewContext; day:
    {day < today && <p className="rv-note">This day has passed. You can still tick or untick tasks; anything left unticked goes to your backlog.</p>}
    {isToday && <Backlog context={context} />}
    <DayCheckpoints context={context} day={day} />
-   <TaskList items={items} context={context} editor={editor} nextId={next?.id} currentId={current?.id} />
+   <TaskList items={items} context={context} editor={editor} currentId={current?.id} />
    {week !== null && <div className="rv-day-locked"><PipPlanLock label={lockLabel(week)} /></div>}
    {week === null && !items.length && !checkpointsOn(context, day).length && <p className="rv-empty">{day < today ? `Nothing was planned for ${fullDate(day)}.` : `Nothing planned for ${isToday ? 'today' : 'this day'} yet.`}</p>}
-   {day >= today && <button type="button" className="rv-btn rv-add" disabled={context.addFrozen ?? frozen} aria-haspopup="dialog" onClick={() => editor.startNew(day)}><Plus />Add a task</button>}
+   <button type="button" className="rv-btn rv-add" disabled={context.addFrozen ?? frozen} aria-haspopup="dialog" onClick={() => editor.startNew(day)}><Plus />Add a task</button>
   </section>
   <DayRail context={context} day={day} items={items} next={next} showNext={day > today || !!current} editor={editor} />
  </div>;
@@ -338,7 +338,7 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
  const anyRows = Math.max(1, ...days.map(entry => entry.list.filter(item => !item.start_time).length));
  const planned = minutesOf(items);
  const dropOpen = (date: string) => date >= today && !blockedOutDay(plan.config, date) && !frozen;
- const addOpen = (date: string) => date >= today && !blockedOutDay(plan.config, date) && !(context.addFrozen ?? frozen);
+ const addOpen = (date: string) => !blockedOutDay(plan.config, date) && !(context.addFrozen ?? frozen);
  const addDate = addOpen(day) ? day : dates.find(addOpen);
  const { drag, handlers } = useSlotDrag(range, (date, slot) => editor.startNew(date, slot));
  const dropClash = (session: Session, date: string, start: number) => clashWith(onDay(sessions, date).filter(item => item.id !== session.id), toClock(start), session.duration_minutes);
@@ -404,7 +404,7 @@ export function MonthView({ context, day, editor }: { context: ViewContext; day:
  const viewedMonth = monthKey(day);
  const rows = monthWeeks(day, plan.config.week_start_day).map(monday => ({ monday, dates: weekDates(monday, plan.config.week_start_day) }));
  const monthDates = rows.flatMap(row => row.dates).filter(date => monthKey(date) === viewedMonth);
- const canAdd = (date: string) => date >= today && !(context.addFrozen ?? frozen);
+ const canAdd = (date: string) => !(context.addFrozen ?? frozen);
  const addDate = canAdd(day) ? day : monthDates.find(canAdd);
  const locked = monthDates.every(date => lockedWeek(date) !== null);
  const groups = monthLockGroups(rows, locked ? () => null : lockedWeek);

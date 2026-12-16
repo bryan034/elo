@@ -455,8 +455,8 @@ span.rv-more{pointer-events:none}
 .rv-ring-fill{fill:none;stroke:var(--mint);stroke-width:6;stroke-linecap:round;transition:stroke-dashoffset .6s cubic-bezier(.2,.8,.2,1)}
 .rv-task.now{background:var(--mint-mist);border:1px solid var(--mint-line);border-radius:14px;padding-left:12px;padding-right:16px}
 .rv-task.open{cursor:pointer}
-.rv-task.next{background:color-mix(in srgb,var(--mint-mist) 55%,transparent);border-radius:14px;padding-left:12px;padding-right:16px}
-.rv-next{flex:0 0 auto;align-self:center;font-size:12px;font-weight:700;color:var(--forest-ink)}
+.rv-task.overdue{background:var(--warn-bg);border:1px solid var(--warn-line-strong);border-radius:14px;padding-left:12px;padding-right:16px}
+.rv-overdue{flex:0 0 auto;align-self:center;font-size:12px;font-weight:700;color:var(--ink)}
 .rv-skill-row{display:flex;align-items:flex-start;gap:8px;margin-top:8px}
 .rv-skills{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:6px 8px;max-height:30px;overflow:hidden}
 .rv-skills.open{max-height:none}
@@ -567,7 +567,7 @@ input.rv-input.tm-name{height:52px}
  .tm-edit,.tm-warn{padding-left:18px;padding-right:18px}
  .tm-foot{padding:12px 18px}
 }
-@media (max-width:760px){.rv-rate-track button{min-height:56px}.rv-task.now{position:relative;padding-left:8px;padding-right:10px}.rv-task.next{padding-left:8px;padding-right:10px}.rv-task.now .rv-task-body{padding-right:34px}.rv-task.now .rv-now{position:absolute;top:18px;right:12px}}
+@media (max-width:760px){.rv-rate-track button{min-height:56px}.rv-task.now{position:relative;padding-left:8px;padding-right:10px}.rv-task.overdue{padding-left:8px;padding-right:10px}.rv-task.now .rv-task-body{padding-right:34px}.rv-task.now .rv-now{position:absolute;top:18px;right:12px}}
 @container workspace (max-width:760px){
  .rv-tabs{border-radius:20px}
  .rv-tab{min-height:40px;padding:0 13px;font-size:14px}
