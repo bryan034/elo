@@ -19,6 +19,7 @@ import { billingRedirect } from '@/lib/api/billing';
 import { announceInputsChanged, useComparison } from '@/features/assessment/comparison';
 import { EvaluationHandoff, evaluationHandoffPending } from '@/features/assessment/evaluation-progress';
 import { CvLeftOutNotice } from './cv-left-out-notice';
+import { prefersReducedMotion } from '@/lib/preferences';
 
 const processing=(status:string)=>status==='queued'||status==='processing';
 const mergeCvs=(first:CvList['cvs'],next:CvList['cvs'])=>[...new Map([...first,...next].map(cv=>[cv.id,cv])).values()];
@@ -58,7 +59,7 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
   const panel = uploadRegion.current;
   if (!panel) return;
   panel.focus({ preventScroll: true });
-  panel.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  panel.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'instant' : 'smooth' });
  }
  const viewedCv=useRef(viewId);viewedCv.current=viewId;
  const lifetime=useRef(new AbortController()),listSequence=useRef(0),detailSequence=useRef(0),detailController=useRef<AbortController|null>(null),fileInput=useRef<HTMLInputElement>(null),uploadKey=useRef(crypto.randomUUID()),mutation=useRef<{body:string;id:string}|null>(null),pendingUpload=useRef(false),selectionRef=useRef<string|null>(null);

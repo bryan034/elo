@@ -70,7 +70,7 @@ it('resets only the Skills Profile services on the CV page and keeps other brows
 
 it.each([
  ['/career-goal/chat','Career goal','career'],
- ['/settings/roadmap','Roadmap','roadmaps'],
+ ['/settings/study','Roadmap','roadmaps'],
  ['/jobs','Jobs','jobs'],
 ])('resets only the %s page service',async(path,name,prefix)=>{
  pathname=path;

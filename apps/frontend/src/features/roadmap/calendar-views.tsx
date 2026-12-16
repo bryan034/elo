@@ -12,6 +12,7 @@ import { WeekBrief } from './week-brief';
 import { NextStudyDay } from './next-study-day';
 import { useScrollChain } from './scroll-chain';
 import type { Session, WeeklyObjective } from './types';
+import { prefersReducedMotion } from '@/lib/preferences';
 
 const Chevron = ({ back = false }: { back?: boolean }) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d={back ? 'm15 6-6 6 6 6' : 'm9 6 6 6-6 6'} /></svg>;
 const count = (value: number, noun: string) => `${value} ${noun}${value === 1 ? '' : 's'}`;
@@ -65,7 +66,7 @@ function WeekStrip({ context, day, editor }: { context: ViewContext; day: string
 
 function scrollToRow(id: string) {
  const row = document.getElementById(`row-${id}`);
- row?.scrollIntoView?.({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+ row?.scrollIntoView?.({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' });
  row?.querySelector<HTMLElement>('.rv-ttl')?.focus({ preventScroll: true });
 }
 

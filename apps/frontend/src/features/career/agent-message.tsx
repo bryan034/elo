@@ -3,6 +3,7 @@
 import {sourceLink} from './source-links';
 import {useEffect,useState} from 'react';
 import {ChatMarkdown} from '@/components/ui/chat-markdown';
+import { prefersReducedMotion, usePreference } from '@/lib/preferences';
 
 export function AgentMarkdown({children}:{children:string}){
  return <ChatMarkdown className="agent-markdown" cite={sourceLink}>{children}</ChatMarkdown>;
@@ -87,13 +88,8 @@ export function AgentRecovery({message,code,onRetry,disabled=false,label='Retry'
 
 export function AgentReply({children,animate=true,onProgress}:{children:string;animate?:boolean;onProgress?:()=>void}){
  const [shown,setShown]=useState({text:children,count:1});
- const [reduced,setReduced]=useState(()=>typeof window!=='undefined'&&!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+ const reduced=usePreference(prefersReducedMotion,false);
  const words=children.match(/\s*\S+/g)||[];
- useEffect(()=>{
-  const media=window.matchMedia?.('(prefers-reduced-motion: reduce)');
-  if(!media)return;const update=()=>setReduced(media.matches);update();
-  media.addEventListener?.('change',update);return()=>media.removeEventListener?.('change',update);
- },[]);
  useEffect(()=>{
   if(!animate||reduced)return;
   setShown(current=>current.text===children?current:{text:children,count:1});

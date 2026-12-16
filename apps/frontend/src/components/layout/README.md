@@ -18,7 +18,7 @@ opens a bottom sheet (`MoreSheet`) with the remaining pages (Search Jobs when it
 Expert, Calendar), Pip chats, Settings, the profile row and Sign out. Escape, the backdrop, Close or a link closes
 it; focus stays inside while it is open and returns to More.
 
-A **Settings** link with a gear icon sits at the bottom of the sidebar, above the profile card, styled like the other links (hidden while the `settings` feature flag is off).
+A **Settings** link with a gear icon sits at the bottom of the sidebar, above the profile card, styled like the other links (hidden while the `settings` feature flag is off). On `/settings` pages the sidebar swaps its app links for **Back to app**, the Settings sections and a plan card, keeping the profile row. The profile row and top bar show the Network profile photo, or the display name's first letter in capitals.
 
 The sidebar uses `BrandLogo` and the Elo visual tokens in
 `src/styles/elo-theme.css`. Profile details and sign-out use the existing Profile

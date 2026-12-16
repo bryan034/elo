@@ -1,7 +1,7 @@
 "use client";
 import Link from 'next/link';
 import { useRef, useState, type FormEvent } from 'react';
-import { profileApi } from '@/lib/api/profile';
+import { requestPasswordCode, resetPassword } from '@/lib/api/account';
 import { AccessFrame } from './access-screen';
 import { errorText } from '@/lib/errors';
 import { meetsPasswordRules, PasswordRules } from './password-rules';
@@ -22,11 +22,11 @@ export function PasswordRecovery() {
   locked.current = true; setBusy(true); setError('');
   try {
    if (challenge) {
-    await profileApi('/auth/reset-password', { method: 'POST', body: JSON.stringify({ challenge_id: challenge, code, password }) });
+    await resetPassword(challenge, code, password);
     setPassword(''); setCode(''); setChallenge(''); setDone(true);
     setMessage('Your password has been reset. Sign in with your new password.');
    } else {
-    const receipt = await profileApi<{challenge_id: string; message: string}>('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
+    const receipt = await requestPasswordCode(email);
     setChallenge(receipt.challenge_id); setMessage(receipt.message);
    }
   } catch (e) { setError(errorText(e, 'We couldn’t reset your password. Try again.')); }

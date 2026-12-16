@@ -6,6 +6,7 @@ import { matchReason } from './match-reason';
 import { useNetwork } from './network-context';
 import { Cover } from './network-art';
 import { ExpertCard } from './network-people';
+import { prefersReducedMotion } from '@/lib/preferences';
 
 function MatchCards({ matches }: { matches: { expert: Expert; match: ExpertMatch }[] }) {
  const track = useRef<HTMLDivElement>(null);
@@ -24,7 +25,7 @@ function MatchCards({ matches }: { matches: { expert: Expert; match: ExpertMatch
   const row = track.current;
   if (!row || row.children.length < 2) return;
   const distance = row.children[1].getBoundingClientRect().left - row.children[0].getBoundingClientRect().left;
-  row.scrollBy({ left: direction * distance, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  row.scrollBy({ left: direction * distance, behavior: prefersReducedMotion() ? 'instant' : 'smooth' });
  }
  return <>
   {!(edges.start && edges.end) && <div className="network-pager">

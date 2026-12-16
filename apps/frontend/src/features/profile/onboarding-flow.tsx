@@ -10,6 +10,7 @@ import { editorFrom, graduationYear, type EducationEditor } from './education-fi
 import { educationQuestions, statuses, studyYearLabel, type EducationDraft, type OccupationalStatus, type Profile, type SchoolCategory } from './types';
 import { errorText } from '@/lib/errors';
 import { markTourPending } from '@/features/tour/tour-storage';
+import { prefersReducedMotion } from '@/lib/preferences';
 
 type Step = 'name' | 'status' | 'previous' | 'employer' | 'role' | 'industry' | 'pathway' | 'school' | 'graduation' | 'course' | 'year' | 'review';
 const labels: Record<Step, string> = { name: 'Your account', status: 'Your starting point', previous: 'Your work history', industry: 'Your industry', employer: 'Your workplace', role: 'Your role', pathway: 'Education path', school: 'Your school', graduation: 'Graduation year', course: 'Your course', year: 'Study year', review: 'Ready to begin' };
@@ -80,7 +81,7 @@ export function OnboardingFlow({ preview = false }: { preview?: boolean }) {
     const backwards = order.indexOf(next) < order.indexOf(step);
     setDirection(backwards ? 'backward' : 'forward');
     function arrive() { setStep(next); setError(''); setConfirmed(false); setChanging(false); }
-    if (!panel.current?.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { arrive(); return; }
+    if (!panel.current?.animate || prefersReducedMotion()) { arrive(); return; }
     setChanging(true);
     const animation = panel.current.animate([
       { opacity: 1, transform: 'translateY(0)' },

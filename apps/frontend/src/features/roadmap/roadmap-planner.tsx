@@ -28,6 +28,7 @@ import { PageSkeleton } from '@/components/ui/workspace-ui';
 import { failedTaskCount, ProcessingCard } from '@/components/ui/processing-card';
 import { PipNoticeDialog, useRunNotice } from '@/components/ui/unretrieved-dialog';
 import { emptyPlanFields } from './plan-fields';
+import { prefersReducedMotion } from '@/lib/preferences';
 
 const explanation = (error: unknown) => errorText(error, 'We couldn’t load your latest work. Try again — nothing was lost.');
 
@@ -417,7 +418,7 @@ function RoadmapPlannedNotice({ outline, blocks }: { outline: Outline | null | u
 
 function GenerationProgress({ tasks, reconnecting, context }: { tasks: NonNullable<Workspace['tasks']>; reconnecting: boolean; context: Context }) {
  const box = useRef<HTMLDivElement>(null);
- useEffect(() => { box.current?.scrollIntoView?.({ block: 'nearest', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, []);
+ useEffect(() => { box.current?.scrollIntoView?.({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' }); }, []);
  if (!tasks.length) return null;
  return <div ref={box}>{(context.goal || context.cv) && <section className="processing-using" aria-labelledby="using-h"><h2 id="using-h">What Pip is using</h2>
   {context.goal && <div className="processing-using-row"><h3>Career goal</h3><span className="processing-chip goal">{context.goal.role}</span>{context.goal.company && <span className="processing-chip">{context.goal.company}</span>}</div>}

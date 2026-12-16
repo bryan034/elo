@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import Image from 'next/image';
 import { onSideChatChange, SideChatChoice } from '@/components/ui/side-chat';
 import { useToast } from '@/components/ui/toast';
@@ -9,6 +9,7 @@ import { errorText } from '@/lib/errors';
 import { PipHelperChat } from './pip-helper-chat';
 import { notifyPipChatsChanged, onPageSideChatOpened, onPipChatOpen, setPipChatOpen } from './pip-chat-events';
 import { CareerApiError, deletePipChat, type PipChatSummary } from '@/lib/api/career';
+import { pipShown, prefersReducedMotion, usePreference } from '@/lib/preferences';
 
 const sizes = ['small', 'medium', 'large'] as const;
 type PipSize = (typeof sizes)[number];
@@ -18,16 +19,6 @@ type Preferences = { position: Position | null; size: PipSize };
 const home: Position = { x: 1, y: 1 };
 const defaults: Preferences = { position: null, size: 'medium' };
 const storageKey = 'elo.pip.preferences';
-const motionQuery = '(prefers-reduced-motion: reduce)';
-
-function subscribeToMotionPreference(notify: () => void) {
- const media = window.matchMedia(motionQuery);
- media.addEventListener('change', notify);
- return () => media.removeEventListener('change', notify);
-}
-
-const prefersReducedMotion = () => window.matchMedia(motionQuery).matches;
-const serverReducedMotion = () => true;
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 type Box = { width: number; height: number };
 
@@ -110,6 +101,10 @@ function DeleteChatAction({ chat, onDelete }: { chat: PipChatSummary | null; onD
 }
 
 export function WorkspacePip() {
+ return usePreference(pipShown, false) ? <FloatingPip/> : null;
+}
+
+function FloatingPip() {
  const { token } = useProfile();
  const [toast, showToast] = useToast();
  const [announced, setAnnounced] = useState(false);
@@ -124,7 +119,7 @@ export function WorkspacePip() {
  const dockMaxX = typeof dock === 'number' ? dock : null;
  const position = dragPosition ?? preferences.position;
  const dragging = dragPosition !== null;
- const reducedMotion = useSyncExternalStore(subscribeToMotionPreference, prefersReducedMotion, serverReducedMotion);
+ const reducedMotion = usePreference(prefersReducedMotion, true);
  const pose = hovering && !dragging ? 'wave' : 'idle';
  const imageSource = reducedMotion ? '/brand/pip-the-sprout.svg' : `/brand/pip-the-sprout.svg?pose=${pose}#${pose}`;
  const chatId = useId();

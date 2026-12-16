@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, type RefObject } from 'react';
+import { prefersReducedMotion } from '@/lib/preferences';
 
 const DISMISS_DISTANCE = 64;
 const TOUCH_SLOP = 8;
@@ -35,7 +36,7 @@ export function useSwipeClose(panelRef: RefObject<HTMLElement | null>, onClose?:
    const to = dismiss ? Math.max(from, window.innerWidth - (panel.getBoundingClientRect().left - from)) : 0;
    closing = dismiss;
    move(to);
-   if (from === to || !panel.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+   if (from === to || !panel.animate || prefersReducedMotion()) {
     if (dismiss) close();
     return;
    }
