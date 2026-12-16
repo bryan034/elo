@@ -3,7 +3,7 @@
 .nav .notif-toggle svg{ display: block; width: 18px; height: 18px; flex-shrink: 0; }
 .nav .notif-toggle[aria-expanded="true"]{ background: var(--cloud); color: var(--ink); font-weight: 600; }
 .nav .notif-toggle:focus-visible{ outline: 2px solid var(--forest); outline-offset: 2px; }
-.notif-badge{ display: grid; place-items: center; min-width: 22px; height: 20px; margin-left: auto; padding: 0 6px; box-sizing: border-box; border-radius: 99px; background: var(--mint-mist); color: var(--forest); font-size: 11.5px; font-weight: 700; }
+.notif-badge{ display: grid; place-items: center; line-height: 1; min-width: 22px; height: 20px; margin-left: auto; padding: 0 6px; box-sizing: border-box; border-radius: 99px; background: var(--mint-mist); color: var(--forest); font-size: 11.5px; font-weight: 700; }
 .side-foot{ display: flex; flex-direction: column; gap: 4px; }
 .side-foot > .nav{ margin: 0; }
 
@@ -69,7 +69,7 @@
 .notif-tile img{ width: 42px; height: 42px; border-radius: 13px; }
 .notif-tile svg{ width: 20px; height: 20px; }
 .is-unread .notif-tile{ background: var(--mint-mist); color: var(--forest); }
-.notif-count{ position: absolute; top: -5px; right: -6px; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border: 2px solid var(--white); border-radius: 99px; background: var(--ink); color: var(--snow); font-size: 10.5px; font-weight: 700; }
+.notif-count{ position: absolute; top: -5px; right: -6px; display: grid; place-items: center; line-height: 1; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border: 2px solid var(--white); border-radius: 99px; background: var(--ink); color: var(--snow); font-size: 10.5px; font-weight: 700; }
 .notif-text{ min-width: 0; }
 .notif-main{ display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .notif-main::after{ content: ""; position: absolute; inset: 0; border-radius: 22px; }

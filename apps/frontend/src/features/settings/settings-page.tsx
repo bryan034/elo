@@ -32,7 +32,7 @@ export function SettingsPage() {
    <AnalyticsSetting />
   </div>
   <section className="settings-tour">
-   <Image src="/brand/pip-avatar.svg" alt="" width={56} height={56} unoptimized draggable={false} />
+   <Image src="/brand/pip-avatar.webp" alt="" width={56} height={56} unoptimized draggable={false} />
    <div className="settings-card-copy"><h2>Take Pip’s tour</h2><p>See how elo turns a career goal into a weekly plan.</p></div>
    <button type="button" className="btn ghost" onClick={() => startTour('settings')}>Give me a tour</button>
   </section>
