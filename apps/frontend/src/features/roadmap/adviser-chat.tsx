@@ -1,4 +1,5 @@
 "use client";
+import { focusUnlessTouch } from '@/components/ui/touch-focus';
 import { useEffect, useRef } from 'react';
 import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatPanel, SideChatReplies, SideChatStatus, SideChatThinking } from '@/components/ui/side-chat';
 import { ChatLog, useChatScroll } from '@/components/ui/use-chat-scroll';
@@ -20,7 +21,7 @@ export function AdviserChat({ workspace, emptyFields, text, setText, busy, runni
 }) {
  const scroll = useChatScroll();
  const input = useRef<HTMLTextAreaElement>(null);
- useEffect(() => { if (takeFocus) input.current?.focus(); }, []);
+ useEffect(() => { if (takeFocus) focusUnlessTouch(input.current); }, []);
  const { context } = workspace;
  const failed = workspace.operation?.status === 'failed';
  const missing = required.filter(item => emptyFields.includes(item.field));

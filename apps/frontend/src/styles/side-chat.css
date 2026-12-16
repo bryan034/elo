@@ -99,7 +99,7 @@
 }
 @keyframes side-chat-enter{from{transform:translateX(min(100%,48px));opacity:0}}
 @media(max-width:600px){
- .side-chat-dock.helper-open .adviser-conversation{top:auto;width:100%;height:90dvh;border-width:1px 0 0;border-radius:20px 20px 0 0}
+ .side-chat-dock.helper-open .adviser-conversation{top:auto;bottom:var(--side-chat-keyboard,0px);width:100%;height:min(90dvh,var(--side-chat-visible,90dvh));border-width:1px 0 0;border-radius:20px 20px 0 0}
  .adviser-icon-button{width:44px;height:44px}
  .side-chat-replies :is(button,a){min-height:44px}
  .side-chat .adviser-composer .adviser-compose-row{border-radius:28px}

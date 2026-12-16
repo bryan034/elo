@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { ChatLog } from '@/components/ui/use-chat-scroll';
+import { focusUnlessTouch } from '@/components/ui/touch-focus';
 import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatPanel, SideChatReplies, SideChatThinking } from '@/components/ui/side-chat';
 import { networkAnswer, networkQuestions } from '@/features/chats-socials/pip-network';
 import { deviceTimeZone } from '@/features/profile/planning-preferences';
@@ -95,7 +96,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
  closing.current = onClose;
 
  useEffect(() => {
-  input.current?.focus();
+  focusUnlessTouch(input.current);
   const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) closing.current(true); };
   document.addEventListener('keydown', escape);
   return () => { document.removeEventListener('keydown', escape); request.current?.abort(); };
@@ -153,7 +154,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
  }
 
  function visit({ href, closesChat }: SavedPlace) {
-  input.current?.focus();
+  focusUnlessTouch(input.current);
   const target = new URL(href, window.location.origin);
   if (target.pathname !== window.location.pathname) router.push(href);
   else {
@@ -176,7 +177,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
    openPremium(destination.target === 'network_premium' ? 'network' : 'plan');
    return;
   }
-  input.current?.focus();
+  focusUnlessTouch(input.current);
   go(destination, handoff);
  }
 
@@ -198,7 +199,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
   push({ from: 'you', text: 'No thanks' });
   setOffer(null);
   setShowReplies(true);
-  input.current?.focus();
+  focusUnlessTouch(input.current);
  }
 
  async function ask(message: string, retry = false, path?: string) {

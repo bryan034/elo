@@ -44,14 +44,15 @@ class TestPointerEvent extends MouseEvent {
   this.pointerId = init.pointerId ?? 1; this.isPrimary = init.isPrimary ?? true; this.pointerType = init.pointerType ?? 'mouse';
  }
 }
+const touch = { coarse: false };
 const originals = { PointerEvent: window.PointerEvent, ResizeObserver: window.ResizeObserver, matchMedia: window.matchMedia };
 beforeAll(() => {
  Object.assign(window, { PointerEvent: TestPointerEvent, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
-  matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) });
+  matchMedia: (query: string) => ({ matches: query !== '(pointer: coarse)' || touch.coarse, addEventListener() {}, removeEventListener() {} }) });
  HTMLElement.prototype.setPointerCapture = () => {};
 });
 afterAll(() => { Object.assign(window, originals); });
-beforeEach(() => { flags.jobs = true; device.zone = 'Asia/Singapore'; visit('/dashboard'); localStorage.clear(); sessionStorage.clear(); push.mockReset(); vi.mocked(routePipMessage).mockReset(); vi.mocked(readPipChat).mockReset(); });
+beforeEach(() => { touch.coarse = false; flags.jobs = true; device.zone = 'Asia/Singapore'; visit('/dashboard'); localStorage.clear(); sessionStorage.clear(); push.mockReset(); vi.mocked(routePipMessage).mockReset(); vi.mocked(readPipChat).mockReset(); });
 afterEach(() => vi.restoreAllMocks());
 
 const pip = () => screen.getByRole('button', { name: 'Open Pip' });
@@ -75,6 +76,14 @@ it('opens a side chat that asks what the user needs, focused on the composer', a
  expect(offered).toEqual(quickReplyNames);
  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Tell Pip what you need' })).toHaveFocus());
  expect(region.closest('.side-chat.helper-open')).not.toBeNull();
+});
+
+it('leaves the keyboard closed when the side chat opens on a touch screen', async () => {
+ touch.coarse = true;
+ const region = open();
+ const box = within(region).getByRole('textbox', { name: 'Tell Pip what you need' });
+ await act(async () => { await Promise.resolve(); });
+ expect(box).not.toHaveFocus();
 });
 
 const caption = () => chat().querySelector('.adviser-context');
