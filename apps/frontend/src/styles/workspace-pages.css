@@ -363,7 +363,7 @@ a.ws-checkpoint:hover h3{text-decoration:underline}
 
 .ws-rate{display:flex;flex-direction:column;gap:8px;padding:0 18px 14px;font-size:14px}
 .ws-rate input{width:100%}
-.ws-toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%) translateY(20px);opacity:0;background:var(--fill);color:var(--on-fill);padding:12px 18px;border-radius:999px;font-size:14px;font-weight:500;transition:.25s;pointer-events:none;z-index:80;max-width:calc(100vw - 32px);text-align:center}
+.ws-toast{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top,0px));transform:translateX(-50%) translateY(-20px);opacity:0;background:var(--fill);color:var(--on-fill);padding:12px 18px;border-radius:999px;font-size:14px;font-weight:500;transition:.25s;pointer-events:none;z-index:80;max-width:calc(100vw - 32px);text-align:center}
 .ws-toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
 .app .evaluate-banner{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:12px 12px 12px 18px;border:1px solid #e8ecf1;border-radius:22px;background:var(--white)}
