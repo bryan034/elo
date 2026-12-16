@@ -159,3 +159,16 @@ for (const locked of [true, false]) {
   }
  });
 }
+
+test('profile gives names and editor fields room beside the sidebar', async ({ page }) => {
+ await signIn(page);
+ await page.setViewportSize({ width: 900, height: 900 });
+ await page.goto('/profile');
+ const identity = page.locator('.profile-hero-identity');
+ await expect(identity).toBeVisible();
+ expect(await identity.evaluate(el => el.clientWidth >= el.parentElement!.clientWidth - 1)).toBe(true);
+ await page.getByRole('button', { name: 'Edit profile' }).click();
+ const fields = page.locator('.profile-editor-fields').first();
+ await expect(fields).toBeVisible();
+ expect(await fields.evaluate(el => el.clientWidth > el.parentElement!.clientWidth * 0.8)).toBe(true);
+});
