@@ -131,7 +131,8 @@ it('offers a token or Premium when a later week needs a token and none are left'
  serve(thirdWeek());render(<RoadmapPlanner/>);
  const card=within(await screen.findByRole('region',{name:'Weekly planning'}));
  fireEvent.click(card.getByRole('button',{name:'Plan next week'}));
- expect(card.getByText(/You have 0 week tokens/)).toBeVisible();
+ expect(card.getByText(/You’re out of week tokens/)).toBeVisible();
+ expect(card.getByText(/0 week tokens left/)).toBeVisible();
  expect(card.getByRole('button',{name:'Buy a week token'})).toHaveAccessibleDescription('Next free week token on 1 Feb.');
  expect(card.queryByRole('form')).toBeNull();
  fireEvent.click(card.getByRole('button',{name:'See Premium'}));
