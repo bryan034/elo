@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { PipAvatar, PipThinkingLabel } from './pip-chat';
 import { ChatInput } from './chat-input';
+import { useSwipeClose } from './use-swipe-close';
 import '@/styles/side-chat.css';
 
 const panelChange = 'elo:side-chat-panel-change';
@@ -10,9 +11,11 @@ export function onSideChatChange(listener: () => void) {
  return () => window.removeEventListener(panelChange, listener);
 }
 
-export function SideChatPanel({ id, label, panelRef, overlay, className, onKeyDown, children }: {
- id?: string; label: string; panelRef?: Ref<HTMLElement>; overlay?: boolean; className?: string; onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void; children: ReactNode;
+export function SideChatPanel({ id, label, panelRef, overlay, className, onKeyDown, onSwipeClose, children }: {
+ id?: string; label: string; panelRef?: Ref<HTMLElement>; overlay?: boolean; className?: string; onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void; onSwipeClose?: () => void; children: ReactNode;
 }) {
+ const panel = useRef<HTMLElement>(null);
+ useSwipeClose(panel, onSwipeClose);
  useEffect(() => {
   const notify = () => { window.dispatchEvent(new Event(panelChange)); };
   notify();
@@ -20,7 +23,11 @@ export function SideChatPanel({ id, label, panelRef, overlay, className, onKeyDo
  }, []);
  const classes = ['side-chat side-chat-dock helper-open', overlay && 'side-chat-overlay', className].filter(Boolean).join(' ');
  return <div className={classes}>
-  <section id={id} ref={panelRef} className="adviser-conversation" aria-label={label} onKeyDown={onKeyDown}>{children}</section>
+  <section id={id} ref={node => {
+   panel.current = node;
+   if (typeof panelRef === 'function') panelRef(node);
+   else if (panelRef) panelRef.current = node;
+  }} className="adviser-conversation" aria-label={label} onKeyDown={onKeyDown}>{children}</section>
  </div>;
 }
 

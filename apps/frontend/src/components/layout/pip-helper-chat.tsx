@@ -249,7 +249,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
  const followUps = networking && chat?.kind !== 'task'
   ? questions.filter(question => !entries.some(entry => entry.from === 'you' && entry.text === question)) : [];
 
- return <SideChatPanel id={id} label="Ask Pip for help" className="workspace-pip-chat">
+ return <SideChatPanel id={id} label="Ask Pip for help" className="workspace-pip-chat" onSwipeClose={() => onClose(true)}>
   <SideChatHeader context={chat?.title ?? 'Online'} contextIsTitle={!!chat} note="Ask me about this page or anything in elo." onClose={() => onClose(true)} menu={menu} />
   <ChatLog layout="side" label="Messages with Pip" logRef={log}>
    <SideChatMessage from="pip">{pipGreeting}</SideChatMessage>

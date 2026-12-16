@@ -48,5 +48,5 @@ Closing Pip ends the conversation on screen; opening Pip again starts a new one.
 
 Only one docked side chat shows at a time: opening Pip closes the Roadmap adviser and the skill chat, and opening
 either of those closes Pip. The sidebar, Pip and those chats talk through the window events in `pip-chat-events.ts`.
-**New chat** and the mascot size setting sit in the chat's settings menu (`⋯`). Escape closes that menu first; Escape
-or Close then returns focus to Pip.
+**New chat** and the mascot size setting (Medium by default, on every page) sit in the chat's settings menu (`⋯`). Escape closes that menu first; Escape,
+Close or a right swipe then returns focus to Pip.
