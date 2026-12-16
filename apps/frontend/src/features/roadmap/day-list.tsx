@@ -35,7 +35,7 @@ export function useNowMinute(timeZone: string) {
  return minute;
 }
 
-type Editing = { id: string; draft: TaskDraft; base: TaskDraft };
+type Editing = { id: string; draft: TaskDraft; base: TaskDraft; confirmDelete?: boolean };
 type Adding = { draft: TaskDraft; base: TaskDraft };
 export function newTaskDraft({ plan, sessions, today, nowMinute }: Pick<ViewContext, 'plan' | 'sessions' | 'today' | 'nowMinute'>, date: string, slot?: { time: string; minutes: number }) {
  const earliest = earliestTaskStart(date, today, nowMinute);
@@ -60,10 +60,10 @@ export function useTaskEditor(context: ViewContext) {
   void save(!!clash, next);
  };
  const close = () => { setEditing(null); setProblem(''); };
- const open = (id: string) => {
+ const open = (id: string, confirmDelete = false) => {
   if (editing?.id === id) return;
   const target = sessions.find(item => item.id === id); if (!target) return;
-  leave(() => { const base = draftOf(target); setAdding(null); setProblem(''); setEditing({ id, draft: base, base }); });
+  leave(() => { const base = draftOf(target); setAdding(null); setProblem(''); setEditing({ id, draft: base, base, confirmDelete }); });
  };
  const startNew = (date: string, slot?: { time: string; minutes: number }) => leave(() => {
   const base = newTaskDraft(context, date, slot);

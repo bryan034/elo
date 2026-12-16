@@ -47,7 +47,9 @@ function trapTab(event: KeyboardEvent<HTMLDivElement>) {
  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
 }
 
-const typing = (target: EventTarget) => target instanceof HTMLElement && !!target.closest('input,textarea,select,[contenteditable=""],[contenteditable="true"]');
+export const typing = (target: EventTarget) => target instanceof HTMLElement && !!target.closest('input,textarea,select,[contenteditable=""],[contenteditable="true"]');
+
+export const isDeleteShortcut = (event: { metaKey: boolean; ctrlKey: boolean; key: string }) => (event.metaKey || event.ctrlKey) && (event.key === 'Backspace' || event.key === 'Delete');
 
 function Shell({ label, onClose, onDelete, bar, children, foot, inert }: { label: string; inert?: boolean; onClose: () => void; onDelete?: () => void; bar: (fullScreen: FullScreen) => ReactNode; children: ReactNode; foot: ReactNode }) {
  const box = useRef<HTMLDivElement>(null);
@@ -57,7 +59,7 @@ function Shell({ label, onClose, onDelete, bar, children, foot, inert }: { label
   <div ref={box} className={`tm${on ? ' tm-full' : ''}`} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
    onKeyDown={event => {
     if (event.key === 'Escape') { event.stopPropagation(); onClose(); }
-    else if (onDelete && (event.metaKey || event.ctrlKey) && (event.key === 'Backspace' || event.key === 'Delete') && !typing(event.target)) { event.preventDefault(); onDelete(); }
+    else if (onDelete && isDeleteShortcut(event) && !typing(event.target)) { event.preventDefault(); onDelete(); }
     else trapTab(event);
    }}>
    {bar({ on, toggle: () => setOn(value => !value) })}
@@ -108,7 +110,7 @@ function ResourceFields({ resources, onChange }: { resources: TaskResource[]; on
  </fieldset>;
 }
 
-function DeleteTaskDialog({ title, busy, disabled, error, trigger, cancel, confirm }: { title: string; busy: boolean; disabled: boolean; error: string; trigger: RefObject<HTMLButtonElement | null>; cancel: () => void; confirm: () => void }) {
+export function DeleteTaskDialog({ title, busy, disabled, error, trigger, cancel, confirm }: { title: string; busy: boolean; disabled: boolean; error: string; trigger: RefObject<HTMLButtonElement | null>; cancel: () => void; confirm: () => void }) {
  const id = useId();
  const box = useRef<HTMLDivElement>(null);
  const cancelButton = useRef<HTMLButtonElement>(null);
@@ -140,7 +142,7 @@ function ExistingTask({ context, editor, session }: { context: ViewContext; edit
  const [panel, setPanel] = useState<TaskPanel>(null);
  const [marking, setMarking] = useState(false);
  const [justDone, setJustDone] = useState(false);
- const [confirmDelete, setConfirmDelete] = useState(false);
+ const [confirmDelete, setConfirmDelete] = useState(!!editor.editing?.confirmDelete);
  const [deleting, setDeleting] = useState(false);
  const [deleteError, setDeleteError] = useState('');
  const deleteButton = useRef<HTMLButtonElement>(null);
