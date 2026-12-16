@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { blackoutOn, blockedOutDay, spacedSpanText } from './roadmap-day';
+import { blackoutOn, blockedOutDay, earliestTaskStart, isOverdue, spacedSpanText } from './roadmap-day';
 import { config } from '../../../tests/fixtures/roadmap-workspace';
 import type { BlackoutRule } from './types';
 
@@ -23,4 +23,18 @@ it('treats only whole-day blackouts as blocked-out days', () => {
 
 it('puts spaces around the dash in a spaced time range', () => {
  expect(spacedSpanText(17 * 60, 18 * 60 + 15)).toBe('17:00 – 18:15');
+});
+
+it('marks a task overdue once its day or its end time has passed', () => {
+ const task = (date: string, start_time: string | null) => ({ date, start_time, duration_minutes: 30 }) as Parameters<typeof isOverdue>[0];
+ expect(isOverdue(task('2030-01-08', '23:00'), '2030-01-09', 600)).toBe(true);
+ expect(isOverdue(task('2030-01-09', '09:00'), '2030-01-09', 570)).toBe(true);
+ expect(isOverdue(task('2030-01-09', '09:00'), '2030-01-09', 569)).toBe(false);
+ expect(isOverdue(task('2030-01-09', null), '2030-01-09', 1000)).toBe(false);
+ expect(isOverdue(task('2030-01-10', '09:00'), '2030-01-09', 1000)).toBe(false);
+});
+
+it('lets a task start at any time on a day that has passed', () => {
+ expect(earliestTaskStart('2030-01-08', '2030-01-09', 600)).toBe(0);
+ expect(earliestTaskStart('2030-01-09', '2030-01-09', 600)).toBe(600);
 });
