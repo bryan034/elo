@@ -30,6 +30,9 @@ class Accounts:
         self.tokens.append(data.session_token)
         return self.view()
 
+    def describe_session(self, token, agent):
+        return None
+
     def resend(self, data, settings):
         self.tokens.append(data.session_token)
         self.pending = True

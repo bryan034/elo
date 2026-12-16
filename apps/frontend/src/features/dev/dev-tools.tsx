@@ -13,7 +13,7 @@ type PageReset = { name: string; prefixes: ResetPrefix[]; deletes: string; forge
 const PAGE_RESETS: { match: (path: string) => boolean; reset: PageReset }[] = [
   { match: path => path === '/cv' || path.startsWith('/cv/'), reset: { name: 'Skills Profile', prefixes: ['cv', 'profile', 'assessments'], deletes: 'your CVs and uploaded files, manual skills, skill ratings and evaluations' } },
   { match: path => path === '/career-goal' || path.startsWith('/career-goal/'), reset: { name: 'Career goal', prefixes: ['career'], deletes: 'your career goal, its chats and research, and this browser’s pending goal extraction', forget: 'career' } },
-  { match: path => path === '/roadmap' || path.startsWith('/roadmap/') || path === '/settings/roadmap', reset: { name: 'Roadmap', prefixes: ['roadmaps'], deletes: 'your roadmaps, study plan, progress and adviser chat' } },
+  { match: path => path === '/roadmap' || path.startsWith('/roadmap/') || path === '/settings/study', reset: { name: 'Roadmap', prefixes: ['roadmaps'], deletes: 'your roadmaps, study plan, progress and adviser chat' } },
   { match: path => path === '/jobs' || path.startsWith('/jobs/'), reset: { name: 'Jobs', prefixes: ['jobs'], deletes: 'your tracked applications and this browser’s remembered apply visits', forget: 'jobs' } },
 ];
 const SAMPLES: { stage: SampleStage; name: string; opens: (cvId?: string) => string }[] = [

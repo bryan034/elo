@@ -569,16 +569,9 @@
 .weekly-instructions{white-space:pre-wrap}
 .weekly-task summary .rv-tag{margin-left:8px}
 .weekly-continuation{margin:16px 0}
-.settings-grid{display:grid;gap:20px}
-.settings-page{max-width:850px}
-.settings-page .review-card{margin:24px 0;padding:24px}
-.settings-destination{display:block;color:inherit;text-decoration:none}
-.settings-grid{border:1px solid var(--line);border-radius:16px}
-.settings-page label,.weekly-review label{display:grid;gap:8px;font-size:14px}
-.settings-page :is(input,select),.weekly-review select{font:inherit;color:var(--ink);background:var(--side);border:1px solid var(--field-line);border-radius:8px;padding:10px;max-width:100%;min-width:0}
-.settings-page input[type=checkbox]{width:auto;justify-self:start}
-.settings-page :is(input,select,button,a):focus-visible,.weekly-review :is(select,summary,button):focus-visible{outline:2px solid var(--forest);outline-offset:3px}
-@media(max-width:600px){.settings-page .review-card{padding:18px}}
+.weekly-review label{display:grid;gap:8px;font-size:14px}
+.weekly-review select{font:inherit;color:var(--ink);background:var(--side);border:1px solid var(--field-line);border-radius:8px;padding:10px;max-width:100%;min-width:0}
+.weekly-review :is(select,summary,button):focus-visible{outline:2px solid var(--forest);outline-offset:3px}
 
 .focus-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 10px;padding-bottom:10px;border-bottom:1px solid var(--line)}.focus-all{position:relative;display:inline-flex;align-items:center;gap:7px;padding:6px 14px 6px 10px;border:1px solid var(--ink);border-radius:99px;background:var(--white);color:var(--ink);font-size:13px;font-weight:600;cursor:pointer;transition:background .15s,color .15s}.focus-all input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}.focus-all svg{opacity:.35}.focus-all:hover{background:var(--soft)}.focus-all.on{background:var(--fill);color:var(--on-fill)}.focus-all.on svg{opacity:1}.focus-all:focus-within{outline:2px solid var(--ink);outline-offset:2px}
 .road-check{display:inline-flex;align-items:center;gap:8px;margin-top:4px;font-size:14px;cursor:pointer}

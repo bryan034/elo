@@ -403,7 +403,7 @@ test('creates an active roadmap without review, keeps progress and settings, and
   }
   return route.fulfill({json:state});
  });
- await page.goto('/roadmap');await expect(page.getByRole('radiogroup',{name:'Break minutes each hour'}).getByRole('radio',{name:'10'})).toBeChecked();await expect(page.getByRole('link',{name:'More roadmap settings'})).toHaveCount(0);await expect(page.getByText('Backup blocks',{exact:true})).toHaveCount(0);
+ await page.goto('/roadmap');await expect(page.getByRole('radiogroup',{name:'Break minutes each hour'}).getByRole('radio',{name:'10'})).toBeChecked();await expect(page.getByText('Backup blocks',{exact:true})).toHaveCount(0);
  const returnButton = page.getByRole('button', { name: 'Return to roadmap' });
  await expect(returnButton).toHaveCount(0);
  await page.getByRole('button',{name:'Create roadmap'}).click();await expect(page.getByRole('navigation',{name:'Roadmap views'})).toBeVisible();
@@ -435,12 +435,14 @@ test('creates an active roadmap without review, keeps progress and settings, and
  expect(badgeBounds?.width).toBe(badgeBounds?.height);
  for(const view of ['Today','Week','Month','Progress','Backlog, 0 items']){await page.getByRole('navigation',{name:'Roadmap views'}).getByRole('button',{name:view,exact:true}).click();expect(await noOverflow(page)).toBe(true);await expect(page.getByText('Handle error cases',{exact:true})).toHaveCount(0);}
  await page.getByRole('navigation',{name:'Roadmap views'}).getByRole('button',{name:'Today',exact:true}).click();await expect(page.getByRole('region',{name:'Done today'})).toContainText('0 / 1 task');await page.getByRole('button',{name:'Write one tested Python endpoint.',exact:true}).click();await expect(page.getByRole('dialog',{name:'Write one tested Python endpoint.'})).toBeVisible();expect(await noOverflow(page)).toBe(true);await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.getByRole('group',{name:'Days this week'}).getByRole('button')).toHaveCount(7);await page.getByRole('navigation',{name:'Roadmap views'}).getByRole('button',{name:'Week',exact:true}).click();await expect(page.getByRole('region',{name:'Week of Mon, 7 Jan 2030'}).getByRole('group')).toHaveCount(7);await page.getByRole('button',{name:/^Write one tested Python endpoint\., 19:00/}).click();await expect(page.getByRole('dialog',{name:'Write one tested Python endpoint.'})).toBeVisible();expect(await noOverflow(page)).toBe(true);await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);await page.getByRole('navigation',{name:'Roadmap views'}).getByRole('button',{name:'Month',exact:true}).click();await page.getByRole('button',{name:'Open milestones'}).click();expect(await noOverflow(page)).toBe(true);await expect(page.getByRole('navigation',{name:'Roadmap views'}).getByRole('button',{name:'Progress',exact:true})).toHaveAttribute('aria-current','page');await page.getByRole('navigation',{name:'Roadmap views'}).getByRole('button',{name:'Today',exact:true}).click();await page.getByRole('button',{name:'Mark done: Write one tested Python endpoint.'}).click();await page.reload();await expect(page.getByRole('button',{name:'Mark not done: Write one tested Python endpoint.'})).toBeVisible();
- await page.goto('/settings/roadmap');await expect(page.getByRole('heading',{name:'Roadmap settings'})).toHaveCount(0);await expect(page.getByLabel('Break minutes per hour',{exact:true})).toHaveCount(0);
  await page.goto('/roadmap');
  await expect(page.getByRole('link',{name:'Settings',exact:true})).toHaveCount(0);
- await page.goto('/settings');
- await expect(page.getByRole('heading',{name:'Settings',exact:true})).toBeVisible();
+ await page.goto('/settings/general');
+ await expect(page.getByRole('heading',{name:'General',exact:true})).toBeVisible();
  await expect(page.getByRole('radio',{name:/Light/})).toBeChecked();
+ expect(await noOverflow(page)).toBe(true);
+ await page.goto('/settings/study');
+ await expect(page.getByLabel('Break minutes per hour')).toBeVisible();
  await expect(page.getByRole('button',{name:'Connect Google Calendar'})).toBeVisible();
  expect(await noOverflow(page)).toBe(true);
  expect(requests.some(p=>p.includes('/months')||p==='/planner/generate'||p==='/planner/roll-forward')).toBe(false);
@@ -716,10 +718,13 @@ test('Profile settings persist dark mode and connect a calendar through the cons
  }));
  await page.goto('/profile');
  await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Settings' }).click();
+ const sections = page.getByRole('complementary', { name: 'Workspace' }).getByRole('navigation', { name: 'Settings sections' });
+ await sections.getByRole('link', { name: 'General' }).click();
  await page.getByRole('radio', { name: /Dark/ }).check();
  await page.reload();
  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
  await expect(page.getByRole('radio', { name: /Dark/ })).toBeChecked();
+ await sections.getByRole('link', { name: 'Study & calendar' }).click();
  await page.getByRole('button', { name: 'Connect Google Calendar' }).click();
  await page.getByRole('radio', { name: /Read and add study sessions/ }).check();
  await page.getByRole('button', { name: 'Continue to Google' }).click();

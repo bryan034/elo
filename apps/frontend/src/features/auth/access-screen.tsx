@@ -14,6 +14,7 @@ import { LinkedInIcon } from './provider-icons';
 import type { LegalChoice } from '@/lib/api/legal';
 import { errorText } from '@/lib/errors';
 import { meetsPasswordRules, PasswordRules } from './password-rules';
+import { startPage } from '@/lib/preferences';
 type Provider = 'Google' | 'LinkedIn';
 let pendingEmail: { email: string; provider?: Provider; destination: string; expires: number } | null = null;
 export function AccessFrame({ children, entry = false, cardClass = '' }: { children: ReactNode; entry?: boolean; cardClass?: string }) {
@@ -40,7 +41,7 @@ function AccessStatus() {
 }
 export function EntryPage() {
  const session = useProfile(); const router = useRouter(); const pathname=usePathname();
- useEffect(() => { if (pathname==='/' && session.account && session.profile && !session.loading) router.replace(session.profile.onboarding_complete ? '/dashboard' : '/onboarding'); }, [session.account, session.profile, session.loading, pathname, router]);
+ useEffect(() => { if (pathname==='/' && session.account && session.profile && !session.loading) router.replace(session.profile.onboarding_complete ? startPage() : '/onboarding'); }, [session.account, session.profile, session.loading, pathname, router]);
  if (session.account && !session.loadError) return null;
  return <AccessFrame entry><AccessStatus/>{session.loading ? <p role="status">Checking account access…</p> : session.account ? <><p role="status">{session.loadError}</p><button className="btn ghost" onClick={session.reload}>Retry profile</button><button className="btn ghost" onClick={session.signOut}>Sign out</button></> : <div className="access-actions"><Link href="/register" className="btn pri">Create account</Link><Link href="/login" className="btn ghost">Sign in</Link></div>}</AccessFrame>;
 }
@@ -73,7 +74,7 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
   if (process.env.NEXT_PUBLIC_ELO_PRODUCTION !== '1' && mode === 'local_test' && intent === 'login') profileApi<{ id: string; name: string; email: string }[]>('/auth/local-accounts').then(list => { if (active) setAccounts(list); }).catch(e => { if (active) setError(e.message); });
   return () => { active = false; cancelAccess(); };
  }, [mode, configError, intent, beginAccess, cancelAccess, revision, account, pathname, accessPath]);
- useEffect(() => { if (pathname===accessPath && account && profile && !loading) router.replace(profile.onboarding_complete ? '/dashboard' : '/onboarding'); }, [account, profile, loading, pathname, accessPath, router]);
+ useEffect(() => { if (pathname===accessPath && account && profile && !loading) router.replace(profile.onboarding_complete ? startPage() : '/onboarding'); }, [account, profile, loading, pathname, accessPath, router]);
  const finish = useCallback(async (provider?: Provider, credential?: string) => {
   if (locked.current) return; locked.current = true; setBusy(true); setError(''); setAccountExists(false);
   try {

@@ -107,3 +107,43 @@ def test_each_owner_keeps_only_the_newest_notifications(stack):
     assert kept == set(ids[3:])
     assert database.notifications.count_documents({'owner': OTHER}) == 1
     assert len(page(client, query='?limit=100')['items']) == 100
+
+
+def preferences(client, actor=OWNER, **changes):
+    method = 'PUT' if changes else 'GET'
+    return client.request(method, f'{PREFIX}/preferences', headers={'Authorization': f'Bearer {actor}'},
+                          json=changes or None)
+
+
+def test_preferences_start_on_and_save_per_owner(stack):
+    client, database = stack
+    every = {'week_ready': True, 'missed_sessions': True, 'pip_replies': True, 'direct_messages': True,
+             'message_previews': True, 'coffee_chats': True}
+    assert preferences(client).json() == every
+    saved = preferences(client, missed_sessions=False, message_previews=False)
+    assert saved.status_code == 200 and saved.json() == {**every, 'missed_sessions': False, 'message_previews': False}
+    assert preferences(client, OTHER).json() == every
+    for body in ({}, {'week_ready': None}, {'week_ready': 'no'}, {'unknown': True}):
+        response = client.put(f'{PREFIX}/preferences', headers={'Authorization': f'Bearer {OWNER}'}, json=body)
+        assert response.status_code == 422, body
+
+
+def test_muted_kinds_are_not_stored_and_hidden_previews_drop_the_text(stack):
+    client, database = stack
+    preferences(client, missed_sessions=False, coffee_chats=False, message_previews=False)
+    assert emit(client, 'backlog', kind='missed_sessions').status_code == 204
+    assert emit(client, 'chat', kind='chat_accepted', section='network').status_code == 204
+    assert emit(client, 'backlog', account_id=OTHER, kind='missed_sessions').status_code == 201
+    message = emit(client, 'message', kind='direct_message', section='network', body='Private words')
+    assert message.status_code == 201 and message.json()['body'] == 'Open the conversation to read it.'
+    assert emit(client, 'week', kind='week_ready').status_code == 201
+    assert emit(client, 'untyped').status_code == 201
+    assert database.notifications.count_documents({'owner': OWNER}) == 3
+    assert emit(client, 'kind', kind='unknown').status_code == 422
+
+
+def test_account_deletion_erases_preferences(stack):
+    client, database = stack
+    preferences(client, week_ready=False)
+    assert client.delete(f'{INTERNAL}/account', headers={'Authorization': f'Bearer {OWNER}'}).status_code == 204
+    assert database.notification_preferences.count_documents({'_id': OWNER}) == 0

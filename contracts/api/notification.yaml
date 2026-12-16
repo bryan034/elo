@@ -285,6 +285,180 @@
         ]
       }
     },
+    "/api/v1/notifications/preferences": {
+      "get": {
+        "summary": "Read Preferences",
+        "operationId": "read_preferences_api_v1_notifications_preferences_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferences"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Save Preferences",
+        "operationId": "save_preferences_api_v1_notifications_preferences_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationPreferencesWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferences"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/notifications/read-all": {
       "post": {
         "summary": "Read All",
@@ -662,6 +836,77 @@
           "unread_count"
         ],
         "title": "NotificationPage"
+      },
+      "NotificationPreferences": {
+        "properties": {
+          "week_ready": {
+            "type": "boolean",
+            "title": "Week Ready"
+          },
+          "missed_sessions": {
+            "type": "boolean",
+            "title": "Missed Sessions"
+          },
+          "pip_replies": {
+            "type": "boolean",
+            "title": "Pip Replies"
+          },
+          "direct_messages": {
+            "type": "boolean",
+            "title": "Direct Messages"
+          },
+          "message_previews": {
+            "type": "boolean",
+            "title": "Message Previews"
+          },
+          "coffee_chats": {
+            "type": "boolean",
+            "title": "Coffee Chats"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "week_ready",
+          "missed_sessions",
+          "pip_replies",
+          "direct_messages",
+          "message_previews",
+          "coffee_chats"
+        ],
+        "title": "NotificationPreferences"
+      },
+      "NotificationPreferencesWrite": {
+        "properties": {
+          "week_ready": {
+            "type": "boolean",
+            "title": "Week Ready"
+          },
+          "missed_sessions": {
+            "type": "boolean",
+            "title": "Missed Sessions"
+          },
+          "pip_replies": {
+            "type": "boolean",
+            "title": "Pip Replies"
+          },
+          "direct_messages": {
+            "type": "boolean",
+            "title": "Direct Messages"
+          },
+          "message_previews": {
+            "type": "boolean",
+            "title": "Message Previews"
+          },
+          "coffee_chats": {
+            "type": "boolean",
+            "title": "Coffee Chats"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "minProperties": 1,
+        "title": "NotificationPreferencesWrite"
       },
       "UnreadCount": {
         "properties": {

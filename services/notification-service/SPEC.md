@@ -44,6 +44,7 @@ Authentication uses only the `X-Notification-Token` header, compared in constant
 | Header missing or different | 401 `internal_token` |
 | New `(account_id, dedupe_key)` | 201 with the stored notification |
 | Existing `(account_id, dedupe_key)` | 200 with the stored notification, unchanged |
+| The owner turned that `kind` off | 204 with no body; nothing is stored |
 | Invalid or unknown fields | 422 `validation` |
 
 Request body, with unknown fields rejected:
@@ -56,7 +57,8 @@ Request body, with unknown fields rejected:
   "body": "Your next week of study is planned.",
   "action_label": "Open roadmap",
   "link": "/roadmap",
-  "dedupe_key": "roadmap:week-ready:<roadmap id>:2"
+  "dedupe_key": "roadmap:week-ready:<roadmap id>:2",
+  "kind": "week_ready"
 }
 ```
 
@@ -67,18 +69,35 @@ emit once per event rather than on every page load.
 
 Notification does not check that `account_id` exists. Emitters send only an account they already authenticated.
 
+## Preferences
+
+`GET /api/v1/notifications/preferences` returns six on/off choices for the session's account, all on until changed.
+`PUT` saves any non-empty subset; unknown fields, `null` and non-booleans return 422. Preferences live in
+`notification_preferences`, one document per account, and are erased with the account.
+
+The optional `kind` on the create route ties a notification to a preference. A notification without `kind` is always
+stored.
+
+| `kind` | Preference |
+|---|---|
+| `week_ready` | `week_ready` |
+| `missed_sessions` | `missed_sessions` |
+| `pip_reply` | `pip_replies` |
+| `chat_requested`, `chat_accepted` | `coffee_chats` |
+| `direct_message` | `direct_messages`; with `message_previews` off the body becomes "Open the conversation to read it." |
+
 ## Emitters
 
-| Service | Event | Recipient | Section | Link | Dedupe key |
-|---|---|---|---|---|---|
-| Roadmap | First or next week planned in the background (not a revision) | Owner | `roadmap` | `/roadmap?view=week&date=<first date>` | `roadmap:week-ready:<outline id>:<week start>` |
-| Roadmap | Adviser chat reply saved by the background worker | Owner | `pip_chats` | `/roadmap?chat=1` | `roadmap:adviser-reply:<reply message id>` |
-| Roadmap | Workspace read finds missed sessions; once a week at 1, 5, 10 and 20 | Owner | `roadmap` | `/roadmap?view=backlog` | `roadmap:backlog:<outline id>:<week start>:<step>` |
-| Socials | Coffee chat requested | Expert | `network` | `/chats-socials?tab=expert` | `socials:booking-requested:<booking id>` |
-| Socials | Coffee chat accepted | Requesting member | `network` | `/chats-socials?tab=coffee#booking-<booking id>` | `socials:booking-accepted:<booking id>` |
-| Socials | New direct message | The other participant | `network` | `/chats-socials?tab=messages&thread=<connection id>` | `socials:message:<message id>` |
+| Service | Event | Recipient | Kind | Section | Link | Dedupe key |
+|---|---|---|---|---|---|---|
+| Roadmap | First or next week planned in the background (not a revision) | Owner | `week_ready` | `roadmap` | `/roadmap?view=week&date=<first date>` | `roadmap:week-ready:<outline id>:<week start>` |
+| Roadmap | Adviser chat reply saved by the background worker | Owner | `pip_reply` | `pip_chats` | `/roadmap?chat=1` | `roadmap:adviser-reply:<reply message id>` |
+| Roadmap | Workspace read finds missed sessions; once a week at 1, 5, 10 and 20 | Owner | `missed_sessions` | `roadmap` | `/roadmap?view=backlog` | `roadmap:backlog:<outline id>:<week start>:<step>` |
+| Socials | Coffee chat requested | Expert | `chat_requested` | `network` | `/chats-socials?tab=expert` | `socials:booking-requested:<booking id>` |
+| Socials | Coffee chat accepted | Requesting member | `chat_accepted` | `network` | `/chats-socials?tab=coffee#booking-<booking id>` | `socials:booking-accepted:<booking id>` |
+| Socials | New direct message | The other participant | `direct_message` | `network` | `/chats-socials?tab=messages&thread=<connection id>` | `socials:message:<message id>` |
 
-Emitters send after the change is saved, with a 2-second timeout and no retries or redirects. A blank token sends
+Emitters send after the change is saved, with a 2-second timeout and no retries or redirects. A 204 for a muted kind counts as sent. A blank token sends
 nothing, and a failure is logged without personal data. Previews of replies and messages are cut to 140 characters.
 Career sends nothing: Pip helper replies are produced inside the user's own request.
 

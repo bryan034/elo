@@ -55,3 +55,4 @@ def stack(notification_database):
             yield client, notification_database
     finally:
         notification_database.notifications.delete_many({})
+        notification_database.notification_preferences.delete_many({})

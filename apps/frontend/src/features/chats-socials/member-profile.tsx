@@ -13,6 +13,7 @@ import { ProfilePhoto } from './profile-photo';
 import '@/styles/chats-socials.css';
 import '@/styles/network-directory.css';
 import '@/styles/member-profile.css';
+import { rememberAccountPhoto } from '@/features/profile/account-photo';
 
 export function MemberCard({ member }: { member: Member }) {
  return <article className="network-card">
@@ -102,7 +103,9 @@ export function useMemberProfileEdit(token: string | undefined, identity?: Membe
     if (!profileDirty || !profile) return true;
    }
    if (!profile) return true;
-   setSaved(await saveMemberProfile(owner, profile, profile.discoverable && adult));
+   const next = await saveMemberProfile(owner, profile, profile.discoverable && adult);
+   setSaved(next);
+   rememberAccountPhoto(owner, next.photo);
    setDraft(null);
    setAdultDraft(null);
    setStale(false);
@@ -124,6 +127,7 @@ export function useMemberProfileEdit(token: string | undefined, identity?: Membe
   try {
    const next = await saveMemberProfile(owner, { ...base, photo: null }, base.discoverable);
    setSaved(next);
+   rememberAccountPhoto(owner, null);
    setDraft(current => current && { ...current, photo: null, version: next.version });
    setStale(false);
    return true;

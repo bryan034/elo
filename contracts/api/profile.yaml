@@ -1293,6 +1293,110 @@
         ]
       }
     },
+    "/api/v1/profile/auth/sessions": {
+      "get": {
+        "tags": [
+          "P09–P16 account access"
+        ],
+        "summary": "Signed In Sessions",
+        "operationId": "signed_in_sessions_api_v1_profile_auth_sessions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SignedInSession"
+                  },
+                  "type": "array",
+                  "title": "Response Signed In Sessions Api V1 Profile Auth Sessions Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/profile/auth/sessions/sign-out-others": {
+      "post": {
+        "tags": [
+          "P09–P16 account access"
+        ],
+        "summary": "Sign Out Others",
+        "operationId": "sign_out_others_api_v1_profile_auth_sessions_sign_out_others_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/profile/auth/sessions/{session_id}": {
+      "delete": {
+        "tags": [
+          "P09–P16 account access"
+        ],
+        "summary": "Sign Out Session",
+        "operationId": "sign_out_session_api_v1_profile_auth_sessions__session_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{24}$",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/profile/account": {
       "delete": {
         "tags": [
@@ -5117,6 +5221,48 @@
           "university"
         ],
         "title": "SchoolCategory"
+      },
+      "SignedInSession": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "device": {
+            "type": "string",
+            "title": "Device"
+          },
+          "signed_in_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signed In At"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "current": {
+            "type": "boolean",
+            "title": "Current"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "device",
+          "signed_in_at",
+          "expires_at",
+          "current"
+        ],
+        "title": "SignedInSession"
       },
       "SignupConsent": {
         "properties": {

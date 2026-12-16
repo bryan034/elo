@@ -15,6 +15,9 @@ import { useBarTitle } from './use-bar-title';
 import { NotificationsPanel } from '@/features/notifications/notifications-panel';
 import { UnreadAnnouncer } from '@/features/notifications/unread-announcer';
 import { useUnreadCount } from '@/features/notifications/use-unread-count';
+import { AccountAvatar, useAccountPhoto } from '@/features/profile/account-photo';
+import { PlanChip } from '@/features/settings/plan-chip';
+import { settingsSections } from '@/features/settings/sections';
 type NavItem = { href: string; label: string; tab?: string; icon: string };
 const nav: NavItem[] = [
  { href: '/dashboard', label: 'Home', icon: 'home' },
@@ -32,6 +35,14 @@ const tabs = nav.slice(0, 4);
 const overflow = [...nav.slice(tabs.length), ...more];
 const inMore = [...overflow.map(item => item.href), '/settings', '/profile'];
 const matches = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
+const inSettings = (pathname: string) => featureFlags.settings && matches(pathname, '/settings');
+
+function SettingsNav({ pathname }: { pathname: string }) {
+ return settingsSections.map(({ href, label, icon }) => {
+  const active = pathname === href;
+  return <WorkspaceLink key={href} href={href} className={active ? 'on' : ''} aria-current={active ? 'page' : undefined}><Icon name={icon}/>{label}</WorkspaceLink>;
+ });
+}
 const section = (pathname: string) => sections.find(item => matches(pathname, item.href));
 
 function NavLinks({ items, pathname, activity, compact }: {
@@ -147,9 +158,11 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
  const year = profile?.current_study_year && profile.school_category ? studyYearLabel(profile.school_category, profile.current_study_year) : null;
  const detail = loading ? 'Loading your background…' : configError || loadError ? 'Profile unavailable' : mode === 'google' && !token ? 'Sign in to get started' : [year || status, profile?.education.institution?.name].filter(Boolean).join(' · ') || 'Add your background';
  const profileLabel = account?.name ? `Open profile for ${account.name}` : 'Open your profile';
+ const photo = useAccountPhoto(locked || gated ? null : token);
+ const settingsMode = inSettings(pathname);
  const settingsLink = featureFlags.settings && <nav className="nav nav-settings" aria-label="Settings"><WorkspaceLink href="/settings" className={isActive('/settings') ? 'on' : ''} aria-current={isActive('/settings') ? 'page' : undefined}><Icon name="settings"/>Settings</WorkspaceLink></nav>;
  const profileRow = <><WorkspaceLink href="/profile" className="me" aria-current={isActive('/profile') ? 'page' : undefined} aria-label={profileLabel}>
-   <div className="avatar" aria-hidden="true"><Icon name="user"/></div>
+   <AccountAvatar name={account?.name} photo={photo}/>
    <div><strong>{account?.name || 'Your workspace'}</strong><div className="small">{detail}</div></div>
   </WorkspaceLink>
   <button type="button" className="btn ghost sm" onClick={signOut}>Sign out</button></>;
@@ -162,18 +175,25 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
    {notifications && <button type="button" className="workspace-topbar-bell" aria-label={bellLabel} aria-haspopup="dialog" aria-expanded={notifOpen} onClick={toggleNotifications}>
     <Icon name="bell"/>{unread > 0 && <span className="notif-dot" aria-hidden="true"/>}
    </button>}
-   <WorkspaceLink href="/profile" className="workspace-topbar-me" aria-current={isActive('/profile') ? 'page' : undefined} aria-label={profileLabel}><span className="avatar" aria-hidden="true"><Icon name="user"/></span></WorkspaceLink>
+   <WorkspaceLink href="/profile" className="workspace-topbar-me" aria-current={isActive('/profile') ? 'page' : undefined} aria-label={profileLabel}><AccountAvatar name={account?.name} photo={photo}/></WorkspaceLink>
   </div>
   <aside hidden={locked} inert={locked} className="side" aria-label="Workspace">
    <WorkspaceLink href={home} className="brand" aria-label={`elo: back to ${pageTitle(home)}`} onClick={goHome}><BrandLogo/></WorkspaceLink>
-   <nav className="nav" aria-label="Main navigation"><NavLinks pathname={pathname} items={nav} activity={goalActivity}/></nav>
-   <nav className="nav nav-more" aria-label="More"><NavLinks pathname={pathname} items={more}/><PipChats/></nav>
-   <div className="side-bottom"><div className="side-foot">
-    {notifications && <div className="nav nav-notifications"><button type="button" className="notif-toggle" aria-label={bellLabel} aria-haspopup="dialog" aria-expanded={notifOpen} onClick={toggleNotifications}>
-    <Icon name="bell"/>Notifications{unread > 0 && <span className="notif-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
-   </button></div>}
-    {settingsLink}</div>
-    {profileRow}</div>
+   {settingsMode ? <>
+    <WorkspaceLink href="/dashboard" className="settings-back"><Icon name="chevronLeft"/>Back to app</WorkspaceLink>
+    <p className="settings-side-title">Settings</p>
+    <nav className="nav" aria-label="Settings sections"><SettingsNav pathname={pathname}/></nav>
+    <div className="side-bottom"><PlanChip/>{profileRow}</div>
+   </> : <>
+    <nav className="nav" aria-label="Main navigation"><NavLinks pathname={pathname} items={nav} activity={goalActivity}/></nav>
+    <nav className="nav nav-more" aria-label="More"><NavLinks pathname={pathname} items={more}/><PipChats/></nav>
+    <div className="side-bottom"><div className="side-foot">
+     {notifications && <div className="nav nav-notifications"><button type="button" className="notif-toggle" aria-label={bellLabel} aria-haspopup="dialog" aria-expanded={notifOpen} onClick={toggleNotifications}>
+     <Icon name="bell"/>Notifications{unread > 0 && <span className="notif-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
+    </button></div>}
+     {settingsLink}</div>
+     {profileRow}</div>
+   </>}
    {!locked && <SideResizer width={sideWidth} onPreview={setSideWidth} onCommit={commitSideWidth}/>}
   </aside>
   <main id="main-content" tabIndex={-1}>{process.env.NEXT_PUBLIC_ELO_PRODUCTION !== '1' && <DevTools/>}{children}</main>
