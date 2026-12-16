@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import '@/styles/banner.css';
 
 export function useBanner(duration = 2000): [ReactNode, (message: string) => void] {
  const [message, setMessage] = useState(''), [shown, setShown] = useState(false);

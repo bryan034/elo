@@ -60,6 +60,7 @@
 .member-row-body .member-position .small, .member-row-body .small { font-size: 13px; }
 .member-row-body > .btn { justify-self: start; border-radius: 99px; }
 .member-rows .member-row .network-person h3 { font-size: 17px; }
+.member-rows .member-row-body .network-person > .network-avatar { width: 64px; height: 64px; font-size: 22px; }
 .member-editor.member-cards { display: grid; gap: 16px; }
 .member-block { display: grid; gap: 18px; padding: 28px 30px; background: var(--white); border: 1px solid var(--line); border-radius: 24px; }
 .member-block h2 { font-size: 24px; font-weight: 500; letter-spacing: -.03em; margin: 0; }
