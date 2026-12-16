@@ -29,7 +29,7 @@ export function homeSessions(planner: Planner | null, premium = false): HomeSess
 const order = (a: HomeSession, b: HomeSession) => (a.date + (a.startTime ?? '')).localeCompare(b.date + (b.startTime ?? ''));
 
 export function todayPlan(sessions: HomeSession[], today: string) {
- const items = sessions.filter(item => item.date === today).sort(order);
+ const items = sessions.filter(item => item.date === today).sort((a, b) => Number(a.done) - Number(b.done) || order(a, b));
  const next = sessions.filter(item => !item.done && item.date > today).sort(order)[0] ?? null;
  return { items, done: items.filter(item => item.done).length, minutes: items.reduce((sum, item) => sum + item.minutes, 0), doneMinutes: items.filter(item => item.done).reduce((sum, item) => sum + item.minutes, 0), next };
 }

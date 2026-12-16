@@ -117,12 +117,12 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   </div>
   <aside hidden={locked} inert={locked} className="side" aria-label="Workspace">
    <WorkspaceLink href={home} className="brand" aria-label={`elo: back to ${pageTitle(home)}`} onClick={goHome}><BrandLogo/></WorkspaceLink>
+   {notifications && <div className="nav nav-notifications"><button type="button" className="notif-toggle" aria-label={bellLabel} aria-haspopup="dialog" aria-expanded={notifOpen} onClick={toggleNotifications}>
+    <Icon name="bell"/>Notifications{unread > 0 && <span className="notif-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
+   </button></div>}
    <nav className="nav" aria-label="Main navigation"><NavLinks pathname={pathname} items={nav} activity={goalActivity}/></nav>
    <nav className="nav nav-more" aria-label="More"><NavLinks pathname={pathname} items={more}/><PipChats/></nav>
    <div className="side-bottom"><div className="side-foot">
-    {notifications && <div className="nav nav-notifications"><button type="button" className="notif-toggle" aria-label={bellLabel} aria-haspopup="dialog" aria-expanded={notifOpen} onClick={toggleNotifications}>
-     <Icon name="bell"/>Notifications{unread > 0 && <span className="notif-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
-    </button></div>}
     {settingsLink}</div>
     {profileRow}</div>
   </aside>

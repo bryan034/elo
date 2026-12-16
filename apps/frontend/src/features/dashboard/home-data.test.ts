@@ -17,10 +17,10 @@ describe('dates', () => {
 });
 
 describe('today and this week', () => {
- it('lists today’s sessions in time order with what is done, and the next session after today', () => {
+ it('lists today’s sessions in time order with done ones last, and the next session after today', () => {
   const all = [session('late', '2026-11-11', false, { startTime: '20:00' }), session('early', '2026-11-11', true, { startTime: '08:00', minutes: 45 }), session('old', '2026-11-10', false, { missed: true }), session('tomorrow', '2026-11-12')];
   const day = todayPlan(all, '2026-11-11');
-  expect(day.items.map(item => item.id)).toEqual(['early', 'late']);
+  expect(day.items.map(item => item.id)).toEqual(['late', 'early']);
   expect(day).toMatchObject({ done: 1, minutes: 75, doneMinutes: 45 });
   expect(day.next?.id).toBe('tomorrow');
   expect(todayPlan([], '2026-11-11')).toMatchObject({ items: [], done: 0, next: null });
