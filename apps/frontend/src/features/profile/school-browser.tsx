@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { profileApi } from '@/lib/api/profile';
 import type { Institution, SchoolCategory, SchoolResults } from './types';
 
@@ -23,6 +23,8 @@ export function SchoolBrowser({ category, onSelect, initialCountry = '', onCount
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(0);
   const [retry, setRetry] = useState(0);
+  const [open, setOpen] = useState(false);
+  const listId = useId();
   useEffect(() => {
     if (category !== 'university') return;
     const controller = new AbortController();
@@ -57,26 +59,32 @@ export function SchoolBrowser({ category, onSelect, initialCountry = '', onCount
     if (!groups.has(code)) groups.set(code, { name: school.country, schools: [] });
     groups.get(code)!.schools.push(school);
   }
-  return <div className="school-browser">
-    <label>Search schools<input type="search" value={query} maxLength={150} placeholder="Start with your school’s name"
-      onChange={e => { setQuery(e.target.value); setPage(0); }} /></label>
+  return <div className="school-browser" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false); }}>
     {category === 'university' && <label>Country<select value={country}
       onChange={e => { setCountry(e.target.value); onCountryChange?.(e.target.value); setPage(0); }}><option value="">All countries</option>
       {countries.map(c => <option key={c.code} value={c.code}>{c.name}</option>)}</select></label>}
-    {(error || countryError) && <p role="alert">{error || countryError} <button type="button" onClick={() => setRetry(n => n + 1)}>Retry directory</button></p>}
-    {results && <>
-      <p aria-live="polite">{results.total.toLocaleString()} {results.total === 1 ? 'matching school' : 'matching schools'}</p>
-      <div className="school-results" aria-label="School suggestions">
-        {[...groups.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([code, group]) => <section key={code} aria-label={group.name} className="school-country">
-          {category === 'university' && <h3>{group.name}</h3>}
-          <ul>{group.schools.map(s => <li key={s.id}>{onSelect ? <button type="button" onClick={() => onSelect(s)}>{s.name}</button> : s.name}</li>)}</ul>
-        </section>)}
-      </div>
-      {results.total === 0 && <p>No matching institution. Try all countries or enter an unlisted school.</p>}
-      {results.items.length < results.total && <div className="pagination"><button type="button" disabled={loading || !!error} onClick={() => setPage(n => n + 1)}>Show more schools</button>
-        <span className="muted">Showing {results.items.length} of {results.total.toLocaleString()}</span></div>}
-      <p className="muted">Snapshot {results.snapshot_date}. {results.coverage_note}</p>
-    </>}
-    {loading && <p role="status">Loading suggestions…</p>}
+    <div className="school-search">
+      <label>Search schools<input type="search" value={query} maxLength={150} placeholder="Start with your school’s name" aria-controls={open ? listId : undefined}
+        onFocus={() => setOpen(true)} onKeyDown={e => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}
+        onChange={e => { setQuery(e.target.value); setPage(0); setOpen(true); }} /></label>
+      {open && <div className="school-pop" id={listId} onMouseDown={e => e.preventDefault()}>
+        {(error || countryError) && <p role="alert">{error || countryError} <button type="button" onClick={() => setRetry(n => n + 1)}>Retry directory</button></p>}
+        {results && <>
+          <p className="school-pop-count" aria-live="polite">{results.total.toLocaleString()} {results.total === 1 ? 'matching school' : 'matching schools'}</p>
+          <div className="school-results" aria-label="School suggestions">
+            {[...groups.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([code, group]) => <section key={code} aria-label={group.name} className="school-country">
+              {category === 'university' && <h3>{group.name}</h3>}
+              <ul>{group.schools.map(s => <li key={s.id}>{onSelect ? <button type="button" onClick={() => onSelect(s)}>{s.name}</button> : s.name}</li>)}</ul>
+            </section>)}
+            {results.total === 0 && <p className="school-pop-empty">No matching institution. Try all countries or enter an unlisted school.</p>}
+            {results.items.length < results.total && <div className="pagination"><button type="button" disabled={loading || !!error} onClick={() => setPage(n => n + 1)}>Show more schools</button>
+              <span className="muted">Showing {results.items.length} of {results.total.toLocaleString()}</span></div>}
+          </div>
+        </>}
+        {loading && <p role="status" className="school-pop-empty">Loading suggestions…</p>}
+      </div>}
+    </div>
+    {!open && (error || countryError) && <p role="alert">{error || countryError} <button type="button" onClick={() => setRetry(n => n + 1)}>Retry directory</button></p>}
+    {results && <p className="muted">Snapshot {results.snapshot_date}. {results.coverage_note}</p>}
   </div>;
 }

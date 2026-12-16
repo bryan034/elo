@@ -581,3 +581,13 @@ div.chat-markdown hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 @media(max-width:600px){.buy-week-dialog{inset:auto 0 0;width:100%;max-width:none;max-height:90dvh;margin:0;padding:64px 20px calc(16px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0}.buy-week-dialog h2{font-size:28px}.buy-week-stepper button{width:44px;height:44px}}
 @container workspace (max-width:720px){.profile-hero{grid-template-columns:1fr}.profile-hero-identity{padding:22px}.profile-plan{padding:22px}.profile-usage{grid-template-columns:1fr}.profile-usage-cell+.profile-usage-cell{border-left:0;border-top:1px solid var(--line)}.profile-detail{padding:22px}.profile-tiles{grid-template-columns:1fr}.profile-tile{min-height:120px}}
 @container workspace (max-width:600px){.profile-detail+.profile-detail{border-left:0;border-top:1px solid var(--line)}}
+.school-search{position:relative}
+.school-pop{position:absolute;left:0;right:0;top:calc(100% - 16px);z-index:20;background:var(--white);border:1px solid var(--line);border-radius:12px;box-shadow:0 16px 40px rgb(17 24 39 / .16);padding:6px;overflow:hidden}
+.school-pop .school-results{max-height:300px;padding:0}
+.school-pop .school-pop-count{font-size:11px;color:var(--slate);margin:6px 10px 4px}
+.school-pop .school-pop-empty{font-size:13px;color:var(--slate);padding:10px;margin:0}
+.school-pop .school-country h3{background:var(--white);border-bottom:0;padding:8px 10px 4px;font-size:11px;font-weight:600;color:var(--slate);letter-spacing:.02em}
+.school-browser .school-pop .school-country li{border-bottom:0}
+.school-browser .school-pop .school-country li button{min-height:40px;padding:0 10px;border-radius:8px;font-size:14px;font-weight:500;color:var(--ink);display:flex;align-items:center}
+.school-browser .school-pop .school-country li button:hover,.school-browser .school-pop .school-country li button:focus-visible{background:var(--cloud);color:var(--ink)}
+.school-pop .pagination{padding:6px 4px 2px;margin:0}
