@@ -1,0 +1,3 @@
+.ws-banner{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top,0px));transform:translateX(-50%) translateY(-16px);opacity:0;visibility:hidden;display:flex;align-items:center;gap:10px;background:var(--fill);color:var(--on-fill);padding:10px 20px 10px 12px;border-radius:999px;font-size:14px;font-weight:500;transition:opacity .25s,transform .25s,visibility .25s;pointer-events:none;z-index:90;max-width:calc(100vw - 32px)}
+.ws-banner.show{opacity:1;visibility:visible;transform:translateX(-50%) translateY(0)}
+.ws-banner-icon{width:22px;height:22px;flex:none}.ws-banner-icon circle{fill:var(--mint)}.ws-banner-icon path{fill:none;stroke:var(--fill);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}

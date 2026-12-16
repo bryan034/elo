@@ -3,6 +3,9 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useBanner } from '@/components/ui/banner';
 import { ExpertTile } from '@/features/chats-socials/expert-entry';
+import { Avatar } from '@/features/chats-socials/network-art';
+import { loadMemberProfile } from '@/lib/api/socials';
+import { useSection } from '@/lib/api/workspace-summary';
 import { Icon } from '@/components/ui/icon';
 import { openPremium } from '@/lib/api/premium';
 import { useProfile } from './profile-provider';
@@ -22,9 +25,10 @@ export function ProfileDashboard({ openBuyWeek = false, checkoutReturn = false }
   const { account, profile, token, developmentToolsEnabled } = useProfile();
   const [editing, setEditing] = useState(false);
   const [banner, showBanner] = useBanner();
+  const photo = useSection(loadMemberProfile, token);
   function edit() { setEditing(true); }
   if (!profile) return null;
-  if (editing) return <>{banner}<ProfileForm onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); showBanner('Changes saved'); }} /></>;
+  if (editing) return <>{banner}<ProfileForm onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); photo.retry(); showBanner('Changes saved'); }} /></>;
   const premium = account?.account_type === 'premium';
   const student = profile.occupational_status === 'student';
   const employed = profile.occupational_status === 'employed';
@@ -48,7 +52,10 @@ export function ProfileDashboard({ openBuyWeek = false, checkoutReturn = false }
     <div className="profile-hero">
       <div className="profile-hero-identity">
         <div className="profile-hero-top"><h1 className="k">My profile</h1><div className="profile-hero-actions"><button type="button" className="btn ghost sm" onClick={edit}>Edit profile</button></div></div>
-        <h2 className="profile-hero-name"><NameLines name={account?.name || 'Your profile'} /></h2>
+        <div className="profile-hero-person">
+          <Avatar name={account?.name || ''} photo={photo.state.status === 'ready' ? photo.state.data.photo : null} />
+          <h2 className="profile-hero-name"><NameLines name={account?.name || 'Your profile'} /></h2>
+        </div>
         <div className="profile-hero-meta"><span className="profile-occupation-pill">{occupation}</span>{account?.email && <span>{account.email}</span>}</div>
       </div>
       <aside className="profile-plan" aria-labelledby="profile-plan-title">

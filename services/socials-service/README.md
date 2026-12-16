@@ -71,6 +71,10 @@ See the [pilot specification](SPEC.md) for operator payloads and booking rules
 and the [OpenAPI contract](../../contracts/api/socials.yaml) for schemas.
 In-person meetings and CV sharing are planned.
 
+## Development view-as
+
+Only when `APP_ENV=development`, `GET`/`PUT /api/v1/socials/dev/role` read and set a `member`, `expert` or `reviewer` view for the caller: `expert` adds one sample verified listing, `reviewer` grants the review queue. Excluded from OpenAPI and absent otherwise.
+
 ## Account deletion
 
 Private `DELETE /internal/v1/socials/account` erases the owner's member profile and photo, listing, application,
