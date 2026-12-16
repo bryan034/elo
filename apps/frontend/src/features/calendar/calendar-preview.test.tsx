@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { CalendarPreview, focusTop, sessionsIcs } from './calendar-preview';
 import { tileFit } from '@/features/roadmap/calendar-views';
@@ -219,4 +219,47 @@ test('Week tiles keep whole title lines and show the category only when it fits'
  expect(tileFit(18)).toEqual({ lines: 1, tag: false });
  expect(tileFit(46)).toEqual({ lines: 2, tag: false });
  expect(tileFit(75)).toEqual({ lines: 3, tag: true });
+});
+
+const removeUrl = '/api/v1/roadmaps/planner/tasks/remove';
+const selectTile = async () => {
+ const tile = await screen.findByTitle('19:30–20:15 Practise SQL joins');
+ fireEvent.click(tile);
+ return tile;
+};
+
+test('Cmd+Backspace on a selected week session confirms, then deletes the task', async () => {
+ const respond = withPlan([session('one', 'Practise SQL joins', '19:30', { task_id: 'task-one' })]);
+ const fetch = vi.fn(async (url: string, _init?: RequestInit) => new Response(JSON.stringify(url.endsWith('/tasks/remove') ? { ...respond('/roadmaps/workspace'), version: 1 } : respond(url))));
+ vi.stubGlobal('fetch', fetch);
+ render(<ProfileProvider><CalendarPreview /></ProfileProvider>);
+ const tile = await selectTile();
+ expect(tile).toHaveClass('is-open');
+ fireEvent.keyDown(document.body, { key: 'Backspace' });
+ expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+ fireEvent.keyDown(document.body, { key: 'Backspace', metaKey: true });
+ const confirm = screen.getByRole('alertdialog', { name: 'Delete this task?' });
+ expect(confirm).toHaveTextContent('Practise SQL joins');
+ expect(fetch.mock.calls.some(call => String(call[0]).endsWith(removeUrl))).toBe(false);
+ fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }));
+ await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+ const call = fetch.mock.calls.find(item => String(item[0]).endsWith(removeUrl))!;
+ expect(JSON.parse((call[1] as RequestInit).body as string)).toMatchObject({ task_id: 'task-one', expected_version: 0 });
+});
+
+test('Cmd+Backspace is ignored while typing, with nothing selected and in the Month view', async () => {
+ const respond = withPlan([session('one', 'Practise SQL joins', '19:30', { task_id: 'task-one' })]);
+ renderWith(respond);
+ const tile = await screen.findByTitle('19:30–20:15 Practise SQL joins');
+ fireEvent.keyDown(document.body, { key: 'Backspace', metaKey: true });
+ expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+ fireEvent.click(tile);
+ const field = document.createElement('input');
+ document.body.append(field);
+ fireEvent.keyDown(field, { key: 'Backspace', ctrlKey: true });
+ field.remove();
+ expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button', { name: 'Month' }));
+ fireEvent.keyDown(document.body, { key: 'Delete', metaKey: true });
+ expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
 });

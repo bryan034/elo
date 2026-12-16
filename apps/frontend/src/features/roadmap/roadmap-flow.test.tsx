@@ -1436,6 +1436,16 @@ it('opens the delete confirmation with Cmd or Ctrl plus Backspace, but not while
  expect(calls('/planner/tasks/remove')).toHaveLength(0);
 });
 
+it('asks to delete a focused week tile with Cmd or Ctrl plus Backspace', async () => {
+ const week = await weekOf(toDoPlan());
+ const tile = within(week).getByRole('button', { name: /^Write one tested Python endpoint\./ });
+ fireEvent.keyDown(tile, { key: 'Backspace' });
+ expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+ fireEvent.keyDown(tile, { key: 'Backspace', metaKey: true });
+ expect(screen.getByRole('alertdialog', { name: 'Delete this task?' })).toHaveTextContent('Write one tested Python endpoint.');
+ expect(calls('/planner/tasks/remove')).toHaveLength(0);
+});
+
 it('shows a failed deletion in the confirmation and keeps the task open', async () => {
  serve(withActive(), { '/planner/tasks/remove': () => Promise.reject(new Error('Unavailable')) });
  render(<RoadmapPlanner />);

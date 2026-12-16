@@ -20,7 +20,7 @@ function taskSnapshot(workspace: Workspace | null, sessions: Session[], today: s
  return { workspace, plan, sessions, today: workspace.planner.active_review?.remaining.resolved.today ?? today };
 }
 
-function canWrite({ planner, operation }: Workspace) {
+export function canWrite({ planner, operation }: Workspace) {
  return !!planner.active && operation?.status !== 'pending' && operation?.status !== 'running' && !operation?.retry_after;
 }
 

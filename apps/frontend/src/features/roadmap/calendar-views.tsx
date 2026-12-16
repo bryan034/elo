@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import { PipPlanLock } from '@/components/ui/pip-plan-lock';
 import { Backlog } from './backlog';
 import { DayCheckpoints, checkpointsOn } from './day-checkpoints';
@@ -7,6 +7,7 @@ import { Star, TaskList, Tick, type TaskEditor, type ViewContext } from './day-l
 import { addDays, addMonths, dayOfMonth, fullDate, monthKey, monthName, monthTitle, monthWeeks, shortDate, weekColumns, weekDates, weekStart, weekdayName } from './roadmap-calendar';
 import { blackoutOn, blockedOutDay, clashWith, clockText, currentSession, earliestTaskStart, isDone, listOrder, lockLabel, minutesOf, monthLockGroups, onDay, orderedMilestones, shortLength, spacedSpanText, spanText, studyBlocks, taskBlocks, timeRange, toClock, toMinutes, weekRuns } from './roadmap-day';
 import { categoryLabels } from './task-copy';
+import { isDeleteShortcut, typing } from './task-modal';
 import { WeekBrief } from './week-brief';
 import { NextStudyDay } from './next-study-day';
 import { useScrollChain } from './scroll-chain';
@@ -345,6 +346,7 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
   (session, date, start) => { if ((date === session.date && toClock(start) === session.start_time) || !dropOpen(date) || dropClash(session, date, start)) return; void context.actions.saveSession(session.id, { date, start_time: toClock(start) }, false); });
  const tileEvents = (item: Session) => { const { click: _click, ...events } = tile(item); return events; };
  const movingSession = moving ? sessions.find(item => item.id === moving.id) : undefined;
+ const askDelete = (event: ReactKeyboardEvent<HTMLElement>, id: string) => { if (frozen || !isDeleteShortcut(event) || typing(event.target)) return; event.preventDefault(); editor.open(id, true); };
  const move = (to: string) => editor.leave(() => { editor.cancelNew(); go('week', to); });
  const hours = Array.from({ length: (range.end - range.start) / 60 - 1 }, (_, index) => range.start + (index + 1) * 60);
  const label = (item: Session) => { const state = tileState(item); return `${item.title}, ${item.start_time ? timeRange(item) : 'any time'}, ${shortLength(item.duration_minutes)}${state ? `, ${state}` : ''}`; };
@@ -374,11 +376,11 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
      <h3 className="rv-cal-head"><button type="button" className="rv-cal-day-link" aria-label={`Open ${fullDate(date)} in Today`} onClick={() => editor.leave(() => { editor.cancelNew(); go('day', date); })}>
       <span className="rv-cal-name">{weekdayName(date)} <b>{dayOfMonth(date)}</b></span><small>{blocked ? 'Blocked out' : dayMinutes ? shortLength(dayMinutes) : ' '}</small>
      </button></h3>
-     <div className="rv-cal-any">{list.filter(item => !item.start_time).map(item => <button key={item.id} type="button" className={`rv-cal-chip ${tileState(item)}${item.checkpoint_key ? ' cp' : ''}`} aria-haspopup="dialog" aria-label={label(item)} title={item.title} onClick={() => editor.open(item.id)}>{isDone(item) && <Tick size={11} />}{item.checkpoint_key && <Star size={11} />}{item.title}</button>)}</div>
+     <div className="rv-cal-any">{list.filter(item => !item.start_time).map(item => <button key={item.id} type="button" className={`rv-cal-chip ${tileState(item)}${item.checkpoint_key ? ' cp' : ''}`} aria-haspopup="dialog" aria-label={label(item)} title={item.title} onKeyDown={event => askDelete(event, item.id)} onClick={() => editor.open(item.id)}>{isDone(item) && <Tick size={11} />}{item.checkpoint_key && <Star size={11} />}{item.title}</button>)}</div>
      <div className={`rv-cal-body${open ? ' open' : ''}`} data-date={date} style={{ height }} {...handlers(date, open, earliestTaskStart(date, today, nowMinute))}>
       {!blocked && blackouts.map(([start, end], index) => <div key={index} className="rv-cal-blackout" role="img" aria-label={`Blocked out ${spanText(start, end)}`} style={{ top: top(start), height: top(end) - top(start) }} />)}
       {placeTimed(list).map(({ session: item, start, end, lane, lanes }) => { const short = end - start < 30;
-       return <button key={item.id} type="button" className={`rv-cal-ev ${tileState(item)}${item.checkpoint_key ? ' cp' : ''}${short ? ' short' : ''}${moving?.id === item.id ? ' lifted' : ''}`} aria-haspopup="dialog" aria-label={label(item)} title={item.title} {...tileEvents(item)} onClick={() => tile(item).click(() => editor.open(item.id))}
+       return <button key={item.id} type="button" className={`rv-cal-ev ${tileState(item)}${item.checkpoint_key ? ' cp' : ''}${short ? ' short' : ''}${moving?.id === item.id ? ' lifted' : ''}`} aria-haspopup="dialog" aria-label={label(item)} title={item.title} {...tileEvents(item)} onKeyDown={event => askDelete(event, item.id)} onClick={() => tile(item).click(() => editor.open(item.id))}
         style={{ top: top(start) + 1, height: Math.max((end - start) / 60 * HOUR - 3, 18), left: `calc(${lane / lanes * 100}% + 3px)`, width: `calc(${100 / lanes}% - 6px)` }}>
         <TileText session={item} height={Math.max((end - start) / 60 * HOUR - 3, 18)} />
        </button>; })}

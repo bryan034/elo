@@ -17,6 +17,7 @@ import { featureFlags } from '@/lib/feature-flags';
 import { onWorkspaceChanged } from '@/lib/workspace-events';
 import { PageSkeleton } from '@/components/ui/workspace-ui';
 import { busyByDay, busyLabel, type BusySpan } from './busy-times';
+import { useCalendarTaskDelete } from './calendar-task-delete';
 import { useCalendarTaskEditor } from './calendar-task-editor';
 import { useBusyTimes } from './use-busy-times';
 import '@/styles/roadmap-views.css';
@@ -227,6 +228,7 @@ export function CalendarPreview() {
  const lockedWeek = useMemo(() => weekLock(planner?.overview, premium), [planner?.overview, premium]);
  const sessions = useMemo(() => planner && plan && today ? planSessions(planner, plan, false, today, lockedWeek) : [], [planner, plan, today, lockedWeek]);
  const taskEditor = useCalendarTaskEditor({ token, workspace, sessions, today, nowMinute });
+ const taskDelete = useCalendarTaskDelete({ token, workspace, session: view === 'Week' ? sessions.find(item => item.id === openId) : undefined, onDeleted: () => setOpenId(null) });
  const target = planner?.runway.resolved.target_date ?? null;
  const zone = plan?.config.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
  const busyDays = useMemo(() => busyByDay(busyTimes, zone), [busyTimes, zone]);
@@ -330,5 +332,6 @@ export function CalendarPreview() {
    </aside>
   </div>
   {taskEditor.dialog}
+  {taskDelete.dialog}
  </section>;
 }
