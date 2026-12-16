@@ -768,3 +768,31 @@ test('relevant members can be saved and connected with independently of expert b
  await page.getByRole('link', { name: 'My connections' }).click();
  await expect(page.getByRole('button', { name: 'Withdraw request' })).toBeVisible();
 });
+
+test('removing the profile photo saves immediately, confirms with a toast and reports failures', async ({ page }) => {
+ await signIn(page, 'free');
+ await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
+  ...network, access: 'locked', experts: [], bookings: [], recommendation: null, expert_inbox: false, expert_application_status: 'none',
+ } }));
+ let profile = { ...ownProfile, photo: 'data:image/jpeg;base64,AA==' };
+ let fail = true;
+ const writes: unknown[] = [];
+ await page.route('**/api/v1/socials/profile', route => {
+  if (route.request().method() === 'PUT') {
+   const body = route.request().postDataJSON();
+   if (fail) return route.fulfill({ status: 503, json: { detail: 'Unavailable' } });
+   writes.push(body.photo);
+   profile = { ...profile, ...body, version: profile.version + 1 };
+  }
+  return route.fulfill({ json: profile });
+ });
+ await page.goto('/chats-socials/profile');
+ await page.getByRole('button', { name: 'Remove photo' }).click();
+ await expect(page.getByRole('alert').filter({ hasText: 'Could not remove your photo' })).toBeVisible();
+ await expect(page.getByRole('button', { name: 'Remove photo' })).toBeVisible();
+ fail = false;
+ await page.getByRole('button', { name: 'Remove photo' }).click();
+ await expect(page.getByRole('status').filter({ hasText: 'Photo removed' })).toBeVisible();
+ await expect(page.getByRole('button', { name: 'Add photo' })).toBeVisible();
+ expect(writes).toEqual([null]);
+});
