@@ -52,6 +52,7 @@ export async function careerApi<T>(path:string,token:string, options:RequestInit
  const response=await fetch(`/api/v1/career${path}`,browserRequest({
   ...options,cache:'no-store',headers:{...(typeof options.body==='string'?{'Content-Type':'application/json'}:{}),...options.headers},
  }, token));
+ if(response.status===204)return undefined as T;
  const body:unknown=await response.json().catch(()=>null);
  if(!response.ok){
   if(response.status===401)window.dispatchEvent(new CustomEvent('elo:expired',{detail:token}));
@@ -187,6 +188,9 @@ export async function listPipChats(token:string,signal?:AbortSignal):Promise<Pip
 }
 export function readPipChat(chatId:string,token:string,signal?:AbortSignal):Promise<PipChat>{
  return careerApi<PipChat>(`/pip/chats/${encodeURIComponent(chatId)}`,token,{signal});
+}
+export async function deletePipChat(chatId:string,token:string):Promise<void>{
+ await careerApi<void>(`/pip/chats/${encodeURIComponent(chatId)}`,token,{method:'DELETE'});
 }
 export function isGoalLimit(cause: unknown): cause is CareerApiError {
  return cause instanceof CareerApiError && cause.code === 'career_monthly_allowance';

@@ -70,7 +70,7 @@ function currentPage(destination?: string): PipPage {
  try { return { path, time_zone: deviceTimeZone() }; } catch { return { path }; }
 }
 
-export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; savedChat?: PipChatSummary | null; onClose: (returnFocus: boolean) => void; menu?: ReactNode }) {
+export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; savedChat?: PipChatSummary | null; onClose: (returnFocus: boolean) => void; menu?: ReactNode | ((chat: PipChatSummary | null) => ReactNode) }) {
  const router = useRouter();
  const pathname = usePathname();
  const { token, account } = useProfile();
@@ -251,7 +251,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
   ? questions.filter(question => !entries.some(entry => entry.from === 'you' && entry.text === question)) : [];
 
  return <SideChatPanel id={id} label="Ask Pip for help" className="workspace-pip-chat" onSwipeClose={() => onClose(true)}>
-  <SideChatHeader context={chat?.title ?? 'Online'} contextIsTitle={!!chat} note="Ask me about this page or anything in elo." onClose={() => onClose(true)} menu={menu} />
+  <SideChatHeader context={chat?.title ?? 'Online'} contextIsTitle={!!chat} note="Ask me about this page or anything in elo." onClose={() => onClose(true)} menu={typeof menu === 'function' ? menu(chat) : menu} />
   <ChatLog layout="side" label="Messages with Pip" logRef={log}>
    <SideChatMessage from="pip">{pipGreeting}</SideChatMessage>
    {entries.map(entry => entry.from === 'alert'

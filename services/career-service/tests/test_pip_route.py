@@ -17,6 +17,7 @@ from app.ai.pip_route import PipRoute
 from app.clients.decisions import DecisionsClient, DecisionsError
 from app.confirmation.service import CvConfirmationService
 from app.dev_sample import save_sample_goal
+from app.repositories.pip_chats import PipChatNotFound
 from app.domain.pip_pages import PAGES, help_reply
 from app.main import create_app
 from app.schemas.cv_confirmation import ConfirmCvGoal
@@ -166,6 +167,19 @@ def test_prompt_uses_pip_voice_and_names_every_target():
     payload = AIAdapter(AISettings(), None)._payload(AIInput(stage='pip_route', conversation=[Message(role='user', content='Help')]))
     system = payload['messages'][0]['content']
     assert system.startswith(PIP_VOICE + CHAT_FORMAT) and 'no\nmarkdown' not in system and all(f'{target.value}:' in system for target in PipTarget)
+
+
+def test_deleting_a_saved_chat_removes_it_and_refuses_other_owners(monkeypatch):
+    decisions, _ = decisions_client(monkeypatch, answers('page_help'))
+    with client(FakeAI(PipRoute(target='jobs', reply='Unused.')), decisions_client=decisions) as http:
+        chat_id = http.post(ROUTE, json={'message': 'What can I do here?', 'path': '/calendar'}, headers=AUTH).json()['chat']['id']
+        store = http.app.state.pip_chats
+        with pytest.raises(PipChatNotFound):
+            store.delete('22222222-2222-4222-8222-222222222222', chat_id)
+        assert http.delete(f'/api/v1/career/pip/chats/{chat_id}', headers=AUTH).status_code == 204
+        assert http.get(f'/api/v1/career/pip/chats/{chat_id}', headers=AUTH).status_code == 404
+        assert http.get('/api/v1/career/pip/chats', headers=AUTH).json()['chats'] == []
+        assert http.delete(f'/api/v1/career/pip/chats/{chat_id}', headers=AUTH).status_code == 404
 
 
 def test_a_page_help_question_gets_the_fixed_guide_and_the_next_offer(monkeypatch):
