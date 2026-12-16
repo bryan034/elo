@@ -90,3 +90,7 @@ async def transcript(request, owner, chat_id):
         PipChatMessage(id=item['id'], role=item['role'], content=item['content'],
             destination=DESTINATIONS.get(item['target']), created_at=item['created_at'])
         for item in row['messages']])
+
+
+async def delete(request, owner, chat_id):
+    await run_in_threadpool(request.app.state.pip_chats.delete, owner, chat_id)

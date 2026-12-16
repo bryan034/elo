@@ -18,6 +18,16 @@
 .side-chat-menu-panel{position:absolute;top:calc(100% + 6px);right:0;z-index:2;width:220px;padding:10px;border-radius:14px;background:var(--white);box-shadow:0 0 0 1px var(--line),0 12px 32px -8px rgb(17 24 39 / .22)}
 .side-chat .adviser-conversation .side-chat-menu-action{width:100%;min-height:0;margin:0 0 10px;padding:8px 10px;border:0;border-radius:10px;background:var(--cloud);color:var(--ink);font-size:13px;font-weight:500;text-align:left;cursor:pointer}
 .side-chat .adviser-conversation .side-chat-menu-action:hover{background:var(--mint-mist);color:var(--forest-ink)}
+.side-chat .adviser-conversation .side-chat-menu-action.danger{color:var(--build-ink)}
+.side-chat .adviser-conversation .side-chat-menu-action.danger:hover:not(:disabled){background:var(--build-bg);color:var(--build-ink)}
+.side-chat .adviser-conversation .side-chat-menu-action:disabled{opacity:.5;cursor:default}
+.side-chat-menu-confirm{margin:0 0 10px;padding:10px;border-radius:10px;border:1px solid color-mix(in srgb,var(--build-ink) 35%,var(--white));background:var(--build-bg);font-size:12px;line-height:1.4}
+.side-chat-menu-confirm:last-child{margin-bottom:0}
+.side-chat-menu-confirm p{margin:0 0 8px;color:var(--build-ink)}
+.side-chat-menu-confirm div{display:flex;gap:6px}
+.side-chat-menu-confirm button{flex:1;min-height:0;padding:7px 0;border-radius:8px;border:1px solid var(--line);background:var(--white);color:var(--ink);font-size:12px;font-weight:600;cursor:pointer}
+.side-chat-menu-confirm button.danger{border-color:var(--build-ink);background:var(--build-ink);color:var(--white)}
+.side-chat-menu-confirm button:disabled{opacity:.6;cursor:default}
 .side-chat-choice{margin:0;padding:0;border:0;min-width:0}
 .side-chat-choice legend{padding:0 2px 8px;font-size:12px;font-weight:600;color:var(--mute)}
 .side-chat-segments{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:3px;border-radius:10px;background:var(--cloud)}

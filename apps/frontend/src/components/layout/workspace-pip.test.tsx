@@ -10,7 +10,7 @@ import * as billingApi from '@/lib/api/billing';
 import * as socials from '@/lib/api/socials';
 import { onWorkspaceChanged } from '@/lib/workspace-events';
 import { notifyPageSideChatOpened } from './pip-chat-events';
-import { CareerApiError, readPipChat, routePipMessage, type PipChat, type PipDestination, type PipOffer, type PipRoute } from '@/lib/api/career';
+import { CareerApiError, deletePipChat, readPipChat, routePipMessage, type PipChat, type PipDestination, type PipOffer, type PipRoute } from '@/lib/api/career';
 
 const flags = vi.hoisted(() => ({ jobs: true }));
 vi.mock('@/lib/feature-flags', () => ({ featureFlags: flags }));
@@ -21,7 +21,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn() }
 vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ token: 'synthetic-session' }) }));
 const device = vi.hoisted(() => ({ zone: 'Asia/Singapore' as string | null }));
 vi.mock('@/features/profile/planning-preferences', () => ({ deviceTimeZone: () => { if (!device.zone) throw new Error('No time zone'); return device.zone; } }));
-vi.mock('@/lib/api/career', async original => ({ ...await original<typeof import('@/lib/api/career')>(), routePipMessage: vi.fn(), readPipChat: vi.fn() }));
+vi.mock('@/lib/api/career', async original => ({ ...await original<typeof import('@/lib/api/career')>(), routePipMessage: vi.fn(), readPipChat: vi.fn(), deletePipChat: vi.fn() }));
 const saved = { id: 'chat-1', kind: 'helper' as const, href: null, title: 'Replan week 1', created_at: '2026-12-01T02:00:00Z', updated_at: '2026-12-01T02:00:00Z' };
 const answered = (reply: string, destination: PipRoute['destination'] = null, offer: PipOffer | null = null): PipRoute => ({ reply, destination, offer, chat: saved, actions: [] });
 const sentFrom = (path: string) => ({ path, time_zone: 'Asia/Singapore' });
@@ -52,7 +52,7 @@ beforeAll(() => {
  HTMLElement.prototype.setPointerCapture = () => {};
 });
 afterAll(() => { Object.assign(window, originals); });
-beforeEach(() => { touch.coarse = false; flags.jobs = true; device.zone = 'Asia/Singapore'; visit('/dashboard'); localStorage.clear(); sessionStorage.clear(); push.mockReset(); vi.mocked(routePipMessage).mockReset(); vi.mocked(readPipChat).mockReset(); });
+beforeEach(() => { touch.coarse = false; flags.jobs = true; device.zone = 'Asia/Singapore'; visit('/dashboard'); localStorage.clear(); sessionStorage.clear(); push.mockReset(); vi.mocked(routePipMessage).mockReset(); vi.mocked(readPipChat).mockReset(); vi.mocked(deletePipChat).mockReset(); });
 afterEach(() => vi.restoreAllMocks());
 
 const pip = () => screen.getByRole('button', { name: 'Open Pip' });
@@ -114,6 +114,42 @@ it('starts a new chat from the menu', async () => {
  expect(within(chat()).queryByText('Which week?')).toBeNull();
  type('something else');
  await waitFor(() => expect(routePipMessage).toHaveBeenLastCalledWith('something else', 'synthetic-session', expect.any(AbortSignal), undefined, sentFrom('/dashboard')));
+});
+
+it('deletes the saved chat from the menu after confirming and says so', async () => {
+ vi.mocked(routePipMessage).mockResolvedValue(answered('Which week?'));
+ vi.mocked(deletePipChat).mockResolvedValue(undefined);
+ open();
+ expect(within(chat()).queryByRole('button', { name: 'Delete chat' })).toBeNull();
+ fireEvent.click(within(chat()).getByRole('button', { name: 'Chat settings' }));
+ expect(button('Delete chat')).toBeDisabled();
+ fireEvent.click(within(chat()).getByRole('button', { name: 'Chat settings' }));
+ type('replan my week 1');
+ await within(chat()).findByText('Which week?');
+ fireEvent.click(within(chat()).getByRole('button', { name: 'Chat settings' }));
+ fireEvent.click(button('Delete chat'));
+ expect(deletePipChat).not.toHaveBeenCalled();
+ fireEvent.click(button('Cancel'));
+ fireEvent.click(button('Delete chat'));
+ fireEvent.click(button('Delete'));
+ await waitFor(() => expect(deletePipChat).toHaveBeenCalledWith('chat-1', 'synthetic-session'));
+ await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Chat deleted'));
+ expect(caption()).toHaveTextContent('Online');
+ expect(within(chat()).queryByText('Which week?')).toBeNull();
+});
+
+it('keeps the chat and shows the reason when deleting fails', async () => {
+ vi.mocked(routePipMessage).mockResolvedValue(answered('Which week?'));
+ vi.mocked(deletePipChat).mockRejectedValue(new CareerApiError('Pip is unavailable. Try again.', 503));
+ open();
+ type('replan my week 1');
+ await within(chat()).findByText('Which week?');
+ fireEvent.click(within(chat()).getByRole('button', { name: 'Chat settings' }));
+ fireEvent.click(button('Delete chat'));
+ fireEvent.click(button('Delete'));
+ await within(chat()).findByRole('alert');
+ expect(within(chat()).getByText('Which week?')).toBeInTheDocument();
+ expect(screen.getByRole('status')).toBeEmptyDOMElement();
 });
 
 it('drops an expired chat so the retry starts a new one', async () => {

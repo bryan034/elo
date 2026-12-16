@@ -93,6 +93,10 @@ class MongoPipChatStore:
             raise PipChatNotFound()
         return row
 
+    def delete(self, owner, chat_id):
+        if self.rows.delete_one({'_id': chat_id, 'user_id': owner}).deleted_count == 0:
+            raise PipChatNotFound()
+
 
 class MemoryPipChatStore:
     def __init__(self):
@@ -131,3 +135,9 @@ class MemoryPipChatStore:
         row['updated_at'] = max(row['updated_at'], at)
         row['expires_at'] = max(row['expires_at'], at + RETENTION)
         return deepcopy(row)
+
+    def delete(self, owner, chat_id):
+        row = self.rows.get(chat_id)
+        if row is None or row['user_id'] != owner:
+            raise PipChatNotFound()
+        del self.rows[chat_id]

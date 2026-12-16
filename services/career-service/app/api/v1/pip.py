@@ -27,3 +27,8 @@ async def record(body: PipChatRecord, request: Request, account=Depends(owner)):
 @router.get('/chats/{chat_id}', response_model=PipChat, responses=MISSING_CHAT)
 async def chat(chat_id: str, request: Request, account=Depends(owner)):
     return await pip_chat.transcript(request, account, chat_id)
+
+
+@router.delete('/chats/{chat_id}', status_code=204, responses=MISSING_CHAT)
+async def delete_chat(chat_id: str, request: Request, account=Depends(owner)):
+    await pip_chat.delete(request, account, chat_id)

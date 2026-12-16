@@ -3,9 +3,12 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import Image from 'next/image';
 import { onSideChatChange, SideChatChoice } from '@/components/ui/side-chat';
+import { useToast } from '@/components/ui/toast';
+import { useProfile } from '@/features/profile/profile-provider';
+import { errorText } from '@/lib/errors';
 import { PipHelperChat } from './pip-helper-chat';
-import { onPageSideChatOpened, onPipChatOpen, setPipChatOpen } from './pip-chat-events';
-import type { PipChatSummary } from '@/lib/api/career';
+import { notifyPipChatsChanged, onPageSideChatOpened, onPipChatOpen, setPipChatOpen } from './pip-chat-events';
+import { CareerApiError, deletePipChat, type PipChatSummary } from '@/lib/api/career';
 
 const sizes = ['small', 'medium', 'large'] as const;
 type PipSize = (typeof sizes)[number];
@@ -87,7 +90,29 @@ function readPreferences(): Preferences {
  }
 }
 
+function DeleteChatAction({ chat, onDelete }: { chat: PipChatSummary | null; onDelete: (chat: PipChatSummary) => Promise<void> }) {
+ const [confirming, setConfirming] = useState(false);
+ const [busy, setBusy] = useState(false);
+ const [error, setError] = useState('');
+ if (!confirming) return <button type="button" className="side-chat-menu-action danger" disabled={!chat} onClick={() => setConfirming(true)}>Delete chat</button>;
+ return <div className="side-chat-menu-confirm" role="group" aria-label="Delete this chat">
+  <p>Delete this chat and its history? This can’t be undone.</p>
+  {error && <p role="alert">{error}</p>}
+  <div>
+   <button type="button" disabled={busy} onClick={() => { setConfirming(false); setError(''); }}>Cancel</button>
+   <button type="button" className="danger" disabled={busy || !chat} onClick={async () => {
+    if (!chat) return;
+    setBusy(true);
+    setError('');
+    try { await onDelete(chat); } catch (cause) { setError(errorText(cause, 'We couldn’t delete this chat. Try again.')); setBusy(false); }
+   }}>{busy ? 'Deleting…' : 'Delete'}</button>
+  </div>
+ </div>;
+}
+
 export function WorkspacePip() {
+ const { token } = useProfile();
+ const [toast, showToast] = useToast();
  const area = useRef<HTMLDivElement>(null);
  const toggle = useRef<HTMLButtonElement>(null);
  const drag = useRef<{ id: number; start: Position; position: Position; moved: boolean } | null>(null);
@@ -106,6 +131,13 @@ export function WorkspacePip() {
  const [chatOpen, setChatOpen] = useState(false);
  const [conversation, setConversation] = useState<{ key: number; saved: PipChatSummary | null }>({ key: 0, saved: null });
  const startConversation = (saved: PipChatSummary | null) => setConversation(current => ({ key: current.key + 1, saved }));
+ async function deleteChat(chat: PipChatSummary) {
+  if (!token) throw new Error('Sign in again to delete this chat.');
+  try { await deletePipChat(chat.id, token); } catch (cause) { if (!(cause instanceof CareerApiError && cause.status === 404)) throw cause; }
+  notifyPipChatsChanged();
+  startConversation(null);
+  showToast('Chat deleted');
+ }
  const showChat = () => { setPipChatOpen(true); setChatOpen(true); };
  useEffect(() => onPipChatOpen(saved => { startConversation(saved); showChat(); }), []);
  useEffect(() => onPageSideChatOpened(() => closeChat(false)), []);
@@ -212,9 +244,11 @@ export function WorkspacePip() {
     <Image src={imageSource} alt="" width={152} height={152} unoptimized draggable={false} />
    </button>
   </div>
-  {chatOpen && <PipHelperChat key={conversation.key} id={chatId} savedChat={conversation.saved} onClose={closeChat} menu={<>
+  {chatOpen && <PipHelperChat key={conversation.key} id={chatId} savedChat={conversation.saved} onClose={closeChat} menu={chat => <>
    <button type="button" className="side-chat-menu-action" onClick={() => startConversation(null)}>New chat</button>
+   <DeleteChatAction key={chat?.id ?? 'none'} chat={chat} onDelete={deleteChat} />
    <SideChatChoice label="Mascot size" value={preferences.size} options={sizeOptions} onChange={size => save({ ...preferences, size })} />
   </>} />}
+  {toast}
  </>;
 }

@@ -209,7 +209,7 @@
   display: none;
  }
 
- .workspace-pip ~ .side-chat .adviser-conversation .side-chat-menu-action {
+ .workspace-pip ~ .side-chat .adviser-conversation .side-chat-menu-action:last-child {
   margin-bottom: 0;
  }
 }
