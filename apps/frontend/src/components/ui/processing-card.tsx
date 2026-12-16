@@ -66,6 +66,15 @@ export function serverSpans(tasks: ProgressTask[]): Spans {
  return spans;
 }
 
+/** Stored spans that belong to the current run: spans from before the backend's earliest recorded
+ * start, or a stored set in which every task already finished, are left over from an earlier run. */
+export function currentRunSpans(stored: Spans, tasks: ProgressTask[], server: Spans): Spans {
+ const starts = Object.values(server).map(span => span.start);
+ const runStart = starts.length ? Math.min(...starts) : -Infinity;
+ const kept = Object.fromEntries(Object.entries(stored).filter(([, span]) => (span.end ?? span.start) >= runStart));
+ return tasks.length && tasks.every(task => kept[task.id]?.end !== undefined) ? {} : kept;
+}
+
 function useTaskTimes(title: string, tasks: ProgressTask[]) {
  const [spans, setSpans] = useState<Spans>({});
  const [now, setNow] = useState<number | null>(null);
@@ -74,9 +83,14 @@ function useTaskTimes(title: string, tasks: ProgressTask[]) {
  useEffect(() => {
   const key = timesKey(title);
   const current = Date.now();
-  const next = nextSpans(readSpans(key), tasks, seenPending.current, current);
-  try { localStorage.setItem(key, JSON.stringify(next)); } catch {}
-  setSpans({ ...next, ...serverSpans(tasks) });
+  const server = serverSpans(tasks);
+  const finished = tasks.length > 0 && tasks.every(task => task.status === 'done');
+  const next = nextSpans(finished ? readSpans(key) : currentRunSpans(readSpans(key), tasks, server), tasks, seenPending.current, current);
+  try {
+   if (finished) localStorage.removeItem(key);
+   else localStorage.setItem(key, JSON.stringify(next));
+  } catch {}
+  setSpans({ ...next, ...server });
   setNow(current);
  }, [title, signature]);
  const running = Object.values(spans).some(span => span.end === undefined);

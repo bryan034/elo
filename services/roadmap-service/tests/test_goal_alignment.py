@@ -56,6 +56,12 @@ def test_whole_goal_replacement_locks_existing_sessions_but_history_stays_readab
         response = request(client, '/tasks/status', workspace, task_id=task['id'], status='completed')
         assert response.status_code == 409 and response.json()['code'] == 'roadmap_goal_changed'
         assert read(client)['planner']['active'] == active
+        response = request(client, '/sessions/add', workspace, session={
+            'title': 'Own practice', 'date': '2030-01-13', 'start_time': None, 'duration_minutes': 30, 'skills': []})
+        assert response.status_code == 200, response.text
+        workspace = response.json()
+        assert any(item['title'] == 'Own practice' for item in workspace['planner']['active']['editable_tasks'])
+        active = workspace['planner']['active']
         assert client.get('/api/v1/roadmaps/history/' + active['id'], headers=H).status_code == 200
         source.save_assessment()
         response = request(client, '/outlines/generate', workspace, auto_accept=True)

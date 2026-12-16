@@ -21,8 +21,7 @@ function taskSnapshot(workspace: Workspace | null, sessions: Session[], today: s
 }
 
 function canWrite({ planner, operation }: Workspace) {
- const outdated = planner.outdated !== undefined ? planner.outdated : planner.goal_alignment?.status === 'misaligned' ? 'goal' : null;
- return !!planner.active && outdated !== 'goal' && operation?.status !== 'pending' && operation?.status !== 'running' && !operation?.retry_after;
+ return !!planner.active && operation?.status !== 'pending' && operation?.status !== 'running' && !operation?.retry_after;
 }
 
 export function useCalendarTaskEditor({ token, workspace, sessions, today, nowMinute }: {

@@ -132,7 +132,7 @@ export function TodayView({ context, day, editor }: { context: ViewContext; day:
    <TaskList items={items} context={context} editor={editor} nextId={next?.id} currentId={current?.id} />
    {week !== null && <div className="rv-day-locked"><PipPlanLock label={lockLabel(week)} /></div>}
    {week === null && !items.length && !checkpointsOn(context, day).length && <p className="rv-empty">{day < today ? `Nothing was planned for ${fullDate(day)}.` : `Nothing planned for ${isToday ? 'today' : 'this day'} yet.`}</p>}
-   {day >= today && <button type="button" className="rv-btn rv-add" disabled={frozen} aria-haspopup="dialog" onClick={() => editor.startNew(day)}><Plus />Add a task</button>}
+   {day >= today && <button type="button" className="rv-btn rv-add" disabled={context.addFrozen ?? frozen} aria-haspopup="dialog" onClick={() => editor.startNew(day)}><Plus />Add a task</button>}
   </section>
   <DayRail context={context} day={day} items={items} next={next} showNext={day > today || !!current} editor={editor} />
  </div>;
@@ -337,7 +337,8 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
  const anyRows = Math.max(1, ...days.map(entry => entry.list.filter(item => !item.start_time).length));
  const planned = minutesOf(items);
  const dropOpen = (date: string) => date >= today && !blockedOutDay(plan.config, date) && !frozen;
- const addDate = dropOpen(day) ? day : dates.find(dropOpen);
+ const addOpen = (date: string) => date >= today && !blockedOutDay(plan.config, date) && !(context.addFrozen ?? frozen);
+ const addDate = addOpen(day) ? day : dates.find(addOpen);
  const { drag, handlers } = useSlotDrag(range, (date, slot) => editor.startNew(date, slot));
  const dropClash = (session: Session, date: string, start: number) => clashWith(onDay(sessions, date).filter(item => item.id !== session.id), toClock(start), session.duration_minutes);
  const { moving, handlers: tile } = useTileMove(scroller, session => !!session.start_time && !isDone(session) && dropOpen(session.date),
@@ -367,7 +368,7 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
     <div className="rv-cal-head" /><div className="rv-cal-any">all-day</div>
     <div className="rv-cal-hours" style={{ height }}>{hours.map(minute => <span key={minute} style={{ top: top(minute) }}>{clockText(toClock(minute))}</span>)}</div>
    </div>
-   {days.map(({ date, locked, list, blocked, blackouts }, column) => { const isToday = date === today; const open = dropOpen(date);
+   {days.map(({ date, locked, list, blocked, blackouts }, column) => { const isToday = date === today; const open = addOpen(date);
     const dayMinutes = minutesOf(list);
     return <div key={date} className={`rv-cal-day${isToday ? ' today' : ''}${blocked ? ' blocked' : ''}`} style={{ gridColumn: column + 2, gridRow: 1 }} role="group" aria-label={`${weekdayName(date)} ${shortDate(date)}${isToday ? ', today' : ''}${locked ? ', Premium' : ''}`}>
      <h3 className="rv-cal-head"><button type="button" className="rv-cal-day-link" aria-label={`Open ${fullDate(date)} in Today`} onClick={() => editor.leave(() => { editor.cancelNew(); go('day', date); })}>
@@ -401,7 +402,7 @@ export function MonthView({ context, day, editor }: { context: ViewContext; day:
  const viewedMonth = monthKey(day);
  const rows = monthWeeks(day, plan.config.week_start_day).map(monday => ({ monday, dates: weekDates(monday, plan.config.week_start_day) }));
  const monthDates = rows.flatMap(row => row.dates).filter(date => monthKey(date) === viewedMonth);
- const canAdd = (date: string) => date >= today && !frozen;
+ const canAdd = (date: string) => date >= today && !(context.addFrozen ?? frozen);
  const addDate = canAdd(day) ? day : monthDates.find(canAdd);
  const locked = monthDates.every(date => lockedWeek(date) !== null);
  const groups = monthLockGroups(rows, locked ? () => null : lockedWeek);

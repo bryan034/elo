@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { currentTask, serverSpans, failedTaskCount, formatElapsed, nextSpans, ProcessingCard, type ProgressTask } from './processing-card';
+import { currentRunSpans, currentTask, serverSpans, failedTaskCount, formatElapsed, nextSpans, ProcessingCard, type ProgressTask } from './processing-card';
 
 const research: ProgressTask = { id: 'research', label: 'Research the role', status: 'running', subtasks: [
  { id: 'a', label: 'Interview expectations', status: 'done' },
@@ -121,6 +121,30 @@ describe('ProcessingCard timers', () => {
   expect(nextSpans(finished, step('running'), seen, 20_000).one).toEqual({ start: 20_000 });
   expect(nextSpans(finished, step('done', 'done'), seen, 12_000).two).toEqual({ start: 9_000, end: 12_000 });
   expect(formatElapsed(125_400)).toBe('2m 5s');
+ });
+
+ it('clears stored times once every task is done, so the next run starts from zero', () => {
+  const { rerender, unmount } = render(<ProcessingCard title="Timers" tasks={step('running')} />);
+  act(() => { vi.advanceTimersByTime(40_000); });
+  rerender(<ProcessingCard title="Timers" tasks={step('done', 'done')} />);
+  expect(localStorage.getItem('elo:processing-times:Timers')).toBeNull();
+  unmount();
+  act(() => { vi.advanceTimersByTime(3_600_000); });
+  render(<ProcessingCard title="Timers" tasks={step('running')} />);
+  expect(within(screen.getByRole('heading', { name: /Timers/ })).getByText('0m 0s')).toBeInTheDocument();
+ });
+
+ it('drops times left over from an earlier run', () => {
+  const old = { one: { start: 1_000, end: 5_000 }, two: { start: 5_000, end: 9_000 } };
+  expect(currentRunSpans(old, step('done', 'running'), {})).toEqual({});
+  expect(currentRunSpans({ one: { start: 1_000 } }, step('running'), { one: { start: 50_000 } })).toEqual({});
+  expect(currentRunSpans({ one: { start: 60_000, end: 70_000 } }, step('done', 'running'), { two: { start: 50_000 } })).toEqual({ one: { start: 60_000, end: 70_000 } });
+ });
+
+ it('does not show a stale total from a run that finished while away', () => {
+  localStorage.setItem('elo:processing-times:Timers', JSON.stringify({ one: { start: Date.now() - 3_600_000, end: Date.now() - 3_500_000 }, two: { start: Date.now() - 3_500_000, end: Date.now() - 3_400_000 } }));
+  render(<ProcessingCard title="Timers" tasks={step('done', 'running')} />);
+  expect(within(screen.getByRole('heading', { name: /Timers/ })).getByText('0m 0s')).toBeInTheDocument();
  });
 });
 
