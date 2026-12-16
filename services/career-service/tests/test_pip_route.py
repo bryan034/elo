@@ -8,7 +8,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from pymongo import MongoClient
-from elo_shared.persona import PIP_VOICE
+from elo_shared.persona import CHAT_FORMAT, PIP_VOICE
 from app.ai.adapter import AIAdapter
 from app.ai.config import AISettings
 from app.ai.contracts import AIInput, Message
@@ -128,6 +128,47 @@ def test_model_failure_uses_the_keyword_fallback(error):
         'destination': DESTINATIONS[PipTarget.roadmap_adviser_chat].model_dump(mode='json')}
 
 
+def test_unconfigured_model_still_routes():
+    with client() as http:
+        response = http.post(ROUTE, json={'message': 'How much does Premium cost?'}, headers=AUTH)
+    assert response.status_code == 200 and response.json()['destination']['target'] == 'billing'
+
+
+def test_a_slow_model_is_awaited():
+    response = ask(FakeAI(PipRoute(target='jobs', reply='Here are jobs.'), delay=0.05), 'Update my CV')
+    assert response.json()['destination']['target'] == 'jobs'
+
+
+def test_no_match_or_null_model_target_returns_no_destination():
+    for ai, reply in ((FakeAI(error=AIError('unavailable', True)), pip_route.NO_MATCH),
+            (FakeAI(PipRoute(target=None, reply='You have one session left today.')), 'You have one session left today.')):
+        body = routed(ask(ai, 'What is the weather like?'))
+        assert body == {'reply': reply, 'destination': None, 'offer': None, 'actions': []}
+
+
+@pytest.mark.parametrize('message,target', [('Book a coffee chat with an expert', 'expert_coffee'), ('I am not sure what career suits me', 'career_discovery_chat'),
+    ('Change my career goal', 'career_goal_chat'), ('Show my calendar', 'calendar'), ('Change my password', 'profile'), ('How is my progress?', 'dashboard'),
+    ('What skills am I missing?', 'skills_profile'), ('What is the salary?', 'about_the_role'), ('Open settings', 'settings'),
+    ('replan my week 1', 'roadmap_adviser_chat'), ('Re-plan this week', 'roadmap_adviser_chat'), ('Can I reschedule week 2?', 'roadmap_adviser_chat'),
+    ('Buy an extra week so I can replan', 'billing')])
+def test_keyword_fallback_targets(message, target):
+    assert pip_route.keyword_route(message).destination.target == target
+
+
+def test_destinations_come_only_from_the_whitelist():
+    assert set(DESTINATIONS) == set(PipTarget)
+    assert {d.href for d in DESTINATIONS.values()} == WHITELIST
+    assert {d.kind for d in DESTINATIONS.values() if d.href.startswith(('/career-goal/chat', '/career-goal/discovery'))} == {'chat'}
+    assert 'href' not in PipRoute.model_json_schema()['properties']
+
+
+def test_prompt_uses_pip_voice_and_names_every_target():
+    payload = AIAdapter(AISettings(), None)._payload(AIInput(stage='pip_route', conversation=[Message(role='user', content='Help')]))
+    system = payload['messages'][0]['content']
+    assert system.startswith(PIP_VOICE + CHAT_FORMAT) and 'no\nmarkdown' not in system and all(f'{target.value}:' in system for target in PipTarget)
+
+
+>>>>>>> origin/main
 def test_a_page_help_question_gets_the_fixed_guide_and_the_next_offer(monkeypatch):
     decisions, seen = decisions_client(monkeypatch, answers('page_help'))
     ai = FakeAI(PipRoute(target='jobs', reply='Unused.'))
