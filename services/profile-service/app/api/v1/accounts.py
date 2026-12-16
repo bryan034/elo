@@ -1,11 +1,11 @@
 from typing import Annotated
 from ipaddress import ip_address
 from socket import gaierror, getaddrinfo
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials
 from app.core.auth import bearer, current_account, verify_google
 from app.core.browser_session import browser_access, install_browser_session, clear_browser_session
-from app.schemas.accounts import Attempt, Begin, Complete, LinkedInStart, OnboardingName, VerificationAccess, Verify, AccountView, PendingVerification, Choice, Nonce, Done, ResetRequest, ResetComplete, ResetReceipt
+from app.schemas.accounts import Attempt, Begin, Complete, LinkedInStart, OnboardingName, VerificationAccess, Verify, AccountView, PendingVerification, Choice, Nonce, Done, ResetRequest, ResetComplete, ResetReceipt, SignedInSession
 
 router = APIRouter(prefix='/api/v1/profile/auth', tags=['P09–P16 account access'])
 
@@ -76,6 +76,8 @@ def complete(data: Complete, request: Request, response: Response, accounts=Depe
     access = browser_access(data, request)
     result = accounts.finish(access, request.app.state.auth_settings, verify_google, password_source(request))
     install_browser_session(data, access, result, request, response)
+    if not result.get('verification_required'):
+        accounts.describe_session(access.session_token, request.headers.get('user-agent'))
     return result
 
 @router.post('/verify-email', response_model=AccountView)
@@ -83,6 +85,7 @@ def verify(data: Verify, request: Request, response: Response, accounts=Depends(
     access = browser_access(data, request)
     result = accounts.verify_email(access, request.app.state.auth_settings)
     install_browser_session(data, access, result, request, response)
+    accounts.describe_session(access.session_token, request.headers.get('user-agent'))
     return result
 
 @router.post('/resend-verification', response_model=PendingVerification)
@@ -100,4 +103,29 @@ def logout(request: Request, response: Response, credentials: Annotated[HTTPAuth
     clear_browser_session(request, response, credentials)
     if credentials:
         accounts.logout(credentials.credentials)
+    return {'ok': True}
+
+SessionId = Annotated[str, Path(pattern=r'^[0-9a-f]{24}$')]
+
+
+def private_token(credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> str:
+    if credentials is None:
+        raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
+    return credentials.credentials
+
+
+@router.get('/sessions', response_model=list[SignedInSession])
+def signed_in_sessions(request: Request, token: Annotated[str, Depends(private_token)], accounts=Depends(repo)):
+    return accounts.signed_in_sessions(token, request.app.state.auth_settings)
+
+
+@router.post('/sessions/sign-out-others', response_model=Done)
+def sign_out_others(request: Request, token: Annotated[str, Depends(private_token)], accounts=Depends(repo)):
+    accounts.sign_out_others(token, request.app.state.auth_settings)
+    return {'ok': True}
+
+
+@router.delete('/sessions/{session_id}', response_model=Done)
+def sign_out_session(session_id: SessionId, request: Request, token: Annotated[str, Depends(private_token)], accounts=Depends(repo)):
+    accounts.sign_out_session(token, request.app.state.auth_settings, session_id)
     return {'ok': True}

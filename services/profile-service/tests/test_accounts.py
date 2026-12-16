@@ -300,3 +300,30 @@ def start_linkedin(client, attempt):
     response = client.post(BASE + '/auth/linkedin/start', json={k: attempt[k] for k in ('flow_id', 'attempt_id')})
     assert response.status_code == 200 and 'server-secret' not in response.text
     return {'state': response.json()['state'], 'code': 'synthetic-auth-code'}
+
+
+def test_signed_in_devices_are_listed_and_other_sessions_can_be_signed_out(setup):
+    client, _ = setup
+    account, _, body, _ = register(client)
+    first = {'Authorization': 'Bearer ' + body['session_token']}
+    logins = []
+    for agent in ('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/17.4 Safari/605.1.15', 'Mozilla/5.0 (Linux; Android 14) Chrome/124.0 Mobile Safari/537.36'):
+        attempt = begin(client, 'login')
+        client.headers['User-Agent'] = agent
+        response, login = complete(client, attempt, account_id=account['id'])
+        assert response.status_code == 200, response.text
+        logins.append({'Authorization': 'Bearer ' + login['session_token']})
+    client.headers['User-Agent'] = 'testclient'
+    listed = client.get(BASE + '/auth/sessions', headers=logins[0]).json()
+    assert [item['current'] for item in listed] == [True, False, False]
+    assert listed[0]['device'] == 'Safari on Mac' and listed[1]['device'] == 'Chrome on Android'
+    assert all(len(item['id']) == 24 and item['signed_in_at'] for item in listed)
+    assert client.delete(BASE + f"/auth/sessions/{listed[0]['id']}", headers=logins[0]).status_code == 409
+    assert client.delete(BASE + f"/auth/sessions/{listed[1]['id']}", headers=logins[0]).json() == {'ok': True}
+    assert client.get(BASE + '/auth/session', headers=logins[1]).status_code == 401
+    assert client.delete(BASE + f"/auth/sessions/{listed[1]['id']}", headers=logins[0]).status_code == 404
+    assert client.post(BASE + '/auth/sessions/sign-out-others', headers=logins[0]).json() == {'ok': True}
+    assert client.get(BASE + '/auth/session', headers=first).status_code == 401
+    assert [item['current'] for item in client.get(BASE + '/auth/sessions', headers=logins[0]).json()] == [True]
+    assert client.get(BASE + '/auth/sessions').status_code == 401
+    assert client.delete(BASE + '/auth/sessions/not-an-id', headers=logins[0]).status_code == 422

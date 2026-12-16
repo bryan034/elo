@@ -136,6 +136,9 @@ supply inputs; they do not generate a roadmap.
 | `PATCH /api/v1/profile/auth/name` | Change the signed-in account's display name (1–80 characters). Socials cards pick it up on the member's next profile read or save. |
 | `GET /api/v1/profile/auth/session` | Validate the current elo session. |
 | `POST /api/v1/profile/auth/logout` | Revoke that session without deleting saved data. |
+| `GET /api/v1/profile/auth/sessions` | List the account's signed-in devices, current first, with a coarse browser-and-platform label and sign-in time. The raw User-Agent is never stored. |
+| `DELETE /api/v1/profile/auth/sessions/{id}` | Sign out one other device (409 for the current one; use logout). |
+| `POST /api/v1/profile/auth/sessions/sign-out-others` | Sign out every device except this one. |
 | `POST /api/v1/profile/auth/forgot-password` | Email a password reset code for an existing verified email/password account. |
 | `POST /api/v1/profile/auth/reset-password` | Set a new password using the code; invalidate old sessions and credential attempts. |
 
