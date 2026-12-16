@@ -1025,7 +1025,7 @@ it('immediately previews a desktop drag and opens a draft with the exact selecte
  press(friday, 'pointerUp', end);
  const dialog = screen.getByRole('dialog', { name: 'New task' });
  expect(within(dialog).getByRole('button', { name: /^Date: Fri, 11 Jan/ })).toBeVisible();
- expect(within(dialog).getByRole('button', { name: /^Time: 14:00–15:00/ })).toBeVisible();
+ expect(within(dialog).getByRole('group', { name: 'Time: 2:00 PM to 3:00 PM' })).toBeVisible();
  expect(within(dialog).getByRole('button', { name: 'Duration: 1h. Change duration' })).toBeVisible();
 });
 
@@ -1038,7 +1038,7 @@ it('caps a reverse drag at eight hours from its anchor', async () => {
  expect(within(friday).getByText('New task')).toHaveTextContent('15:00–23:00');
  press(friday, 'pointerUp', end);
  const dialog = screen.getByRole('dialog', { name: 'New task' });
- expect(within(dialog).getByRole('button', { name: /^Time: 15:00–23:00/ })).toBeVisible();
+ expect(within(dialog).getByRole('group', { name: 'Time: 3:00 PM to 11:00 PM' })).toBeVisible();
  expect(within(dialog).getByRole('button', { name: 'Duration: 8h. Change duration' })).toBeVisible();
 });
 
@@ -1080,7 +1080,7 @@ it('supports a touch hold, preserves scrolling gestures and ignores past and blo
  await holdSlot();
  press(friday, 'pointerUp', seven + 78 + 1, 'touch');
  const dialog = screen.getByRole('dialog', { name: 'New task' });
- expect(within(dialog).getByRole('button', { name: /^Time: 20:30–21:00/ })).toBeVisible();
+ expect(within(dialog).getByRole('group', { name: 'Time: 8:30 PM to 9:00 PM' })).toBeVisible();
 });
 
 it('picks another day from the week strip, including a past day', async () => {
@@ -1469,7 +1469,6 @@ it('adds an anytime task with steps from Today with the saved workspace version'
  fireEvent.click(within(dialog).getByRole('button', { name: '+ Add step' }));
  fireEvent.change(within(dialog).getByRole('textbox', { name: 'Step 2' }), { target: { value: '  ' } });
  expect(within(dialog).getByRole('group', { name: 'Resources optional' })).toBeVisible();
- fireEvent.click(within(dialog).getByRole('button', { name: /^Time: / }));
  const anytime = within(dialog).getByRole('button', { name: 'Anytime' });
  if (anytime.getAttribute('aria-pressed') !== 'true') fireEvent.click(anytime);
  expect(anytime).toHaveAttribute('aria-pressed', 'true');

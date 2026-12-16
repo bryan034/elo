@@ -171,7 +171,7 @@ export function TileText({ session, height }: { session: Session; height: number
 type Placed = { session: Session; start: number; end: number; lane: number; lanes: number };
 /** Lays a day's timed tasks into side-by-side lanes so overlapping tasks share the column width. */
 export function placeTimed(list: Session[]): Placed[] {
- const timed = list.filter(item => item.start_time).map(session => ({ session, start: toMinutes(session.start_time!), end: toMinutes(session.start_time!) + session.duration_minutes, lane: 0, lanes: 1 }))
+ const timed = list.filter(item => item.start_time).map(session => ({ session, start: toMinutes(session.start_time!), end: Math.min(1440, toMinutes(session.start_time!) + session.duration_minutes), lane: 0, lanes: 1 }))
   .sort((a, b) => a.start - b.start || b.end - a.end);
  let cluster: Placed[] = [], ends: number[] = [], clusterEnd = -1;
  const flush = () => { cluster.forEach(item => { item.lanes = ends.length; }); cluster = []; ends = []; };

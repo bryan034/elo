@@ -5,7 +5,7 @@ export const toMinutes = (clock: string) => { const [hour, minute] = clock.split
 export const toClock = (minutes: number) => { const value = Math.min(Math.max(minutes, 0), 1439); return `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`; };
 export const shortLength = (minutes: number) => { const hours = Math.floor(minutes / 60), rest = Math.round(minutes % 60); return hours && rest ? `${hours}h ${rest}m` : hours ? `${hours}h` : `${rest}m`; };
 export const clockText = (clock: string) => clock.replace(/^0(?=\d:)/, '');
-export const spanText = (start: number, end: number) => `${clockText(toClock(start))}–${end >= 1440 ? '24:00' : clockText(toClock(end))}`;
+export const spanText = (start: number, end: number) => `${clockText(toClock(start))}–${end === 1440 ? '24:00' : end > 1440 ? `${clockText(toClock(end - 1440))}+1` : clockText(toClock(end))}`;
 export const spacedSpanText = (start: number, end: number) => spanText(start, end).replace('–', ' – ');
 export const timeRange = (session: Pick<Session, 'start_time' | 'duration_minutes'>) => session.start_time ? spanText(toMinutes(session.start_time), toMinutes(session.start_time) + session.duration_minutes) : 'Anytime';
 export const isDone = (session: Session) => session.status === 'completed';

@@ -187,7 +187,7 @@ it('opens a task as a dialog with its steps, linked materials, skills and what f
  fireEvent.click(await screen.findByRole('button', { name: 'Write the handler.' }));
  const dialog = screen.getByRole('dialog', { name: 'Write the handler.' });
  expect(within(dialog).getByRole('button', { name: 'Date: Wed, 9 Jan. Change date' })).toBeVisible();
- expect(within(dialog).getByRole('button', { name: 'Time: 9:00–9:55. Change time' })).toBeVisible();
+ expect(within(dialog).getByRole('group', { name: 'Time: 9:00 AM to 9:55 AM' })).toBeVisible();
  expect(within(dialog).getByRole('button', { name: 'Duration: 55m. Change duration' })).toBeVisible();
  expect(within(dialog).getByText('Build a small endpoint.')).toBeVisible();
  expect(within(dialog).getAllByRole('listitem').map(item => item.textContent)).toEqual(expect.arrayContaining(['1Read the routing guide.', '2Write the handler and its test.']));
@@ -235,21 +235,22 @@ it('changes the date, start and length from the dialog’s top bar', async () =>
  expect(within(calendar).getByText('February 2030')).toBeVisible();
  fireEvent.click(within(calendar).getByRole('button', { name: 'Previous month' }));
  fireEvent.click(within(calendar).getByRole('button', { name: 'Thu, 10 Jan 2030' }));
- fireEvent.click(within(dialog).getByRole('button', { name: /^Time:/ }));
  fireEvent.click(within(dialog).getByRole('button', { name: 'Anytime' }));
- expect(within(dialog).getByRole('button', { name: 'Time: Anytime. Change time' })).toBeVisible();
- fireEvent.change(within(dialog).getByLabelText('Hour'), { target: { value: '18' } });
- fireEvent.change(within(dialog).getByLabelText('Minute'), { target: { value: '37' } });
+ expect(within(dialog).queryByRole('group', { name: /^Time:/ })).not.toBeInTheDocument();
+ expect(within(dialog).getByRole('button', { name: 'Anytime' })).toHaveAttribute('aria-pressed', 'true');
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Anytime' }));
+ fireEvent.change(within(dialog).getByLabelText('Start hour'), { target: { value: '18' } });
+ fireEvent.change(within(dialog).getByLabelText('Start minute'), { target: { value: '37' } });
  fireEvent.click(within(dialog).getByRole('button', { name: /^Duration:/ }));
  const choices = within(dialog).getByRole('radiogroup', { name: 'Duration in minutes' });
  expect(within(choices).getByRole('radio', { name: 'Custom' })).toBeChecked();
  const custom = within(dialog).getByRole('spinbutton', { name: 'Custom minutes' });
  expect(custom).toHaveValue(55);
  fireEvent.change(custom, { target: { value: 481 } });
- expect(within(dialog).getByRole('button', { name: 'Done' })).toBeDisabled();
+ expect(within(dialog).getByText('Use a whole number from 5 to 480.')).toBeVisible();
  fireEvent.change(custom, { target: { value: 53 } });
- fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
- expect(within(dialog).getByRole('button', { name: 'Time: 18:37–19:30. Change time' })).toBeVisible();
+ expect(within(dialog).queryByRole('button', { name: 'Done' })).not.toBeInTheDocument();
+ expect(within(dialog).getByRole('group', { name: 'Time: 6:37 PM to 7:30 PM' })).toBeVisible();
  expect(within(dialog).queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
  fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
  await waitFor(() => expect(calls('/planner/sessions/save')[0][2]).toMatchObject({ session_id: 's1', changes: { date: '2030-01-10', start_time: '18:37', duration_minutes: 53 } }));
@@ -313,24 +314,55 @@ it('saves pending changes without a Save button when the box is closed by clicki
  const dialog = screen.getByRole('dialog', { name: 'Write the handler.' });
  fireEvent.click(within(dialog).getByRole('button', { name: /^Duration:/ }));
  fireEvent.click(within(dialog).getByRole('radio', { name: '45' }));
- fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
  expect(within(dialog).queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument();
  fireEvent.mouseDown(dialog.parentElement!);
  await waitFor(() => expect(calls('/planner/sessions/save')[0][2]).toMatchObject({ session_id: 's1', changes: { duration_minutes: 45 } }));
  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 });
 
-it('keeps the box open and saves nothing when the task would run past midnight', async () => {
+it('lets a task run past midnight and shows its end date', async () => {
  showDay();
  fireEvent.click(await screen.findByRole('button', { name: 'Write the handler.' }));
  const dialog = screen.getByRole('dialog', { name: 'Write the handler.' });
- fireEvent.click(within(dialog).getByRole('button', { name: /^Time:/ }));
- fireEvent.change(within(dialog).getByLabelText('Hour'), { target: { value: '23' } });
- fireEvent.change(within(dialog).getByLabelText('Minute'), { target: { value: '30' } });
- expect(within(dialog).getByRole('alert')).toHaveTextContent('A task must end by midnight');
+ expect(within(dialog).queryByRole('button', { name: /^End date:/ })).not.toBeInTheDocument();
+ fireEvent.change(within(dialog).getByLabelText('Start hour'), { target: { value: '11' } });
+ fireEvent.change(within(dialog).getByLabelText('Start minute'), { target: { value: '30' } });
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Start AM or PM' }));
+ expect(within(dialog).getByRole('group', { name: 'Time: 11:30 PM to 12:25 AM' })).toBeVisible();
+ expect(within(dialog).getByRole('button', { name: 'End date: Thu, 10 Jan. Change end date' })).toBeVisible();
+ expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
  fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
- expect(screen.getByRole('dialog', { name: 'Write the handler.' })).toBeVisible();
- expect(calls('/planner/sessions/save')).toHaveLength(0);
+ await waitFor(() => expect(calls('/planner/sessions/save')[0][2]).toMatchObject({ session_id: 's1', changes: { start_time: '23:30' } }));
+});
+
+it('changes the length by typing the end time and rejects an end that leaves the task too long', async () => {
+ showDay();
+ fireEvent.click(await screen.findByRole('button', { name: 'Write the handler.' }));
+ const dialog = screen.getByRole('dialog', { name: 'Write the handler.' });
+ fireEvent.change(within(dialog).getByLabelText('End minute'), { target: { value: '45' } });
+ expect(within(dialog).getByRole('button', { name: 'Duration: 45m. Change duration' })).toBeVisible();
+ fireEvent.change(within(dialog).getByLabelText('End hour'), { target: { value: '8' } });
+ expect(within(dialog).getByRole('alert')).toHaveTextContent('A task needs to last from 5 minutes to 8 hours.');
+ expect(within(dialog).getByRole('button', { name: 'Duration: 45m. Change duration' })).toBeVisible();
+ fireEvent.blur(within(dialog).getByLabelText('End hour'));
+ expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+ expect(within(dialog).getByRole('group', { name: 'Time: 9:00 AM to 9:45 AM' })).toBeVisible();
+});
+
+it('closes a field panel when the user clicks outside it or on its button again, keeping the last change', async () => {
+ showDay();
+ fireEvent.click(await screen.findByRole('button', { name: 'Write the handler.' }));
+ const dialog = screen.getByRole('dialog', { name: 'Write the handler.' });
+ const duration = within(dialog).getByRole('button', { name: /^Duration:/ });
+ fireEvent.click(duration);
+ fireEvent.click(within(dialog).getByRole('radio', { name: '45' }));
+ fireEvent.pointerDown(within(dialog).getByRole('heading', { name: 'Write the handler.' }));
+ expect(within(dialog).queryByRole('radiogroup', { name: 'Duration in minutes' })).not.toBeInTheDocument();
+ expect(within(dialog).getByRole('button', { name: 'Duration: 45m. Change duration' })).toBeVisible();
+ fireEvent.click(within(dialog).getByRole('button', { name: /^Duration:/ }));
+ expect(within(dialog).getByRole('radiogroup', { name: 'Duration in minutes' })).toBeVisible();
+ fireEvent.click(within(dialog).getByRole('button', { name: /^Duration:/ }));
+ expect(within(dialog).queryByRole('radiogroup', { name: 'Duration in minutes' })).not.toBeInTheDocument();
 });
 
 it('toggles the task box between normal and full screen', async () => {

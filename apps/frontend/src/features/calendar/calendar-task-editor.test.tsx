@@ -47,7 +47,7 @@ it('opens the shared editor for a selected slot and saves all task details throu
  render(<Calendar />);
  const form = open();
  expect(form.getByRole('button', { name: /^Date:.*29 Jan/ })).toBeVisible();
- expect(form.getByRole('button', { name: /^Time: 10:15–11:00/ })).toBeVisible();
+ expect(form.getByRole('group', { name: 'Time: 10:15 AM to 11:00 AM' })).toBeVisible();
  expect(form.getByRole('button', { name: /^Duration: 45m/ })).toBeVisible();
  fill(form.getByLabelText('Task name'), ' Practise Python routing ');
  const skills = form.getByRole('combobox', { name: 'Skills it works on' });
@@ -121,7 +121,7 @@ it('retries the original write after a lost response even when Calendar has rece
 
  const { rerender } = render(<Calendar timed={false} />);
  const form = open();
- expect(form.getByRole('button', { name: /^Time: 19:00–19:30/ })).toBeVisible();
+ expect(form.getByRole('group', { name: 'Time: 7:00 PM to 7:30 PM' })).toBeVisible();
  fill(form.getByLabelText('Task name'), 'Review Python routing');
  submit();
  expect(await form.findByRole('alert')).toHaveTextContent('Couldn’t confirm that your task was added');
