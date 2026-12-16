@@ -70,7 +70,7 @@
 .notif-b{ position: relative; z-index: 1; display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 12px; padding: 13px 15px 14px 13px; border-radius: 22px; background: color-mix(in srgb, var(--white) 80%, transparent); box-shadow: 0 1px 2px color-mix(in srgb, var(--black) 6%, transparent), 0 6px 16px -10px color-mix(in srgb, var(--black) 18%, transparent); transition: box-shadow .15s; }
 .notif-b:hover{ box-shadow: 0 1px 2px color-mix(in srgb, var(--black) 6%, transparent), 0 10px 24px -12px color-mix(in srgb, var(--black) 28%, transparent); }
 .notif-b:has(.notif-main:focus-visible){ outline: 2px solid var(--forest); outline-offset: 2px; }
-.notif-tile{ position: relative; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 13px; background: var(--cloud); color: var(--slate); }
+.notif-tile{ position: relative; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 13px; background: var(--mint-mist); color: var(--forest); }
 .notif-tile img{ width: 42px; height: 42px; border-radius: 13px; }
 .notif-tile svg{ width: 20px; height: 20px; }
 .is-unread .notif-tile{ background: var(--mint-mist); color: var(--forest); }
