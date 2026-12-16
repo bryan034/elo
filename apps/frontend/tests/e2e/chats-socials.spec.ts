@@ -148,6 +148,7 @@ test('a Free applicant can resume, verify, submit, revise and reach the inbox', 
  await page.getByLabel('Job title').fill('Analyst');
  await page.getByLabel('Field', { exact: true }).fill('Data');
  await page.getByLabel('Years of experience').fill('5');
+ await page.getByLabel('LinkedIn profile').fill('https://www.linkedin.com/in/synthetic-member');
  await page.getByLabel('How can you help members?').fill('I can review a portfolio project.');
  await page.getByLabel('Qualifications or certifications').fill('Private certificate');
  for (const skill of skills.slice(0, 4)) await page.getByRole('button', { name: skill.name, exact: true }).click();
@@ -158,7 +159,7 @@ test('a Free applicant can resume, verify, submit, revise and reach the inbox', 
  await expect(page.getByRole('link', { name: 'Continue application' })).toBeVisible();
  await page.goto('/profile');
  await page.getByRole('link', { name: /Continue application/ }).click();
- await page.getByLabel('Work email', { exact: true }).fill('Analyst@company.test');
+ await page.getByLabel('Email', { exact: true }).fill('Analyst@company.test');
  await page.getByLabel('Mobile number (optional)').fill('+65 8000 0000');
  await page.getByRole('button', { name: 'Send code' }).click();
  await expect(page.getByRole('button', { name: /Resend in/ })).toBeDisabled();
@@ -215,7 +216,7 @@ test('clearing a private phone number survives Back and Save and exit while a co
  let draft: ExpertApplication = {
   status: 'draft', version: 7, email_verified: false, reason: null, skills,
   details: { bio: '', qualification: '', name: 'Synthetic Member', role: 'Analyst', field: 'Data', organisation: 'Synthetic Studio',
-   years_experience: 5, linkedin_url: null, skill_ids: [], work_email: 'member@company.test', mobile: '+6580000000' },
+   years_experience: 5, linkedin_url: 'https://www.linkedin.com/in/synthetic-member', skill_ids: [], work_email: 'member@company.test', mobile: '+6580000000' },
   challenge: { challenge_id: 'pending', masked_email: 'm***@company.test', resend_at: new Date(Date.now() + 60_000).toISOString(),
    expires_at: new Date(Date.now() + 600_000).toISOString() },
  };
@@ -237,7 +238,7 @@ test('clearing a private phone number survives Back and Save and exit while a co
  await page.getByRole('button', { name: 'Save and exit' }).click();
  await page.getByRole('link', { name: 'Continue application' }).click();
  await expect(page.getByLabel('Mobile number (optional)')).toHaveValue('');
- await expect(page.getByLabel('Work email', { exact: true })).toHaveValue('member@company.test');
+ await expect(page.getByLabel('Email', { exact: true })).toHaveValue('member@company.test');
  await expect(page.getByLabel('Verification code')).toBeVisible();
  await page.getByRole('button', { name: 'Save and exit' }).click();
  await expect(page.getByRole('link', { name: 'Continue application' })).toBeVisible();
@@ -268,6 +269,7 @@ test('recovers unsaved edits after a lost response and a concurrent change witho
  await expect(save).toBeDisabled();
  await page.getByLabel('Organisation').fill('Synthetic Studio');
  await page.getByLabel('Years of experience').fill('5');
+ await page.getByLabel('LinkedIn profile').fill('https://www.linkedin.com/in/synthetic-member');
  await page.getByLabel('How can you help members?').fill('I can review a portfolio project.');
  await page.getByLabel('Qualifications or certifications').fill('Private certificate');
  await page.getByRole('button', { name: 'SQL', exact: true }).click();
@@ -280,7 +282,7 @@ test('recovers unsaved edits after a lost response and a concurrent change witho
  await expect(page.getByLabel('Job title')).toHaveValue('Lead Analyst');
  await expect(page.getByLabel('Field', { exact: true })).toHaveValue('Analytics');
  await save.click();
- await expect(page.getByLabel('Work email', { exact: true })).toBeVisible();
+ await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
  expect(state.version).toBe(3);
  expect(state.details).toMatchObject({ role: 'Lead Analyst', field: 'Analytics', skill_ids: ['language.sql'] });
 });
@@ -299,7 +301,11 @@ test('members can filter by skill and field without duplicating the recommended 
  } }));
  await page.goto('/chats-socials');
  await expect(page.getByText('Synthetic can discuss SQL and Power BI.')).toBeVisible();
- await expect(page.getByText('Work email verified')).toHaveCount(0);
+ await expect(page.getByText('Email verified')).toHaveCount(0);
+ const header = page.locator('.network-header');
+ await expect(header.getByRole('link', { name: 'Become an expert' })).toBeVisible();
+ const [applyBox, profileBox] = await Promise.all([header.getByRole('link', { name: 'Become an expert' }).boundingBox(), header.getByRole('link', { name: 'My profile' }).boundingBox()]);
+ expect(profileBox!.x).toBeGreaterThan(applyBox!.x);
  await page.getByRole('button', { name: 'Filters' }).click();
  await page.getByRole('combobox', { name: 'Skill' }).selectOption('language.sql');
  await page.getByRole('button', { name: 'Show results' }).click();

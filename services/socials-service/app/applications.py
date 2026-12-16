@@ -177,14 +177,14 @@ class Applications:
             return await run_in_threadpool(self.read, account['id'])
         email = row['details']['work_email']
         if not email:
-            raise Problem('Save your work email address first.', 422, 'work_email')
+            raise Problem('Save your email address first.', 422, 'work_email')
         if row.get('verified_at'):
             raise changed()
         payload = {'email': email, 'verification_id': row['verification_id']}
         verify = isinstance(command, VerifyEmail)
         if verify:
             if not row.get('challenge') or row['challenge']['challenge_id'] != command.challenge_id:
-                raise Problem('Use the latest code sent to your work email.', 409, 'code_expired')
+                raise Problem('Use the latest code sent to your email.', 409, 'code_expired')
             payload.update(challenge_id=command.challenge_id, code=command.code)
         elif row.get('challenge') and row['challenge']['resend_at'] > datetime.now(UTC):
             raise Problem('Wait a minute before requesting another code.', 429, 'code_limit')
@@ -196,8 +196,10 @@ class Applications:
         row = self.prepare(account_id, command)
         if row is None:
             return self.read(account_id)
+        if not row['details'].get('linkedin_url'):
+            raise Problem('Add your LinkedIn profile before submitting.', 422, 'linkedin_required')
         if not row.get('verified_at') or not row['details']['work_email']:
-            raise Problem('Verify your work email before submitting.', 409, 'verification_required')
+            raise Problem('Verify your email before submitting.', 409, 'verification_required')
         return self.save(row, command, status='submitted', submitted_at=datetime.now(UTC), adult_attested=True)
 
     def queue(self, operator_id):

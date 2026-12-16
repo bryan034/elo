@@ -55,7 +55,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
       { heading: '6. Network', blocks: [
         { list: [
           '**Age:** you must be 18 or older to publish a Network profile, host or book a coffee chat.',
-          '**Experts are independent.** They are not elo\'s employees or agents, and their advice is their own. We review expert applications and verify work email addresses, but we do not guarantee any expert\'s identity, knowledge, conduct or advice.',
+          '**Experts are independent.** They are not elo\'s employees or agents, and their advice is their own. We review expert applications and verify email addresses and LinkedIn profiles, but we do not guarantee any expert\'s identity, knowledge, conduct or advice.',
           '**Chats are between you and the expert.** elo is not a party to them and is not responsible for what is said or done in them, or for any meeting that follows.',
           'You can create a Network profile with a photo, headline and work experience. Check any entries imported from your CV before sharing. Keep your information accurate and only upload a photo you have the right to use.',
           'If you turn on discovery, you let us display your profile to eligible members and suggest it to people whose career goal matches your experience. You can turn discovery off at any time. Existing connections and messages remain.',
@@ -158,7 +158,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
             ['Roadmap and progress', 'Study settings, interview date, plans, tasks, notes, progress, weekly feedback, quiz answers and their grades, and your free monthly roadmap weeks', 'When you use Roadmap'],
             ['Calendar (optional)', 'Your list of calendars, busy times on the calendars you choose, and study sessions you choose to add as events', 'Only if you connect Google Calendar or add an iCloud calendar link'],
             ['Jobs', 'Jobs you save, links you paste, and the application statuses you record', 'When you use Jobs'],
-            ['Network (18 and over)', 'Your optional profile photo, headline, work history, visibility choice and saved profiles. Members: connection and booking requests, your question, messages, private prep and notes, and any reports. Experts: your application, verified work email, public bio, experience, skills, availability and meeting links', 'When you use Network'],
+            ['Network (18 and over)', 'Your optional profile photo, headline, work history, visibility choice and saved profiles. Members: connection and booking requests, your question, messages, private prep and notes, and any reports. Experts: your application, verified email, LinkedIn profile, public bio, experience, skills, availability and meeting links', 'When you use Network'],
             ['Pip helper', 'Your messages to Pip, its replies, and the page you asked from', 'When you chat with Pip'],
             ['Usage analytics', 'Pages you view, buttons and links you click, time on each page, referring site, device and browser details, approximate location worked out from your IP address (the address itself is not stored), page performance and browser errors. See section 4', 'In the signed-in workspace while analytics is on. It starts off if you tell us you are in secondary school'],
             ['Technical', 'Session and theme cookies, IP address, device time zone, and server logs of requests and errors', 'Whenever you use elo'],
@@ -195,7 +195,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
           '**Sync your calendar, if you connect one:** plan around your busy times, and add the study sessions you choose to export.',
           '**Apply beta limits:** apply the usage limits shown in elo.',
           '**Improve elo:** use analytics to see which pages and features are used, where people get stuck, and how fast and reliable elo is. We use it only to improve elo, never for advertising (see section 4).',
-          '**Keep elo safe:** limit abuse, verify experts\' work email, review reports and investigate misuse.',
+          '**Keep elo safe:** limit abuse, verify experts\' email and LinkedIn profile, review reports and investigate misuse.',
           '**Fix problems:** diagnose failures from service logs.',
           '**Contact you:** send sign-in codes and notices about your account or these documents. We send news and offers only if you opt in. You can opt out at any time in Settings or with the unsubscribe link in every such email.',
           '**Meet legal duties:** keep records the law requires and respond to lawful requests.',

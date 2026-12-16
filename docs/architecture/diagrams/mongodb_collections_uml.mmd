@@ -606,7 +606,7 @@ class SocialsReport["elo_socials.reports"] {
   uuid mutation_id
   datetime created_at
 }
-users "1" --> "0..*" expert_email_challenges : short-lived work email proof
+users "1" --> "0..*" expert_email_challenges : short-lived expert email proof
 users "1" --> "0..1" MemberProfile : edits
 MemberProfile "0..1" --> "0..*" SavedExpert : bookmarked profile
 MemberProfile "0..1" --> "0..*" SocialConnection : peer recipient

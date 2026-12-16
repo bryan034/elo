@@ -24,7 +24,7 @@ export function ListingPreview({ values, skills }: { values: ExpertForm; skills:
   <h2 id="listing-title">What members will see</h2>
   <ExpertIdentity person={person}/>
   {values.linkedin_url.trim() && <span className="small">LinkedIn · {values.linkedin_url.trim()}</span>}
-  <p>Once approved, your listing will show a work email badge. Your email, mobile number and qualifications stay private.</p>
+  <p>Once approved, your listing will show a verified badge. Your email, mobile number and qualifications stay private.</p>
  </aside>;
 }
 
@@ -49,12 +49,13 @@ export function AboutFields({ values, update, skills }: Fields & { skills: ChatS
     <input required type="number" min={0} max={100} step={1} inputMode="numeric" placeholder="e.g. 5" value={values.years_experience}
      onChange={event => update({ years_experience: event.target.value })}/>
    </label>
-   <label>LinkedIn profile (optional)
-    <input type="url" maxLength={2048} placeholder="https://linkedin.com/in/…" value={values.linkedin_url}
+   <label>LinkedIn profile
+    <input required type="url" maxLength={2048} placeholder="https://linkedin.com/in/…" value={values.linkedin_url}
      onChange={event => {
       event.target.setCustomValidity(validLinkedIn(event.target.value) ? '' : 'Enter an https://linkedin.com/in/ profile link.');
       update({ linkedin_url: event.target.value });
      }}/>
+    <span className="expert-hint">Shown on your listing. The elo team checks it to verify your role.</span>
    </label>
   </div>
   <DiscussionSkills skills={skills} selected={values.skill_ids} select={skill_ids => update({ skill_ids })}/>
@@ -116,11 +117,11 @@ export function CodeField({ challenge, code, setCode, resend }: {
 
 export function ContactFields({ values, update, verified }: Fields & { verified: boolean }) {
  return <div className="expert-contact">
-  <label>Work email
-   <input type="email" autoComplete="off" required maxLength={254} pattern="[^@\s]+@[^@\s.]+(\.[^@\s.]+)+" placeholder="you@company.sg"
+  <label>Email
+   <input type="email" autoComplete="off" required maxLength={254} pattern="[^@\s]+@[^@\s.]+(\.[^@\s.]+)+" placeholder="you@example.com"
     value={values.work_email} onChange={event => update({ work_email: event.target.value })} aria-describedby="expert-email-help"/>
   </label>
-  <p id="expert-email-help">{verified ? <span className="socials-proof"><Icon name="check"/> Work email verified</span> : 'Use your employer’s domain. Your sign-in email stays the same.'}</p>
+  <p id="expert-email-help">{verified ? <span className="socials-proof"><Icon name="check"/> Email verified</span> : 'Any email works. Your sign-in email stays the same.'}</p>
   <label>Mobile number (optional)
    <input type="tel" autoComplete="tel" placeholder="+65 8123 4567" maxLength={30} value={values.mobile} aria-describedby="expert-phone-help"
     onChange={event => {

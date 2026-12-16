@@ -469,15 +469,15 @@ version. `POST /api/v1/profile/legal/acceptance` records it for the signed-in
 account, keeps the first `accepted_at` when repeated, and returns 409 for a stale
 version. The marketing choice can be changed through the privacy settings.
 
-## Expert work email
+## Expert email
 
 Socials forwards the signed-in applicant's bearer over the private network. It
 supplies a UUID `verification_id` and replaces it whenever the applicant changes
-the employer or work address. Profile verifies access to that mailbox. Socials
-owns the application, employer review and publication decision.
+the employer or application address. Profile verifies access to that mailbox. Socials
+owns the application, LinkedIn and employer review and publication decision.
 
-- Profile normalizes the address and rejects malformed addresses and common
-  personal mailbox domains. Employer-owned domains can use a shared mail host.
+- Profile normalizes the address and rejects malformed addresses. Any mailbox,
+  personal or employer-owned, is accepted.
   Registration, sign-in, password reset and the account's email are independent.
 - A six-digit code expires after ten minutes. A resend replaces the previous
   challenge for the same verification UUID. Retrying within sixty seconds returns

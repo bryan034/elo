@@ -43,7 +43,6 @@
 .socials-dialog .socials-form input:is([type=file],[type=range]) { display: block; width: 100%; min-width: 0; margin-top: 8px; accent-color: var(--forest); }
 .member-tags { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .network-card-body > .member-tags { flex-shrink: 0; }
-.network-stack > .network-apply { justify-self: end; }
 .network-card-body > .network-actions .btn:enabled { background: var(--fill); color: var(--on-fill); }
 .member-editor { display: block; min-width: 0; border: 0; margin: 0; padding: 0; }
 .member-editor :is(label, .small) { overflow-wrap: anywhere; }

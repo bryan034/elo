@@ -19,10 +19,10 @@ import '@/styles/network-directory.css';
 
 type Applicant = { token: string; name: string; employment: Profile['employment'] };
 type Step = 1 | 2 | 3;
-const steps = ['About you', 'Work email', 'Review'];
+const steps = ['About you', 'Email', 'Review'];
 const descriptions = [
  'Tell members what you do and how you can help. Your regular profile won’t change.',
- 'We’ll send a code to your work email. The elo team will review your role and organisation.',
+ 'We’ll send a code to confirm your email. The elo team will check your LinkedIn profile against your role and organisation.',
  'Check your listing and private details before sending them to the elo team.',
 ];
 
@@ -49,7 +49,7 @@ function ApplicationResult({ saved, refresh }: { saved: ExpertApplication; refre
  return <section className="expert-result card">
   <span className="socials-cup"><Icon name={waiting ? 'doc' : 'chat'}/></span>
   <h1 tabIndex={-1} autoFocus>{waiting ? 'Application under review' : inactive ? 'Expert listing paused' : saved.status === 'approved' ? 'Your application is approved' : 'You’re already an expert'}</h1>
-  <p>{waiting ? 'Your work email is verified. The elo team will review your details before your listing goes live. You can check the status here or in My profile.'
+  <p>{waiting ? 'Your email is verified. The elo team will review your details before your listing goes live. You can check the status here or in My profile.'
    : inactive ? 'Your profile is hidden from the directory. You can still manage existing requests.'
    : 'Your usual workspace is still here. Set your availability and reply to members in your expert inbox.'}</p>
   <div className="expert-buttons">
@@ -159,7 +159,8 @@ function ExpertEditor({ initial, name, employment, token, refresh }: Applicant &
        <h3><Icon name="lock"/> Private details</h3>
        <p>Only you and the elo team can see these.</p>
        <dl>
-        <div><dt>Work email</dt><dd>{saved.details?.work_email} <span className="socials-proof"><Icon name="check"/> Verified</span></dd></div>
+        <div><dt>Email</dt><dd>{saved.details?.work_email} <span className="socials-proof"><Icon name="check"/> Verified</span></dd></div>
+        <div><dt>LinkedIn</dt><dd>{saved.details?.linkedin_url}</dd></div>
         <div><dt>Mobile number</dt><dd>{saved.details?.mobile || 'Not provided'}</dd></div>
         <div><dt>Qualifications</dt><dd>{saved.details?.qualification || 'Not provided'}</dd></div>
        </dl>

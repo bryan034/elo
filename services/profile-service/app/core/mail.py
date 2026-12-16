@@ -8,16 +8,6 @@ from email_validator import validate_email, EmailNotValidError
 from fastapi import HTTPException
 
 
-PERSONAL_EMAIL_DOMAINS = {
-    'gmail.com', 'googlemail.com', 'hotmail.com', 'hotmail.co.uk', 'hotmail.sg',
-    'live.com', 'live.com.sg', 'live.sg', 'msn.com', 'outlook.com', 'outlook.sg',
-    'outlook.com.sg', 'yahoo.com', 'yahoo.com.sg', 'yahoo.co.uk', 'yahoo.sg',
-    'ymail.com', 'rocketmail.com', 'icloud.com', 'me.com', 'mac.com', 'aol.com',
-    'proton.me', 'protonmail.com', 'protonmail.ch', 'pm.me', 'gmx.com', 'mail.com',
-    'fastmail.com', 'hey.com', 'tuta.com', 'tutanota.com', 'qq.com', '163.com',
-}
-
-
 def normalize_email(value):
     try:
         return validate_email(value, check_deliverability=False, test_environment=True).normalized.casefold()
@@ -29,9 +19,7 @@ def normalize_work_email(value):
     try:
         email = normalize_email(value.strip())
     except ValueError as exc:
-        raise HTTPException(422, 'Enter a valid work email address.') from exc
-    if email.rsplit('@', 1)[1] in PERSONAL_EMAIL_DOMAINS:
-        raise HTTPException(422, 'Use an email address on your employer’s domain.')
+        raise HTTPException(422, 'Enter a valid email address.') from exc
     return email
 
 
@@ -78,7 +66,7 @@ class SmtpMailer:
         self.send_code(destination, code, subject='Reset your elo password', purpose='password reset')
 
     def send_expert_email_code(self, destination, code):
-        self.send_code(destination, code, subject='Verify your work email for your elo expert application',
+        self.send_code(destination, code, subject='Verify your email for your elo expert application',
                        purpose='expert application')
 
     def send_code(self, destination, code, *, subject, purpose):

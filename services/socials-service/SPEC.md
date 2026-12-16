@@ -60,20 +60,20 @@ and receives a fresh version after its first save. Refresh on a stale write.
 
 1. Read `GET /expert-application`. Use the supplied registry of skill IDs
    and names. Save `details` with `PUT /expert-application`. Public fields
-   are name, role, field, organisation, years of experience, optional LinkedIn
-   profile, optional bio and zero to four distinct skills. Private fields
-   are work email, optional qualifications and an optional international
+   are name, role, field, organisation, years of experience, LinkedIn
+   profile (required to submit), optional bio and zero to four distinct skills. Private fields
+   are email, optional qualifications and an optional international
    mobile number for backup chat contact. All private fields can be omitted
    on the first step. The regular Profile is unchanged.
-2. Save the work email and request `POST /expert-application/work-email/code`.
-   Profile validates the employer address, checks personal-mail domains and
+2. Save the email and request `POST /expert-application/work-email/code`.
+   Profile validates the address, accepts personal or employer mailboxes and
    controls delivery, expiry and rate limits. Send the returned `challenge_id`
    and six-digit `code` to `POST /expert-application/work-email/verify`.
    Socials calls Profile's private expert-email endpoints with the owner's
    bearer, saved address and verification ID. It stores no code. Changing
    the employer or work address invalidates the challenge and proof.
 3. Confirm the saved fields. `POST /expert-application/submit` requires
-   a verified work email and `adult_attested: true`. It freezes the submitted
+   a verified email, a LinkedIn profile and `adult_attested: true`. It freezes the submitted
    version. Applicants can revise a declined application with another PUT
    and must submit the revised version explicitly.
 
@@ -87,8 +87,8 @@ applications tab uses it. The setting grants review only. The other
 `GET /operator/expert-applications` shows up to 100 oldest submissions first,
 excluding the operator's own application. It includes no private contact
 fields. Read `GET /operator/expert-applications/{account_id}` for review.
-Compare the employer, work email domain, role and any supporting LinkedIn
-profile. A verified work mailbox shows control of that address. The badge
+Compare the employer, role and the applicant's LinkedIn profile. A verified
+mailbox shows control of that address only. The badge
 does not certify job title or skill level.
 
 Send the reviewed version and a fresh mutation ID to

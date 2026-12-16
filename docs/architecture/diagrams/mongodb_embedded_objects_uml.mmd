@@ -41,7 +41,7 @@ SocialsExpert *-- ExpertAction : settings_change
 SocialsApplication *-- ExpertDetails : details
 SocialsApplication *-- EmailChallenge : challenge
 SocialsApplication *-- ExpertAction : last_action or decision
-note for ExpertDetails "Only public listing fields and canonical skill IDs are copied on approval. Work email, qualifications and optional phone remain private."
+note for ExpertDetails "Only public listing fields and canonical skill IDs are copied on approval. Email, qualifications and optional phone remain private."
 class StripeBilling {
     +String customer_id
     +Boolean livemode
