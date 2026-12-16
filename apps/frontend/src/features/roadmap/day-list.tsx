@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from 'react';
-import { clashWith, earliestTaskStart, isDone, listOrder, nextFree, onDay, shortLength, timeRange, toMinutes, type WeekLock } from './roadmap-day';
+import { clashWith, earliestTaskStart, isDone, isOverdue, listOrder, nextFree, onDay, shortLength, timeRange, toMinutes, type WeekLock } from './roadmap-day';
 import { SkillLine } from './skill-gains';
 import { UnsavedDialog, blankDraft, changesOf, draftOf, isDirty, newSessionOf, type SkillOption, type TaskDraft } from './task-form';
 import type { TaskAnswer, TaskAskTurn, TaskCheckGrade, TaskCheckQuestions } from '@/lib/api/roadmap';
@@ -101,15 +101,15 @@ const Tick = ({ size = 14 }: { size?: number }) => <svg width={size} height={siz
 const Star = ({ size = 11 }: { size?: number }) => <svg className="rv-star" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.94 6.13 6.71.9-4.9 4.67 1.2 6.67L12 17.6l-5.95 3.27 1.2-6.67-4.9-4.67 6.71-.9L12 2.5z" fill="currentColor" /></svg>;
 export { Tick, Star };
 
-export function TaskList({ items, context, editor, nextId = null, currentId = null, readOnly = false }: { items: Session[]; context: ViewContext; editor: TaskEditor | null; nextId?: string | null; currentId?: string | null; readOnly?: boolean }) {
+export function TaskList({ items, context, editor, currentId = null, readOnly = false }: { items: Session[]; context: ViewContext; editor: TaskEditor | null; currentId?: string | null; readOnly?: boolean }) {
  const { actions, frozen } = context;
  const [ticking, setTicking] = useState<Record<string, boolean>>({});
  const tick = (session: Session, done: boolean) => { setTicking(current => ({ ...current, [session.id]: done })); void actions.setDone(session, done).finally(() => setTicking(current => { const next = { ...current }; delete next[session.id]; return next; })); };
  const shown = items.map(item => item.id in ticking ? { ...item, status: ticking[item.id] ? 'completed' as const : 'scheduled' as const } : item).sort(listOrder);
  return <ul className="rv-list">
   {shown.map(session => {
-   const done = isDone(session); const now = session.id === currentId && !done; const next = session.id === nextId && !done && !now;
-   return <li key={session.id} id={`row-${session.id}`} className={`rv-task${done ? ' done' : ''}${now ? ' now' : ''}${next ? ' next' : ''}${editor ? ' open' : ''}`} onClick={editor ? () => editor.open(session.id) : undefined}>
+   const done = isDone(session); const now = session.id === currentId && !done; const overdue = !done && !now && isOverdue(session, context.today, context.nowMinute);
+   return <li key={session.id} id={`row-${session.id}`} className={`rv-task${done ? ' done' : ''}${now ? ' now' : ''}${overdue ? ' overdue' : ''}${editor ? ' open' : ''}`} onClick={editor ? () => editor.open(session.id) : undefined}>
     {readOnly ? <span className="rv-ck static" aria-hidden="true" /> : <button type="button" className="rv-ck" aria-pressed={done} aria-label={`${done ? 'Mark not done' : 'Mark done'}: ${session.title}`} disabled={frozen} onClick={event => { event.stopPropagation(); tick(session, !done); }}>{done && <Tick />}</button>}
     <div className="rv-task-body">
      {editor ? <button type="button" className="rv-ttl" aria-haspopup="dialog" onClick={event => { event.stopPropagation(); editor.open(session.id); }}>{session.title}</button> : <div className="rv-ttl">{session.title}</div>}
@@ -123,7 +123,7 @@ export function TaskList({ items, context, editor, nextId = null, currentId = nu
      <SkillLine skills={session.skills} gains={session.skill_gains} />
     </div>
     {now && <span className="rv-now">Now</span>}
-    {next && <span className="rv-next">Up next</span>}
+    {overdue && <span className="rv-overdue">Overdue</span>}
    </li>;
   })}
  </ul>;

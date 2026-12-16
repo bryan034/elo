@@ -174,7 +174,7 @@ def test_adviser_explains_the_free_access_range_without_designing_a_locked_task(
         assert model.sent('CurationDraft')==[]
 
 
-def test_past_curation_is_refused_in_chat_but_an_explicit_manual_task_can_be_backdated():
+def test_past_tasks_are_refused_in_chat():
     past='2030-01-08'
     model=CuratingModel(chats=[turn([past]),{'reply':'I can record that.','task_actions':[
         {'kind':'add','title':'Write three join queries','date':past,'start_time':'19:00',
@@ -186,11 +186,8 @@ def test_past_curation_is_refused_in_chat_but_an_explicit_manual_task_can_be_bac
         assert 'today or later' in refused['messages'][-1]['content']
         assert refused['planner']['active']['id']==before['planner']['active']['id']
         after=chat(client,refused,'Add Write three join queries yesterday at 19:00. Use the orders and customers tables. Done when the three examples run.')
-        assert after['operation']['status']=='succeeded'
-        task=by_title(after,'Write three join queries')
-        assert task['origin']=='user'
-        assert task['description']=='Use the orders and customers tables.'
-        assert task['schedule']==[{'date':past,'start_time':'19:00','duration_minutes':30}]
+        assert 'already passed' in after['messages'][-1]['content']
+        assert not any(task['title']=='Write three join queries' for task in after['planner']['active']['editable_tasks'])
         assert model.sent('CurationDraft')==[]
 
 

@@ -30,7 +30,8 @@ export function planSessions(planner: Planner, plan: PlannedRoadmap, preview: bo
 
 export const CATEGORY_LABELS: Record<TaskCategory, string> = { practice: 'Practice', learn: 'Learn', review: 'Review', project: 'Project', interview_prep: 'Interview prep' };
 export const listOrder = (a: Session, b: Session) => Number(isDone(a)) - Number(isDone(b)) || (a.start_time ?? '99:99').localeCompare(b.start_time ?? '99:99') || a.title.localeCompare(b.title);
-export const earliestTaskStart = (date: string, today: string, nowMinute: number | null) => date < today ? 1440 : date === today ? nowMinute ?? 0 : 0;
+export const earliestTaskStart = (date: string, today: string, nowMinute: number | null) => date === today ? nowMinute ?? 0 : 0;
+export const isOverdue = (session: Session, today: string, nowMinute: number | null) => session.date < today || (session.date === today && session.start_time !== null && nowMinute !== null && toMinutes(session.start_time) + session.duration_minutes <= nowMinute);
 export const onDay = (sessions: Session[], day: string) => sessions.filter(item => item.date === day);
 
 /** The 1-based number of the locked overview week holding a date, or null when the date is open. */

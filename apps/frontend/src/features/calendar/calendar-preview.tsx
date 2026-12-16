@@ -109,7 +109,7 @@ function WeekGrid({ days, today, sessions, marks, blackouts, busy, nowMinute, se
    <div ref={scroller} className="cal-week-scroll"><div className="cal-week-body" style={{ ...columns, height: top(1440) }}>
     <div className="cal-hours">{hours.map(value => <span key={value} style={{ top: top(value) }}>{clockText(toClock(value))}</span>)}</div>
     {days.map(day => { const blocked = blockedDay(blackouts, day); const isToday = day === today;
-     const open = onAdd !== null && day >= today && !blocked;
+     const open = onAdd !== null && !blocked;
      const spans = blocked ? [] : blackouts.flatMap(rule => rule.start_time && rule.end_time && blackoutOn(rule, day) ? [[toMinutes(rule.start_time), toMinutes(rule.end_time)]] : []);
      return <div key={day} className={`cal-column${isToday ? ' is-today' : ''}${blocked ? ' is-blocked' : ''}${open ? ' is-addable' : ''}`} data-date={day} {...handlers(day, open, earliestTaskStart(day, today, nowMinute))}>
       {blocked && <em className="cal-blocked-label">Blocked out</em>}
@@ -168,7 +168,7 @@ function MonthGrid({ busy, focus, today, sessions, marks, startDay, lockedWeek, 
      const hidden = items.length - room;
      return <div key={date} className={`${cellClass}${locked ? ' locked' : ''}`} aria-current={date === today ? 'date' : undefined}>
       <button type="button" className="rv-daylink" aria-label={`Show ${fullDate(date)}`} aria-pressed={date === selected} onClick={() => onPick(date)}
-       onDoubleClick={onAdd && date >= today ? () => onAdd(date) : undefined} />
+       onDoubleClick={onAdd ? () => onAdd(date) : undefined} />
       <div className="rv-cell-top"><time className="rv-cell-num" dateTime={date}>{dayOfMonth(date)}</time>{items.length > 0 && <span className="rv-cell-hours">{done.length && done.length < items.length ? `${shortLength(minutesOf(done))} / ` : ''}{shortLength(minutesOf(items))}</span>}</div>
       {dayMarks.map(mark => mark.kind === 'checkpoint' ? <span key={`${mark.kind}:${mark.label}`} className="rv-flag"><Star /><span className="rv-vh">Checkpoint: </span><span className="rv-flag-text">{mark.label}</span></span> : <span key={`${mark.kind}:${mark.label}`} className={`rv-chip cal-chip is-${mark.kind}`} title={`${markKinds[mark.kind]}: ${mark.label}`}>{mark.label}</span>)}
       {busy.has(date) && <span className="rv-chip cal-chip" title={busy.get(date)?.map(busyLabel).join(', ')}>Busy</span>}
@@ -254,8 +254,8 @@ export function CalendarPreview() {
  const step = (direction: number) => pick(view === 'Day' ? addDays(focus, direction) : view === 'Week' ? addDays(focus, direction * 7) : addMonths(focus, direction));
  const week = weekDates(focus, startDay);
  const weekItems = sessions.filter(item => week.includes(item.date));
- const weekDate = [selected, ...week].find(date => date >= today && !blockedDay(blackouts, date));
- const monthDate = [selected, today, focus].find(date => date >= today && monthKey(date) === monthKey(focus));
+ const weekDate = [selected, ...week].find(date => !blockedDay(blackouts, date));
+ const monthDate = [selected, today, focus].find(date => monthKey(date) === monthKey(focus));
  const addDate = view === 'Month' ? monthDate : weekDate;
  const startTask: StartTask = (day, slot) => {
   if (view === 'Month') pickMonth(day);

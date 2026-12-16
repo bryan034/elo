@@ -162,13 +162,12 @@ it('shows the next timed task when no task is active', async () => {
  expect(screen.getByRole('dialog', { name: 'Write the handler.' })).toBeVisible();
 });
 
-it('puts Up next at the right of a tinted row and ticks only the clicked session', async () => {
+it('shows no Up next on rows and ticks only the clicked session', async () => {
  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2030-01-09T00:55:00Z'));
  showDay();
  const row = (await screen.findByRole('button', { name: 'Write the handler.' })).closest('li')!;
- expect(row).toHaveClass('next');
- expect(row.querySelector('.rv-task-meta')).not.toHaveTextContent('Up next');
- expect(row.querySelector('.rv-next')).toHaveTextContent('Up next');
+ expect(row).not.toHaveClass('next');
+ expect(row.querySelector('.rv-next')).toBeNull();
  fireEvent.click(within(row).getByRole('button', { name: 'Mark done: Write the handler.' }));
  await waitFor(() => expect(calls('/planner/tasks/status')[0][2]).toMatchObject({ task_id: 't1', session_id: 's1', status: 'completed' }));
 });
