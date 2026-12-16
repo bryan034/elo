@@ -21,7 +21,7 @@ function XMark() {
 function Tile({ section, count }: { section: NotificationSection; count?: number }) {
  const icon = sectionIcons[section];
  return <span className="notif-tile" aria-hidden="true">
-  {icon ? <Icon name={icon}/> : <Image src="/brand/pip-avatar.svg" alt="" width={42} height={42}/>}
+  {icon ? <Icon name={icon}/> : <Image src="/brand/pip-avatar.webp" alt="" width={42} height={42} unoptimized/>}
   {count ? <span className="notif-count">{count}</span> : null}
  </span>;
 }
@@ -168,7 +168,7 @@ export function NotificationsPanel({ token, onClose, setUnread }: {
    </div>
    {items === null && <p className="visually-hidden" role="status">Loading notifications</p>}
    {empty && <div className="notif-empty">
-    <Image src="/brand/pip-avatar.svg" alt="" width={60} height={60}/>
+    <Image src="/brand/pip-avatar.webp" alt="" width={60} height={60} unoptimized/>
     <strong>You're all caught up</strong>
     <p>Pip will tell you here when a week is ready or someone replies.</p>
    </div>}

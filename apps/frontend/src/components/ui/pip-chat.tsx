@@ -2,7 +2,7 @@ import Image from 'next/image';
 import type { ComponentProps } from 'react';
 
 export function PipAvatar() {
- return <Image className="pip-avatar" src="/brand/pip-avatar.svg" alt="" width={48} height={48} />;
+ return <Image className="pip-avatar" src="/brand/pip-avatar.webp" alt="" width={48} height={48} unoptimized />;
 }
 
 export function PipWorking({ paused = false }: { paused?: boolean }) {
