@@ -149,7 +149,7 @@ it('keeps the chat and shows the reason when deleting fails', async () => {
  fireEvent.click(button('Delete'));
  await within(chat()).findByRole('alert');
  expect(within(chat()).getByText('Which week?')).toBeInTheDocument();
- expect(screen.getByRole('status')).toBeEmptyDOMElement();
+ expect(screen.queryByRole('status')).toBeNull();
 });
 
 it('drops an expired chat so the retry starts a new one', async () => {

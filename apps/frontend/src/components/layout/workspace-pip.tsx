@@ -113,6 +113,7 @@ function DeleteChatAction({ chat, onDelete }: { chat: PipChatSummary | null; onD
 export function WorkspacePip() {
  const { token } = useProfile();
  const [toast, showToast] = useToast();
+ const [announced, setAnnounced] = useState(false);
  const area = useRef<HTMLDivElement>(null);
  const toggle = useRef<HTMLButtonElement>(null);
  const drag = useRef<{ id: number; start: Position; position: Position; moved: boolean } | null>(null);
@@ -136,6 +137,7 @@ export function WorkspacePip() {
   try { await deletePipChat(chat.id, token); } catch (cause) { if (!(cause instanceof CareerApiError && cause.status === 404)) throw cause; }
   notifyPipChatsChanged();
   startConversation(null);
+  setAnnounced(true);
   showToast('Chat deleted');
  }
  const showChat = () => { setPipChatOpen(true); setChatOpen(true); };
@@ -249,6 +251,6 @@ export function WorkspacePip() {
    <DeleteChatAction key={chat?.id ?? 'none'} chat={chat} onDelete={deleteChat} />
    <SideChatChoice label="Mascot size" value={preferences.size} options={sizeOptions} onChange={size => save({ ...preferences, size })} />
   </>} />}
-  {toast}
+  {announced && toast}
  </>;
 }
