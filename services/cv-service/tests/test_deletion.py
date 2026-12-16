@@ -7,7 +7,12 @@ from pymongo.errors import AutoReconnect
 from app.schemas.cv import Mutation, SelectionMutation
 from app.domain.errors import Conflict
 from tests.conftest import docx, ready, upload, mutation, select
-from tests.test_storage_capacity import reset_ledger
+
+
+def reset_ledger(repository):
+    ledger = repository.admission
+    if hasattr(ledger, 'collection'): ledger.collection.delete_one({'_id': 'uploads'})
+    else: ledger.document = None
 
 
 def remove(client, cv, **fields):
