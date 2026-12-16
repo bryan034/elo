@@ -321,6 +321,8 @@ for three more. CV-context acknowledgement stays separate.
 
 ## Roadmap adviser
 
+The planner loads the workspace first. A current, idle evaluation with no plan or goal changes lets the active plan or outline open without separate Assessment requests. Setup, settings and evaluation changes use live Assessment reads. Focus and periodic refreshes wait for an outstanding workspace read to finish.
+
 `/roadmap` opens a planner that writes the goal, study settings and repeating blackout days and times as a sentence travelling down a road to a backend-calculated runway and Generate. The chat helper docks beside it on wide screens, guides the user through the required details and fills in the form. Generation runs Assessment if needed and opens a roadmap page led by a to-do list of sessions, viewed by day, week or a monthly calendar of weeks. While it runs, a progress bar appears at once and moves with the stage the service reports (comparing skills, writing the roadmap, fixing schedule-check findings). Previews apply only when accepted. See the [feature README](src/features/roadmap/README.md).
 
 Skills Profile has no manual refresh button: it rechecks saved CVs when the window regains focus or comes back online, and every few seconds while a CV is processing (the review screen keeps a **Check progress** button). Its caveats sit in the **i** tooltip beside the title. Home, Roadmap and Skills Profile read the same `loadSkills` summary, so skill and experience counts match on every page.

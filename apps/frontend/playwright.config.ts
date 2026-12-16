@@ -15,6 +15,12 @@ export default defineConfig({
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
+    env: process.env.CI ? undefined : {
+      ELO_LOCAL_E2E: '1',
+      TURBO_TASKS_AVAILABLE_PARALLELISM: '2',
+      RAYON_NUM_THREADS: '2',
+      TOKIO_WORKER_THREADS: '2',
+    },
     command: 'npm run build && npm run start -- --hostname 127.0.0.1',
     url: 'http://127.0.0.1:3000',
     reuseExistingServer: false,

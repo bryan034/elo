@@ -53,12 +53,18 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const [buyingWeek, setBuyingWeek] = useState(false);
  const [workspace, setWorkspace] = useState<Workspace | null>(null);
  const [workspaceChanged, setWorkspaceChanged] = useState(false);
- const evaluation = useComparison(token);
  const [text, setText] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
  const chatRequested = useSearchParams()?.get('chat') === '1';
  const [helperOpen, setHelperOpen] = useState(chatRequested || readChatPreference() === 'open');
  const helperDismissed = useRef(isPipChatOpen() || (!chatRequested && readChatPreference() === 'closed')); const helperTakesFocus = useRef(true);
  const [configuring, setConfiguring] = useState(false);
+ const evaluationStatus = workspace?.context.evaluation;
+ const current = workspace?.planner; const currentReview = current?.active_review;
+ const planning = !!workspace && !((current?.outline_active || (current?.active && currentReview)) && !configuring);
+ const currentPlan = !planning && current && !current.outdated
+  && current.goal_alignment?.status !== 'misaligned' && current.goal_alignment?.status !== 'refined'
+  && evaluationStatus?.freshness === 'current' && evaluationStatus.processing === 'idle' && !evaluationStatus.goal_changes?.length;
+ const evaluation = useComparison(workspace && !currentPlan ? token : undefined, undefined, { liveOnly: true });
  const [studyChange, setStudyChange] = useState<StudyChange | null>(null);
  const [pending, setPending] = useState<MessageRequest | null>(null);
  const mounted = useRef(true); const latest = useRef<Workspace | null>(null); const sequence = useRef(0);
@@ -95,14 +101,17 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   }
   latest.current = value; setWorkspace(value);
  }
+ const loading = useRef<number | null>(null);
  async function load(signal?: AbortSignal) {
   const order = ++sequence.current;
+  loading.current = order;
   try { const value = await roadmapApi<Workspace>(workspacePath(), token, undefined, signal); if (mounted.current && order === sequence.current) { receive(value); setError(''); if (pendingRef.current && value.operation?.id === pendingRef.current.mutation_id) { pendingRef.current = null; setPending(null); } } }
   catch (failure) { if (mounted.current && !signal?.aborted && order === sequence.current) setError(explanation(failure)); }
+  finally { if (loading.current === order) loading.current = null; }
  }
  useEffect(() => { const controller = new AbortController(); void load(controller.signal); return () => controller.abort();  }, []);
  useEffect(() => {
-  const refresh = () => { if (document.visibilityState !== 'hidden' && idle.current && !saving.current && !draftRef.current && !latest.current?.operation?.retry_after && !['pending','running'].includes(latest.current?.operation?.status ?? '')) void load(); };
+  const refresh = () => { if (document.visibilityState !== 'hidden' && loading.current === null && idle.current && !saving.current && !draftRef.current && !latest.current?.operation?.retry_after && !['pending','running'].includes(latest.current?.operation?.status ?? '')) void load(); };
   window.addEventListener('focus', refresh);
   const timer = setInterval(refresh, 10000);
   return () => { window.removeEventListener('focus', refresh); clearInterval(timer); };
@@ -126,7 +135,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const seenEvaluation = useRef<string | null>(null);
  useEffect(() => {
   const status = evaluation.current?.evaluation;
-  if (!status) return;
+  if (!status) { seenEvaluation.current = null; return; }
   const key = `${status.freshness}:${status.processing}`;
   const previous = seenEvaluation.current; seenEvaluation.current = key;
   if (previous !== null && previous !== key && !saving.current) void load();
@@ -208,8 +217,6 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
    window.history.replaceState(null, '', url);
   }
  }
- const current = workspace?.planner; const currentReview = current?.active_review;
- const planning = !!workspace && !((current?.outline_active || (current?.active && currentReview)) && !configuring);
  useEffect(() => {
   const wide = window.matchMedia?.('(min-width: 1101px)');
   if (!planning || !wide || chatRequested) return;

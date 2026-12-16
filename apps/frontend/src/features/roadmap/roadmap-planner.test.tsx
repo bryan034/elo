@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, act } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { assessmentApi } from '@/lib/api/assessment';
 import { RoadmapPlanner } from './roadmap-planner';
 import type { Workspace } from './types';
 import { onPageSideChatOpened, setPipChatOpen } from '@/components/layout/pip-chat-events';
@@ -26,6 +27,28 @@ function state(overrides: Partial<Workspace> = {}): Workspace { return { planner
  context: { ready: true, issues: [], model_available: true, research_coverage: 'no_findings', goal: { role: 'Developer', target_type: 'specific_job' }, cv: { id: 'cv-one', name: 'synthetic.docx' }, planning_defaults: { application_date: null, weekly_hours: 6, availability_periods: [] } }, ...overrides }; }
 const openHelper = async () => { await screen.findByRole('heading', { name: 'Roadmap' }); act(() => { window.history.pushState({}, '', '/roadmap?chat=1'); window.dispatchEvent(new PopStateEvent('popstate')); }); };
 beforeEach(() => { setPipChatOpen(false); record.mockReset(); api.mockReset(); window.history.replaceState({}, '', '/roadmap'); session.account = { id: 'owner-one' }; session.token = 'synthetic-token'; });
+it('lets a slow first read finish across refresh ticks and uses its current evaluation', async () => {
+ vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+ try {
+  vi.mocked(assessmentApi).mockClear();
+  const plan = roadmap();
+  const value = state({ planner: planner({ active: plan, active_review: review(plan) }) });
+  value.context.evaluation = { freshness: 'current', processing: 'idle', completeness: 'complete', evaluated_at: null, reasons: [] };
+  const pending = Promise.withResolvers<Workspace>();
+  api.mockReturnValueOnce(pending.promise).mockResolvedValue(value);
+  render(<RoadmapPlanner />);
+  act(() => { vi.advanceTimersByTime(10000); window.dispatchEvent(new Event('focus')); });
+  expect(api).toHaveBeenCalledTimes(1);
+  await act(async () => pending.resolve(value));
+  expect(screen.getByRole('button', { name: 'Write one tested Python endpoint.' })).toBeVisible();
+  expect(assessmentApi).not.toHaveBeenCalled();
+  api.mockResolvedValueOnce({ ...value, context: { ...value.context, evaluation: { ...value.context.evaluation, freshness: 'outdated' } } });
+  await act(async () => { vi.advanceTimersByTime(10000); });
+  expect(api).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(assessmentApi).mock.calls.map(([path]) => path)).toEqual(['/current', '/context']);
+ } finally { vi.useRealTimers(); }
+});
+
 it('shows why the workspace failed to load and recovers on retry', async () => {
  api.mockRejectedValueOnce(new Error('Your plan could not be loaded or saved. Retry to recover your saved work.')).mockResolvedValue(state());
  render(<RoadmapPlanner />);

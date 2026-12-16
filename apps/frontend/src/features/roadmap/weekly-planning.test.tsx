@@ -216,7 +216,7 @@ it('keeps the Roadmap title above any notice on the roadmap page',async()=>{
  const p=roadmap();
  serve(workspace({planner:planner({active:p,active_review:review(p),outline_active:outline(),goal_alignment:{status:'misaligned',changes:[]}})}));render(<RoadmapPlanner/>);
  const title=await screen.findByRole('heading',{name:'Roadmap',level:1});
- const notice=screen.getByRole('region',{name:'Roadmap out of date'});
+ const notice=await screen.findByRole('region',{name:'Roadmap out of date'});
  expect(title.compareDocumentPosition(notice)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 it('lets premium accounts plan any later week',async()=>{
