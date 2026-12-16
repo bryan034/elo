@@ -214,6 +214,7 @@ it('draws the task breakdown with a text alternative for every bar and marks thi
  const syllabusRows = overview().syllabus.map(row => row.gap_id === 'javascript' ? { ...row, name: longName } : row);
  const { container } = show$({ interview_date: '2030-01-22', syllabus: syllabusRows });
  const syllabus = screen.getByRole('region', { name: 'Task breakdown' });
+ fireEvent.click(within(syllabus).getByRole('button', { name: 'Show all 4 skills' }));
  expect(within(syllabus).getByRole('img', { name: 'Python: weeks 1–2 (7 Jan – 20 Jan). Job skill. On track.' })).toBeVisible();
  expect(within(syllabus).getByRole('img', { name: 'SQL: weeks 2–3 (14 Jan – 27 Jan). Job skill. At risk.' })).toBeVisible();
  expect(within(syllabus).getByRole('img', { name: 'Mock interviews: week 3 (21 Jan – 27 Jan). Interview prep. On track.' })).toBeVisible();
@@ -221,14 +222,39 @@ it('draws the task breakdown with a text alternative for every bar and marks thi
  expect(within(syllabus).getByRole('img', { name: `${longName}: week 3 (21 Jan – 27 Jan). Job skill. Behind.` })).toBeVisible();
  expect(container.querySelector('.ov-g-head .now')).toHaveTextContent('W1');
  expect(container.querySelectorAll('.ov-g-row').length).toBe(4);
- expect(container.querySelector('.ov-g-cell.interview')).not.toBeNull();
+ expect(container.querySelector('.ov-g-head')).toHaveTextContent('W3 ◆');
+ expect(container.querySelector('.ov-g-cell.interview')).toBeNull();
  expect(within(syllabus).getByText(/Interview 22 Jan/)).toBeVisible();
 });
 
 it('omits the interview marker when the date falls outside the weeks', () => {
  const { container } = show$({ interview_date: '2030-05-01' });
- expect(container.querySelector('.ov-g-cell.interview')).toBeNull();
+ expect(container.querySelector('.ov-g-head')).not.toHaveTextContent('◆');
  expect(screen.queryByText(/Interview 1 May/)).toBeNull();
+});
+
+it('shows three task breakdown rows until the rest are opened from a centred button', () => {
+ const { container } = show$();
+ const syllabus = screen.getByRole('region', { name: 'Task breakdown' });
+ expect(container.querySelectorAll('.ov-g-row').length).toBe(3);
+ const more = within(syllabus).getByRole('button', { name: 'Show all 4 skills' });
+ expect(more.parentElement).toHaveClass('ov-more');
+ fireEvent.click(more);
+ expect(container.querySelectorAll('.ov-g-row').length).toBe(4);
+ fireEvent.click(within(syllabus).getByRole('button', { name: 'Show fewer skills' }));
+ expect(container.querySelectorAll('.ov-g-row').length).toBe(3);
+});
+
+it('shows three milestones until the rest are opened', () => {
+ show$({ milestones: ['a', 'b', 'c', 'd', 'e'].map((key, index) => milestone(key, addDays('2030-01-07', index * 7))) });
+ const card = screen.getByRole('region', { name: 'Milestones' });
+ expect(within(card).getAllByRole('heading', { level: 3 }).map(item => item.textContent)).toEqual(['Complete a', 'Complete b', 'Complete c']);
+ const more = within(card).getByRole('button', { name: 'Show 2 more milestones' });
+ expect(more.parentElement).toHaveClass('ov-more');
+ fireEvent.click(more);
+ expect(within(card).getAllByRole('heading', { level: 3 })).toHaveLength(5);
+ fireEvent.click(within(card).getByRole('button', { name: 'Show fewer milestones' }));
+ expect(within(card).getAllByRole('heading', { level: 3 })).toHaveLength(3);
 });
 
 it('lists what is likely to fall behind, worst first, and says so when nothing is', () => {

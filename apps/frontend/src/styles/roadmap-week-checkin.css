@@ -58,3 +58,7 @@
  .checkin-link,.checkin .rv-btn{min-height:44px}
  .checkin-head .checkin-link{width:44px}
 }
+.rv-tip-wrap{position:relative;display:inline-flex}
+.rv-tip-wrap .rv-btn.pri[aria-disabled=true][type]{opacity:.45;cursor:not-allowed;background:var(--fill)}
+.rv-tip{position:absolute;top:calc(100% + 8px);right:0;z-index:30;width:max-content;max-width:min(300px,calc(100vw - 32px));padding:10px 12px;border-radius:10px;background:var(--fill);color:var(--on-fill);font-size:13px;line-height:1.45;font-weight:400;box-shadow:0 12px 30px rgb(15 23 42 / .22);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .12s ease,visibility .12s ease}
+.rv-tip-wrap:hover .rv-tip,.rv-tip-wrap:focus-within .rv-tip{opacity:1;visibility:visible}
