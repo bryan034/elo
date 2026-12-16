@@ -59,7 +59,7 @@ test('employed summary persists work details and development preview never chang
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:testInfo.outputPath('profile-editor-mobile.png'),fullPage:true});
   await page.getByRole('button', { name: 'Save changes', exact: true }).click();
-  await expect(page.getByText('Profile updated.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Changes saved', { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/profile$/);
   await expect(page.getByText('Synthetic senior analyst', { exact: true })).toBeVisible();
   expect((await (await api.get('/api/v1/profile')).json()).employment.role).toBe('Synthetic senior analyst');
