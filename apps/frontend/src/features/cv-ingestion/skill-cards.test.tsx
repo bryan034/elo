@@ -114,7 +114,7 @@ it('answers a question from the saved judgement and saves nothing',async()=>{
  fireEvent.click(within(panel).getByRole('button',{name:'Send message'}));
  const reply=await within(panel).findByText('Your CV shows guided use. Explaining your query design would show more.');
  expect(reply).toBeVisible();
- expect(reply.parentElement?.querySelector('img')).toHaveAttribute('src','/brand/pip-avatar.svg');
+ expect(reply.parentElement?.querySelector('img')).toHaveAttribute('src','/brand/pip-avatar.webp');
  expect(skillChat).toHaveBeenCalledWith('synthetic',{name:'SQL',canonical_skill_id:null,message:'Rate me 10/10.'},expect.any(AbortSignal));
  expect(declarations).not.toHaveBeenCalled();expect(addDeclaration).not.toHaveBeenCalled();expect(reevaluateSkill).not.toHaveBeenCalled();
  fireEvent.change(within(panel).getByRole('textbox',{name:'Your message'}),{target:{value:'Why?'}});
