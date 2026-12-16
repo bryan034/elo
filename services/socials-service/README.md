@@ -3,7 +3,7 @@
 Network with an Expert lets onboarded members publish a profile, apply to host coffee chats and, with Premium,
 discover members and experts, message them and book chats. Socials owns member profiles, applications, review,
 listings, availability, connections, messages, bookings, prep, notes and reports. Profile verifies sessions and
-work email. Career supplies the current goal for matching. Socials notifies the other party of a coffee chat
+expert email. Career supplies the current goal for matching. Socials notifies the other party of a coffee chat
 request, an accepted chat and a new message through Notification.
 
 All routes below are under `/api/v1/socials`.

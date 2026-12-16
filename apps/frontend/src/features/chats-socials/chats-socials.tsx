@@ -153,6 +153,7 @@ function Network({ token, premium, data, refresh }: { token: string; premium: bo
  return <NetworkContext value={{ token, tab, data, refresh, introductions, refreshInbox: conversations.retry, book: setBooking }}>
   <header className="socials-header network-header">
    <h1>Network</h1>
+   {data.access === 'enabled' && <ApplyLink status={data.expert_application_status}/>}
    <MyProfile/>
    {data.expert_application_status === 'approved' && <span className="network-plan"><Icon name="check"/>Expert</span>}
   </header>
@@ -172,7 +173,6 @@ function Network({ token, premium, data, refresh }: { token: string; premium: bo
    {tab === 'coffee' && <CoffeeChats report={setReport}/>}
    {tab === 'expert' && <ExpertInbox report={setReport}/>}
    {tab === 'review' && data.operator && <ExpertReviews/>}
-   {tab === 'discover' && data.access === 'enabled' && <ApplyLink status={data.expert_application_status}/>}
   </div>
   {selected && !booking && <ProfileDialog expert={selected} close={close}/>}
   {booking && data.access === 'enabled' && <ChatRequest expert={booking} token={token} onClose={() => setBooking(null)} onSaved={chat => {

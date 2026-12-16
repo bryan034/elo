@@ -452,3 +452,13 @@ def test_only_verified_login_emails_can_review_and_review_does_not_grant_operato
         assert call(test, 'GET', '/operator/reports', OTHER).status_code == 403
         assert call(test, 'PUT', '/operator/experts/manual', OTHER, profile_command(OTHER)).status_code == 403
         assert ok(call(test, 'POST', DECIDE, OTHER, approve))['status'] == 'approved'
+
+
+def test_submission_requires_a_linkedin_profile(pilot):
+    client, *_ = pilot
+    verified = verify(client, save(client, linkedin_url=None, work_email='applicant@gmail.com'))
+    response = call(client, 'POST', SUBMIT, body=mutation(verified['version'], adult_attested=True))
+    assert response.status_code == 422
+    with_profile = save(client, verified['version'], linkedin_url=DETAILS['linkedin_url'], work_email='applicant@gmail.com')
+    assert with_profile['email_verified']
+    assert ok(call(client, 'POST', SUBMIT, body=mutation(with_profile['version'], adult_attested=True)))['status'] == 'submitted'

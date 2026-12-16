@@ -11,7 +11,7 @@ const apply = '/chats-socials/apply';
 const entries = {
  none: { title: 'Host a coffee chat', action: 'Apply to be an expert', note: 'Share what you’ve learned with someone exploring your field.' },
  draft: { title: 'Finish your expert application', action: 'Continue application', note: 'Your draft is saved. Pick up where you left off.' },
- submitted: { title: 'Application under review', action: 'View application', note: 'The elo team is reviewing your experience and work email.' },
+ submitted: { title: 'Application under review', action: 'View application', note: 'The elo team is reviewing your experience and LinkedIn profile.' },
  declined: { title: 'Your application needs changes', action: 'Revise application', note: 'See the team’s feedback and update your details.' },
  approved: { title: 'Expert application approved', action: 'Open expert inbox', note: 'Manage coffee chat requests from members.' },
  listed: { title: 'Expert inbox', action: 'Open expert inbox', note: 'Manage coffee chat requests from members.' },
