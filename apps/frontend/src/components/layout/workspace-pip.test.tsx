@@ -441,7 +441,7 @@ it('asks the API what the current page offers and keeps an unsent draft', async 
  expect(routePipMessage).toHaveBeenCalledWith('What can I do on this page?', 'synthetic-session', expect.any(AbortSignal), undefined, sentFrom('/calendar'));
  expect(within(region).getByText('What can I do on this page?', { selector: '.adviser-bubble' })).toBeInTheDocument();
  const reply = await within(region).findByText(/This is your study calendar/);
- expect(reply.textContent).toContain('Here you can:\n• Open a day');
+ expect(reply.closest('.adviser-bubble')?.textContent).toContain('Here you can:\n• Open a day');
  expect(readFileSync(join(process.cwd(), 'src/styles/side-chat.css'), 'utf8')).toMatch(/\.adviser-message\.assistant \.adviser-bubble\{white-space:pre-line\}/);
  expect(box).toHaveValue('half a thought');
  expect(push).not.toHaveBeenCalled();

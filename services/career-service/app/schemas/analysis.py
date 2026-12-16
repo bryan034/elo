@@ -138,7 +138,6 @@ class CvSkill(Contract):
     evidence: Evidence | None = None
     evidence_type: Literal['cv', 'user_declaration', 'explicit', 'inferred', 'user_corrected', 'user_clarified', 'uncertain', 'mixed']
     explicit: bool = Field(strict=True)
-    # Original extraction and current contribution remain distinct.
     original_evidence: Evidence | None = None
     source_evidence: list[CvSourceEvidence] = Field(default_factory=list)
     reported_proficiency: CvText | None = None
@@ -169,7 +168,6 @@ class CompetenceTarget(Contract):
     level: int = Field(ge=1, le=10, strict=True)
     tier: Centrality | None = None
     basis: Literal['job_description', 'research', 'inferred']
-    # A short summary of why the role needs this level; the parts below hold the detail when research rated it.
     explanation: Evidence
     employer_demand: Evidence | None = None
     reported_examples: list[TargetExample] = Field(default_factory=list, max_length=2)

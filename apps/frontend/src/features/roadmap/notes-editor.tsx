@@ -81,7 +81,6 @@ export function fromElement(root: HTMLElement): NotesDocument {
   if (tag === 'UL' || tag === 'OL') { for (const item of node.children) if (item.tagName === 'LI') blocks.push({ type: tag === 'UL' ? 'bullet' : 'numbered', runs: tidy(runsOf(item)) }); return; }
   if (/^H[1-6]$/.test(tag)) { blocks.push({ type: 'heading', runs: tidy(runsOf(node)) }); return; }
   if (tag === 'P' || tag === 'DIV') {
-   // Browsers wrap new lines in DIVs; a DIV holding block children is a container.
    if ([...node.children].some(child => ['P', 'DIV', 'UL', 'OL', 'H3', 'FIELDSET'].includes(child.tagName))) { node.childNodes.forEach(visit); return; }
    blocks.push({ type: 'paragraph', runs: tidy(runsOf(node)) }); return;
   }

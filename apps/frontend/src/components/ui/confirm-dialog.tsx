@@ -58,7 +58,6 @@ export function ConfirmDialog({ title, body, confirmLabel, cancelLabel, tone = '
  </div>;
 }
 
-/** Returns a promise-based `confirm` and the `dialog` node that must be rendered once by the caller. */
 export function useConfirm(): { confirm: (options: ConfirmOptions) => Promise<boolean>; dialog: ReactNode } {
  const [options, setOptions] = useState<ConfirmOptions | null>(null);
  const pending = useRef<((value: boolean) => void) | null>(null);

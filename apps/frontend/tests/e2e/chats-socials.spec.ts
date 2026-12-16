@@ -714,7 +714,7 @@ test('review selected CV experience, crop a private photo and publish only the e
  await expect(page.getByRole('button', { name: 'Save profile' })).toBeDisabled();
  await page.getByLabel('I confirm I am 18 or older').check();
  await page.getByRole('button', { name: 'Save profile' }).click();
- await expect(page.getByRole('status').filter({ hasText: 'Profile saved.' })).toBeVisible();
+ await expect(page.getByRole('status').filter({ hasText: 'Changes saved' })).toBeVisible();
  await page.reload();
  await expect(page.getByLabel('Show my profile in Discover')).toBeChecked();
  await expect(page.getByLabel('Headline')).toHaveValue('Analytics lead');

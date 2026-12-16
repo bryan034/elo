@@ -109,10 +109,10 @@ function ClockInput({ label, value, disabled, onChange }: { label: string; value
 
 export type FullScreen = { on: boolean; toggle: () => void };
 
-const Expand = ({ on }: { on: boolean }) => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{on ? <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" /> : <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />}</svg>;
+export const Expand = ({ on }: { on: boolean }) => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{on ? <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" /> : <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />}</svg>;
 
-export function TimingBar({ fullScreen, lead, status, timer, draft, others, days, startDay, defaultTime, earliest, locked, onChange, onClose }: {
- fullScreen: FullScreen; lead: string; status?: ReactNode; timer?: ReactNode; draft: TaskDraft; others: Session[]; days: string[]; startDay: number; defaultTime: string; earliest?: number;
+export function TimingBar({ fullScreen, lead, status, timer, nav, draft, others, days, startDay, defaultTime, earliest, locked, onChange, onClose }: {
+ fullScreen: FullScreen; lead: string; status?: ReactNode; timer?: ReactNode; nav?: ReactNode; draft: TaskDraft; others: Session[]; days: string[]; startDay: number; defaultTime: string; earliest?: number;
  locked: boolean; onChange: (patch: Partial<TaskDraft>) => void; onClose: () => void;
 }) {
  const [open, setOpen] = useState<Field | null>(null);
@@ -171,6 +171,7 @@ export function TimingBar({ fullScreen, lead, status, timer, draft, others, days
    {chip('minutes', 'Duration', shortLength(draft.minutes), 'duration')}
    {status}
    <span className="tm-end">
+    {nav}
     {timer}
     <button className="rv-ico tm-expand" type="button" aria-label={fullScreen.on ? 'Exit full screen' : 'Full screen'} onClick={fullScreen.toggle}><Expand on={fullScreen.on} /></button>
     <button className="rv-ico tm-x" type="button" aria-label="Close" onClick={onClose}>×</button>

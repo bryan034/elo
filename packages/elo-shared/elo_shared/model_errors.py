@@ -105,7 +105,6 @@ def _failure(value):
     reason, parameter, status, quota_exhausted = _details(error)
     metadata = error.get('metadata')
     raw = metadata.get('raw') if isinstance(metadata, dict) else None
-    # OpenRouter may wrap one upstream error as JSON text or an object; parse only this layer.
     if isinstance(raw, str):
         try:
             raw = json.loads(raw) if len(raw.encode('utf-8')) <= MAX_ERROR_BYTES else None

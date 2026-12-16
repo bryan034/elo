@@ -46,7 +46,6 @@ export function onPipChatsChanged(listener: () => void) {
  return () => window.removeEventListener(changedEvent, listener);
 }
 
-// Lists a chat held on another screen under Pip chats; a failure never interrupts that chat.
 export async function recordPipChat(token: string, record: PipChatRecord) {
  try {
   await savePipChatRecord({ ...record, title: record.title.slice(0, 120), subject: record.subject?.slice(0, 160),

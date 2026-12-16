@@ -714,7 +714,7 @@ test('Profile settings persist dark mode and connect a calendar through the cons
   status: 302, headers: { location: 'http://127.0.0.1:3000/calendar-oauth.html?code=synthetic&state=test-state' }
  }));
  await page.goto('/profile');
- await page.locator('.profile-hero').getByRole('link', { name: 'Settings' }).click();
+ await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Settings' }).click();
  await page.getByRole('radio', { name: /Dark/ }).check();
  await page.reload();
  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');

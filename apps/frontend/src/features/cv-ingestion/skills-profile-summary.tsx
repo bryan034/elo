@@ -26,7 +26,6 @@ const labels: Record<string, string> = {education:'Education',work:'Work and int
 const readable = (value: string) => value.replaceAll('_', ' ');
 const loadCareerWorkspace = (token: string, signal: AbortSignal) => careerApi<CareerWorkspace>('/workspace', token, { signal });
 
-/** Loads the Career workspace and re-reads it until Pip has finished preparing the goal. */
 function useCareerSetup(token: string | undefined) {
  const {state: career} = useSection(loadCareerWorkspace, token);
  const [polled, setPolled] = useState<CareerWorkspace | null>(null);

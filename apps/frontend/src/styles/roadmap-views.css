@@ -455,8 +455,8 @@ span.rv-more{pointer-events:none}
 .rv-ring-fill{fill:none;stroke:var(--mint);stroke-width:6;stroke-linecap:round;transition:stroke-dashoffset .6s cubic-bezier(.2,.8,.2,1)}
 .rv-task.now{background:var(--mint-mist);border:1px solid var(--mint-line);border-radius:14px;padding-left:12px;padding-right:16px}
 .rv-task.open{cursor:pointer}
-.rv-task.next{background:color-mix(in srgb,var(--mint-mist) 55%,transparent);border-radius:14px;padding-left:12px;padding-right:16px}
-.rv-next{flex:0 0 auto;align-self:center;font-size:12px;font-weight:700;color:var(--forest-ink)}
+.rv-task.overdue{background:var(--warn-bg);border:1px solid var(--warn-line-strong);border-radius:14px;padding-left:12px;padding-right:16px}
+.rv-overdue{flex:0 0 auto;align-self:center;font-size:12px;font-weight:700;color:var(--ink)}
 .rv-skill-row{display:flex;align-items:flex-start;gap:8px;margin-top:8px}
 .rv-skills{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:6px 8px;max-height:30px;overflow:hidden}
 .rv-skills.open{max-height:none}
@@ -575,7 +575,7 @@ input.rv-input.tm-name{height:52px}
  .tm-edit,.tm-warn{padding-left:18px;padding-right:18px}
  .tm-foot{padding:12px 18px}
 }
-@media (max-width:760px){.rv-rate-track button{min-height:56px}.rv-task.now{position:relative;padding-left:8px;padding-right:10px}.rv-task.next{padding-left:8px;padding-right:10px}.rv-task.now .rv-task-body{padding-right:34px}.rv-task.now .rv-now{position:absolute;top:18px;right:12px}}
+@media (max-width:760px){.rv-rate-track button{min-height:56px}.rv-task.now{position:relative;padding-left:8px;padding-right:10px}.rv-task.overdue{padding-left:8px;padding-right:10px}.rv-task.now .rv-task-body{padding-right:34px}.rv-task.now .rv-now{position:absolute;top:18px;right:12px}}
 @container workspace (max-width:760px){
  .rv-tabs{border-radius:20px}
  .rv-tab{min-height:40px;padding:0 13px;font-size:14px}
@@ -685,3 +685,9 @@ input.rv-input.tm-name{height:52px}
  .rv-month .rv-chip{min-height:24px;padding:4px 1px 4px 3px;border-left-width:2px;border-radius:5px;font-size:10px}
  .rv-month .rv-more{width:100%;padding:0;font-size:10px;text-align:center}
 }
+.rv-rate-btn{flex:0 0 auto;align-self:center;min-height:36px;padding:0 16px;border:0;border-radius:999px;background:var(--fill);color:var(--on-fill);font:inherit;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
+.rv-rate-btn:hover:not(:disabled){background:var(--slate)}
+.rv-rate-btn:disabled{opacity:.45;cursor:not-allowed}
+.rv-rated{flex:0 0 auto;align-self:center;width:32px;height:32px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:var(--forest);color:var(--white);cursor:pointer;box-shadow:0 2px 6px color-mix(in srgb,var(--black) 18%,transparent)}
+.rv-rated:hover{background:var(--forest-ink)}
+.rv-rate-card{margin-top:14px;padding:18px;border:1px solid var(--mint-line);border-radius:18px;background:var(--white);display:flex;flex-direction:column;gap:18px;cursor:default}

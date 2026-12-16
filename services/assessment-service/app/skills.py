@@ -8,7 +8,7 @@ import logging
 from collections import Counter
 
 from elo_shared.competence_scale import GRADING_TEXT, NEXT_STEP_TEXT, SCALE_TEXT
-from elo_shared.persona import PIP_VOICE
+from elo_shared.persona import CHAT_FORMAT, PIP_VOICE
 from elo_shared.runtime import Problem, digest
 from elo_shared.skill_tree import gap_priority, priority_points, rolled_level, rolled_target, weights
 from elo_shared.skills import normalize, resolve
@@ -49,7 +49,7 @@ For every skill in "skills", return exactly one entry with its skill_key:
 '''
 
 
-CHAT_INSTRUCTIONS = PIP_VOICE + '''The person is asking about how Pip rated one of their skills for their career goal.
+CHAT_INSTRUCTIONS = PIP_VOICE + CHAT_FORMAT + '''The person is asking about how Pip rated one of their skills for their career goal.
 Answer the person's latest message in "conversation" using only the supplied judgement, sources and requirements.
 The skill being discussed is "skill". When the person says "this", "it" or names nothing, they mean that skill: explain it (what it is and why it matters for the goal) and never ask which skill they mean.
 - reply: explain why the level is what it is, naming the understanding the sources show (sources with cited=true support the level), and what the next level needs, using judgement.next_step when present. practice_points are points already added to the level by completed roadmap tasks. Team-only and observed work does not count; self-ratings never set the level. When judgement is null, use the supplied requirement for that skill if it has a demonstrated_score. When no score is available, name the concepts whose explanation would let Pip rate it. Never promise or set a score yourself: the level changes when Pip re-judges what the person explains, or when they complete roadmap tasks. When the person asks how to improve, or for a specific score, name the concepts of this skill to explain and invite them to explain those in their own words right here. Never ask for or require a specific example, project, outcome or duration. When the skill matches a requirement that has sub_skills, treat the question as about the whole skill: name its sub_skills and ask the person to explain their understanding of them in their own words right here. Ask at most one question. Plain words, at most about 120 words. Do not mention refs, IDs or this rubric.
@@ -360,7 +360,6 @@ async def evaluate_skills(model, snapshot, outcomes, progress, update, saved=Non
         await update('score', 'done')
         return {'status': 'empty', 'rubric_version': RUBRIC_VERSION, 'skills': []}
     if not progress.get('scoped_skills') and _skill_containers(snapshot['evidence']):
-        # An older checkpoint counted CV containers, shifting both batch boundaries and positional skill keys.
         for field in ('skill_plan', 'skill_batches', 'link_batches'):
             progress.pop(field, None)
         progress['scoped_skills'] = True

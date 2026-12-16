@@ -83,7 +83,6 @@ class Application(BaseModel):
     notes: str = ''
     id: str
     posting_id: str
-    # 'link' records were pasted by the user and match no listing elo read itself.
     source: Literal['listing', 'link'] = 'listing'
     version: int
     status: ApplicationStatus

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState, useRef, type FormEvent } from 'react';
-import { ApiError, profileApi } from '@/lib/api/profile';
+import { ApiError, changeDisplayName, profileApi } from '@/lib/api/profile';
 import { PlanningPreferences } from './planning-preferences';
 import { useProfile } from './profile-provider';
 import { PageSkeleton, PageTitle } from '@/components/ui/workspace-ui';
@@ -19,7 +19,7 @@ export function ProfileForm({ initialSetup = false, onSaved, onCancel }: {
 }) {
   const preserveDraft = useRef(false);
   const pending = useRef<{signature:string;key:string}|null>(null);
-  const { mode: authMode, token, profile, categories, loading, configError, loadError, reload, setProfile } = useProfile();
+  const { mode: authMode, token, account, refreshSession, profile, categories, loading, configError, loadError, reload, setProfile } = useProfile();
   const [noPrevious, setNoPrevious] = useState(false);
   const [employer, setEmployer] = useState('');
   const [role, setRole] = useState('');
@@ -35,7 +35,7 @@ export function ProfileForm({ initialSetup = false, onSaved, onCancel }: {
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const [conflict, setConflict] = useState(false);
-  const net = useMemberProfileEdit(initialSetup ? undefined : token);
+  const net = useMemberProfileEdit(initialSetup ? undefined : token, account ? { name: account.name, rename: async name => { await changeDisplayName(token!, name); await refreshSession(); } } : undefined);
   const [initializedSource, setInitializedSource] = useState<string | null>(null);
   const educationSource = JSON.stringify([profile?.occupational_status, profile?.school_category, profile?.education, profile?.education_review_required, profile?.no_previous_education, profile?.employment, profile?.previously_employed]);
   useEffect(() => {
@@ -69,7 +69,7 @@ export function ProfileForm({ initialSetup = false, onSaved, onCancel }: {
     if (status === 'student' && !category) { setError('Choose a school category.'); return; }
     if (!token || !profile) { setError('Sign in and load your profile before saving.'); return; }
     const networkProblem = !finish && net.dirty ? net.check() : '';
-    if (networkProblem) { setError(networkProblem); return; }
+    if (networkProblem) { setError(networkProblem); net.flag(); return; }
     setSaving(true);
     try {
       const education = noPrevious && status !== 'student' ? {} : educationPayload({ ...editor, graduationDirty: status === 'unemployed' && previouslyEmployed === false && editor.graduationDirty }, institutionDirty, status);
@@ -116,6 +116,7 @@ export function ProfileForm({ initialSetup = false, onSaved, onCancel }: {
         <legend>About you</legend>
         <p className="profile-editor-section-desc">Your current situation helps tailor your plan.</p>
         <div className="profile-editor-fields">
+        {!initialSetup && account && <label className="profile-editor-label">Display name<input type="text" maxLength={80} value={net.name} onChange={e => net.setName(e.target.value)} /></label>}
         <label className="profile-editor-label">Occupational status<select value={status} onChange={e => {
           if (e.target.value === 'unemployed' && status !== 'unemployed') setPreviouslyEmployed(null);
           setStatus(e.target.value as OccupationalStatus | ''); if (e.target.value === 'student') setNoPrevious(false); setConfirmed(false); setMessage('');
@@ -167,7 +168,7 @@ export function ProfileForm({ initialSetup = false, onSaved, onCancel }: {
         </div>
         <div className="profile-editor-card"><MemberProfileFields edit={net} variant="rows" /></div>
       </section>}
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <p role="alert" className="error form-error">{error}</p>}
       {message && <p role="status" className="success">{message}</p>}
       {(conflict || (!configError && !loadError && token && !profile && !loading)) && <button type="button" className="btn ghost" disabled={saving} onClick={conflict ? reconcile : reload}>
         {conflict ? 'Load latest saved values (keep draft)' : 'Retry loading'}</button>}

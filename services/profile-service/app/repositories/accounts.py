@@ -104,6 +104,9 @@ class AccountRepository:
                 {'id': account['id'], 'provider': {'$in': ['google', 'linkedin']}, 'name': name}):
             raise HTTPException(409, 'Your name was already saved. Reload to see it.')
 
+    def change_name(self, account, name):
+        self.accounts.update_one({'id': account['id']}, {'$set': {'name': name}, '$unset': {'name_confirmation_required': ''}})
+
     def finish(self, data, settings, verify, source):
         flow = self.attempt(data, settings)
         consent = data.legal if flow['intent'] == 'register' else None

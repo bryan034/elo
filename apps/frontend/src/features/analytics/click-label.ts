@@ -15,7 +15,6 @@ export function clickLabel(target: EventTarget | null) {
  if (!(target instanceof Element) || target.closest(IGNORED)) return null;
  const element = target.closest(CLICKABLE);
  if (!element) return null;
- // App aria-labels put user content after a colon, e.g. "Mark done: <task title>".
  const label = element.getAttribute('data-analytics')
   || element.getAttribute('aria-label')?.split(': ')[0]
   || Array.from(element.childNodes, visibleText).join('');

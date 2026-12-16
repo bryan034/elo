@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from 'react';
 import { ChatLog } from '@/components/ui/use-chat-scroll';
+import { ChatMarkdown } from '@/components/ui/chat-markdown';
 import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatPanel, SideChatThinking } from '@/components/ui/side-chat';
 import { recordPipChat } from '@/components/layout/pip-chat-events';
 import { useProfile } from '@/features/profile/profile-provider';
@@ -35,8 +36,7 @@ export function TaskQuiz({ session, actions, onClose }: { session: Session; acti
  function remember(given: string[], review?: TaskCheckGrade) {
   if (!token) return;
   const turns = given.flatMap((answer, index) => [{ role: 'pip' as const, content: questions[index] }, { role: 'user' as const, content: answer }]);
-  if (review) turns.push({ role: 'pip', content: [`${review.score}/10 · ${UNDERSTANDING[review.understanding]}`, review.summary,
-   ...review.reviews.map((item, index) => `${index + 1}. ${VERDICTS[item.verdict][0]}: ${item.explanation}`)].join('\n') });
+  if (review) turns.push({ role: 'pip', content: reviewText(review) });
   void recordPipChat(token, { kind: 'quiz', subject: session.id, title: `Check yourself: ${session.title}`, messages: turns });
  }
 
@@ -95,7 +95,7 @@ export function TaskQuiz({ session, actions, onClose }: { session: Session; acti
     <SideChatMessage from="pip">Let’s check what you took from <strong>{session.title}</strong>. I’ll ask three questions, one at a time. Answer from memory, then I’ll review your answers.</SideChatMessage>
     {allowance && <p className="tm-quiz-count">{allowance.monthly_limit - allowance.used} of {allowance.monthly_limit} free quizzes left this month</p>}
     {shown.map((question, index) => <div key={`${asked.current.length}-${index}`} className="tm-quiz-turn">
-     <SideChatMessage from="pip"><span className="tm-quiz-count">Question {index + 1} of {QUIZ_LENGTH}</span>{'\n'}{question}</SideChatMessage>
+     <SideChatMessage from="pip"><span className="tm-quiz-count">Question {index + 1} of {QUIZ_LENGTH}</span><ChatMarkdown>{question}</ChatMarkdown></SideChatMessage>
      {answers[index] !== undefined && <SideChatMessage from="you">{answers[index]}</SideChatMessage>}
     </div>)}
     {waiting && <SideChatThinking />}
@@ -112,19 +112,27 @@ export function TaskQuiz({ session, actions, onClose }: { session: Session; acti
  </SideChatPanel>;
 }
 
+function feedback(item: TaskCheckGrade['reviews'][number]) {
+ return [item.right && `**What you got right:** ${item.right}`, item.missing && `**What was missing:** ${item.missing}`, `**In short:** ${item.explanation}`].filter(Boolean).join('\n\n');
+}
+
+function reviewText(grade: TaskCheckGrade) {
+ return [`### ${grade.score}/10 · ${UNDERSTANDING[grade.understanding]}`, grade.summary,
+  ...grade.reviews.map((item, index) => `#### Question ${index + 1} · ${VERDICTS[item.verdict][0]}\n\n*${item.question.replace(/[*_]/g, '\\$&')}*\n\n${feedback(item)}`)].join('\n\n');
+}
+
 function Review({ grade }: { grade: TaskCheckGrade }) {
  return <div className="tm-quiz-review">
-  <p className="tm-quiz-grade" aria-label={`Your understanding: ${UNDERSTANDING[grade.understanding]}, ${grade.score} out of 10`}>
+  <h3 className="tm-quiz-grade" aria-label={`Your understanding: ${UNDERSTANDING[grade.understanding]}, ${grade.score} out of 10`}>
    <strong>{grade.score}/10</strong> <span className={`rv-tag ${grade.understanding === 'strong' ? 'sk' : grade.understanding === 'partial' ? 'am' : 'tm-miss'}`}>{UNDERSTANDING[grade.understanding]}</span>
-  </p>
-  <p>{grade.summary}</p>
+  </h3>
+  <ChatMarkdown>{grade.summary}</ChatMarkdown>
   <ol className="tm-quiz-reviews">{grade.reviews.map((item, index) => {
    const [label, tone] = VERDICTS[item.verdict];
    return <li key={index}>
-    <p className="tm-quiz-q"><span className={`rv-tag ${tone}`}>{label}</span> {item.question}</p>
-    {item.right && <p><strong>What you got right:</strong> {item.right}</p>}
-    {item.missing && <p><strong>What was missing:</strong> {item.missing}</p>}
-    <p><strong>In short:</strong> {item.explanation}</p>
+    <h4 className="tm-quiz-q"><span className={`rv-tag ${tone}`}>{label}</span> Question {index + 1}</h4>
+    <ChatMarkdown className="chat-markdown tm-quiz-asked">{item.question}</ChatMarkdown>
+    <ChatMarkdown>{feedback(item)}</ChatMarkdown>
    </li>;
   })}</ol>
  </div>;

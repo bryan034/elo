@@ -204,7 +204,6 @@ class Outcome(Practised):
     score_explanation:str|None=None
     scoring_rubric_version:str|None=None
     demonstrated_score:float|None=Field(default=None,ge=0,le=10)
-    # Skills Profile skills the per-skill evaluation linked to this requirement.
     profile_skills:list[dict]=Field(default_factory=list)
     importance_points:int|None=Field(default=None,description="A job skill's share of its display group, from Career's tier: core 3, supporting 2, peripheral 1. When the goal snapshot has none, from the goal priority: required 3, preferred 2, otherwise 1.")
     sub_skills:list[SubSkillOutcome]=Field(default_factory=list,description='The goal skill\'s sub-skills; empty when it has none. When at least one is rated, the skill level and target are their importance-weighted averages.')
@@ -230,7 +229,6 @@ class Result(Contract):
     priorities:list[str]
     analysis_status:Literal['succeeded','partial']
     research_coverage:Literal['available','no_findings','unavailable','stale','partial']
-    # Absent on results saved before per-skill evaluation existed.
     skill_profile:SkillProfile|None=None
     unretrieved:list[UnretrievedSection]=Field(default_factory=list,max_length=12,description='What this evaluation left out because it still failed after automatic retries: goal skills not compared and Skills Profile skills not scored.')
 class GoalRequirementChange(Contract):

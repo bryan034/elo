@@ -8,10 +8,33 @@ from elo_shared.runtime import MemoryStore, Store
 
 from app.calendars.repository import Calendars, seal, unseal
 from app.clients.icloud import FEED, ICloudError
-from planner_fixtures import NOW, OWNER, draft
-from test_calendar_busy import plan, task
+from app.schemas.roadmap import PlannerConfig
+from planner_fixtures import NOW, OWNER, draft, settings
 from test_editable_tasks import definition, request
 from test_planner_flow import H, Scripted, Sources, accepted, client_for
+
+DAY = NOW.date()
+END = DAY + timedelta(days=2)
+
+
+def _config(**changes):
+    blocks = [{'day': DAY.weekday(), 'start_time': '09:00', 'duration_minutes': 180}]
+    return PlannerConfig.model_validate(settings(extra_time=True, target_date=END.isoformat(), blocks=blocks, **changes))
+
+
+def _slot(start, minutes=30):
+    return {'date': str(DAY), 'start_time': start, 'duration_minutes': minutes}
+
+
+def task(key, *starts, **changes):
+    return {'id': key, 'title': key, 'instructions': 'Practise.', 'completion_outcome': 'Done.',
+            'estimated_minutes': len(starts)*30, 'status': 'not_started', 'milestone_key': 'm1',
+            'schedule': [_slot(start) for start in starts], 'prerequisites': [], **changes}
+
+
+def plan(*tasks, **changes):
+    return {'config': _config(**changes).model_dump(mode='json'), 'milestones': [{'key': 'm1'}],
+            'editable_tasks': list(tasks)}
 
 PATH = '/api/v1/roadmaps/calendars'
 APPLE = {'provider': 'apple', 'url': 'webcal://p42-caldav.icloud.com/published/2/synthetic-share-token-0123'}

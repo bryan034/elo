@@ -54,7 +54,9 @@
  .profile-hero .profile-hero-identity{display:flex;flex-direction:column;padding:var(--phone-card-pad)}
  .profile-hero-top{display:contents}
  .profile-hero-top h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
- .profile-hero-name{order:1;margin:0;font-size:28px;line-height:1.15;letter-spacing:-.03em}
+ .profile-hero-person{order:1;gap:14px;margin:0}
+ .profile-hero-person .network-avatar{width:56px;height:56px;font-size:20px}
+ .profile-hero-name{margin:0;font-size:28px;line-height:1.15;letter-spacing:-.03em}
  .profile-hero-name span{display:inline;padding-left:0}
  .profile-hero-meta{order:2;margin-top:8px}
  .profile-hero-actions{order:3;flex-wrap:nowrap;margin-top:14px}
