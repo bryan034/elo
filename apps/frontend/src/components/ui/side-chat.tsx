@@ -18,6 +18,22 @@ export function SideChatPanel({ id, label, panelRef, overlay, className, onKeyDo
  const panel = useRef<HTMLElement>(null);
  useSwipeClose(panel, onSwipeClose);
  useEffect(() => {
+  const viewport = window.visualViewport;
+  const node = panel.current;
+  if (!viewport || !node) return;
+  const fit = () => {
+   const inset = Math.max(0, window.innerHeight - viewport.offsetTop - viewport.height);
+   const keyboard = inset > 80;
+   node.style.setProperty('--side-chat-keyboard', keyboard ? `${inset}px` : '0px');
+   node.style.setProperty('--side-chat-visible', keyboard ? `${viewport.height}px` : '100dvh');
+   if (keyboard) node.querySelector<HTMLElement>('.adviser-messages')?.scrollTo({ top: Number.MAX_SAFE_INTEGER });
+  };
+  fit();
+  viewport.addEventListener('resize', fit);
+  viewport.addEventListener('scroll', fit);
+  return () => { viewport.removeEventListener('resize', fit); viewport.removeEventListener('scroll', fit); };
+ }, []);
+ useEffect(() => {
   const notify = () => { window.dispatchEvent(new Event(panelChange)); };
   notify();
   return notify;
