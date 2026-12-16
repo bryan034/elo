@@ -132,8 +132,8 @@ export function MemberProfileFields({ edit, variant }: { edit: MemberProfileEdit
    <div className="network-person">
     <Avatar name={profile.name} photo={profile.photo}/>
     <div><h3>{profile.name}</h3><div className="network-actions">
-     <button type="button" className="text-link" onClick={() => setPhoto(true)}>{profile.photo ? 'Change photo' : 'Add photo'}</button>
-     {profile.photo && <button type="button" className="text-link" onClick={() => setProfile({ ...profile, photo: null })}>Remove photo</button>}
+     <button type="button" className="btn ghost sm" onClick={() => setPhoto(true)}>{profile.photo ? 'Change photo' : 'Add photo'}</button>
+     {profile.photo && <button type="button" className="btn ghost sm" onClick={() => setProfile({ ...profile, photo: null })}>Remove photo</button>}
     </div></div>
    </div>
    <label>Headline<input maxLength={220} placeholder="Your current role or field" value={profile.headline} onChange={e => setProfile({ ...profile, headline: e.target.value })}/></label>
@@ -142,13 +142,13 @@ export function MemberProfileFields({ edit, variant }: { edit: MemberProfileEdit
    {rows.map((work, i) => <div className="network-split member-position" key={i}>
     <div><strong>{[work.role, work.company].filter(Boolean).join(' at ')}</strong><p className="small">{work.dates}</p></div>
     <div className="network-actions">
-     <button type="button" className="text-link" onClick={() => setItem({ index: i, work })}>Edit</button>
-     <button type="button" className="text-link" onClick={() => setProfile({ ...profile, experiences: rows.filter((_, n) => n !== i) })}>Remove</button>
+     <button type="button" className="btn ghost sm" onClick={() => setItem({ index: i, work })}>Edit</button>
+     <button type="button" className="btn ghost sm" onClick={() => setProfile({ ...profile, experiences: rows.filter((_, n) => n !== i) })}>Remove</button>
     </div>
    </div>)}
    {full && <p className="small">You can list up to 20 roles.</p>}
    {cv.state.status === 'loading' && <p role="status">Checking your selected CV…</p>}
-   {cv.state.status === 'error' && <button type="button" className="text-link" onClick={cv.retry}>Retry CV suggestions</button>}
+   {cv.state.status === 'error' && <button type="button" className="btn ghost sm" onClick={cv.retry}>Retry CV suggestions</button>}
    {!!suggestions.length && <div className="member-suggestions"><h4>From your selected CV</h4>
     <p className="small">Review each role before adding it. Your original file stays private.</p>
     {suggestions.map((work, i) => <div className="network-split" key={i}>
@@ -179,7 +179,7 @@ export function MemberProfileFields({ edit, variant }: { edit: MemberProfileEdit
   {photo && <ChatDialog title="Profile photo" busy={false} close={() => setPhoto(false)}>
    <ProfilePhoto cancel={() => setPhoto(false)} change={next => { setProfile({ ...profile, photo: next }); setPhoto(false); }}/>
   </ChatDialog>}
-  {edit.preview && <ChatDialog title="Preview card" busy={false} close={() => edit.setPreview(false)}>
+  {edit.preview && <ChatDialog title="Preview card" busy={false} centered close={() => edit.setPreview(false)}>
    <div className="member-preview"><MemberCard member={profile}/></div>
   </ChatDialog>}
  </>, document.body)}

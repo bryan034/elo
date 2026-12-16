@@ -4,8 +4,9 @@ const DISMISS_DISTANCE = 64;
 const TOUCH_SLOP = 8;
 const WHEEL_IDLE_MS = 150;
 
-export function useNotificationSwipe(panelRef: RefObject<HTMLDivElement | null>, onClose: () => void) {
- const close = useEffectEvent(onClose);
+export function useSwipeClose(panelRef: RefObject<HTMLElement | null>, onClose?: () => void) {
+ const canClose = useEffectEvent(() => !!onClose);
+ const close = useEffectEvent(() => onClose?.());
 
  useEffect(() => {
   const panel = panelRef.current;
@@ -28,9 +29,10 @@ export function useNotificationSwipe(panelRef: RefObject<HTMLDivElement | null>,
    panel.style.transform = offset ? `translateX(${offset}px)` : '';
   };
 
-  const settle = (dismiss: boolean) => {
+  const settle = (swiped: boolean) => {
+   const dismiss = swiped && canClose();
    const from = offset;
-   const to = dismiss ? Math.max(from, veil.clientWidth - panel.offsetLeft) : 0;
+   const to = dismiss ? Math.max(from, window.innerWidth - (panel.getBoundingClientRect().left - from)) : 0;
    closing = dismiss;
    move(to);
    if (from === to || !panel.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {

@@ -125,7 +125,7 @@
  --pip-rest: 128px;
 }
 
-.workspace-pip[data-size="small"] { --pip-size: min(80px, 34svh); }
+.workspace-pip[data-size="small"] { --pip-size: min(72px, 34svh); }
 .workspace-pip[data-size="large"] { --pip-size: min(152px, 34svh); }
 
 .workspace-pip-toggle {

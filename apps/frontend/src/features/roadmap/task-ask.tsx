@@ -55,7 +55,7 @@ export function TaskAsk({ session, actions, onClose }: { session: Session; actio
  }
  const suggestions = SUGGESTIONS.filter(question => !turns.some(turn => turn.content === question));
 
- return <SideChatPanel label="Ask Pip about this task" overlay onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
+ return <SideChatPanel label="Ask Pip about this task" onSwipeClose={onClose} overlay onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
   <SideChatHeader context={session.title} contextIsTitle onClose={onClose} />
   <ChatLog layout="side" label="Messages about this task" live="polite" logRef={log}>
    <SideChatMessage from="pip">What would you like to know about <strong>{session.title}</strong>?</SideChatMessage>

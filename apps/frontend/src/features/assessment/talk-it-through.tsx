@@ -89,7 +89,7 @@ export function TalkItThrough(props: Props) {
   return () => { clearTimeout(timer); stopWatchingPip(); document.removeEventListener('keydown', key); opener.current?.focus(); };
  }, [open]);
  if (!skill) return null;
- return <SideChatPanel label={`Chat with Pip about ${skill.name}`} panelRef={drawer}>
+ return <SideChatPanel label={`Chat with Pip about ${skill.name}`} panelRef={drawer} onSwipeClose={onClose}>
   <SideChatHeader context={props.mode === 'build' ? 'Practice' : 'Skill rating'} note="Ask why, or tell me what you know. Everything you add stays yours to change." onClose={onClose} closeRef={close}/>
   <SideChatStatus><strong>{skill.name}</strong> · {levelText(skill.level, skill.target)}</SideChatStatus>
   <Conversation key={skill.key} {...props} skill={skill}/>

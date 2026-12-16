@@ -8,7 +8,7 @@ import {
  type AppNotification, type NotificationSection,
 } from '@/lib/api/notifications';
 import { groupNotifications, inAppPath, relativeTime, sectionIcons, sectionNames, type Stack } from './grouping';
-import { useNotificationSwipe } from './use-notification-swipe';
+import { useSwipeClose } from '@/components/ui/use-swipe-close';
 import '@/styles/notifications.css';
 
 const LEAVE_MS = 220;
@@ -60,7 +60,7 @@ export function NotificationsPanel({ token, onClose, setUnread }: {
  const router = useRouter();
  const titleId = useId();
  const panel = useRef<HTMLDivElement>(null);
- useNotificationSwipe(panel, onClose);
+ useSwipeClose(panel, onClose);
  const [items, setItems] = useState<AppNotification[] | null>(null);
  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());

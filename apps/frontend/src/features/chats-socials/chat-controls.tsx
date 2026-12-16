@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { errorText } from '@/lib/errors';
 import type { ChatStatus } from '@/lib/api/socials';
+import { useSwipeClose } from '@/components/ui/use-swipe-close';
 
 const singaporeTime = new Intl.DateTimeFormat('en-SG', {
  weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Singapore',
@@ -43,15 +44,16 @@ export function useChatCommand<T extends object, R>(submit: (body: T & { mutatio
  return { busy, error, run };
 }
 
-export function ChatDialog({ title, children, close, busy }: { title: string; children: ReactNode; close: () => void; busy: boolean }) {
+export function ChatDialog({ title, children, close, busy, centered = false }: { title: string; children: ReactNode; close: () => void; busy: boolean; centered?: boolean }) {
  const dialog = useRef<HTMLDialogElement>(null);
+ useSwipeClose(dialog, busy ? undefined : close);
  useEffect(() => {
   const node = dialog.current;
   node?.showModal();
   return () => { node?.close(); };
  }, []);
 
- return <dialog ref={dialog} className="socials-dialog" aria-label={title} onCancel={event => { event.preventDefault(); if (!busy) close(); }}>
+ return <dialog ref={dialog} className={centered ? 'socials-dialog socials-dialog-centered' : 'socials-dialog'} aria-label={title} onCancel={event => { event.preventDefault(); if (!busy) close(); }}>
   <header><h2>{title}</h2><button type="button" className="btn ghost sm" disabled={busy} onClick={close}>Close</button></header>
   {children}
  </dialog>;

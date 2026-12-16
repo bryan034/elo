@@ -91,6 +91,17 @@
  color: var(--text);
 }
 
+.socials-dialog-centered {
+ inset: 0;
+ width: 80vw;
+ height: 80dvh;
+ margin: auto;
+ display: grid;
+ grid-template-rows: auto minmax(0, 1fr);
+ border: 1px solid var(--line);
+ border-radius: 24px;
+}
+
 .socials-dialog::backdrop { background: var(--soft2); backdrop-filter: brightness(.65); }
 .socials-dialog header { padding: 22px 24px; border-bottom: 1px solid var(--haze); }
 .socials-dialog header h2 { font-size: 21px; font-weight: 600; letter-spacing: -.035em; overflow-wrap: anywhere; }
@@ -145,7 +156,6 @@
 
 @media (min-width: 821px) {
  .app:has(.socials-page) .workspace-pip:not([data-placed]) {
-  --pip-size: clamp(46px, 4.4vw, 72px);
   --pip-edge: max(4px, env(safe-area-inset-right));
  }
 }
@@ -160,6 +170,15 @@
   border-inline-start: 0;
   border-radius: 20px 20px 0 0;
   padding-bottom: env(safe-area-inset-bottom);
+ }
+ .socials-dialog-centered {
+  inset: 0;
+  width: calc(100% - 2 * var(--page-gutter));
+  height: 80dvh;
+  max-height: none;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding-bottom: 0;
  }
  .socials-dialog header { position: sticky; top: 0; z-index: 1; padding: 12px var(--page-gutter); background: var(--white); }
  .socials-dialog header h2 { font-size: 20px; }
