@@ -1,6 +1,7 @@
 "use client";
 import Link from 'next/link';
 import { useState } from 'react';
+import { useBanner } from '@/components/ui/banner';
 import { ExpertTile } from '@/features/chats-socials/expert-entry';
 import { Icon } from '@/components/ui/icon';
 import { openPremium } from '@/lib/api/premium';
@@ -20,10 +21,10 @@ function NameLines({ name }: { name: string }) {
 export function ProfileDashboard({ openBuyWeek = false, checkoutReturn = false }: { openBuyWeek?: boolean; checkoutReturn?: boolean }) {
   const { account, profile, token, developmentToolsEnabled } = useProfile();
   const [editing, setEditing] = useState(false);
-  const [saved, setSaved] = useState(false);
-  function edit() { setSaved(false); setEditing(true); }
+  const [banner, showBanner] = useBanner();
+  function edit() { setEditing(true); }
   if (!profile) return null;
-  if (editing) return <ProfileForm onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); setSaved(true); }} />;
+  if (editing) return <>{banner}<ProfileForm onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); showBanner('Changes saved'); }} /></>;
   const premium = account?.account_type === 'premium';
   const student = profile.occupational_status === 'student';
   const employed = profile.occupational_status === 'employed';
@@ -39,14 +40,14 @@ export function ProfileDashboard({ openBuyWeek = false, checkoutReturn = false }
     <span className="profile-tile-arrow" aria-hidden="true">→</span>
   </>;
   return <section className="page on profile-dashboard">
-    {saved && <p className="success" role="status">Profile updated.</p>}
+    {banner}
     {(checkoutReturn || openBuyWeek) && <p className="notice">
       {checkoutReturn && 'Week tokens appear once Stripe confirms a purchase. '}
       <Link className="text-link" href="/roadmap">Back to Roadmap</Link>
     </p>}
     <div className="profile-hero">
       <div className="profile-hero-identity">
-        <div className="profile-hero-top"><h1 className="k">My profile</h1><div className="profile-hero-actions"><Link className="btn ghost sm" href="/settings">Settings</Link><button type="button" className="btn ghost sm" onClick={edit}>Edit profile</button></div></div>
+        <div className="profile-hero-top"><h1 className="k">My profile</h1><div className="profile-hero-actions"><button type="button" className="btn ghost sm" onClick={edit}>Edit profile</button></div></div>
         <h2 className="profile-hero-name"><NameLines name={account?.name || 'Your profile'} /></h2>
         <div className="profile-hero-meta"><span className="profile-occupation-pill">{occupation}</span>{account?.email && <span>{account.email}</span>}</div>
       </div>

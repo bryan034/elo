@@ -68,6 +68,9 @@ class Profiles:
                 self.records.insert_one(row)
             except DuplicateKeyError:
                 row = self.records.find_one(owner)
+        if command is None and row['name'] != account['name']:
+            self.records.update_one({'_id': row['_id']}, {'$set': {'name': account['name']}})
+            row = {**row, 'name': account['name']}
         if command is not None:
             updated = {**row, **command.model_dump(exclude={'expected_version'}), 'name': account['name']}
             if command.photo and command.photo != row['photo']:

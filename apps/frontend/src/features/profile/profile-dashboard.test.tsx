@@ -41,7 +41,7 @@ test('summary shows saved education and active student year without the edit for
   expect(screen.getByText('Synthetic school')).toBeInTheDocument(); expect(screen.getByText('Synthetic course')).toBeInTheDocument();
   expect(screen.getByText('Year 3')).toBeInTheDocument(); expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: /Edit profile/ })).toBeEnabled();
-  expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
+  expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: /Preview onboarding/ })).not.toBeInTheDocument();
 });
 test('employed users see last education, employer and role but no retained study year', () => {
@@ -83,7 +83,7 @@ test('failed inline save retains edits; retry saves and refreshes the summary', 
   expect(await screen.findByRole('alert')).toHaveTextContent('That didn’t save. Your changes are still here — try again.');
   expect(course).toHaveValue('Updated course'); expect(profile.education.course).toBe('Synthetic course');
   fail = false; fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Profile updated.'));
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Changes saved'));
   expect(screen.getByText('Updated course')).toBeInTheDocument(); expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   expect(profile.education.course).toBe('Updated course');
 });

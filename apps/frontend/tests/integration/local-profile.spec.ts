@@ -49,7 +49,7 @@ test('local UI saves to MongoDB and restores after reload without Google', async
   expect(historical.education).toEqual(saved.education);
   await page.getByRole('textbox',{name:'What course are you studying?'}).fill('');
   await page.getByRole('button',{name:'Save changes',exact:true}).click();
-  await expect(page.getByText('Profile updated.',{exact:true})).toBeVisible();
+  await expect(page.getByText('Changes saved',{exact:true})).toBeVisible();
   const updated=await (await api.get('/api/v1/profile')).json();
   expect(updated.education.course).toBeNull();
   expect(updated.education.institution).toEqual(saved.education.institution);
