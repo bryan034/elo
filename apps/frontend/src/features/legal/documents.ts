@@ -2,7 +2,7 @@ export type LegalDocumentId = 'terms' | 'privacy';
 export type LegalBlock = string | { list: string[]; ordered?: boolean } | { table: { head: string[]; rows: string[][] } };
 export type LegalDocumentText = { title: string; intro: LegalBlock[]; sections: { heading: string; blocks: LegalBlock[] }[] };
 
-export const LEGAL_UPDATED = '15 December 2026';
+export const LEGAL_UPDATED = '17 December 2026';
 export const LEGAL_CONTACT = 'elosupportsg@gmail.com';
 
 export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
@@ -182,7 +182,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
           'an anonymous visit identifier that Umami derives from a hash. It is not linked to your account, email or name, and we do not send your account ID to Umami.',
         ] },
         'Analytics never collects session recordings, heatmaps, keystrokes, typed text or form values, your CV, goals or chat messages. It is not used for advertising, profiling or automated decisions, and it is not sold or shared.',
-        'We use analytics to understand how people use elo, find what is confusing or broken, and improve its speed and reliability. Only the Support Team can see it, through a dashboard that is not publicly reachable. Analytics events are deleted automatically after 12 months. Because they are not linked to your account, we cannot single out your past analytics to delete them early.',
+        'We use analytics to understand how people use elo, find what is confusing or broken, and improve its speed and reliability. Only the Support Team can see it, through a dashboard that is not publicly reachable. Anonymous Umami events are deleted automatically after 12 months. We cannot single them out for early deletion. Separately, elo keeps daily page totals and extra-week button clicks with your account ID for up to 37 days to count returning users and calculate time per user. These totals are removed when you delete your account. If you request Premium, authorised staff see your account email and request date to review access. A waitlist link click is recorded separately from a direct request.',
         '**Cookies and browser storage.** Umami sets no cookies. elo uses only the cookies it needs to work: a session cookie that keeps you signed in and a theme cookie that remembers light or dark mode. elo also keeps some working state in your browser\'s storage, such as tour progress, study timers and unsent drafts; it stays on your device. We do not use advertising or cross-site tracking cookies.',
       ] },
       { heading: '5. How we use your information', blocks: [
@@ -254,7 +254,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
             ['Saved CVs, extracted details and CV chats', 'Until you delete the CV or your account'],
             ['Evaluations and roadmaps', 'Until you delete them, the CV or goal they were made from, or your account'],
             ['Profile, goal, saved jobs and expert chat records', 'Until you delete them or your account'],
-            ['Usage analytics', '12 months, then deleted automatically'],
+            ['Usage analytics', 'Anonymous Umami events for 12 months. Account-linked daily totals for up to 37 days, or until you delete your account'],
             ['Server logs', '30 days'],
             ['Backups', 'One backup, made every 30 days and replacing the previous one. Deleted data can remain in it for up to 30 days.'],
             ['Inactive accounts', 'Deleted after 2 years without sign-in, after 30 days\' email warning'],
@@ -279,7 +279,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
           '**Correction:** edit your details in elo, or ask us to correct them. We also send the correction to any organisation we disclosed the data to in the past year, unless it no longer needs it.',
           '**Withdraw consent:** see section 5.',
           '**Marketing:** opt in or out at any time in Settings, or with the unsubscribe link.',
-          '**Analytics:** switch it off at any time in Settings. Collection stops from then on; past analytics is not linked to your account and is deleted after 12 months.',
+          '**Analytics:** switch it off at any time in Settings. Collection stops from then on; account-linked usage totals expire after 37 days and anonymous Umami events after 12 months.',
           '**Deletion:** delete CVs, goals, saved jobs and calendar connections in the app. To delete your account, use Delete account in Settings: it permanently deletes your account and its data straight away. You can also email elosupportsg@gmail.com from your account\'s email address, and we finish within 20 working days.',
           '**Copy of your data:** ask us for a copy of the data you gave us.',
           '**Complaints:** contact our Data Protection Officer first. You may also complain to Singapore\'s Personal Data Protection Commission (PDPC).',

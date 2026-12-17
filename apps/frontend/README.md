@@ -67,6 +67,8 @@ Document text lives in `src/features/legal/documents.ts`; the accepted version s
 
 It records page views, visible time per page (`page-time`), visible time per session (`session-time`, sent every 5 minutes while the tab is visible and when it is hidden or closed), clicks on buttons, links and tabs (the event name is the button's label), Core Web Vitals and uncaught errors. Before anything is sent, URLs lose their query, hash and ID segments, and text loses the account name, emails and long numbers. `identify` is never used.
 
+After privacy acceptance, the same analytics choice also controls daily account totals in Profile. Only a workspace section, visible seconds and a Buy a week flag go to `POST /api/v1/profile/activity`. Profile checks eligibility again. Direct Premium requests use billing interest independently of analytics. The external form link records a separate waitlist click.
+
 - Code that changes the choice calls `announceAnalyticsChoice(enabled)` from `features/analytics/choice`; `savePrivacySettings` already does.
 - A click label is `data-analytics`, else `aria-label` up to the first `: `, else the visible text. Give a control `data-analytics` when its label holds user content, and wrap user-written regions in `data-analytics-ignore`.
 

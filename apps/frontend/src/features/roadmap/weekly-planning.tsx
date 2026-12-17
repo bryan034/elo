@@ -22,7 +22,7 @@ function nextTokenLabel(nextTokenAt?: string) {
 }
 export function LockedWeek({ weekStart, showPreview, nextTokenAt, buyWeek }: { buyWeek: () => void; weekStart: string; showPreview: boolean; nextTokenAt?: string }) {
  return <div className="locked-week" role="group" aria-label={`Task breakdown for the week of ${longDate(weekStart)}`}>
-  <p className="small">{nextTokenLabel(nextTokenAt)} <button type="button" className="text-link" aria-haspopup="dialog" onClick={buyWeek}>Buy an extra week</button></p>
+  <p className="small">{nextTokenLabel(nextTokenAt)} <button type="button" className="text-link" data-buy-week="" aria-haspopup="dialog" onClick={buyWeek}>Buy an extra week</button></p>
   {showPreview && <PipPlanLock label="Task details require Premium" feature="roadmap" />}
  </div>;
 }
@@ -87,7 +87,7 @@ export function WeeklyPlanning({ planner, frozen, paused = null, change, premium
     </ul>
     <div className="checkin-nav">
      <button className="rv-btn pri" type="button" onClick={() => { close(); openPremium('plan'); }}>See Premium</button>
-     <button className="rv-btn" type="button" aria-describedby="next-token" onClick={() => { close(); buyWeek(); }}>Buy a week token</button>
+     <button className="rv-btn" type="button" data-buy-week="" aria-describedby="next-token" onClick={() => { close(); buyWeek(); }}>Buy a week token</button>
     </div>
    </div> : <WeekCheckin planThis={planThis} unfinished={next?.unfinished ?? []} focus={next?.focus}
     disabled={frozen} tokens={needsToken ? balance : undefined} buyMore={() => { close(); buyWeek(); }} close={close} error={requestError || failure?.message}

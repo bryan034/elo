@@ -13,7 +13,7 @@ def check(model):
     for name, service in services.items():
         env = service.get('environment', {})
         ports = service.get('ports', [])
-        if name == 'umami':
+        if name in ('umami', 'admin-edge'):
             ports = [port for port in ports if port.get('host_ip') != '127.0.0.1']
         if name != 'edge' and ports:
             yield f'Remove public ports from {name}.'
@@ -27,6 +27,15 @@ def check(model):
             or domain.endswith(('.test', '.example', '.localhost', '.invalid'))):
         yield 'Set ELO_DOMAIN to a public DNS name without a scheme, port or path.'
     profile = services['profile-service']['environment']
+    if domain == 'admin.elocareers.com':
+        yield 'Reserve admin.elocareers.com for the private admin edge.'
+    if 'admin-portal' in services:
+        portal = services['admin-portal']['environment']
+        token = portal.get('ADMIN_INTERNAL_TOKEN', '')
+        if len(token) < 32 or token != profile.get('ADMIN_INTERNAL_TOKEN') or token == profile['OTP_HASH_SECRET']:
+            yield 'Generate a dedicated reporting token shared by Profile and the admin portal.'
+        if not all(portal.get(name) for name in ('UMAMI_WEBSITE_ID', 'UMAMI_REPORT_USER', 'UMAMI_REPORT_PASSWORD')):
+            yield 'Configure read-only Umami reporting for the admin portal.'
     if profile['AUTH_MODE'] not in ('email', 'google'):
         yield 'Choose email or google for AUTH_MODE.'
     if len(profile['OTP_HASH_SECRET']) < 32:

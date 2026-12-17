@@ -9,6 +9,7 @@ class users["elo_profile.accounts (logical users)"] {
     +String provider
     +Boolean email_verified?
     +String account_type? [manual grant]
+    +AdminGrant admin_grant?
     +String premium_trial_through? [inclusive Singapore date; 9999-12-31 when invited]
     +String premium_welcome? [pending or seen, invited accounts]
     +String premium_welcome_version? [uat or thanks]
@@ -201,10 +202,35 @@ class premium_invites["elo_profile.premium_invites"] {
     +String welcome [uat or thanks]
     +Date created_at
 }
+class daily_activity["elo_profile.daily_activity"] {
+    +String account_id
+    +String day
+    +Object pages
+    +Integer clicks
+    +Date expires_at
+}
+users "1" --> "0..*" daily_activity : id matches account_id
+class admin_members["elo_portal.members"] {
+    +String _id
+    +String role
+    +String password
+    +String secret
+    +String session
+    +Date expires
+}
+class admin_audit["elo_portal.audit"] {
+    +String action
+    +String actor
+    +Date expires
+}
+class admin_attempts["elo_portal.attempts"] {
+    +Integer count
+    +Date expires
+}
 class purchase_interest["elo_profile.purchase_interest"] {
     +ObjectId _id
     +String account_id
-    +String kind [week_tokens or premium_waitlist]
+    +String kind [week_tokens or premium_waitlist or premium_request]
     +Integer quantity?
     +Date created_at
 }

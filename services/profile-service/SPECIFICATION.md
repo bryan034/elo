@@ -117,9 +117,24 @@ spending (today, if the account has no date). With no balance the route returns
 production Compose file defaults it to `false`) controls whether Profile
 configures Stripe at all. When off, the billing view reports `enabled: false`,
 Stripe routes answer 503, and `auth-config` returns `payments_enabled: false`.
-`POST /billing/interest` takes `{"kind": "week_tokens" | "premium_waitlist",
+`POST /billing/interest` takes `{"kind": "week_tokens" | "premium_waitlist" | "premium_request",
 "quantity": 1..24 | null}` from a signed-in account and inserts one
 `purchase_interest` document per click. It grants nothing.
+
+The admin queue selects one request per verified account, preferring the latest
+direct request to a waitlist link click. The grant operation accepts only an
+existing Premium interest ID and a Singapore expiry date. The account update
+checks trial, Stripe and manual Premium state atomically and records the request
+and operator digest. The portal has separate email invitations, password hashes,
+authenticator codes, revocable sessions, rate limits and 90-day audit records.
+
+Activity accepts a closed list of workspace sections, visible seconds and a
+week-offer click flag. Profile checks the current legal version and privacy choice.
+Daily totals expire after 37 days and are erased on account deletion. Activity
+and Premium clicks count unique accounts within the selected Singapore period.
+Regular users are active on three or more distinct days within seven days.
+The daily chart includes the intersection of those regular accounts with
+that day's active accounts. The current regular count also includes regular users who did not visit today.
 
 ## Manual capabilities — C07
 

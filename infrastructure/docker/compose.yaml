@@ -21,6 +21,7 @@ services:
       dockerfile: services/profile-service/Dockerfile
     environment:
       APP_ENV: ${APP_ENV:-production}
+      ADMIN_INTERNAL_TOKEN: ${ADMIN_INTERNAL_TOKEN:-}
       AUTH_MODE: ${AUTH_MODE:-email}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       LINKEDIN_CLIENT_ID: ${LINKEDIN_CLIENT_ID:-}

@@ -1,12 +1,13 @@
 "use client";
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useProfile } from '@/features/profile/profile-provider';
 import { privacySettings } from '@/lib/api/privacy';
 import { onAnalyticsChoice } from './choice';
 import { clickLabel } from './click-label';
 import { createPageTimer } from './page-timer';
-import { sanitizePath } from './sanitize';
+import { recordActivity } from '@/lib/api/activity';
+import { sanitizePath, WORKSPACE_ROUTES } from './sanitize';
 import { loadTracker, setPrivateTerms, startSending, stopSending, whenTrackerReady } from './tracker';
 
 const SESSION_FLUSH_MS = 5 * 60 * 1000;
@@ -30,12 +31,18 @@ export function AnalyticsLoader() {
   return () => { controller.abort(); unsubscribe(); };
  }, [websiteId, token]);
  if (!websiteId || !token || choice?.token !== token || !choice.enabled) return null;
- return <AnalyticsTracking websiteId={websiteId} accountName={account?.name}/>;
+ return <AnalyticsTracking key={token} token={token} websiteId={websiteId} accountName={account?.name}/>;
 }
 
-function AnalyticsTracking({ websiteId, accountName }: { websiteId: string; accountName?: string }) {
+function AnalyticsTracking({ websiteId, accountName, token }: { websiteId: string; accountName?: string; token: string }) {
+ const consent = useRef(true);
+ const activity = useCallback((path: string, seconds = 0, buyWeek = false) => {
+  const page = path.split('/')[1];
+  if (consent.current && WORKSPACE_ROUTES.includes(page)) recordActivity(token, page, seconds, buyWeek);
+ }, [token]);
  const pathname = usePathname();
  const [timer] = useState(() => createPageTimer((path, seconds) => {
+  activity(path, seconds);
   window.umami?.track(payload => ({ ...payload, url: path, name: 'page-time', data: { path, seconds } }));
  }));
  const [sessionTimer] = useState(() => createPageTimer((_, seconds) => {
@@ -45,21 +52,27 @@ function AnalyticsTracking({ websiteId, accountName }: { websiteId: string; acco
  useEffect(() => setPrivateTerms(accountName ? [accountName] : []), [accountName]);
 
  useEffect(() => {
+  const unsubscribe = onAnalyticsChoice(enabled => { consent.current = enabled; });
   startSending();
   loadTracker(websiteId);
   const clicked = (event: MouseEvent) => {
+   if (event.target instanceof Element && event.target.closest('[data-buy-week]')) {
+    activity(window.location.pathname, 0, true);
+   }
    const label = clickLabel(event.target);
    if (label) window.umami?.track(label.slice(0, 50), { label, path: sanitizePath(window.location.pathname) });
   };
   sessionTimer.start('session');
   const heartbeat = window.setInterval(() => {
    if (document.visibilityState !== 'visible') return;
+   timer.flush();
+   timer.resume();
    sessionTimer.flush();
    sessionTimer.resume();
   }, SESSION_FLUSH_MS);
   const visibility = () => {
    if (document.visibilityState === 'visible') { timer.resume(); sessionTimer.resume(); return; }
-   timer.pause();
+   timer.flush();
    sessionTimer.flush();
   };
   document.addEventListener('click', clicked, true);
@@ -67,6 +80,7 @@ function AnalyticsTracking({ websiteId, accountName }: { websiteId: string; acco
   window.addEventListener('pagehide', timer.flush);
   window.addEventListener('pagehide', sessionTimer.flush);
   return () => {
+   unsubscribe();
    window.clearInterval(heartbeat);
    document.removeEventListener('click', clicked, true);
    document.removeEventListener('visibilitychange', visibility);
@@ -76,13 +90,14 @@ function AnalyticsTracking({ websiteId, accountName }: { websiteId: string; acco
    sessionTimer.stop();
    stopSending();
   };
- }, [websiteId, timer, sessionTimer]);
+ }, [websiteId, timer, sessionTimer, activity]);
 
  useEffect(() => {
   const path = sanitizePath(pathname);
+  if (document.visibilityState === 'visible') activity(path);
   timer.start(path);
   return whenTrackerReady(umami => { umami.track(payload => ({ ...payload, url: path })); });
- }, [pathname, timer]);
+ }, [pathname, timer, activity]);
 
  return null;
 }

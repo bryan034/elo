@@ -70,6 +70,9 @@ class SmtpMailer:
                        purpose='expert application')
 
     def send_code(self, destination, code, *, subject, purpose):
+        self.send_message(destination, subject, f'Your elo {purpose} code is: {code}\n\nThis code expires in 10 minutes. If you did not request this code, ignore this email.')
+
+    def send_message(self, destination, subject, content):
         settings = self.settings
         if not settings.host:
             raise HTTPException(503, 'We couldn’t send your email right now. Try again in a few minutes.')
@@ -77,7 +80,7 @@ class SmtpMailer:
         message['From'] = settings.sender
         message['To'] = destination
         message['Subject'] = subject
-        message.set_content(f'Your elo {purpose} code is: {code}\n\nThis code expires in 10 minutes. If you did not request this code, ignore this email.')
+        message.set_content(content)
         try:
             transport = smtplib.SMTP_SSL if settings.security == 'ssl' else smtplib.SMTP
             options = {'context': ssl.create_default_context()} if settings.security == 'ssl' else {}

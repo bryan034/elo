@@ -326,3 +326,13 @@ test('with payments off, links the upgrade popup to the waitlist form and record
   await expect(dialog).toBeHidden();
   expect(interest).toEqual([{ kind: 'premium_waitlist' }, { kind: 'week_tokens', quantity: 2 }]);
 });
+
+test('a direct complimentary Premium request is distinct from opening the external form', async ({ page }) => {
+  const interest: unknown[] = [];
+  await signIn(page, { status: () => ({ ...freeView(), enabled: false, week_price: null }), checkout: () => checkoutUrl, paymentsEnabled: false, interest });
+  await page.goto('/profile/billing');
+  await page.getByRole('button', { name: 'Upgrade to Premium' }).click();
+  await page.getByRole('button', { name: 'Request complimentary Premium from the elo team' }).click();
+  await expect(page.getByText(/Request sent/)).toBeVisible();
+  expect(interest).toEqual([{ kind: 'premium_request' }]);
+});

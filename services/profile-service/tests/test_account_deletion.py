@@ -67,6 +67,7 @@ def test_deleting_erases_the_account_and_records_one_piece_of_feedback(setup):
     headers, account = register(client, database)
     owner = database.accounts.find_one({'id': account})['owner']
     database.profile_versions.insert_one({'owner': owner, 'version': 1, 'mutation_id': str(uuid4())})
+    database.daily_activity.insert_one({'account_id': account})
     database.purchase_interest.insert_one({'account_id': account})
 
     response = delete(client, headers)
@@ -74,7 +75,7 @@ def test_deleting_erases_the_account_and_records_one_piece_of_feedback(setup):
     assert response.status_code == 200, response.text
     assert [url.rsplit('/internal/v1/', 1)[1] for url in purges] == [
         f'{name}/account' for name in ('socials', 'jobs', 'roadmaps', 'career', 'cv', 'notifications', 'assessments')]
-    for name in ('accounts', 'auth_sessions', 'auth_flows', 'profile_versions', 'purchase_interest'):
+    for name in ('accounts', 'auth_sessions', 'auth_flows', 'profile_versions', 'purchase_interest', 'daily_activity'):
         assert database[name].count_documents({}) == 0, name
     assert client.get(BASE + '/auth/session', headers=headers).status_code == 401
     row = database.deletion_feedback.find_one({'_id': account})

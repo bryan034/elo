@@ -50,6 +50,20 @@ class ProductionTest(unittest.TestCase):
         self.assertEqual(dev['services']['frontend']['build']['target'], 'development')
         self.assertNotIn('edge', dev['services'])
 
+    def test_admin_portal_requires_private_ports_and_reporting_access(self):
+        self.assertNotIn('admin-portal', render('production')['services'])
+        model = render('production', COMPOSE_PROFILES='admin', ADMIN_INTERNAL_TOKEN='a' * 64,
+                       PORTAL_DB_PASSWORD='synthetic-password-only-PORTAL_DB', UMAMI_WEBSITE_ID='synthetic',
+                       UMAMI_REPORT_USER='readonly', UMAMI_REPORT_PASSWORD='fixture')
+        self.assertEqual(list(check(model)), [])
+        services = model['services']
+        self.assertEqual({n for n, s in services.items() if 'ADMIN_INTERNAL_TOKEN' in s.get('environment', {})},
+                         {'admin-portal', 'profile-service'})
+        self.assertNotIn('ports', services['admin-portal'])
+        self.assertEqual(services['admin-edge']['ports'][0]['host_ip'], '127.0.0.1')
+        services['admin-edge']['ports'][0]['host_ip'] = '0.0.0.0'
+        self.assertTrue(list(check(model)))
+
     def test_linkedin_settings_are_profile_only_and_match_the_public_callback(self):
         model = render('production', LINKEDIN_CLIENT_ID='synthetic-id', LINKEDIN_CLIENT_SECRET='synthetic-secret',
                        LINKEDIN_REDIRECT_URI='https://app.example.org/linkedin-oauth.html')

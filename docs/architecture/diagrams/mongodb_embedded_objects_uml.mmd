@@ -545,7 +545,14 @@ class ChatAction {
     +Date lease_until?
 }
 
+class AdminGrant {
+    +String request_id
+    +String actor
+    +Date at
+}
+users *-- AdminGrant : admin_grant
 class users["elo_profile.accounts"] {
+    +AdminGrant admin_grant?
     +StripeBilling billing?
     +WeekTokens week_tokens?
     +CapabilityDeclaration[] capability_declarations

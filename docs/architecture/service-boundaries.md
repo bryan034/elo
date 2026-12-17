@@ -266,7 +266,7 @@ The planner no longer asks users to confirm experience against gaps. Users can s
 
 ## Analytics
 
-Self-hosted Umami is third-party infrastructure with its own PostgreSQL database. No elo service calls it or reads its data. The browser reaches only its tracker and event collection routes through the gateway. See [analytics setup](../setup.md#analytics-umami).
+Self-hosted Umami is third-party infrastructure with its own PostgreSQL database. Only the private admin portal reads its site statistics through the Umami API. The portal owns administrator identities, sessions and audit records in elo_portal. It calls Profile with a private token for aggregate metrics, requester emails and conditional trial grants. It has no customer database credentials. The browser reaches only its tracker and event collection routes through the gateway. See [analytics setup](../setup.md#analytics-umami).
 
 ## Job search
 

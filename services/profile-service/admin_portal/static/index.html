@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en-SG">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>elo Admin</title>
+  <link rel="stylesheet" href="/assets/admin.css">
+  <script src="/assets/admin.js" defer></script>
+</head>
+<body>
+  <header><div class="wrap row">
+    <div class="brand">elo<span>.</span> <small>Admin</small></div>
+    <nav hidden>
+      <button data-tab="overview">Overview</button>
+      <button data-tab="requests" hidden>Premium requests</button>
+      <button data-tab="team" hidden>Team access</button>
+    </nav>
+    <button id="logout" hidden>Sign out</button>
+  </div></header>
+  <main class="wrap">
+    <p id="notice" role="status"></p>
+    <form method="post" id="login" class="panel" hidden>
+      <h1>Sign in</h1>
+      <p id="setup" hidden>Enter this setup key into your authenticator app, then enter its six-digit code.<code></code></p>
+      <label>Email<input name="email" type="email" autocomplete="username" required></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" minlength="14" maxlength="128" required></label>
+      <label>Authenticator code<input name="code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required></label>
+      <button class="primary">Sign in</button>
+    </form>
+    <div id="workspace" hidden>
+      <div class="row title">
+        <h1 id="heading">Overview</h1>
+        <div class="row">
+          <select id="range" aria-label="Reporting period">
+            <option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option>
+          </select>
+          <button id="refresh">Refresh</button>
+        </div>
+      </div>
+      <p id="fresh"></p>
+      <form method="post" id="search" class="row" hidden>
+        <input type="search" aria-label="Exact account email" placeholder="Exact account email" maxlength="254"><button>Search</button>
+      </form>
+      <form method="post" id="invite" class="row" hidden>
+        <input type="email" placeholder="Email address" aria-label="Invite email" required>
+        <select aria-label="Permission"><option value="viewer">View analytics</option><option value="manager">View and grant Premium</option></select>
+        <button class="primary">Send invite</button>
+      </form>
+      <div id="content" aria-live="polite"></div>
+    </div>
+  </main>
+  <dialog aria-labelledby="confirm-title">
+    <form method="post" id="confirm">
+      <h2 id="confirm-title"></h2>
+      <strong id="recipient"></strong>
+      <p id="explain"></p>
+      <label>Last day of access (Singapore)<input type="date" required></label>
+      <p role="alert"></p>
+      <div class="row"><button id="cancel" type="button">Cancel</button><button class="primary">Confirm grant</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
