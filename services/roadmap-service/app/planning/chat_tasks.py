@@ -92,14 +92,14 @@ def user_task_details(action,messages):
         if not detail or not any(detail in message for message in supplied):return False
     return True
 
-async def act_from_chat(app,row,account,source,actions,listed,visible=None,*,outside_access=False):
+async def act_from_chat(app,row,account,source,actions,listed,visible=None,*,messages,outside_access=False):
     """Apply each task action in order and save the roadmap once. A failed action changes nothing. Returns the reply to append."""
     state=planner_state(row)
     if not state['active']:return NEEDS_ROADMAP
     before=copy.deepcopy(state['active']);ensure_tasks(before);project_assignments(before)
     plan=before;pending=row['pending'];outcomes=[]
     for index,action in enumerate(actions):
-        if outside_access and action.kind=='add' and not user_task_details(action,row['messages']):
+        if outside_access and action.kind=='add' and not user_task_details(action,messages):
             if ASK_FOR_DETAILS not in outcomes:outcomes.append(ASK_FOR_DETAILS)
             continue
         mutation=uuid5(NAMESPACE_URL,f"{pending['id']}:task-action:{index}")

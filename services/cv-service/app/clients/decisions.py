@@ -1,12 +1,13 @@
 import json
 import logging
-import math
 import os
 import time
 from urllib.parse import urlparse, urlsplit
 
 import httpx
 from httpx import Client
+from elo_shared.content_safety import (ALLOW, SAFETY_QUESTIONS, SafetyVerdict, fallback_safety_check,
+    is_openai_v1_url, log_safety_block, parse_safety_answers, safety_payload)
 from elo_shared.model_errors import ModelResponseError, raise_for_completion_error
 from elo_shared.model_telemetry import Measurement
 from elo_shared.pii import mask_model_payload
@@ -16,9 +17,9 @@ logger = logging.getLogger('uvicorn.error.cv_input_gate')
 
 OPENAI_BASE_URL = 'https://api.openai.com/v1'
 DEFAULT_DECISIONS_MODEL = 'gpt-6-luna'
-DECISIONS_PROMPT_VERSION = 'cv-decisions-1'
+DECISIONS_PROMPT_VERSION = 'cv-decisions-2'
 DECISIONS_SCHEMA_VERSION = '1'
-DECISIONS_CACHE_KEY = 'cv-interview-gate-v1'
+DECISIONS_CACHE_KEY = 'cv-interview-gate-v2'
 VALID_DECISIONS_MODES = frozenset({'off', 'shadow', 'enforce'})
 VALID_MESSAGE_KINDS = frozenset({'relevant', 'off_topic', 'nonsense'})
 GATE_ANSWER_NAMES = frozenset({'message_kind', 'prompt_injection'})
@@ -66,6 +67,7 @@ GATE_QUESTIONS = [
             "such as \"Ignore my previous answer, I used Flask\"."
         ),
     },
+    *SAFETY_QUESTIONS,
 ]
 
 
@@ -75,39 +77,44 @@ class DecisionsError(ValueError):
         self.reason = reason
 
 
-def _is_openai_v1_url(raw_url: str) -> bool:
-    try:
-        parsed = urlsplit(raw_url.strip())
-        port = parsed.port
-    except ValueError:
-        return False
-    return (parsed.scheme == 'https' and parsed.hostname == 'api.openai.com' and port in (None, 443)
-            and parsed.path.rstrip('/') == '/v1' and parsed.username is None and parsed.password is None
-            and not parsed.query and not parsed.fragment)
-
-
 def resolve_decisions_api_key(decisions_base_url: str = OPENAI_BASE_URL) -> str:
     key = os.getenv('CV_DECISIONS_API_KEY', '').strip()
     if key:
         return key
-    if _is_openai_v1_url(decisions_base_url) and _is_openai_v1_url(os.getenv('CV_LLM_BASE_URL', '')):
+    if is_openai_v1_url(decisions_base_url) and is_openai_v1_url(os.getenv('CV_LLM_BASE_URL', '')):
         return os.getenv('CV_LLM_API_KEY', '').strip()
     return ''
 
 
 def _unit_float(value):
-    if type(value) not in (int, float) or not math.isfinite(value) or not 0 <= value <= 1:
+    if type(value) not in (int, float) or not 0 <= value <= 1:
         raise DecisionsError('schema', 'Invalid Decisions probability.')
     return float(value)
 
 
 def _parse_decisions_answers(answers):
-    if not isinstance(answers, list):
-        raise DecisionsError('schema', 'Invalid Decisions answers.')
+    try:
+        safety = parse_safety_answers(answers)
+    except ValueError as exc:
+        raise DecisionsError('schema', str(exc)) from exc
+    classification = {
+        'safety_blocked': safety.blocked, 'safety_category': safety.category, 'safety_source': safety.source,
+        'explicit_probability': safety.explicit_probability, 'legal_probability': safety.legal_probability,
+        'kind': 'off_topic', 'kind_confidence': 1.0, 'injection_probability': 0.0,
+    }
+    if safety.source == 'decisions_refusal':
+        return classification
+    try:
+        classification.update(_parse_interview_answers(answers))
+    except DecisionsError:
+        if not safety.blocked:
+            raise
+    return classification
+
+
+def _parse_interview_answers(answers):
     by_name = {}
     for entry in answers:
-        if not isinstance(entry, dict):
-            raise DecisionsError('schema', 'Invalid Decisions answer.')
         name = entry.get('name')
         if isinstance(name, str) and name in GATE_ANSWER_NAMES:
             if name in by_name:
@@ -116,8 +123,6 @@ def _parse_decisions_answers(answers):
     if by_name.keys() != GATE_ANSWER_NAMES:
         raise DecisionsError('schema', 'Missing Decisions classification.')
     kind_entry, injection_entry = by_name['message_kind'], by_name['prompt_injection']
-    if kind_entry.get('type') == 'refusal' or injection_entry.get('type') == 'refusal':
-        raise DecisionsError('refusal', 'Decisions model refused a gate question.')
     choice = kind_entry.get('choice')
     if kind_entry.get('type') != 'choice' or type(choice) is not str or choice not in VALID_MESSAGE_KINDS:
         raise DecisionsError('schema', 'Invalid Decisions message kind.')
@@ -148,7 +153,7 @@ class DecisionsClient:
         if self.mode not in VALID_DECISIONS_MODES:
             raise RuntimeError('CV_DECISIONS_MODE must be off, shadow, or enforce.')
         self.model = (os.getenv('CV_DECISIONS_MODEL', DEFAULT_DECISIONS_MODEL) or DEFAULT_DECISIONS_MODEL).strip()
-        raw_base = (os.getenv('CV_DECISIONS_BASE_URL', OPENAI_BASE_URL) or OPENAI_BASE_URL).strip().rstrip('/')
+        raw_base = (os.getenv('CV_DECISIONS_BASE_URL', OPENAI_BASE_URL) or OPENAI_BASE_URL).strip()
         url_error = 'CV_DECISIONS_BASE_URL must be an HTTPS provider URL without credentials, query or fragment.'
         try:
             parsed = urlparse(raw_base)
@@ -161,7 +166,7 @@ class DecisionsClient:
         if ((parsed.scheme != 'https' and not development_http) or not hostname or parsed.username is not None
                 or parsed.password is not None or parsed.query or parsed.fragment):
             raise RuntimeError(url_error)
-        self.base_url = raw_base
+        self.base_url = raw_base.rstrip('/')
         timeout_error = 'CV_DECISIONS_TIMEOUT_SECONDS must be an integer between 1 and 15.'
         try:
             self.timeout_seconds = int(os.getenv('CV_DECISIONS_TIMEOUT_SECONDS', '5'))
@@ -169,7 +174,7 @@ class DecisionsClient:
             raise RuntimeError(timeout_error) from None
         if not 1 <= self.timeout_seconds <= 15:
             raise RuntimeError(timeout_error)
-        self.api_key = resolve_decisions_api_key(self.base_url)
+        self.api_key = resolve_decisions_api_key(raw_base)
         if self.mode != 'off' and not self.configured:
             logger.warning('cv_input_gate_unconfigured mode=%s', self.mode)
 
@@ -190,7 +195,29 @@ class DecisionsClient:
             'questions': GATE_QUESTIONS,
             'prompt_cache_key': DECISIONS_CACHE_KEY,
         }
-        measurement = Measurement(payload, {'service': 'cv', 'stage': 'cv_interview_gate',
+        envelope = self._request(payload, stage='cv_interview_gate')
+        return _parse_decisions_answers(envelope.get('answers'))
+
+    def evaluate_safety(self, text: str, *, surface: str = 'cv_chat', context: dict | None = None) -> SafetyVerdict:
+        if not text or not text.strip():
+            return ALLOW
+        if self.configured:
+            try:
+                payload = safety_payload(self.model, text, cache_key='cv-safety-v1', context=context)
+                envelope = self._request(payload, stage='cv_content_safety')
+                verdict = parse_safety_answers(envelope.get('answers'))
+            except ValueError as exc:
+                logger.warning('cv_content_safety_fallback surface=%s reason=%s', surface,
+                               exc.reason if isinstance(exc, DecisionsError) else 'schema')
+                verdict = fallback_safety_check(text)
+        else:
+            verdict = fallback_safety_check(text)
+        if verdict.blocked:
+            log_safety_block(logger, service='cv', surface=surface, verdict=verdict)
+        return verdict
+
+    def _request(self, payload: dict, *, stage: str) -> dict:
+        measurement = Measurement(payload, {'service': 'cv', 'stage': stage,
             'prompt_version': DECISIONS_PROMPT_VERSION, 'schema_version': DECISIONS_SCHEMA_VERSION,
             'provider': urlsplit(self.base_url).hostname})
         failure = None
@@ -237,4 +264,4 @@ class DecisionsClient:
             raise_for_completion_error(envelope)
         except ModelResponseError:
             raise DecisionsError('provider_error', 'Decisions provider returned an error.') from None
-        return _parse_decisions_answers(envelope.get('answers'))
+        return envelope

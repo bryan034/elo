@@ -28,7 +28,7 @@ async def view(service,row):
         'decision':row['decision'],'directions':row.get('directions') or [],'selected_direction':row.get('selected_direction'),
         'directions_message_index':directions_message_index(row),
         'scope':Scope.model_validate(row['scope']).model_dump(mode='json') if row.get('scope') else None,'related_roles':(row.get('plan') or {}).get('related_roles',[]),
-        'messages':row.get('messages',[]),'summary':row.get('summary'),
+        'messages':[{'role':m['role'],'content':m['content']} for m in row.get('messages',[])],'summary':row.get('summary'),
         'sources':row.get('sources') or [],'stats':aggregate.get('stats',[]),'warnings':aggregate.get('warnings',[]),
         'listings_analysed':len(aggregate.get('listings',[])),'employers_analysed':aggregate.get('employers',0),'coverage':aggregate.get('coverage'),
         'location_coverage':location_coverage(row),
@@ -77,7 +77,6 @@ async def get(session_id:str,request:Request,account=Depends(owner)):
 async def message(session_id:str,body:DiscoveryMessage,request:Request,account=Depends(owner),key=Depends(request_key),account_type=Depends(plan),stage=Depends(career_stage)):
     """Converse; once every topic is covered, suggest three directions. Only choosing a direction starts research."""
     service=engine(request);row=await service.converse(identifier(session_id),account,key,body,account_type,stage)
-    if row['status'] in ('researching','waiting'):service.launch(row['_id'])
     return await view(service,row)
 
 @router.post('/{session_id}/directions/more',response_model=DiscoveryView,response_model_exclude_unset=True)

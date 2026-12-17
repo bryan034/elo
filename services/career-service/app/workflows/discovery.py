@@ -1,5 +1,6 @@
 """Resumable goal-setting and market research using existing Career stores/providers."""
 from contextlib import suppress
+from elo_shared.content_safety import safety_reply
 from elo_shared.leases import leased
 from app.repositories.research_budget import research_budget, ResearchLimit
 from elo_shared.plans import account_type
@@ -24,6 +25,7 @@ from app.ai.contracts import AIInput,Message,DiscoveryHistoryMessage
 from app.workflows.model_waits import resume_obsolete_model_waits
 from app.ai.waiting import quota_progress
 from app.ai.recovery import validation_detail
+from app.clients.decisions import check_career_safety
 from app.clients.search_sources import SourceRateLimit
 from app.domain.review import ALIASES
 from app.domain.sub_skills import settle
@@ -391,13 +393,16 @@ class DiscoveryEngine:
         if row['version']!=body.expected_version:raise GoalError(UPDATED_ELSEWHERE)
         if row.get('publication_until',now())>now():raise GoalError(STILL_WORKING)
         check_conversation_capacity(row)
+        safety=await check_career_safety(self.app,body.message,surface='discovery')
+        if safety.blocked:
+            return await self.save_turn(row,body,key,digest,safety_reply(safety.category),{},exclude_from_model=True)
+        messages=[m for m in row.get('messages',[]) if not m.get('_exclude_from_model')]
         facts=research_facts(row)
         allowed={source for fact in facts for source in fact['source_ids']}
         awaiting=row.get('stage')=='awaiting_direction'
         previous=row.get('decision') or {}
         saved_scope=row.get('scope') or previous.get('scope')
         async def understand(state):
-            messages=row.get('messages',[])
             social_reply=conversational_reply(body.message,ongoing=bool(messages))
             if social_reply:
                 question=None
@@ -407,7 +412,7 @@ class DiscoveryEngine:
                     'scope':saved_scope,'reply':social_reply,'question':question,'source_ids':[]})
                 return {'decision':decision.model_dump(mode='json'),'digest':digest}
             direction={k:v for k,v in previous.items() if k in ('scope','excluded_skills','requested_skills')}
-            history=[DiscoveryHistoryMessage(**m) for m in messages[-28:]]
+            history=[DiscoveryHistoryMessage(role=m['role'],content=m['content']) for m in messages[-28:]]
             request=AIInput(stage='discovery_turn',context=json.dumps({
                 'previous':direction,'memory':previous.get('memory',{}),'understanding':DiscoveryUnderstanding.model_validate(previous.get('understanding',{})).model_dump(mode='json'),'scope':row.get('scope'),
                 'research_status':row['status'],'research_question':row.get('research_question'),'facts':facts,
@@ -429,7 +434,7 @@ class DiscoveryEngine:
             if decision.action=='ANSWER' or not decision.scope:
                 decision.scope=Scope.model_validate(saved_scope) if saved_scope else None
             changed_field=bool(saved_scope and decision.scope and normal(saved_scope['field'])!=normal(decision.scope.field))
-            decision.understanding=grounded_understanding(decision.understanding,previous.get('understanding'),row.get('messages',[]),
+            decision.understanding=grounded_understanding(decision.understanding,previous.get('understanding'),messages,
                 changed_field=changed_field,current_message=body.message)
             if not decision.scope and row.get('directions'):
                 decision.scope=discovery_scope(decision.understanding)
@@ -505,7 +510,7 @@ class DiscoveryEngine:
                 reply='That one’s outside what I can help with, but I’m all yours for anything career-related. Tell me what kind of work interests you, or ask me about a role, an application or an interview.').model_dump(mode='json')
         if decision['action']=='ANSWER' and row.get('scope'):
             decision['scope']=row['scope']
-        values={'updated_at':now()}
+        values={}
         reply=plain_reply(decision['reply'])
         if value.get('directions'):
             values.update(directions=value['directions'],stage='awaiting_direction',grounding=value['grounding'],
@@ -536,10 +541,19 @@ class DiscoveryEngine:
         if links:reply+=' '+links
         if value.get('partial') and not rejected:
             reply+='\n\nSome details could not be completed. I kept the parts I could verify; you can clarify the missing details in your next message.'
+        updated=await self.save_turn(row,body,key,digest,reply,values)
+        if updated['status'] in ('researching','waiting'):self.launch(identifier)
+        return updated
+
+    async def save_turn(self,row,body,key,digest,reply,values,*,exclude_from_model=False):
+        identifier,owner=row['_id'],row['owner']
+        messages=[{'role':'user','content':body.message},{'role':'assistant','content':reply}]
+        if exclude_from_model:
+            for message in messages:message['_exclude_from_model']=True
         changed=await thread(self.rows.update_one,{'_id':identifier,'owner':owner,'version':body.expected_version,'status':'confirmed' if row['status']=='confirmed' else {'$ne':'confirmed'},
             '$or':[{'publication_until':{'$exists':False}},{'publication_until':{'$lte':now()}}]},
-            {'$set':values,'$inc':{'version':1},'$push':{
-                'messages':{'$each':[{'role':'user','content':body.message},{'role':'assistant','content':reply}]},
+            {'$set':{**values,'updated_at':now()},'$inc':{'version':1},'$push':{
+                'messages':{'$each':messages},
                 'receipts':{'$each':[{'key':key,'hash':digest}],'$slice':-100}}})
         if not changed.matched_count:raise GoalError(UPDATED_ELSEWHERE)
         return await thread(self.get,identifier,owner)

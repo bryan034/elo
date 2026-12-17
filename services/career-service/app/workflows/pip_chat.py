@@ -1,7 +1,9 @@
 import asyncio
 from urllib.parse import urlencode
+from elo_shared.content_safety import SAFE_CHAT_TITLE, safety_reply
 from starlette.concurrency import run_in_threadpool
 from app.ai.pip_route import PipTaskQuestion
+from app.clients.decisions import check_career_safety
 from app.domain.pip_pages import page_for
 from app.domain.pip_title import chat_title
 from app.repositories.goals import now
@@ -29,13 +31,28 @@ def summary(row):
         created_at=row['created_at'], updated_at=row['updated_at'])
 
 
+async def refused(store, owner, chat_id, asked, verdict):
+    reply = safety_reply(verdict.category)
+    messages = [asked, chat_message('pip', reply, now())]
+    for turn in messages:
+        turn['_exclude_from_model'] = True
+    if chat_id is None:
+        row = await run_in_threadpool(store.create, owner, SAFE_CHAT_TITLE, messages)
+    else:
+        row = await run_in_threadpool(store.append, owner, chat_id, messages)
+    return PipRoutedView(reply=reply, destination=None, actions=[], chat=summary(row))
+
+
 async def send(request, owner, account_type, command):
     store = request.app.state.pip_chats
     message, chat_id = command.message, command.chat_id
     saved = await run_in_threadpool(store.get, owner, chat_id) if chat_id is not None else None
-    history = saved['messages'][-HISTORY_TURNS:] if saved else []
+    history = [m for m in saved['messages'] if not m.get('_exclude_from_model')][-HISTORY_TURNS:] if saved else []
     asked = chat_message('user', message, now())
     if saved and saved.get('kind') == 'task':
+        safety = await check_career_safety(request.app, message, surface='pip_task')
+        if safety.blocked:
+            return await refused(store, owner, chat_id, asked, safety)
         answer = await pip_adviser.continue_task(request, saved.get('subject'), command.time_zone, history, message)
         row = await run_in_threadpool(store.append, owner, chat_id, [asked, chat_message('pip', answer, now())])
         return PipRoutedView(reply=answer, destination=None, chat=summary(row))
@@ -43,6 +60,8 @@ async def send(request, owner, account_type, command):
     (facts, live), verdict = await asyncio.gather(
         pip_context.gather_facts(request, owner, account_type, command.time_zone),
         pip_route.classify(request, message, page))
+    if verdict and verdict.safety.blocked:
+        return await refused(store, owner, chat_id, asked, verdict.safety)
     view, suggested_title, requested, handoff = await pip_route.route(request, owner, message, page=page,
         verdict=verdict, facts=facts, live=live, history=history)
     session = None

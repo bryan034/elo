@@ -1,4 +1,4 @@
-"""Optional Decisions checks for Roadmap adviser messages and task curation."""
+"""Roadmap content safety and adviser routing through Decisions."""
 import asyncio
 import json
 import logging
@@ -8,6 +8,10 @@ from typing import NamedTuple
 from urllib.parse import urlsplit
 
 import httpx
+from elo_shared.content_safety import (
+    ALLOW, SAFETY_QUESTIONS, SafetyVerdict, fallback_safety_check_many, is_openai_v1_url,
+    log_safety_block, parse_safety_answers, safety_payload,
+)
 from elo_shared.model_errors import ModelResponseError, raise_for_completion_error
 from elo_shared.model_telemetry import Measurement
 from elo_shared.pii import mask_model_payload
@@ -16,9 +20,9 @@ logger = logging.getLogger('uvicorn.error.roadmap_decisions')
 
 OPENAI_BASE_URL = 'https://api.openai.com/v1'
 DEFAULT_DECISIONS_MODEL = 'gpt-6-luna'
-DECISIONS_PROMPT_VERSION = 'roadmap-pip-decisions-1'
+DECISIONS_PROMPT_VERSION = 'roadmap-pip-decisions-2'
 DECISIONS_SCHEMA_VERSION = '1'
-DECISIONS_CACHE_KEY = 'roadmap-pip-decisions-v1'
+DECISIONS_CACHE_KEY = 'roadmap-pip-decisions-v2'
 MIN_NEXT_WEEK_CONFIDENCE = 0.9
 MIN_OUTSIDE_CONFIDENCE = 0.6
 MAX_RESPONSE_BYTES = 256 * 1024
@@ -64,6 +68,7 @@ CURATION_ACCESS = {
 class DecisionsVerdict(NamedTuple):
     plan_next_week: bool = False
     outside_access: bool = False
+    safety: SafetyVerdict = ALLOW
 
 
 class DecisionsError(ValueError):
@@ -105,22 +110,11 @@ def _choice_score(answers, name, choices):
     return choice, min(scores)
 
 
-def _is_openai_v1_url(raw_url: str) -> bool:
-    try:
-        parsed = urlsplit(raw_url.strip())
-        port = parsed.port
-    except ValueError:
-        return False
-    return (parsed.scheme == 'https' and parsed.hostname == 'api.openai.com' and port in (None, 443)
-            and parsed.path.rstrip('/') == '/v1' and parsed.username is None and parsed.password is None
-            and not parsed.query and not parsed.fragment)
-
-
 def resolve_decisions_api_key(decisions_base_url: str = OPENAI_BASE_URL) -> str:
     key = os.getenv('ROADMAP_DECISIONS_API_KEY', '').strip()
     if key:
         return key
-    if _is_openai_v1_url(decisions_base_url) and _is_openai_v1_url(os.getenv('ROADMAP_LLM_BASE_URL', '')):
+    if is_openai_v1_url(decisions_base_url) and is_openai_v1_url(os.getenv('ROADMAP_LLM_BASE_URL', '')):
         return os.getenv('ROADMAP_LLM_API_KEY', '').strip()
     return ''
 
@@ -129,7 +123,8 @@ class DecisionsClient:
     def __init__(self, client):
         self.client = client
         self.model = os.getenv('ROADMAP_DECISIONS_MODEL', '').strip() or DEFAULT_DECISIONS_MODEL
-        self.base_url = (os.getenv('ROADMAP_DECISIONS_BASE_URL', '').strip() or OPENAI_BASE_URL).rstrip('/')
+        base_url = os.getenv('ROADMAP_DECISIONS_BASE_URL', '').strip() or OPENAI_BASE_URL
+        self.base_url = base_url.rstrip('/')
         url_error = 'ROADMAP_DECISIONS_BASE_URL must be an HTTPS provider URL without credentials, query or fragment.'
         try:
             parsed = urlsplit(self.base_url)
@@ -147,34 +142,32 @@ class DecisionsClient:
             raise RuntimeError(timeout_error) from None
         if not MIN_TIMEOUT_SECONDS <= self.timeout_seconds <= MAX_TIMEOUT_SECONDS:
             raise RuntimeError(timeout_error)
-        self.api_key = resolve_decisions_api_key(self.base_url)
+        self.api_key = resolve_decisions_api_key(base_url)
 
     @property
     def configured(self):
         return bool(self.api_key)
 
     async def classify(self, data, *, chat):
+        message = data.get('latest_user_message') or ''
         questions = [NEXT_WEEK] if chat else []
         if 'accessible_ranges' in data:
             questions.append(CURATION_ACCESS)
-        if not self.configured or not questions:
-            return DecisionsVerdict()
         payload = {
             'model': self.model,
             'input': [{'role': 'user', 'type': 'message', 'content': [{'type': 'input_json', 'data': data}]}],
-            'questions': questions,
+            'questions': [*questions, *SAFETY_QUESTIONS],
             'prompt_cache_key': DECISIONS_CACHE_KEY,
         }
-        try:
-            envelope = await self._post(payload)
-        except (ValueError, RuntimeError, ArithmeticError) as error:
-            logger.warning('roadmap_decisions_unavailable reason=%s', getattr(error,'reason','provider_error'))
-            return DecisionsVerdict()
+        surface = 'planner_chat' if chat else 'task_curation'
+        safety, answers = await self._checked_answers(payload, surface, message)
+        if safety.blocked or answers is None:
+            return DecisionsVerdict(safety=safety)
         scores = {}
         for question in questions:
             name = question['name']
             try:
-                choice, score = _choice_score(envelope.get('answers'), name, {item['value'] for item in question['choices']})
+                choice, score = _choice_score(answers, name, {item['value'] for item in question['choices']})
             except DecisionsError as error:
                 logger.warning('roadmap_decisions_invalid question=%s reason=%s', name, error.reason)
             else:
@@ -182,7 +175,35 @@ class DecisionsClient:
         return DecisionsVerdict(
             plan_next_week=scores.get('plan_next_week', 0) >= MIN_NEXT_WEEK_CONFIDENCE,
             outside_access=scores.get('outside_access', 0) >= MIN_OUTSIDE_CONFIDENCE,
+            safety=safety,
         )
+
+    async def check_safety(self, text: str, *, surface: str, context: dict | None = None) -> SafetyVerdict:
+        return await self.check_safety_many(text, surface=surface, context=context)
+
+    async def check_safety_many(self, *texts: str, surface: str, context: dict | None = None) -> SafetyVerdict:
+        payload = safety_payload(self.model, '\n\n'.join(texts), cache_key=DECISIONS_CACHE_KEY, context=context)
+        safety, _ = await self._checked_answers(payload, surface, *texts)
+        return safety
+
+    async def _checked_answers(self, payload, surface, *texts):
+        answers = safety = None
+        if self.configured:
+            try:
+                envelope = await self._post(payload)
+            except (ValueError, RuntimeError, ArithmeticError, httpx.HTTPError, TimeoutError) as error:
+                logger.warning('roadmap_decisions_unavailable reason=%s', getattr(error, 'reason', 'provider_error'))
+            else:
+                answers = envelope.get('answers')
+                try:
+                    safety = parse_safety_answers(answers)
+                except ValueError:
+                    logger.warning('roadmap_decisions_invalid question=safety reason=schema')
+        if safety is None:
+            safety = fallback_safety_check_many(*texts)
+        if safety.blocked:
+            log_safety_block(logger, service='roadmap', surface=surface, verdict=safety)
+        return safety, answers
 
     async def _post(self, payload):
         measurement = Measurement(payload, {'service': 'roadmap', 'stage': 'pip_decisions',

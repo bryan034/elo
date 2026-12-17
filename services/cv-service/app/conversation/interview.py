@@ -9,6 +9,7 @@ from copy import deepcopy
 import httpx
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
+from elo_shared.content_safety import SafetyVerdict, log_safety_block
 from app.domain.capabilities import effective_items, digest, normalized_name, validate_review_interpretation
 from app.domain.errors import Conflict, CvError
 from app.domain.error_codes import CodedError, error_code_of
@@ -22,7 +23,8 @@ from app.domain.skill_levels import BATCH, pending_sources, rating_failure, rati
 from app.schemas.cv import Mutation, AnswerMutation
 from app.clarification.service import answer, group_counts
 from app.conversation.actions import LEASE_SECONDS, MAX_MESSAGES, key, action_in, action_message
-from app.conversation.input_gate import build_gate_input, decide_gate_outcome, gate_reply, log_gate_event
+from app.conversation.input_gate import (build_gate_input, decide_gate_outcome, gate_reply, log_gate_event,
+    logger as gate_logger, set_turn_excluded)
 from app.schemas.interview import InterviewTurn
 from app.schemas.interview_evidence import fact_groups, fact_group_value
 from app.conversation.interview_memory import (build_context, reconcile_memory, progress, evidence_for, target_key,
@@ -66,25 +68,6 @@ def fallback_acknowledgement(command, just_completed):
     return 'No problem, we’ll leave that one.' if command == 'skip' else 'Thanks, I’ve noted that.'
 
 
-def _set_turn_excluded(current, action, message, excluded):
-    """Set or clear model-context exclusion on a turn's reply and user message; legacy routes match only the adjacent user message."""
-    if excluded:
-        message['_exclude_from_model'] = True
-    else:
-        message.pop('_exclude_from_model', None)
-    user_id = action.get('_message_id')
-    user_message = next((m for m in current['messages'] if m['role'] == 'user' and m['id'] == user_id), None) if user_id else None
-    if user_message is None and user_id is None:
-        index = next((idx for idx, m in enumerate(current['messages']) if m is message), None)
-        if index and current['messages'][index - 1]['role'] == 'user' and current['messages'][index - 1]['text'] == action.get('_text'):
-            user_message = current['messages'][index - 1]
-    if user_message is not None:
-        if excluded:
-            user_message['_exclude_from_model'] = True
-        else:
-            user_message.pop('_exclude_from_model', None)
-
-
 class InterviewHarness:
     def __init__(self, service):
         self.service = service
@@ -117,18 +100,9 @@ class InterviewHarness:
         service.check_lease(action_in(service.get(account['id'], conversation_id), route_id), token)
         return classification
 
-    async def run_input_gate(self, app, account, conversation, route, token):
-        if is_skip_request(route.get('_text') or ''):
-            return None
-        client = getattr(app.state, 'decisions_client', None)
-        mode = getattr(client, 'mode', 'off') if client is not None else 'off'
-        if mode == 'off':
-            return None
-        gated = route.get('_input_gate')
-        if gated is None:
-            if not getattr(client, 'configured', False):
-                log_gate_event(mode, 'allow', enforced=False, failed_open=True, reason='unconfigured')
-                return None
+    async def classify_input(self, app, account, conversation, route, token, client, mode):
+        reason = 'unconfigured'
+        if mode != 'off' and client.configured:
             gate_input = build_gate_input(conversation, route)
             try:
                 classification = await self.call_gate(app, account, conversation['_id'], route['id'], token,
@@ -137,22 +111,44 @@ class InterviewHarness:
                 raise
             except (ValueError, httpx.HTTPError, httpx.InvalidURL, httpx.StreamError) as exc:
                 reason = getattr(exc, 'reason', type(exc).__name__)
-                logger.warning('CV interview input gate failed open reason=%s', reason)
+                logger.warning('CV interview input gate using local safety check reason=%s', reason)
+            else:
+                if classification.get('safety_blocked'):
+                    verdict = SafetyVerdict(True, classification['safety_category'], classification['safety_source'])
+                    log_safety_block(gate_logger, service='cv', surface='cv_interview', verdict=verdict)
+                return decide_gate_outcome(classification)
+
+        verdict = await run_in_threadpool(self.service.decide_safety, account['id'], route['_text'],
+                                          client if mode == 'off' else None, surface='cv_interview')
+        if not verdict.blocked:
+            if mode != 'off':
                 log_gate_event(mode, 'allow', enforced=False, failed_open=True, reason=reason)
+            return None
+        return decide_gate_outcome({'safety_blocked': True, 'safety_category': verdict.category,
+                                    'safety_source': verdict.source})
+
+    async def run_input_gate(self, app, account, conversation, route, token):
+        if is_skip_request(route.get('_text') or ''):
+            return None
+        client = getattr(app.state, 'decisions_client', None)
+        mode = getattr(client, 'mode', 'off')
+        gated = route.get('_input_gate')
+        if gated is None or 'safety_blocked' not in gated:
+            gated = await self.classify_input(app, account, conversation, route, token, client, mode)
+            if gated is None:
                 return None
-            gated = decide_gate_outcome(classification)
-            enforced = mode == 'enforce'
+            enforced = mode == 'enforce' or gated['safety_blocked']
             service = self.service
             def remember_gate(current):
                 action = action_in(current, route['id'])
                 service.check_lease(action, token)
                 action['_input_gate'] = gated
                 if enforced and gated['filtered']:
-                    _set_turn_excluded(current, action, action_message(current, route['id']), True)
+                    set_turn_excluded(current, action, action_message(current, route['id']), True)
             await run_in_threadpool(service.update, account['id'], conversation['_id'], remember_gate)
             log_gate_event(mode, gated['outcome'], kind=gated['kind'], enforced=enforced and gated['filtered'],
                            injection_blocked=enforced and gated['injection_blocked'], failed_open=False)
-        if mode == 'enforce' and gated.get('filtered'):
+        if gated['safety_blocked'] or (mode == 'enforce' and gated.get('filtered')):
             return {**gated, 'reply': gate_reply(gated['outcome'],
                                                   has_active_question=bool(conversation.get('active_question')))}
         return None
@@ -360,7 +356,7 @@ class InterviewHarness:
                     action = action_in(current, route['id'])
                     service.check_lease(action, token)
                     action['_interview_evaluation'] = evaluated
-                    _set_turn_excluded(current, action, action_message(current, route['id']), False)
+                    set_turn_excluded(current, action, action_message(current, route['id']), False)
                 await run_in_threadpool(service.update, owner, identifier, remember)
             result = InterviewTurn.model_validate(evaluated['result'])
             active = conversation.get('active_question')
@@ -898,7 +894,7 @@ class InterviewHarness:
             action.update(status='saved', summary='Interview updated.', error=None, _token=None, _lease_until=0)
             message = action_message(current, route_id)
             if exclude_from_model:
-                _set_turn_excluded(current, action, message, True)
+                set_turn_excluded(current, action, message, True)
             question_id = active['id'] if active and asks else None
             if preface and len(current['messages']) < MAX_MESSAGES:
                 message.update(text=preface, _status_only=False, _question_id=None)

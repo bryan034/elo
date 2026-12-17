@@ -68,10 +68,8 @@ def page_guide(page):
     return {'target': page.id.value, 'label': DESTINATIONS[page.id].label, 'summary': page.summary}
 
 
-async def classify(request, message, page):
-    """Skip classification for explicit networking shortcuts and fixed guides."""
-    if network_guide(message, page) or network_target(message, page):
-        return None
+async def classify(request, message, page) -> DecisionsVerdict | None:
+    """Screen every message, including those with a fixed networking reply."""
     try:
         return await request.app.state.decisions.classify(message,
             {'label': DESTINATIONS[page.id].label, 'summary': page.summary} if page else None)
@@ -115,14 +113,14 @@ async def route(request, account, message, *, page=None, verdict=None, facts=Pip
     points to the Plan next week button on the Roadmap page, without calling the routing model, running actions or asking the
     Roadmap adviser, so nothing is generated or spent here. Requested actions win over the page guide.
     """
-    if verdict is not None and verdict.plan_next_week:
-        destination = elsewhere(PipTarget.roadmap, page)
-        reply = PLAN_NEXT_WEEK_REPLY if destination else PLAN_NEXT_WEEK_ON_ROADMAP_REPLY
-        return PipRouteView(reply=reply, destination=destination), None, [], None
     if network_guide(message, page):
         return guide(page, facts)
     if target := network_target(message, page):
         return network_reply(target, facts), DESTINATIONS[target].label, [], None
+    if verdict is not None and verdict.plan_next_week:
+        destination = elsewhere(PipTarget.roadmap, page)
+        reply = PLAN_NEXT_WEEK_REPLY if destination else PLAN_NEXT_WEEK_ON_ROADMAP_REPLY
+        return PipRouteView(reply=reply, destination=destination), None, [], None
     question_kind = verdict.plan_question if verdict else None
     if message.casefold().strip(' .!') in {'yes', 'yes please', 'yes, please', 'sure', 'yep'}:
         question_kind = 'affirmative'
