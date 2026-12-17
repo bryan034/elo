@@ -99,11 +99,10 @@ preserves saved data and signs out existing sessions. The email address is requi
 
 If email sending fails, verify your private `infrastructure/docker/.env` yourself:
 Gmail requires the full sender address as `SMTP_USERNAME`, the same `SMTP_FROM`,
-and a valid Google App Password as `SMTP_PASSWORD`. The literal username `elo`
-is not a Gmail login. Restart/recreate Profile after changing settings. SMTP
-authentication failures now report that the mail server rejected its credentials.
-Other errors distinguish connection, TLS, sender and recipient rejection without
-exposing provider responses or credentials. Form details remain available for retry.
+and a valid Google App Password as `SMTP_PASSWORD` (spaces are stripped for `smtp.gmail.com`). The literal username `elo`
+is not a Gmail login. Restart/recreate Profile after changing settings, or run
+`python -m app.core.mail --check` inside `profile-service` to test TLS and SMTP login without sending mail.
+Failures return a safe retry message to users and log the exception class, host, port and SMTP status code in `profile-service` logs without credentials or OTP codes. Form details remain available for retry.
 
 Google sign-in is optional in `email` and `google` modes. It appears when
 `GOOGLE_CLIENT_ID` is set in the private `.env` (rebuild the frontend and recreate

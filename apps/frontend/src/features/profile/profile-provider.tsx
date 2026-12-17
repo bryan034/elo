@@ -22,7 +22,7 @@ type Session = {
  beginAccess: (intent: 'login' | 'register') => Promise<Access>;
  beginLinkedIn: (signal: AbortSignal) => Promise<LinkedInStart>;
  completeAccess: (input: Credentials) => Promise<boolean>;
- verifyEmail: (code: string) => Promise<boolean>; resendVerification: () => Promise<void>;
+ verifyEmail: (code: string) => Promise<boolean>; resendVerification: () => Promise<boolean>;
  cancelAccess: () => void;
  signOut: () => void; forgetDeletedAccount: (feedbackToken: string) => void; retryLogout: () => void; reload: () => void; retrySession: () => Promise<void>; refreshSession: () => Promise<void>; setProfile: (profile: Profile) => boolean;
 };
@@ -295,7 +295,9 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   const access = attempt.current;
   if (!access) throw new Error('Start a new verification attempt.');
   const result = await profileApi<Verification>('/auth/resend-verification', { method: 'POST', body: JSON.stringify({ flow_id: access.flow_id, attempt_id: access.attempt_id, session_token: access.marker }) });
-  if (attempt.current === access && localStorage.getItem(EPOCH) === access.epoch) setVerification(result);
+  if (attempt.current !== access || localStorage.getItem(EPOCH) !== access.epoch) return false;
+  setVerification(result);
+  return true;
  }, []);
  const acceptProfile = useCallback((value: Profile) => {
   if (!token || activeToken.current !== token || (latestProfile.current && value.version < latestProfile.current.version)

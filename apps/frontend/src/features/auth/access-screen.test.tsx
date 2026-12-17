@@ -1,18 +1,21 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { ApiError } from '@/lib/api/profile';
+import { requestPasswordCode } from '@/lib/api/account';
 import { authorizeLinkedIn, SignInCancelled } from '@/lib/auth/linkedin-sign-in';
 import { AccessScreen, EntryPage } from './access-screen';
+import { PasswordRecovery } from './password-recovery';
 
 const access = vi.hoisted(()=>({
- mode: 'email', googleEnabled: false, verification: null, account: null, profile: null,
+ mode: 'email', googleEnabled: false, verification: null as null | { verification_required: true; challenge_id: string; masked_email: string; expires_at: string; resend_at: string }, account: null, profile: null,
  loading: false, configError: '', loadError: '', logoutError: '',
  legalVersions: { terms_version: '2026-12-15-beta-network', privacy_version: '2026-12-17-beta-analytics' },
- beginAccess: vi.fn(), completeAccess: vi.fn(), cancelAccess: vi.fn(),
+ beginAccess: vi.fn(), completeAccess: vi.fn(), cancelAccess: vi.fn(), verifyEmail: vi.fn(), resendVerification: vi.fn(),
  reload: vi.fn(), signOut: vi.fn(), retryLogout: vi.fn(),
 }));
 const navigation = vi.hoisted(()=>({pathname:'/login',push:vi.fn()}));
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>access}));
+vi.mock('@/lib/api/account',()=>({requestPasswordCode:vi.fn(),resetPassword:vi.fn()}));
 vi.mock('@/lib/auth/linkedin-sign-in',()=>({authorizeLinkedIn:vi.fn().mockResolvedValue({code:'synthetic-code',state:'synthetic-state'}),SignInCancelled:class extends Error{}}));
 vi.mock('next/navigation',()=>({usePathname:()=>navigation.pathname,useRouter:()=>({replace:vi.fn(),push:navigation.push})}));
 
@@ -252,4 +255,63 @@ test('sign-in has no confirm password field',async()=>{
  render(<AccessScreen intent="login"/>);
  await screen.findByLabelText('Password');
  expect(screen.queryByLabelText('Confirm password')).not.toBeInTheDocument();
+});
+
+test('signup surfaces backend 503 email delivery errors and does not retry already-verified 409',async()=>{
+ navigation.pathname='/register';
+ access.completeAccess.mockRejectedValueOnce(new ApiError('We couldn’t send your email right now. Try again in a few minutes.',503));
+ render(<AccessScreen intent="register"/>);
+ fireEvent.change(screen.getByLabelText('Email address'),{target:{value:'synthetic@example.test'}});
+ fireEvent.change(screen.getByLabelText('Password'),{target:{value:'Test123!'}});
+ fireEvent.change(screen.getByLabelText('Confirm password'),{target:{value:'Test123!'}});
+ acceptDocuments();
+ await waitFor(()=>expect(screen.getByRole('button',{name:/^Create account/})).toBeEnabled());
+ fireEvent.click(screen.getByRole('button',{name:/^Create account/}));
+ expect(await screen.findByRole('alert')).toHaveTextContent('We couldn’t send your email right now. Try again in a few minutes.');
+
+ access.completeAccess.mockRejectedValueOnce(new ApiError('This email is already verified. Sign in instead.',409));
+ fireEvent.click(screen.getByRole('button',{name:/^Create account/}));
+ expect(await screen.findByRole('alert')).toHaveTextContent('This email is already verified. Sign in instead.');
+ expect(access.completeAccess).toHaveBeenCalledTimes(2);
+});
+
+test('verification resend clears stale success text on failure and ignores stale attempts',async()=>{
+ navigation.pathname='/register';
+ Object.assign(access,{
+  verification:{
+   verification_required:true as const,
+   challenge_id:'synthetic-challenge',
+   masked_email:'s***@example.test',
+   expires_at:new Date(Date.now()+600_000).toISOString(),
+   resend_at:new Date(Date.now()-1_000).toISOString(),
+  },
+ });
+ access.resendVerification
+  .mockResolvedValueOnce(true)
+  .mockRejectedValueOnce(new ApiError('We couldn’t send your email right now. Try again in a few minutes.',503))
+  .mockResolvedValueOnce(false);
+ try {
+  render(<AccessScreen intent="register"/>);
+  const resend=screen.getByRole('button',{name:'Resend code'});
+  fireEvent.click(resend);
+  expect(await screen.findByRole('status')).toHaveTextContent('A new code was sent. Use the latest email.');
+
+  fireEvent.click(resend);
+  expect(await screen.findByRole('alert')).toHaveTextContent('We couldn’t send your email right now. Try again in a few minutes.');
+  expect(screen.queryByText('A new code was sent. Use the latest email.')).not.toBeInTheDocument();
+
+  fireEvent.click(resend);
+  await waitFor(()=>expect(access.resendVerification).toHaveBeenCalledTimes(3));
+  expect(screen.queryByText('A new code was sent. Use the latest email.')).not.toBeInTheDocument();
+ } finally {
+  Object.assign(access,{verification:null});
+ }
+});
+
+test('password recovery surfaces backend 503 email delivery errors',async()=>{
+ vi.mocked(requestPasswordCode).mockRejectedValueOnce(new ApiError('We couldn’t send your email right now. Try again in a few minutes.',503));
+ render(<PasswordRecovery/>);
+ fireEvent.change(screen.getByLabelText('Email address'),{target:{value:'synthetic@example.test'}});
+ fireEvent.click(screen.getByRole('button',{name:'Send reset code'}));
+ expect(await screen.findByRole('alert')).toHaveTextContent('We couldn’t send your email right now. Try again in a few minutes.');
 });

@@ -34,7 +34,10 @@ def local_accounts(request: Request, accounts=Depends(repo)):
         raise HTTPException(404, 'Local accounts are disabled.')
     return accounts.local_accounts()
 
-@router.post('/forgot-password', response_model=ResetReceipt)
+@router.post('/forgot-password', response_model=ResetReceipt, responses={
+    429: {'description': 'Too many password reset requests.'},
+    503: {'description': 'Email delivery is unavailable right now.'},
+})
 def forgot_password(data: ResetRequest, request: Request, accounts=Depends(repo)):
     return accounts.password_reset.request(data.email, request.app.state.auth_settings, accounts.mailer)
 
@@ -71,6 +74,9 @@ def cancel(data: Attempt, accounts=Depends(repo)):
 @router.post('/complete', response_model=AccountView | PendingVerification, responses={
     401: {'description': 'Incorrect password or invalid provider credential.'},
     404: {'description': 'No account found. Choose Create new account.'},
+    409: {'description': 'Account already exists or access attempt expired.'},
+    429: {'description': 'Too many attempts or verification code cooldown active.'},
+    503: {'description': 'Verification email delivery is unavailable right now.'},
 })
 def complete(data: Complete, request: Request, response: Response, accounts=Depends(repo)):
     access = browser_access(data, request)
@@ -80,7 +86,11 @@ def complete(data: Complete, request: Request, response: Response, accounts=Depe
         accounts.describe_session(access.session_token, request.headers.get('user-agent'))
     return result
 
-@router.post('/verify-email', response_model=AccountView)
+@router.post('/verify-email', response_model=AccountView, responses={
+    400: {'description': 'Verification code did not match.'},
+    409: {'description': 'Verification attempt or challenge has expired.'},
+    429: {'description': 'Too many verification attempts.'},
+})
 def verify(data: Verify, request: Request, response: Response, accounts=Depends(repo)):
     access = browser_access(data, request)
     result = accounts.verify_email(access, request.app.state.auth_settings)
@@ -88,7 +98,11 @@ def verify(data: Verify, request: Request, response: Response, accounts=Depends(
     accounts.describe_session(access.session_token, request.headers.get('user-agent'))
     return result
 
-@router.post('/resend-verification', response_model=PendingVerification)
+@router.post('/resend-verification', response_model=PendingVerification, responses={
+    409: {'description': 'Verification attempt expired or email is already verified.'},
+    429: {'description': 'Resend cooldown or delivery rate limit active.'},
+    503: {'description': 'Verification email delivery is unavailable right now.'},
+})
 def resend(data: VerificationAccess, request: Request, accounts=Depends(repo)):
     return accounts.resend(browser_access(data, request), request.app.state.auth_settings)
 

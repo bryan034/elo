@@ -835,6 +835,12 @@
               }
             }
           },
+          "429": {
+            "description": "Too many password reset requests."
+          },
+          "503": {
+            "description": "Email delivery is unavailable right now."
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1146,6 +1152,15 @@
           "404": {
             "description": "No account found. Choose Create new account."
           },
+          "409": {
+            "description": "Account already exists or access attempt expired."
+          },
+          "429": {
+            "description": "Too many attempts or verification code cooldown active."
+          },
+          "503": {
+            "description": "Verification email delivery is unavailable right now."
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1187,6 +1202,15 @@
               }
             }
           },
+          "400": {
+            "description": "Verification code did not match."
+          },
+          "409": {
+            "description": "Verification attempt or challenge has expired."
+          },
+          "429": {
+            "description": "Too many verification attempts."
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1227,6 +1251,15 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Verification attempt expired or email is already verified."
+          },
+          "429": {
+            "description": "Resend cooldown or delivery rate limit active."
+          },
+          "503": {
+            "description": "Verification email delivery is unavailable right now."
           },
           "422": {
             "description": "Validation Error",

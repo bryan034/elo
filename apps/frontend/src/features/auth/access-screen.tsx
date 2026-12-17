@@ -15,6 +15,11 @@ import type { LegalChoice } from '@/lib/api/legal';
 import { errorText } from '@/lib/errors';
 import { meetsPasswordRules, PasswordRules } from './password-rules';
 import { startPage } from '@/lib/preferences';
+const TECHNICAL_DETAIL = /^\s*\d{3}\b|bad gateway|service unavailable|traceback|schema|json/i;
+export function accessErrorText(cause: unknown, fallback: string): string {
+ if (cause instanceof ApiError && cause.status === 503 && cause.message && !TECHNICAL_DETAIL.test(cause.message)) return cause.message;
+ return errorText(cause, fallback);
+}
 type Provider = 'Google' | 'LinkedIn';
 let pendingEmail: { email: string; provider?: Provider; destination: string; expires: number } | null = null;
 export function AccessFrame({ children, entry = false, cardClass = '' }: { children: ReactNode; entry?: boolean; cardClass?: string }) {
@@ -93,7 +98,7 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
    }
    try { await send(); }
    catch (e) {
-    if (!(e instanceof ApiError) || e.status !== 409 || /already exists/i.test(e.message)) throw e;
+    if (!(e instanceof ApiError) || e.status !== 409 || !/expired|start again/i.test(e.message)) throw e;
     setNonce((await beginAccess(intent)).nonce);
     if (provider) { setError(`That took a while. Choose Continue with ${provider} again.`); return; }
     await send();
@@ -106,7 +111,7 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
     pendingEmail = { email: provider ? '' : email, provider, destination: '/register', expires: Date.now() + 60_000 }; cancelAccess(); router.push('/register');
    } else if (status === 401 && !provider) setError('Wrong email address or password.');
    else if (status === 401 || status === 409) { setError((e as ApiError).message); setAccountExists(/already exists/i.test((e as ApiError).message)); }
-   else setError(errorText(e, 'That didn’t go through. Try again.'));
+   else setError(accessErrorText(e, 'That didn’t go through. Try again.'));
   }
   finally { locked.current = false; setBusy(false); }
  }, [intent, name, email, password, completeAccess, beginLinkedIn, beginAccess, cancelAccess, router]);
@@ -147,8 +152,8 @@ function VerificationForm({ showSpamHint }: { showSpamHint: boolean }) {
  if(!verification)return null;
  const seconds=Math.max(0,Math.ceil((Date.parse(verification.resend_at)-clock)/1000));
  const expired=Date.parse(verification.expires_at)<=clock;
- async function verify(event:FormEvent) {event.preventDefault();if(locked.current)return;locked.current=true;setBusy(true);setError('');try{await verifyEmail(code);}catch(e){setError((e as Error).message);}finally{locked.current=false;setBusy(false);}}
- async function resend(){if(locked.current)return;locked.current=true;setBusy(true);setError('');try{await resendVerification();setCode('');setMessage('A new code was sent. Use the latest email.');}catch(e){setError((e as Error).message);}finally{locked.current=false;setBusy(false);}}
+ async function verify(event:FormEvent) {event.preventDefault();if(locked.current)return;locked.current=true;setBusy(true);setError('');setMessage('');try{await verifyEmail(code);}catch(e){setError(e instanceof ApiError && e.status === 409 ? e.message : accessErrorText(e, 'That code didn’t work. Try again.'));}finally{locked.current=false;setBusy(false);}}
+ async function resend(){if(locked.current)return;locked.current=true;setBusy(true);setError('');setMessage('');try{const sent = await resendVerification();if(sent){setCode('');setMessage('A new code was sent. Use the latest email.');}}catch(e){setError(e instanceof ApiError && e.status === 409 ? e.message : accessErrorText(e, 'We couldn’t send another code right now. Try again.'));}finally{locked.current=false;setBusy(false);}}
  return <><p>We sent a six-digit code to <strong>{verification.masked_email}</strong>.</p><form className="access-form" onSubmit={verify}>
  {showSpamHint && <p className="small">No code in your inbox? Check your spam folder.</p>}
  <label htmlFor="verification-code">Verification code</label><input id="verification-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/[^0-9]/g,''))} required disabled={busy}/>

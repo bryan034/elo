@@ -95,7 +95,8 @@ class ProductionTest(unittest.TestCase):
 
     def test_rejects_unsafe_or_incomplete_settings_without_echoing_values(self):
         for key, value in [('ELO_DOMAIN', 'http://localhost'), ('GOOGLE_CLIENT_ID', ''),
-                           ('AUTH_MODE', 'local_test'), ('SMTP_SECURITY', 'plain'), ('OTP_HASH_SECRET', 'weak'),
+                           ('AUTH_MODE', 'local_test'), ('SMTP_SECURITY', 'plain'), ('SMTP_PORT', '465'),
+                           ('SMTP_USERNAME', '   '), ('SMTP_PASSWORD', '   '), ('OTP_HASH_SECRET', 'weak'),
                            ('STRIPE_SECRET_KEY', 'sk_test_synthetic'), ('STRIPE_WEEK_PRICE_ID', 'price_orphan'),
                            ('PROFILE_DB_PASSWORD', 'synthetic-password-only-CV_DB'),
                            ('ROADMAP_GOOGLE_CLIENT_SECRET', 'synthetic-secret'),
@@ -103,8 +104,10 @@ class ProductionTest(unittest.TestCase):
             with self.subTest(key=key):
                 errors = list(check(render('production', **{key: value})))
                 self.assertTrue(errors)
-                if value:
+                if value.strip():
                     self.assertNotIn(value, ' '.join(errors))
+        self.assertEqual(list(check(render('production', SMTP_SECURITY='ssl', SMTP_PORT='465'))), [])
+        self.assertTrue(list(check(render('production', SMTP_SECURITY='ssl', SMTP_PORT='587'))))
 
     def test_rejects_unexpected_frontend_inputs_without_printing_them(self):
         errors = list(check(render('production', AUTH_MODE='email', GOOGLE_CLIENT_ID='private-synthetic')))
