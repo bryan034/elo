@@ -160,7 +160,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
             ['Jobs', 'Jobs you save, links you paste, and the application statuses you record', 'When you use Jobs'],
             ['Network (18 and over)', 'Your optional profile photo, headline, work history, visibility choice and saved profiles. Members: connection and booking requests, your question, messages, private prep and notes, and any reports. Experts: your application, verified email, LinkedIn profile, public bio, experience, skills, availability and meeting links', 'When you use Network'],
             ['Pip helper', 'Your messages to Pip, its replies, and the page you asked from', 'When you chat with Pip'],
-            ['Usage analytics', 'Pages you view, buttons and links you click, time on each page, referring site, device and browser details, approximate location worked out from your IP address (the address itself is not stored), page performance and browser errors. See section 4', 'In the signed-in workspace while analytics is on. It starts off if you tell us you are in secondary school'],
+            ['Usage analytics', 'Pages you view, buttons and links you click, time on each page and in elo overall, referring site, device and browser details, approximate location worked out from your IP address (the address itself is not stored), page performance and browser errors. See section 4', 'In the signed-in workspace while analytics is on. It starts off if you tell us you are in secondary school'],
             ['Technical', 'Session and theme cookies, IP address, device time zone, and server logs of requests and errors', 'Whenever you use elo'],
           ],
         } },
@@ -172,7 +172,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
         'Analytics runs only inside the signed-in workspace and only while your analytics choice is on. It is on by default, starts off if you tell us you are in secondary school, and you can switch it off at any time in Settings. Signed-out pages, including sign-in, sign-up and these documents, send nothing. Switching it off stops collection from then on.',
         'What analytics collects:',
         { list: [
-          'pages you view (the page address only, with IDs and query strings removed) and how long each page is open and visible;',
+          'pages you view (the page address only, with IDs and query strings removed) and how long each page is open and visible, and how long you are active in elo in total;',
           'which buttons and links you click (their label, with numbers and email addresses removed);',
           'the site that referred you and any campaign tags in the link;',
           'your browser, operating system, device type, screen size and language;',
