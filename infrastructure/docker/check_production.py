@@ -51,7 +51,7 @@ def check(model):
             or not smtp_user or not smtp_pass):
         yield 'Use an external encrypted SMTP service and a verified sender.'
     if (smtp_security == 'starttls' and smtp_port == '465') or (smtp_security == 'ssl' and smtp_port == '587'):
-        yield 'Match SMTP_PORT to SMTP_SECURITY (587 with starttls or 465 with ssl).'
+        yield 'Match SMTP_PORT to the selected SMTP_SECURITY mode.'
 
     roadmap = services['roadmap-service']['environment']
     client_id = profile['GOOGLE_CLIENT_ID']
