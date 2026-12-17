@@ -55,13 +55,17 @@ class ExpertEmailRepository:
             raise HTTPException(429, 'Wait a minute before requesting another code.') from None
 
         claim = {'_id': record_id, 'challenge_id': challenge_id}
+        claimed_buckets = []
         try:
-            self.verification.limit(secret, 'expert-email-account', account_id, 5)
-            self.verification.limit(secret, 'expert-email-recipient', email, 5)
+            claimed_buckets.append(self.verification.limit(secret, 'expert-email-account', account_id, 5))
+            claimed_buckets.append(self.verification.limit(secret, 'expert-email-recipient', email, 5))
             if mailer is None:
                 raise HTTPException(503, 'We couldn’t send your code. Try again in a few minutes.')
             mailer.send_expert_email_code(email, code)
-        except Exception:
+        except Exception as exc:
+            if not isinstance(exc, HTTPException) or exc.status_code >= 500:
+                for bucket in claimed_buckets:
+                    self.verification.release_limit(bucket)
             if previous and previous['delivered'] and previous['context'] == context:
                 self.challenges.replace_one(claim, previous)
             else:

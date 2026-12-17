@@ -2,8 +2,7 @@
 import Link from 'next/link';
 import { useRef, useState, type FormEvent } from 'react';
 import { requestPasswordCode, resetPassword } from '@/lib/api/account';
-import { AccessFrame } from './access-screen';
-import { errorText } from '@/lib/errors';
+import { AccessFrame, accessErrorText } from './access-screen';
 import { meetsPasswordRules, PasswordRules } from './password-rules';
 
 export function PasswordRecovery() {
@@ -29,11 +28,11 @@ export function PasswordRecovery() {
     const receipt = await requestPasswordCode(email);
     setChallenge(receipt.challenge_id); setMessage(receipt.message);
    }
-  } catch (e) { setError(errorText(e, 'We couldn’t reset your password. Try again.')); }
+  } catch (e) { setError(accessErrorText(e, challenge ? 'We couldn’t reset your password. Try again.' : 'We couldn’t send a reset code right now. Try again.')); }
   finally { locked.current = false; setBusy(false); }
  }
  return <AccessFrame><p className="k">Account recovery</p><h2>{done ? 'Password reset.' : 'Forgot your password?'}</h2>
- <p className="muted">{challenge ? 'Enter the six-digit code from your email and choose a new password. The code expires in 10 minutes.' : !done ? 'Enter your account’s email address to receive a password reset code.' : 'Your saved details are ready when you sign in.'}</p>
+ <p className="muted">{challenge ? 'Enter the six-digit code from your email (check your spam folder if you don’t see it) and choose a new password. The code expires in 10 minutes.' : !done ? 'Enter your account’s email address to receive a password reset code.' : 'Your saved details are ready when you sign in.'}</p>
  {message && <p role="status">{message}</p>}
  {!done && <form className="access-form" onSubmit={submit}>
  {!challenge ? <><label htmlFor="reset-email">Email address</label><input id="reset-email" type="email" autoComplete="email" maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} required disabled={busy}/></> : <>

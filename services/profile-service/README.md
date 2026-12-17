@@ -190,7 +190,8 @@ Employed users also provide employer, role and industry. Unemployed users answer
 | `POST /api/v1/profile/auth/resend-verification` | Send a replacement code subject to cooldown/rate limits. |
 
 Pending accounts have no private session. Codes expire in 10 minutes, allow five
-incorrect guesses and are replaced on resend. Local mail appears at localhost:8025.
+incorrect guesses and are replaced on resend (preserving the active code if a resend fails).
+In the test stack (`compose.test.yaml` with the `mailpit` profile), captured mail appears at `http://127.0.0.1:8026`.
 
 ## Expert email
 

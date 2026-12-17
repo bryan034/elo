@@ -40,9 +40,18 @@ def check(model):
         yield 'Choose email or google for AUTH_MODE.'
     if len(profile['OTP_HASH_SECRET']) < 32:
         yield 'Generate a dedicated OTP_HASH_SECRET.'
-    if (profile['SMTP_SECURITY'] not in ('starttls', 'ssl') or profile['SMTP_FROM'].endswith('.test')
-            or profile['SMTP_HOST'] in ('localhost', '127.0.0.1')):
+    smtp_security = profile['SMTP_SECURITY'].strip().casefold()
+    smtp_host = profile['SMTP_HOST'].strip()
+    smtp_from = profile['SMTP_FROM'].strip()
+    smtp_port = str(profile.get('SMTP_PORT', '587')).strip()
+    smtp_user = profile['SMTP_USERNAME'].strip()
+    smtp_pass = profile['SMTP_PASSWORD'].strip()
+    if (smtp_security not in ('starttls', 'ssl') or smtp_from.endswith('.test')
+            or not smtp_host or smtp_host in ('localhost', '127.0.0.1')
+            or not smtp_user or not smtp_pass):
         yield 'Use an external encrypted SMTP service and a verified sender.'
+    if (smtp_security == 'starttls' and smtp_port == '465') or (smtp_security == 'ssl' and smtp_port == '587'):
+        yield 'Match SMTP_PORT to the selected SMTP_SECURITY mode.'
 
     roadmap = services['roadmap-service']['environment']
     client_id = profile['GOOGLE_CLIENT_ID']
