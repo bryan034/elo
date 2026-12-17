@@ -118,7 +118,7 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
  const confirmField = <div className="access-field"><label htmlFor="account-confirm">Confirm password</label><input id="account-confirm" type="password" autoComplete="new-password" maxLength={128} value={confirm} onChange={e => setConfirm(e.target.value)} required aria-invalid={mismatch || undefined} disabled={busy}/></div>;
  const emailField = <div className="access-field"><label htmlFor="account-email">Email address</label><input id="account-email" type="email" autoComplete="email" maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} required disabled={busy}/></div>;
  return <AccessFrame cardClass={intent === 'register' ? ' access-register' : ''}>{intent === 'login' && <WavingPip className="access-card-pip"/>}{(verification || intent === 'login') && <p className="k">{verification ? 'Check your inbox' : 'Welcome back'}</p>}<h2>{verification ? 'Verify your email.' : intent === 'register' ? 'Create your account.' : 'Good to see you again.'}</h2><p className="muted">{verification ? 'One small step to make this account yours.' : intent === 'register' ? 'A fresh start for your next career move.' : 'Your next chapter is right where you left it.'}</p><AccessStatus/>
- {account ? <><p role="status">{loadError}</p><button className="btn ghost" onClick={reload}>Retry profile</button><button className="btn ghost" onClick={signOut}>Sign out</button></> : verification ? <VerificationForm/> : loading || !mode ? <p role="status">Checking account access…</p> : !configError && <>
+ {account ? <><p role="status">{loadError}</p><button className="btn ghost" onClick={reload}>Retry profile</button><button className="btn ghost" onClick={signOut}>Sign out</button></> : verification ? <VerificationForm showSpamHint={intent === 'register'}/> : loading || !mode ? <p role="status">Checking account access…</p> : !configError && <>
  {process.env.NEXT_PUBLIC_ELO_PRODUCTION !== '1' && mode === 'local_test' && <p className="access-note">Development mode · use a test email and password. Verification messages appear in your local test inbox.</p>}
  {!nonce && !error && <p role="status">Preparing secure access…</p>}
  {newHere && <p className="access-new" role="status"><strong>You’re new here.</strong> {newHere !== 'email' ? `Choose Continue with ${newHere} again to create an account.` : 'No account uses this email yet. Choose a password to create one.'}</p>}
@@ -140,7 +140,7 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
  <p className="small access-switch">{intent === 'register' ? 'Already have an account?' : 'New to elo?'} <Link className="text-link" href={intent === 'register' ? '/login' : '/register'}>{intent === 'register' ? 'Sign in' : 'Create account'}</Link></p></>}
  </AccessFrame>;
 }
-function VerificationForm() {
+function VerificationForm({ showSpamHint }: { showSpamHint: boolean }) {
  const { verification, verifyEmail, resendVerification, cancelAccess }=useProfile();
  const [code,setCode]=useState(''); const [error,setError]=useState(''); const [message,setMessage]=useState(''); const [busy,setBusy]=useState(false); const [clock,setClock]=useState(Date.now()); const locked=useRef(false);
  useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),1000);return()=>clearInterval(timer);},[]);
@@ -150,6 +150,7 @@ function VerificationForm() {
  async function verify(event:FormEvent) {event.preventDefault();if(locked.current)return;locked.current=true;setBusy(true);setError('');try{await verifyEmail(code);}catch(e){setError((e as Error).message);}finally{locked.current=false;setBusy(false);}}
  async function resend(){if(locked.current)return;locked.current=true;setBusy(true);setError('');try{await resendVerification();setCode('');setMessage('A new code was sent. Use the latest email.');}catch(e){setError((e as Error).message);}finally{locked.current=false;setBusy(false);}}
  return <><p>We sent a six-digit code to <strong>{verification.masked_email}</strong>.</p><form className="access-form" onSubmit={verify}>
+ {showSpamHint && <p className="small">No code in your inbox? Check your spam folder.</p>}
  <label htmlFor="verification-code">Verification code</label><input id="verification-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/[^0-9]/g,''))} required disabled={busy}/>
  <p className="small">{expired ? 'This code has expired. Request another code.' : 'Your code is valid for 10 minutes.'}</p>
  <button className="btn pri" disabled={busy||code.length!==6||expired}>{busy?'Please wait…':'Verify email'}</button></form>
