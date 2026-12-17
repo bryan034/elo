@@ -3,6 +3,7 @@ from datetime import date, timedelta
 
 from pydantic import ValidationError
 
+from elo_shared.content_safety import safety_reply
 from elo_shared.runtime import Problem
 from elo_shared.skills import normalize, resolve
 
@@ -61,7 +62,8 @@ def accessible_ranges(visibility, account, today):
 def decision_input(messages, message, today, visibility, account):
     data = {'latest_user_message':message}
     if visibility.free:
-        previous = next((m['content'] for m in reversed(messages) if m['role']=='assistant'),None)
+        previous = next((m['content'] for m in reversed(messages)
+                         if m['role']=='assistant' and not m.get('_exclude_from_model')),None)
         data.update(previous_assistant_message=previous,today=today.isoformat(),
                     accessible_ranges=accessible_ranges(visibility,account,today))
     return data
@@ -271,14 +273,16 @@ async def curate_tasks(app, state, account, source, request, mutation_id, *, ver
     visibility = active_visibility(state,account,now)
     placer = schedule_for(plan,config,now)
     days = planning_dates(visibility,account,placer.capacity,request.dates)
-    if visibility.free:
-        if verdict is None:
-            data = decision_input([],request.request,placer.capacity.today,visibility,account)
-            data['requested_dates'] = [day.isoformat() for day in request.dates]
-            verdict = await app.state.decisions.classify(data,chat=False)
-        if verdict.outside_access:
-            ranges = accessible_ranges(visibility,account,placer.capacity.today)
-            raise Problem(access_detail(ranges),402,'premium_required')
+    if visibility.free and verdict is None:
+        data = decision_input([],request.request,placer.capacity.today,visibility,account)
+        data['requested_dates'] = [day.isoformat() for day in request.dates]
+        verdict = await app.state.decisions.classify(data,chat=False)
+    safety = verdict.safety if verdict is not None else await app.state.decisions.check_safety(request.request,surface='task_curation')
+    if safety.blocked:
+        raise Problem(safety_reply(safety.category),422,'content_blocked')
+    if visibility.free and verdict.outside_access:
+        ranges = accessible_ranges(visibility,account,placer.capacity.today)
+        raise Problem(access_detail(ranges),402,'premium_required')
     if not source['ready']:
         raise Problem('Complete your selected CV and extracted Career goal first.',409,'inputs_missing')
     availability = [available_slots(placer,day) for day in days]

@@ -48,22 +48,29 @@ does not stop the others, and the reply ends with a fixed sentence for each outc
 task actions replans no week and revises no outline; without a roadmap it changes no task and says
 one is needed.
 
-Before running the chat model, Pip asks OpenAI Decisions whether the latest message requests a whole
+Pip checks the latest adviser message and Ask Pip question, direct task curation requests and
+submitted quiz answers for explicit content and requests for legal advice. A block or a
+Decisions refusal stops generation. The adviser saves the message and fixed reply for display
+and excludes both from future model context. Settings, tasks and weeks stay unchanged.
+Ask Pip returns the fixed reply without saving it. Direct task curation and quiz grading
+return `422 content_blocked`. Questions about legal careers remain in scope.
+
+In the same safety request, Pip asks OpenAI Decisions whether the latest adviser message requests a whole
 new next week. At confidence 0.9 or higher, the operation saves a fixed assistant reply directing
 the user to **Plan next week** on the Roadmap page. It leaves settings and the plan unchanged.
 Questions about navigation, existing weeks, single tasks and individual days remain available in chat.
 When the chat model resolves a week request to the unplanned next window, the service gives the
 same redirect. Adviser replies never open the preference check-in or spend a token.
 
-On Free, a second question in the same request checks task curation against inclusive ranges
+On Free, another question in the same request checks task curation against inclusive ranges
 of visible dates from today in the planner time zone. The input includes the latest message
 and the previous Roadmap assistant reply to interpret short answers. An outside-access answer
 at confidence 0.6 or higher prevents task design. The adviser asks for the title, steps and date,
 then uses a manual add with the user's own details. For an outside-access verdict, the title,
 steps and any completion criterion must come from user messages in the adviser's 12-message
 context. The service also checks the resolved dates
-before design and again before saving. `POST /planner/tasks/curate` uses only the curation
-question on Free and returns `402 premium_required` with accessible dates and the same request
+before design and again before saving. `POST /planner/tasks/curate` combines the curation
+and safety questions on Free and returns `402 premium_required` with accessible dates and the same request
 for details when access is missing. Past dates return `422 past_date`. Premium skips the access
 question. For allowed work, the model uses weekly briefs, nearby tasks, recent visible completed
 work and the backlog to choose a specific next exercise without repeating earlier work.
@@ -72,8 +79,8 @@ work and the backlog to choose a specific next exercise without repeating earlie
 `https://api.openai.com/v1` and `ROADMAP_DECISIONS_TIMEOUT_SECONDS` to 5 (1–15 seconds).
 The endpoint requires HTTPS without credentials, query or fragment. A blank
 `ROADMAP_DECISIONS_API_KEY` reuses `ROADMAP_LLM_API_KEY` only when both base URLs are OpenAI v1.
-Missing credentials, provider failures and unusable answers leave the normal adviser and
-deterministic checks in place. For each answer, the lower of confidence and the selected
+Missing credentials, provider failures and unusable safety answers trigger the shared local safety
+checks. For each routing answer, the lower of confidence and the selected
 choice's probability applies when both are present.
 
 A message asking to replan a whole week (for example "replan my week 1" or

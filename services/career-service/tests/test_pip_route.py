@@ -63,7 +63,11 @@ def ask(ai, message, services=None, decisions=None, **body):
 
 
 def answers(choice, confidence=0.9, **extra):
-    return {'answers': [{'type': 'choice', 'name': 'message_kind', 'choice': choice, 'confidence': confidence, **extra}]}
+    return {'answers': [
+        {'type': 'choice', 'name': 'message_kind', 'choice': choice, 'confidence': confidence, **extra},
+        {'type': 'predicate', 'name': 'explicit_content', 'probability': 0.01},
+        {'type': 'predicate', 'name': 'legal_advice', 'probability': 0.01},
+    ]}
 
 
 def decisions_client(monkeypatch, reply):
@@ -201,11 +205,13 @@ def test_a_page_help_question_gets_the_fixed_guide_and_the_next_offer(monkeypatc
     payload = json.loads(request.content)
     assert str(request.url) == 'https://api.openai.com/v1/decisions'
     assert request.headers['authorization'] == 'Bearer fixture-decisions-secret'
-    assert payload['model'] == 'gpt-6-luna' and payload['prompt_cache_key'] == 'career-pip-decisions-v3'
+    assert payload['model'] == 'gpt-6-luna' and payload['prompt_cache_key'] == 'career-pip-decisions-v4'
     assert payload['input'] == [{'role': 'user', 'type': 'message', 'content': [{'type': 'input_json', 'data': {
         'latest_user_message': 'Apa yang boleh saya buat di sini?',
         'current_page': {'label': 'Calendar', 'summary': page.summary}}}]}]
-    page_question, planning_question, plan_question = payload['questions']
+    page_question, planning_question, plan_question, explicit, legal = payload['questions']
+    assert [(item['name'], item['type']) for item in (explicit, legal)] == [
+        ('explicit_content', 'predicate'), ('legal_advice', 'predicate')]
     assert plan_question['name'] == 'plan_question'
     assert page_question['name'] == 'message_kind' and page_question['type'] == 'choice'
     assert [choice['value'] for choice in page_question['choices']] == ['page_help', 'other']
@@ -258,4 +264,6 @@ def test_networking_shows_the_upgrade_dialog_for_free_but_application_and_inbox_
             assert view['actions'] == []
             saved = http.get(f'/api/v1/career/pip/chats/{view["chat"]["id"]}', headers=AUTH).json()['messages']
             assert saved[-1]['destination'] == view['destination']
-    assert not calls and not ai.calls
+    assert len(calls) == 5 and not ai.calls
+    assert all({'explicit_content', 'legal_advice'} <= {q['name'] for q in json.loads(call.content)['questions']}
+               for call in calls)

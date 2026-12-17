@@ -1,12 +1,15 @@
 import asyncio
 import logging
 import time
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from uuid import uuid4, uuid5, NAMESPACE_URL
 from typing import Annotated
+import httpx
 from fastapi import Depends, Query
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool as thread
+from elo_shared.content_safety import safety_reply
 from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.dev_sample import SAMPLE, SampleModel, run_sample, sample_mutation
 from elo_shared.leases import leased
@@ -15,6 +18,7 @@ from elo_shared.runtime import application, authenticated, Problem, begin, run_o
 from app.schemas import EvaluationCommand, EvaluationRead, Generate, InputsChanged, InputsChangedAccepted, Result, Context, Current, ComparisonSnapshot, DashboardSource, RequirementsRefresh, RequirementsRefreshed, SkillRatingInput, SkillRatings, SkillReevaluateInput, SkillReevaluated, SkillGroupReevaluateInput, SkillGroupReevaluated, SkillChatInput, SkillChatOutput, SkillChatReply, SkillChatHistory, SkillPracticeInput, SkillPracticeSaved, RoadmapAssessmentRequest, RoadmapAssessmentRun, RoadmapAssessmentState, batch_schema
 from app.inputs import GOAL_REFINEMENTS, capture, goal_skill_requirements, input_hash, legacy_input_hash, planning_hash
 from app.chats import SkillChats, chat_key, elo_turn, model_conversation, person_turn
+from app.decisions import DecisionsClient
 from app.domain import OutputProblem, INSTRUCTIONS, validate_batch, group_outcome, left_out, model_evidence
 from app.skills import current_goal_scores, evaluate_skills, left_out_sections, link_profile, find_skill, new_sub_skills, reevaluate_skill, reevaluate_skills, skill_context, CHAT_INSTRUCTIONS
 from app.practice import earned, practice_store, practised_result, practised_skill, skill_key, skill_levels
@@ -93,8 +97,15 @@ def restamped(result,snapshot):
 def evaluation_changed():
     return Problem('The evaluation changed or is out of date. Evaluate your skills again before planning.',409,'evaluation_changed')
 
-def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
+def create_app(store=None,upstream=None,model=None,chats=None,practice=None,decisions=None):
     app=application('elo Assessment API','ASSESSMENT',store=store,upstream=upstream,model=model)
+    shared_lifespan=app.router.lifespan_context
+    @asynccontextmanager
+    async def lifespan(instance):
+        async with httpx.AsyncClient() as client, shared_lifespan(instance):
+            instance.state.decisions=decisions if decisions is not None else DecisionsClient(client)
+            yield
+    app.router.lifespan_context=lifespan
     app.state.chats=chats;app.state.practice=practice;app.state.closing=None;app.state.snapshots=None
     def saved_chats():
         if app.state.chats is None:app.state.chats=SkillChats(getattr(app.state.store,'database',None))
@@ -560,6 +571,9 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         """Answer the person's next message about one skill's saved judgement, reading the earlier turns from the saved
         conversation. Saves the message and reply together; never changes the evaluation. New experience the person
         describes comes back as `evidence` for them to save and re-evaluate."""
+        verdict=await app.state.decisions.check_safety(body.message,surface='skill_chat')
+        if verdict.blocked:
+            return SkillChatReply(reply=safety_reply(verdict.category),evidence=None)
         if not app.state.model.configured:raise Problem('The skill helper is unavailable right now.',503,'model_unavailable')
         result=(await thread(app.state.store.load,account['id'])).get('result')
         profile=(result or {}).get('skill_profile')

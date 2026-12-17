@@ -133,7 +133,7 @@ def create_app(store=None,upstream=None,model=None,clock=None,notifications=None
         now=app.state.clock()
         access=active_visibility(planner_state(row),account,now)
         planner=planner_view(row,source,now,access,account,time_zone)
-        messages=[{k:v for k,v in message.items() if k!='plan_next_week'} for message in row['messages']]
+        messages=[{k:v for k,v in message.items() if k not in ('plan_next_week','_exclude_from_model')} for message in row['messages']]
         return {'version':row['version'],'messages':messages,'draft':access.legacy_plan(row.get('draft')),'active':access.legacy_plan(row.get('active')),
             'assessment':row.get('assessment'),'operation':roadmap_operation_view(row,account),'context':{**{k:v for k,v in source.items() if k not in ('evidence','legacy_assessment_inputs')},'unrated_skills':unrated_skill_count(source)},
             'stale':bool(row.get('active') and source.get('input_hash') and not assessment_matches(row['active'],source)),

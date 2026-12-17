@@ -1,4 +1,4 @@
-"""Classify Pip messages for page help, next-week planning and elo subscription questions."""
+"""Screen Career inputs and classify Pip messages in the same Decisions request."""
 import asyncio
 import json
 import logging
@@ -9,6 +9,10 @@ from typing import NamedTuple
 from urllib.parse import urlsplit
 
 import httpx
+from elo_shared.content_safety import (
+    ALLOW, SAFETY_QUESTIONS, SafetyVerdict, fallback_safety_check, log_safety_block,
+    parse_safety_answers, safety_payload,
+)
 from elo_shared.model_errors import ModelResponseError, raise_for_completion_error
 from elo_shared.model_telemetry import Measurement
 from elo_shared.pii import mask_model_payload
@@ -17,9 +21,10 @@ from app.clients.search_sources import OPENAI_BASE_URL, research_api_key
 logger = logging.getLogger('uvicorn.error.pip_decisions')
 
 DEFAULT_DECISIONS_MODEL = 'gpt-6-luna'
-DECISIONS_PROMPT_VERSION = 'career-pip-decisions-3'
+DECISIONS_PROMPT_VERSION = 'career-pip-decisions-4'
 DECISIONS_SCHEMA_VERSION = '1'
-DECISIONS_CACHE_KEY = 'career-pip-decisions-v3'
+DECISIONS_CACHE_KEY = 'career-pip-decisions-v4'
+SAFETY_CACHE_KEY = 'career-safety-v1'
 MESSAGE_KINDS = frozenset({'page_help', 'other'})
 NEXT_WEEK_KINDS = frozenset({'plan_next_week', 'other'})
 PLAN_QUESTION_KINDS = frozenset({'free', 'premium', 'comparison', 'detail', 'affirmative', 'other'})
@@ -85,19 +90,39 @@ QUESTIONS = [{
         {'value': 'affirmative', 'description': 'Gives a standalone affirmative reply.'},
         {'value': 'other', 'description': 'Any other message.'},
     ],
-}]
+}, *SAFETY_QUESTIONS]
 
 
 class DecisionsVerdict(NamedTuple):
     page_help: bool
     plan_next_week: bool
     plan_question: str = 'other'
+    safety: SafetyVerdict = ALLOW
 
 
 class DecisionsError(ValueError):
     def __init__(self, reason, message):
         super().__init__(message)
         self.reason = reason
+
+
+def _logged(verdict: SafetyVerdict, surface: str) -> SafetyVerdict:
+    if verdict.blocked:
+        log_safety_block(logger, service='career', surface=surface, verdict=verdict)
+    return verdict
+
+
+async def check_career_safety(app, text: str | None, *fields: str | None, surface: str,
+                              context: dict | None = None) -> SafetyVerdict:
+    """Submit the human-readable fields of one input together."""
+    if fields:
+        text = '\n'.join(dict.fromkeys(value for value in (text, *fields) if value and value.strip()))
+    if not text or not text.strip():
+        return ALLOW
+    check = getattr(getattr(app.state, 'decisions', None), 'check_safety', None)
+    if check is None:
+        return _logged(fallback_safety_check(text), surface)
+    return await check(text, surface=surface, context=context)
 
 
 def _unit_float(value):
@@ -169,10 +194,20 @@ class DecisionsClient:
     def configured(self):
         return bool(self.api_key)
 
+    async def check_safety(self, text: str, *, surface: str, context: dict | None = None) -> SafetyVerdict:
+        if not text or not text.strip():
+            return ALLOW
+        if self.configured:
+            try:
+                envelope = await self._post(safety_payload(self.model, text, cache_key=SAFETY_CACHE_KEY, context=context))
+                return _logged(parse_safety_answers(envelope.get('answers')), surface)
+            except ValueError as error:
+                reason = error.reason if isinstance(error, DecisionsError) else 'schema'
+                logger.warning('career_safety_failed surface=%s reason=%s', surface, reason)
+        return _logged(fallback_safety_check(text), surface)
+
     async def classify(self, message, page=None):
         """Return the verdict with defaults for unusable planning or subscription answers."""
-        if not self.configured:
-            raise DecisionsError('unconfigured', 'Decisions is not configured.')
         payload = {
             'model': self.model,
             'input': [{'role': 'user', 'type': 'message', 'content': [{'type': 'input_json',
@@ -180,8 +215,29 @@ class DecisionsClient:
             'questions': QUESTIONS,
             'prompt_cache_key': DECISIONS_CACHE_KEY,
         }
-        envelope = await self._post(payload)
+        try:
+            if not self.configured:
+                raise DecisionsError('unconfigured', 'Decisions is not configured.')
+            envelope = await self._post(payload)
+        except DecisionsError as error:
+            safety = fallback_safety_check(message)
+            if not safety.blocked:
+                raise
+            if error.reason != 'unconfigured':
+                logger.warning('pip_decisions_failed reason=%s', error.reason)
+            return DecisionsVerdict(False, False, safety=_logged(safety, 'pip'))
         answers = envelope.get('answers')
+        try:
+            safety = parse_safety_answers(answers)
+        except ValueError:
+            logger.warning('career_safety_failed surface=pip reason=schema')
+            safety = fallback_safety_check(message)
+        if safety.blocked:
+            return DecisionsVerdict(False, False, safety=_logged(safety, 'pip'))
+        return self._routing_verdict(answers, safety)
+
+    @staticmethod
+    def _routing_verdict(answers, safety):
         kind, confidence = _choice_score(answers, 'message_kind', MESSAGE_KINDS)
         try:
             planning, planning_confidence = _choice_score(answers, 'next_week_request', NEXT_WEEK_KINDS)
@@ -193,11 +249,13 @@ class DecisionsClient:
             plan_question, plan_question_confidence = 'other', 0
         return DecisionsVerdict(page_help=kind == 'page_help' and confidence >= MIN_CHOICE_CONFIDENCE,
             plan_next_week=planning == 'plan_next_week' and planning_confidence >= MIN_NEXT_WEEK_CONFIDENCE,
-            plan_question=plan_question if plan_question_confidence >= MIN_PLAN_QUESTION_CONFIDENCE else 'other')
+            plan_question=plan_question if plan_question_confidence >= MIN_PLAN_QUESTION_CONFIDENCE else 'other',
+            safety=safety)
 
     async def _post(self, payload):
-        measurement = Measurement(payload, {'service': 'career', 'stage': 'pip_decisions',
-            'prompt_version': DECISIONS_PROMPT_VERSION, 'schema_version': DECISIONS_SCHEMA_VERSION,
+        safety_only = payload['prompt_cache_key'] == SAFETY_CACHE_KEY
+        measurement = Measurement(payload, {'service': 'career', 'stage': 'content_safety' if safety_only else 'pip_decisions',
+            'prompt_version': SAFETY_CACHE_KEY if safety_only else DECISIONS_PROMPT_VERSION, 'schema_version': DECISIONS_SCHEMA_VERSION,
             'provider': urlsplit(self.base_url).hostname})
         failure = None
         try:

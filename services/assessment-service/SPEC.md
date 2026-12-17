@@ -177,8 +177,18 @@ and rebuilds the skill batches because their positional keys may have changed.
 
 ### Skills Helper chat
 
-`POST /skills/chat` (`name`, optional `canonical_skill_id`, `message`) answers one
-message about one skill. The model reads the newest saved turns of that skill's
+`POST /skills/chat` (`name`, optional `canonical_skill_id`, `message`) checks the new message
+for explicit content and requests for legal advice immediately after authentication. A block
+or a Decisions refusal returns a fixed reply with null `evidence` without running the chat
+model or saving either turn. Questions about legal careers remain in scope.
+
+Decisions uses `ASSESSMENT_DECISIONS_MODEL` (default `gpt-6-luna`), `ASSESSMENT_DECISIONS_BASE_URL`
+(default `https://api.openai.com/v1`) and `ASSESSMENT_DECISIONS_TIMEOUT_SECONDS` (default 5,
+integer from 1 to 15). A blank `ASSESSMENT_DECISIONS_API_KEY` reuses `ASSESSMENT_LLM_API_KEY`
+only when both URLs point to OpenAI v1. Missing credentials, provider errors and malformed
+answers trigger the shared local checks.
+
+For allowed messages, the model reads the newest saved turns of that skill's
 conversation (at most 19, plus the new message) and the saved evaluation: the role, that skill's judgement (null when it
 was never judged, such as a goal skill with no evidence), its sources without refs and
 marked `cited` when the judgement relied on them, and the goal requirements the
@@ -186,13 +196,13 @@ judgement links to (by name when there is no judgement). It explains the level a
 the understanding scale and never sets a score. `evidence` is a faithful first-person
 restatement of new experience or a concept the person explained, or null. Saved turns that offered
 evidence or recorded a level check are spelled out to the model, so it does not offer to
-save the same evidence twice. The route never changes the evaluation and never reads
-upstream services; the client saves `evidence` as a declaration and calls
-`POST /skills/reevaluate`. It needs a configured model (`503 model_unavailable`) and a
+save the same evidence twice. The route never changes the evaluation. The client saves
+`evidence` as a declaration and calls `POST /skills/reevaluate`.
+Generating a reply needs a configured model (`503 model_unavailable`) and a
 finished evaluation (`409 evaluation_required`).
 
 Conversations are saved per account and skill (registry identity, else the case-folded
-name) in `skill_chats`, keeping the newest 40 turns. A reply saves the person's message
+name) in `skill_chats`, keeping the newest 40 turns. A generated reply saves the person's message
 and Pip's reply (role `elo`) together; a failed model call saves nothing. A successful
 `POST /skills/reevaluate` adds a Pip turn (role `elo`) with the explanation and the level `before`
 and `after`. `GET /skills/chat` (`name`, optional `canonical_skill_id`) returns the saved

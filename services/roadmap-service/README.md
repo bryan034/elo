@@ -8,7 +8,9 @@ Free accounts can read generated detail for the starter weeks, dates before `pre
 
 Pip directs requests for a new next week to **Plan next week** on the Roadmap page. Chat can still revise accepted weeks and design individual tasks or days. On Free, Pip designs work only for accessible dates. For other dates it asks for the task title, steps and date so it can add the user's own task.
 
-Optional OpenAI Decisions checks use `ROADMAP_DECISIONS_MODEL` (default `gpt-6-luna`), `ROADMAP_DECISIONS_BASE_URL` (default `https://api.openai.com/v1`), `ROADMAP_DECISIONS_API_KEY` and `ROADMAP_DECISIONS_TIMEOUT_SECONDS` (default 5). A blank key reuses the Roadmap LLM key only when both endpoints are OpenAI v1. The week and date checks still run if Decisions is unavailable.
+Pip checks adviser messages, task requests, Ask Pip questions and quiz answers for explicit content and requests for legal advice before generation. Blocked chats receive a fixed reply. Direct task curation and grading return `422 content_blocked`.
+
+Optional OpenAI Decisions checks use `ROADMAP_DECISIONS_MODEL` (default `gpt-6-luna`), `ROADMAP_DECISIONS_BASE_URL` (default `https://api.openai.com/v1`), `ROADMAP_DECISIONS_API_KEY` and `ROADMAP_DECISIONS_TIMEOUT_SECONDS` (default 5). A blank key reuses the Roadmap LLM key only when both endpoints are OpenAI v1. Local safety, week and date checks still run if Decisions is unavailable.
 
 ## API by capability
 

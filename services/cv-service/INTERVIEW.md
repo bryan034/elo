@@ -12,7 +12,9 @@ existing paths. No extra database or agent framework is introduced.
 
 ```mermaid
 flowchart TD
-    A[Save owner-scoped user message and turn receipt] --> B[Assemble relevant evidence and conversation memory]
+    A[Save owner-scoped user message and turn receipt] --> J{Check free-text input}
+    J -->|filtered| K[Save fixed reply and exclude the turn from model context]
+    J -->|allowed| B[Assemble relevant evidence and conversation memory]
     B --> C[Model interprets intent and proposes source-bound evidence]
     C --> D[Check topic relevance, schema and source versions]
     D --> E[Persist literal answer and user-declared facts]
@@ -46,9 +48,9 @@ for explicit retry.
 Model-capacity denial during interpretation/planning pauses the interview; a denial
 inside evidence interpretation retains the existing failed-action recovery path.
 
-For uploaded-CV Skills Profile interviews, `CV_DECISIONS_MODE` defaults to `off`, with `shadow` recording classifications and `enforce` filtering confident prompt injection, off-topic messages and nonsense.
-Before `cv_interview_interpret`, the gate calls the OpenAI Decisions API (`POST /v1/decisions`, default model `gpt-6-luna`) with the latest message, the active question and up to two short recent messages.
-Provider, refusal or schema errors let interpretation proceed. A filtered turn preserves `active_question` and the two-question budget and does not start skill-level rating. Private `_exclude_from_model` markers, saved together with the gate result, keep the message and reply out of future model context while both stay visible in the conversation history.
+Before `cv_interview_interpret`, every free-text answer is checked for `explicit_content` and `legal_advice`. In `shadow` and `enforce`, one Decisions request batches these predicates with `message_kind` and `prompt_injection`. It includes the active question and up to two short recent messages. Only `enforce` filters injection, off-topic messages and nonsense. The default `off` mode, manual Skills Profile intake and general CV chat use the two safety predicates alone.
+
+Safety blocks apply in every mode. Any Decisions refusal triggers the fixed explicit-content reply. If Decisions is unconfigured, unavailable or returns invalid answers, the local safety check runs before interpretation can proceed. A filtered turn preserves `active_question` and the two-question budget and does not start skill-level rating. Private `_exclude_from_model` markers, saved together with the gate result, keep the message and reply out of future model context while both stay visible in the conversation history.
 Model context shows command messages (review, continue, skip, finish and topic commands) as fixed wording, never their submitted text.
 
 ## Responsibilities in code
@@ -62,7 +64,7 @@ Model context shows command messages (review, continue, skip, finish and topic c
 | `schemas/interview_evidence.py` | Shared fields, field statuses, attribution and quoted-source contract used by extraction and clarification. |
 | `schemas/interview.py` | Typed model outputs for interpreting a turn and choosing the next interview action. |
 | `clients/conversation.py` | Provider requests and separate interpretation/planning instructions. It never writes domain records. |
-| `clients/decisions.py` | Validate input gate configuration, call `POST /v1/decisions` over HTTPX with an `input_json` part, and parse answers and refusals into a classification or a coded error. It never writes domain records. |
+| `clients/decisions.py` | Validate gate configuration, call `POST /v1/decisions` over HTTPX and parse the combined interview classification or standalone safety verdict. It never writes domain records. |
 | `domain/capabilities.py` | Validate source anchors and semantic support, project current evidence and advance effective evidence identity when facts change. |
 | `clarification/service.py` | Save literal answers, reserve result capacity, validate interpretations and publish with source/revision/lease fencing. |
 | `conversation/service.py` | Existing authentication, message persistence, CAS, leases, independent action receipts and dispatch into the new harness. |
