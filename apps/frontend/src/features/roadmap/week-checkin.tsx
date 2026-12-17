@@ -70,7 +70,7 @@ export function WeekCheckin({ planThis, unfinished, focus, disabled, tokens, buy
    <div><strong>Week tokens</strong>
     <p>You have {tokens} week {tokens === 1 ? 'token' : 'tokens'}</p>
     <span>Use 1 for {upcoming} · {Math.max(tokens - 1, 0)} left</span></div>
-   {buyMore && <button type="button" className="checkin-get-more" aria-haspopup="dialog" onClick={buyMore}>Get more tokens</button>}
+   {buyMore && <button type="button" data-buy-week="" className="checkin-get-more" aria-haspopup="dialog" onClick={buyMore}>Get more tokens</button>}
   </div>}
   {error && <p role="alert">{error}</p>}
   <div className="checkin-nav">

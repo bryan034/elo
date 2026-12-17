@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/lib/api/profile';
-import { billingRedirect } from '@/lib/api/billing';
+import { billingRedirect, requestPremium } from '@/lib/api/billing';
 import { PREMIUM_REQUIRED_EVENT, type PremiumFeature } from '@/lib/api/premium';
 import { errorText } from '@/lib/errors';
 import { Cross, PremiumPlans } from '@/components/ui/premium-plans';
@@ -17,6 +17,19 @@ const TRIGGER: Record<Exclude<PremiumFeature, 'roadmap'>, string> = {
  network: 'Expert networking is Premium',
  plan: 'elo Premium',
 };
+
+function PremiumRequest({ token }: { token: string }) {
+ const [status, setStatus] = useState<'ready' | 'sending' | 'sent' | 'error'>('ready');
+ if (status === 'sent') return <p role="status">Request sent. The elo team will review your account for complimentary Premium.</p>;
+ return <div>
+  <button type="button" className="text-link" disabled={status === 'sending'} onClick={async () => {
+   setStatus('sending');
+   try { setStatus((await requestPremium(token)).ok ? 'sent' : 'error'); }
+   catch { setStatus('error'); }
+  }}>{status === 'sending' ? 'Sending…' : 'Request complimentary Premium from the elo team'}</button>
+  {status === 'error' && <p role="alert">We couldn’t send your request. Try again.</p>}
+ </div>;
+}
 
 function feature(value: unknown): PremiumFeature | null {
  const detail = value && typeof value === 'object' && 'feature' in value ? value.feature : null;
@@ -112,6 +125,7 @@ export function PremiumDialog() {
    <p id="premium-dialog-description" className="premium-dialog-sub">Change direction whenever you need to.</p>
    <PremiumPlans highlight={open.feature} />
    {error && <p className="premium-dialog-error" role="alert">{error.message}</p>}
+   {waitlist && token && <PremiumRequest token={token} />}
    <div className="premium-dialog-actions">
     <button type="button" className="premium-dialog-later" onClick={dismiss}>Not now</button>
     {waitlist ? <>

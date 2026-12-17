@@ -11,6 +11,8 @@ from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 from stripe import StripeError
 from app.api.v1.profile import router
+from app.api.v1.analytics import router as analytics_router
+from app.repositories.analytics import Analytics
 from app.core.auth import auth_settings, current_owner
 from app.api.v1.accounts import router as account_router
 from app.api.v1.billing import router as billing_router
@@ -54,6 +56,8 @@ def create_app(repository=None, accounts=None, mailer=None, capabilities=None):
                 database, mailer or SmtpMailer(mail_settings(app.state.auth_settings.environment)),
                 billing_livemode=stripe.livemode if stripe else None,
             )
+            if len(os.getenv('ADMIN_INTERNAL_TOKEN', '')) >= 32:
+                Analytics(app.state.accounts).indexes()
             app.state.capabilities = CapabilityRepository(database)
         else:
             app.state.repository = repository
@@ -72,6 +76,7 @@ def create_app(repository=None, accounts=None, mailer=None, capabilities=None):
     app.include_router(account_router)
     app.include_router(account_deletion_router)
     app.include_router(billing_router)
+    app.include_router(analytics_router)
     app.include_router(week_token_router)
     app.include_router(expert_email_router)
     app.include_router(capability_router)

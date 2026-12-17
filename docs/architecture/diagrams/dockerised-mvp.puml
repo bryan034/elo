@@ -23,6 +23,8 @@ cloud "Google sign-in (optional)\nSMTP email provider" as Identity
 cloud "Stripe\nCheckout and customer portal" as Stripe
 
 node "Docker Compose — elo-profile (local) or elo-production" {
+  node "Private admin Caddy (optional)\n127.0.0.1:8443" as AdminEdge
+  node "Admin portal (optional)" as Portal
   node "Caddy (production only)\ningress network · TCP 80 and 443" as Edge
   node "NGINX gateway\nLocal binding 127.0.0.1:${GATEWAY_PORT:-8080}\nJoins web and backend networks" as Gateway
   package "web network" {
@@ -44,6 +46,7 @@ node "Docker Compose — elo-profile (local) or elo-production" {
     database "umami-db\nPostgreSQL" as UmamiDB
     node "umami-retention\nDaily purge" as UmamiRetention
     node "MongoDB 8.2 local / 8.0 production" as Mongo {
+      database "elo_portal" as PortalDB
       database "elo_profile\nProfile-owned" as ProfileDB
       database "elo_ingestion\nCV-owned" as CVDB
       database "elo_career\nCareer-owned" as CareerDB
@@ -60,6 +63,11 @@ node "Docker Compose — elo-profile (local) or elo-production" {
   artifact "umami_data\nPersistent PostgreSQL files" as UmamiData
 }
 
+Browser --> AdminEdge : Restricted VPN
+AdminEdge --> Portal
+Portal --> PortalDB
+Portal --> Profile : Token guarded reporting and grants
+Portal --> Umami : Stats API
 Browser --> Gateway : Local HTTP
 Browser --> Edge : Production HTTPS
 Edge --> Gateway : HTTP over ingress

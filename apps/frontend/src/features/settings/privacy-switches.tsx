@@ -10,7 +10,7 @@ type Field = 'analytics_enabled' | 'marketing_emails';
 
 const SWITCHES: Record<Field, { label: string; hint: string; off: ConfirmOptions }> = {
  analytics_enabled: {
-  label: 'Share usage analytics', hint: 'Pages you view, what you click and time on each page, kept on elo’s own server in Singapore. No cookies. Never used for ads.',
+  label: 'Share usage analytics', hint: 'Share anonymous visits and clicks. elo also links daily page totals and extra-week clicks to your account for up to 37 days. Never used for ads.',
   off: { title: 'Stop sharing usage analytics?', body: 'elo will stop recording the pages you view and what you click. You can turn it back on any time.', confirmLabel: 'Turn off', cancelLabel: 'Keep on' },
  },
  marketing_emails: {

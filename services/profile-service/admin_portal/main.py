@@ -1,0 +1,140 @@
+import os
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Literal
+
+import httpx
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pymongo.errors import PyMongoError
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from admin_portal.access import (
+    COOKIE, ORIGIN, audit, connect, current, enrollment, invite, login, manager, owner,
+)
+from admin_portal.reports import profile, traffic
+from app.schemas.admin import Approval, Invitation, Removal, Report
+from app.schemas.analytics import Requests
+from app.schemas.accounts import Done
+from app.core.mail import SmtpMailer, mail_settings
+from app.core.security import digest
+
+STATIC = Path(__file__).parent / 'static'
+
+
+@asynccontextmanager
+async def lifespan(application):
+    if len(os.getenv('ADMIN_INTERNAL_TOKEN', '')) < 32:
+        raise RuntimeError('Configure the private Profile reporting token.')
+    with connect() as client, httpx.Client(timeout=6, trust_env=False) as http:
+        db = client.elo_portal
+        db.audit.create_index('expires', expireAfterSeconds=0)
+        db.attempts.create_index('expires', expireAfterSeconds=0)
+        db.members.create_index('until', expireAfterSeconds=0)
+        db.members.create_index('session', sparse=True)
+        db.members.create_index('invite', sparse=True)
+        application.state.db = db
+        application.state.http = http
+        application.state.mailer = SmtpMailer(mail_settings('production'))
+        yield
+
+
+app = FastAPI(title='elo Admin', lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=['admin.elocareers.com'])
+app.mount('/assets', StaticFiles(directory=STATIC), name='assets')
+
+
+@app.middleware('http')
+async def protect(request, call_next):
+    if request.method != 'GET' and (request.headers.get('origin') != ORIGIN or
+                                    request.headers.get('content-type') != 'application/json'):
+        return Response(status_code=403)
+    response = await call_next(request)
+    response.headers['Cache-Control'] = 'private, no-store'
+    response.headers['Content-Security-Policy'] = ("default-src 'self'; base-uri 'none'; form-action 'self'; "
+                                                  "object-src 'none'; frame-ancestors 'none'")
+    response.headers['Referrer-Policy'] = 'no-referrer'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid(_request, _exc):
+    return JSONResponse({'detail': 'Check your details and try again.'}, status_code=422)
+
+
+@app.exception_handler(PyMongoError)
+async def unavailable(_request, _exc):
+    return JSONResponse({'detail': 'Admin storage unavailable.'}, status_code=503)
+
+
+@app.get('/', include_in_schema=False)
+def index():
+    return FileResponse(STATIC / 'index.html')
+
+
+app.post('/api/enroll')(enrollment)
+app.post('/api/login')(login)
+
+
+@app.get('/api/me')
+def me(member=Depends(current)):
+    return {'email': member['_id'], 'role': member['role']}
+
+
+@app.post('/api/logout')
+def logout(request: Request, response: Response, member=Depends(current)):
+    request.app.state.db.members.update_one({'_id': member['_id'], 'session': digest(request.cookies[COOKIE])},
+                                            {'$unset': {'session': '', 'expires': ''}})
+    response.delete_cookie(COOKIE, secure=True, httponly=True, samesite='strict')
+    return {'ok': True}
+
+
+@app.get('/api/overview', dependencies=[Depends(current)])
+def overview(request: Request, days: Literal['7', '14', '30']) -> Report:
+    http = request.app.state.http
+    report = profile(http, 'overview', params={'days': days})
+    return {'metrics': report, 'traffic': traffic(http, report)}
+
+
+@app.get('/api/requests')
+def requests(request: Request, offset: int = Query(ge=0), search: str = Query('', max_length=254),
+             member=Depends(manager)) -> Requests:
+    audit(request.app.state.db, 'view requests', member['_id'])
+    return profile(request.app.state.http, 'requests', params={'offset': offset, 'search': search})
+
+
+@app.post('/api/grant')
+def grant(data: Approval, request: Request, member=Depends(manager)) -> Done:
+    db = request.app.state.db
+    audit(db, 'grant attempted', member['_id'], data.request_id)
+    result = profile(request.app.state.http, 'grant',
+                     body={**data.model_dump(mode='json'), 'actor': digest(member['_id'])})
+    audit(db, 'grant completed', member['_id'], data.request_id)
+    return result
+
+
+@app.get('/api/team', dependencies=[Depends(owner)])
+def team(request: Request):
+    return [{'email': m['_id'], 'role': m['role'], 'pending': 'until' in m}
+            for m in request.app.state.db.members.find({}, {'role': 1, 'until': 1})]
+
+
+@app.post('/api/invite')
+def add(data: Invitation, request: Request, member=Depends(owner)):
+    db = request.app.state.db
+    audit(db, 'invite', member['_id'], digest(data.email))
+    invite(db, request.app.state.mailer, data.email, data.role)
+    return {'ok': True}
+
+
+@app.post('/api/revoke')
+def revoke(data: Removal, request: Request, member=Depends(owner)):
+    db = request.app.state.db
+    audit(db, 'revoke', member['_id'], digest(data.email))
+    if not db.members.delete_one({'_id': data.email, 'role': {'$ne': 'owner'}}).deleted_count:
+        raise HTTPException(409, 'This access cannot be revoked here.')
+    return {'ok': True}

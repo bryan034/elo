@@ -209,3 +209,36 @@ elo_prod exec -T profile-service python -m app.premium_trial uninvite < /path/to
 - Monitor HTTPS, certificate expiry, auth and payment failures, webhook retries, provider cost, disk and memory. Keep logs private. Check backup restore and restart recovery after updates. Review the Vultr bill on the agreed date.
 - For updates, keep the last working release and a verified backup. Re-run the check, build and start commands, then `elo_prod restart gateway` so NGINX resolves recreated services and the trusted edge again. Reload changed Caddy configuration with `elo_prod exec edge caddy reload --config /etc/caddy/Caddyfile`. Repeat the public checks.
 - If launch fails, close public web access, retain the database and certificate volumes, revert to the last compatible release, rebuild and verify. Review schema compatibility before rolling back. Never use `down -v` on production.
+
+## Private admin portal
+
+The optional `admin` Compose profile runs a separate process from the Profile image, a private Caddy listener on **127.0.0.1:8443** and a one-shot database initializer. It does not add a public route to elo. The hostname is **admin.elocareers.com**. Deploying the customer app alone will not start the portal.
+
+### Provisioning
+
+1. Keep the hostname out of public DNS, including wildcard records. Provide a private DNS entry and a private TCP forward from port 443 on the VPN to the server's loopback port 8443. Restrict the forward to authorised team devices. A VPN with split DNS and a TCP proxy such as [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve) can supply this. Do not publish the listener, configure public forwarding or expose the dashboard through the main gateway. Check for port conflicts with the existing public edge. The forwarding service must preserve TLS through to Caddy.
+2. Set separate values for `ADMIN_INTERNAL_TOKEN` and `PORTAL_DB_PASSWORD` in the server's private deployment settings. Generate each with `openssl rand -hex 32`. Keep the Mongo password stable on later deployments. Configure `UMAMI_REPORT_USER` and `UMAMI_REPORT_PASSWORD` for a dedicated read-only user with access to the site identified by `UMAMI_WEBSITE_ID`. Use the existing encrypted SMTP settings for invitations. No administrator credentials belong in the customer frontend.
+3. Use the production helper from this guide. Include the admin profile in subsequent releases. Ensure the Profile, gateway and frontend changes ship together. Rebuild the frontend if the Umami site ID changed. The updated privacy version prompts existing accounts to review the documents again.
+
+```sh
+elo_prod --profile admin config --format json | python3 infrastructure/docker/check_production.py
+elo_prod --profile admin up -d --build
+elo_prod restart gateway
+elo_prod --profile admin exec -T admin-edge cat /data/caddy/pki/authorities/local/root.crt > elo-admin-root.crt
+```
+
+4. Use the public root certificate from the authenticated server session to establish trust on managed devices. Verify its fingerprint over a trusted channel before installation. Protect the Caddy certificate volume and never export the signing key. If device-wide trust is inappropriate, replace internal TLS with a managed certificate obtained via DNS validation. Never bypass certificate warnings. Test from an unapproved network first. The private name should fail to resolve or connect. On an approved device the site should present a valid certificate and require sign-in.
+5. Run the following owner invitation command interactively from the production shell. Enter the owner's email at the prompt. The command sends one email. Only server operators can provision owners. Never give a team member server access to use the portal.
+
+```sh
+elo_prod --profile admin exec admin-portal python -m admin_portal.access
+```
+
+6. Open the one-time link within 30 minutes, add the setup key to an authenticator app, choose a unique password of at least 14 characters and enter the current code. Only one admin session per member is active, for up to one hour. A code can be used once per 30-second interval. After enrolment use the base hostname. Check account totals, Umami availability and the source timestamp before approving requests.
+
+### Operating the portal
+
+- **Team access** lets owners invite analytics viewers and Premium managers. Revoke a team member to invalidate their session immediately on subsequent requests. Remove their VPN access too. Revoke and re-invite a member to replace lost credentials. Preserve a second trusted owner or a controlled server recovery channel.
+- **Premium requests** is restricted to managers and owners. Confirm the email and last day of access before granting. A direct request is explicit. A waitlist click only records opening the Google Form, so check the submission separately. Grants follow the complimentary trial restrictions above and have a maximum of 365 days. They do not create Stripe subscriptions. The recipient sees Premium on session refresh. Revoke early using the existing trial command.
+- **Overview** loads current counts on demand and refreshes every five minutes while visible. Profile owns daily usage for 37 days, enough for 30 days of seven-day windows. The oldest windows can be incomplete during rollout. Time measures visible tabs and can include idle time or multiple windows. Anonymous Umami visitors cannot be used to backfill unique accounts. A reporting outage is shown separately.
+- To disable the portal, remove VPN access and stop `admin-edge` and `admin-portal`. Clear the reporting token and recreate Profile to disable the private operations and account activity collection. Keep the database and certificate volumes intact.

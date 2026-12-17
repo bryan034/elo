@@ -441,3 +441,50 @@ def test_free_accounts_get_one_week_token_each_singapore_month_after_creation(bi
     clock(monkeypatch, 2026, 3, 2)
     assert access(client, headers) == (2, None)
     assert accounts.find_one({'id': account})['week_tokens']['monthly_grant'] == '2026-04'
+
+
+def test_private_analytics_and_complimentary_grants(billing, monkeypatch):
+    from datetime import timedelta
+    from app.core.security import now
+    from app.domain.billing import singapore_date
+
+    client, _, accounts, mail = billing
+    user, uid = register(client, mail)
+    secret = {'X-Admin-Token': uuid4().hex}
+    private = '/internal/v1/profile/admin/'
+    assert client.get(private + 'requests', headers=secret).status_code == 404
+    monkeypatch.setenv('ADMIN_INTERNAL_TOKEN', secret['X-Admin-Token'])
+    assert client.get(private + 'requests', headers=user).status_code == 404
+    event = {'page': 'roadmap', 'seconds': 42, 'buy_week': True}
+    assert client.post(BASE + '/activity', json=event).status_code == 401
+    assert client.post(BASE + '/activity', json={**event, 'page': 'private/path'}, headers=user).status_code == 422
+    for _ in range(2):
+        assert client.post(BASE + '/activity', json=event, headers=user).json()['ok']
+    today = singapore_date(now())
+    for ago in [2, 6, 7]:
+        accounts.database.daily_activity.insert_one(dict(account_id=uid, day=(today-timedelta(days=ago)).isoformat(),
+                                                         pages={'roadmap': 15}, clicks=0))
+    accounts.update_one({'id': uid}, {'$set': {'analytics_enabled': False}})
+    assert not client.post(BASE + '/activity', json=event, headers=user).json()['ok']
+    report = client.get(private + 'overview?days=7', headers=secret).json()
+    assert report['accounts'] == 1 and report['regular'] == 1 and report['active'] == 1
+    assert report['clickers'] == 1 and report['clicks'] == 2
+    assert report['daily'][-1]['regular'] == 1
+    assert report['pages'] == [{'page': 'roadmap', 'seconds': 114, 'users': 1}]
+    for kind in ['premium_waitlist', 'premium_request', 'premium_request', 'week_tokens']:
+        assert client.post(BASE + '/billing/interest', headers=user, json={'kind': kind}).status_code == 200
+    queue = client.get(private + 'requests', headers=secret).json()
+    assert queue['total'] == 1
+    row, = queue['rows']
+    assert row['status'] == 'eligible' and row['source'] == 'premium_request'
+    grant = dict(request_id=row['request_id'], actor='f' * 64, through=today.isoformat())
+    assert client.post(private + 'grant', json=grant, headers=user).status_code == 404
+    assert client.post(private + 'grant', json={**grant, 'through': '9999-12-31'}, headers=secret).status_code == 422
+    accounts.update_one({'id': uid}, {'$set': {'billing': {'customer': 'fixture'}}})
+    assert client.post(private + 'grant', json=grant, headers=secret).status_code == 409
+    accounts.update_one({'id': uid}, {'$unset': {'billing': ''}})
+    assert client.post(private + 'grant', json=grant, headers=secret).status_code == 200
+    assert client.post(private + 'grant', json=grant, headers=secret).status_code == 409
+    assert session_plan(client, user) == 'premium'
+    assert client.get(private + 'overview?days=7', headers=secret).json()['premium'] == 1
+    assert client.get(private + 'requests', headers=secret).json()['rows'][0]['status'] == 'premium'

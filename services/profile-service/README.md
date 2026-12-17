@@ -3,6 +3,14 @@
 Stores each user's background, education and planning preferences so future
 assessments and roadmaps can use their saved information. P01–P16 are available.
 
+## Private admin portal
+
+The optional [admin deployment](../../docs/production.md#private-admin-portal) runs `admin_portal.main` separately from Profile with its own database and sessions.
+
+- `POST /api/v1/profile/activity` accepts consented workspace usage.
+- Private Profile reports use `GET /internal/v1/profile/admin/overview` and `GET /internal/v1/profile/admin/requests`. `POST /internal/v1/profile/admin/grant` applies a dated complimentary trial.
+- The private portal serves `/api/` operations for enrolment, login, logout, member management, reports and grants. Its API is never routed through the public gateway.
+
 ## Premium billing
 
 The session reports `account_type` as `premium` for an active Stripe Premium
@@ -19,7 +27,7 @@ for plan limits. Configure Stripe to enable the upgrade and billing portal in
 | `POST /api/v1/profile/billing/cancel` | Cancel the caller's active subscription at the end of the paid period. |
 | `POST /api/v1/profile/billing/resume` | Keep a subscription that is scheduled to cancel. |
 | `POST /api/v1/profile/billing/webhook` | Verify the `Stripe-Signature` header and reconcile the linked account. |
-| `POST /api/v1/profile/billing/interest` | Record a click on a week-token purchase or the Premium waitlist in the `purchase_interest` collection. |
+| `POST /api/v1/profile/billing/interest` | Record a direct Premium request, week-token purchase interest or a waitlist click in the `purchase_interest` collection. |
 | `POST /api/v1/profile/premium-welcome/seen` | Dismiss the one-time welcome shown to invited accounts (`premium_welcome` in the session). |
 
 `STRIPE_PAYMENTS_ENABLED=false` (the production default) turns Stripe off: checkout,

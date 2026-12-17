@@ -1,0 +1,41 @@
+import os
+from uuid import UUID
+
+import httpx
+from fastapi import HTTPException
+from pydantic import ValidationError
+from app.schemas.admin import Traffic
+
+from app.schemas.analytics import Overview, Requests
+from app.schemas.accounts import Done
+
+
+def profile(client, path, *, params=None, body=None):
+    try:
+        result = client.request('POST' if body else 'GET', 'http://profile-service:8000/internal/v1/profile/admin/' + path,
+                                params=params, json=body, headers={'X-Admin-Token': os.environ['ADMIN_INTERNAL_TOKEN']})
+        if result.status_code == 409:
+            raise HTTPException(409, 'This request has changed or is ineligible. Refresh and try again.')
+        if result.status_code == 422:
+            raise HTTPException(422, 'Check the date and request details.')
+        result.raise_for_status()
+        return {'overview': Overview, 'requests': Requests, 'grant': Done}[path].model_validate_json(result.content)
+    except (httpx.HTTPError, ValidationError) as exc:
+        raise HTTPException(503, 'Profile is unavailable. Refresh before retrying.') from exc
+
+
+def traffic(client, overview):
+    try:
+        website = UUID(os.getenv('UMAMI_WEBSITE_ID', ''))
+        username, password = os.getenv('UMAMI_REPORT_USER'), os.getenv('UMAMI_REPORT_PASSWORD')
+        if not username or not password:
+            return None
+        auth = client.post('http://umami:3000/api/auth/login', json={'username': username, 'password': password})
+        token = auth.raise_for_status().json()['token']
+        report = client.get(f'http://umami:3000/api/websites/{website}/stats',
+                            headers={'Authorization': f'Bearer {token}'},
+                            params={'startAt': int(overview.start.timestamp() * 1000),
+                                    'endAt': int(overview.end.timestamp() * 1000)})
+        return Traffic.model_validate_json(report.raise_for_status().content)
+    except (ValueError, KeyError, TypeError, httpx.HTTPError):
+        return None

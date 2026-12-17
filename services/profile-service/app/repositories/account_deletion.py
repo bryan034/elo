@@ -38,6 +38,7 @@ class AccountDeletionRepository:
         for name in ('profile_versions', 'profile_mutations'):
             database[name].delete_many({'owner': account['owner']})
         database.capability_mutations.delete_many({'user_id': identifier})
+        database.daily_activity.delete_many({'account_id': identifier})
         database.purchase_interest.delete_many({'account_id': identifier})
         database.premium_invites.delete_many({'_id': account.get('email')})
         database.accounts.delete_one({'id': identifier})
