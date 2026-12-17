@@ -112,6 +112,7 @@ test('email-only registration accepts a non-Gmail address and verifies OTP witho
  await page.getByRole('checkbox',{name:/news and offers/}).check();
  await page.getByRole('button',{name:'Create account',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Verify your email.'})).toBeVisible();
+ await expect(page.getByText(/check your spam folder/i)).toBeVisible();
  expect(registration?.email).toBe('synthetic-user@outlook.com');
  expect(registration?.credential).toBeUndefined();
  expect(registration?.legal).toEqual({...versions,marketing_emails:true});
