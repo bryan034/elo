@@ -78,3 +78,17 @@ def test_model_transport_never_sends_identifiers(asynchronous):
                 response.read()
     assert sent == [{'model': 'synthetic-model', 'messages': [{'role': 'user', 'content': 'I am [NRIC/FIN], [EMAIL]'}]}]
     assert payload['messages'][0]['content'] == 'I am S1234567D, a@b.test'
+
+
+@pytest.mark.parametrize('identifier', [
+    '80323588-adc2-53a8-868d-0c7330e1bd6a',
+    '91234567-face-4abc-9def-0123456789ab',
+])
+def test_model_payload_keeps_question_ids_and_masks_adjacent_phone_numbers(identifier):
+    question = {'active_question': {'id': identifier}, 'message': 'Call 80323588 or 91234567.'}
+    payload = {'messages': [{'role': 'user', 'content': json.dumps(question)}], 'input': question}
+    masked = mask_model_payload(payload)
+    expected = {'active_question': {'id': identifier}, 'message': 'Call [PHONE] or [PHONE].'}
+    assert json.loads(masked['messages'][0]['content']) == expected
+    assert masked['input'] == expected
+    assert mask_text('Call 80323588-abcd') == 'Call [PHONE]-abcd'
