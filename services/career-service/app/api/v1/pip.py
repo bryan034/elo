@@ -20,7 +20,7 @@ async def chats(request: Request, account=Depends(owner)):
     return await pip_chat.recent(request, account)
 
 
-@router.put('/records', response_model=PipChatSummary)
+@router.put('/records', response_model=PipChatSummary, responses=MISSING_CHAT)
 async def record(body: PipChatRecord, request: Request, account=Depends(owner)):
     return await pip_chat.record(request, account, body)
 

@@ -122,6 +122,11 @@ History and idempotency receipts remain embedded with full source ownership. Bef
 
 ## Delete a saved CV
 
+After local cleanup the API forwards the owner's bearer and CV ID to Career's private deletion route.
+If Career cannot acknowledge removal of the saved Pip review, the API returns 503. The CV stays
+deleted. Repeating the deletion safely retries the remote cleanup. Career also checks the source
+before displaying or saving a review, so a missed notification cannot make a deleted CV chat readable.
+
 Deleting a CV replaces its extraction checkpoint with a permanent marker containing only its identifier and an erasure flag. MongoDB checks the marker atomically on every checkpoint save. This prevents delayed worker writes from restoring parsed CV text after deletion or a restart. The ingestion worker checks existing checkpoint identifiers in bounded batches and scrubs leftover data for missing or deleted CVs from older installations.
 
 `DELETE /api/v1/cv/{cv_id}` accepts the existing `Mutation` body (`expected_version`, UUID `mutation_id`) and returns `{cv_id, deleted: true, selection}` after cleanup. The path must be a UUID and the caller must own the source and have completed onboarding. Missing/cross-owner sources return 404; a stale visible CV version returns 409 without erasing content. Ready, queued, processing and failed CVs, including those whose original expired, can be deleted. Once deletion has started, repeated authenticated requests for that source finish the same deletion; they do not undo a newer selection or double-credit quota.

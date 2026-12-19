@@ -1,5 +1,6 @@
 """Saved Pip chats, each expiring a fixed time after its last message; the in-memory store serves apps without a database."""
 from collections import Counter
+from contextlib import suppress
 from copy import deepcopy
 from datetime import timedelta
 from hashlib import sha256
@@ -49,6 +50,11 @@ def new_chat(owner, title, messages):
         'created_at': at, 'updated_at': at, 'expires_at': at + RETENTION}
 
 
+def forget_source(store, owner, kind, subject):
+    with suppress(PipChatNotFound):
+        store.delete(owner, record_id(owner, kind, subject))
+
+
 class MongoPipChatStore:
     def __init__(self, database):
         self.rows = database.career_pip_chats.with_options(codec_options=CodecOptions(tz_aware=True))
@@ -58,6 +64,9 @@ class MongoPipChatStore:
         self.turns.ensure_indexes()
         self.rows.create_index([('user_id', 1), ('updated_at', -1)])
         self.rows.create_index([('expires_at', 1)], expireAfterSeconds=0)
+
+    def forget_discovery(self, owner, subject):
+        forget_source(self, owner, 'discovery', subject)
 
     def get(self, owner, chat_id):
         row = self.rows.find_one({'_id': chat_id, 'user_id': owner, 'expires_at': {'$gt': now()}})

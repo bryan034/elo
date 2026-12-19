@@ -21,7 +21,7 @@
 
 - CV -> Profile: validate account/session, read account declarations with their revision, and submit conversational capability additions, saved automatically from chat, through the existing declaration API.
 - Profile -> CV: validate ownership, version and supporting skill evidence for an explicitly chosen matching CV item before a manual attachment; no CV is needed for a plain declaration.
-- CV -> Career: authenticate and validate the owner’s selected confirmed target, skill IDs and exact target/selection versions for relevant clarification.
+- CV -> Career: authenticate and validate the owner’s selected confirmed target, skill IDs and exact target/selection versions for relevant clarification. After local CV erasure, call private `DELETE /internal/v1/career/pip/cv/{cv_id}` with the owner's bearer to remove the matching saved Pip review.
 - Profile -> Socials/Jobs/Roadmap/Career/CV/Notification/Assessment: account deletion calls each service's private `DELETE /internal/v1/<prefix>/account` with the owner's bearer, Assessment last. Each route needs a verified session (not finished onboarding), erases only that owner and is safe to repeat.
 - Career -> Profile: validate the account/session and completed onboarding.
 - Career -> CV: read owner-scoped saved metadata and effective evidence through the CV API; preserve CV identifiers and provenance in its internal projection. Evaluation uses shared canonical identities and complete input revalidation; this Career CV projection remains a compatibility read.

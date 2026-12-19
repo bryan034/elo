@@ -188,6 +188,7 @@ async def delete(cv_id: UUID, mutation: Mutation, request: Request, account=Depe
         result = await run_in_threadpool(service(request).deletion.delete, account['id'], str(cv_id), mutation)
     except OSError:
         raise CvError('Part of elo isn’t responding right now. Try again in a moment.', 503) from None
+    await request.app.state.target_provider.delete_cv_chat(account['authorization'], str(cv_id))
     return {**result, 'selection': selection_view(result['selection'])}
 
 
