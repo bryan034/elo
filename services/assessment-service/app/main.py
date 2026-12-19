@@ -284,7 +284,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None,deci
         compared=compared_inputs(row['result'],snapshot) if row.get('result') else snapshot['inputs']
         view.update(input_hash=input_hash(compared),planning_hash=planning_hash(compared),legacy_input_hash=legacy_input_hash(compared))
         saved=await thread(saved_practice().read,owner)
-        return {**view,'practice_digest':saved['digest'],
+        return {**view,'practice_digest':saved['digest'],'practice_roadmap_version':saved.get('roadmap_version'),
             'skill_levels':skill_levels(snapshot,row['result'] if evaluation['freshness']=='current' else None,saved)}
 
     async def current_view(owner,row,snapshot,blocked_by,unavailable=False):
@@ -593,7 +593,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None,deci
     async def save_practice(body:SkillPracticeInput,account=Depends(authenticated)):
         """Replace the owner's points from completed roadmap tasks. Never routed by the gateway, and never part of the evaluation inputs."""
         saved=body.model_dump(mode='json')
-        return {'digest':await thread(saved_practice().replace,account['id'],saved['expected_digest'],saved['skills'])}
+        return {'digest':await thread(saved_practice().replace,account['id'],saved['expected_digest'],saved['skills'],saved['roadmap_version'])}
 
     async def current_evaluation(account,evaluation_id,evaluation_input_hash):
         """The owner's saved Evaluation when it is the requested one and still current for the live inputs."""

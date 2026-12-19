@@ -2722,6 +2722,17 @@
             ],
             "title": "Practice Digest"
           },
+          "practice_roadmap_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Practice Roadmap Version"
+          },
           "skill_levels": {
             "anyOf": [
               {
@@ -4833,6 +4844,19 @@
               }
             ],
             "title": "Expected Digest"
+          },
+          "roadmap_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roadmap Version"
           },
           "skills": {
             "items": {

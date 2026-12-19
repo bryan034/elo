@@ -267,6 +267,7 @@ class Context(Contract):
     cv_reviewed:bool|None=None
     research_pending:bool|None=None
     practice_digest:str|None=None
+    practice_roadmap_version:int|None=None
     skill_levels:list[SkillLevelView]|None=None
     model_available:bool
 class ProgressTask(Contract):
@@ -390,6 +391,7 @@ class PractisedSkill(Contract):
 class SkillPracticeInput(Contract):
     """The owner's whole set of practised skills. `expected_digest` is the digest of the set it replaces, null for none."""
     expected_digest:str|None=Field(max_length=64)
+    roadmap_version:int|None=Field(default=None,strict=True,ge=0,le=9223372036854775807)
     skills:list[PractisedSkill]=Field(max_length=300)
 
     @model_validator(mode='after')

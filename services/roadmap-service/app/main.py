@@ -119,13 +119,21 @@ def create_app(store=None,upstream=None,model=None,clock=None,notifications=None
         if assessment_before_workspace.get('ready') is not True or assessment_before_workspace.get('availability')=='unavailable' or 'practice_digest' not in assessment_before_workspace:return assessment_before_workspace
         skills=practice_totals(planner_state(row)['active'])
         expected_digest=assessment_before_workspace['practice_digest']
-        if practice_digest(skills)==expected_digest:return assessment_before_workspace
+        version=row['version']
+        projected=assessment_before_workspace.get('practice_roadmap_version')
+        if projected is not None and projected>=version:return assessment_before_workspace
+        unchanged=practice_digest(skills)==expected_digest
+        if unchanged and ('practice_roadmap_version' not in assessment_before_workspace or version==0):return assessment_before_workspace
         try:
-            await app.state.upstream.write('assessment','/internal/v1/assessments/skill-practice',account['token'],{'expected_digest':expected_digest,'skills':skills})
+            latest=await thread(app.state.store.progress,account['id'])
+            if latest['version']!=version:return assessment_before_workspace
+            await app.state.upstream.write('assessment','/internal/v1/assessments/skill-practice',account['token'],
+                                           {'expected_digest':expected_digest,'roadmap_version':version,'skills':skills})
         except Problem as error:
             if error.status in (401,403):raise
             logging.getLogger('uvicorn.error').warning('Could not confirm skill practice update: %s',error.code)
             return assessment_before_workspace
+        if unchanged:return assessment_before_workspace
         refreshed=await context(account,tolerate_unavailable=True,plan=planner_state(row)['active'])
         return assessment_before_workspace if refreshed.get('availability')=='unavailable' else refreshed
 
@@ -135,7 +143,7 @@ def create_app(store=None,upstream=None,model=None,clock=None,notifications=None
         planner=planner_view(row,source,now,access,account,time_zone)
         messages=[{k:v for k,v in message.items() if k not in ('plan_next_week','_exclude_from_model')} for message in row['messages']]
         return {'version':row['version'],'messages':messages,'draft':access.legacy_plan(row.get('draft')),'active':access.legacy_plan(row.get('active')),
-            'assessment':row.get('assessment'),'operation':roadmap_operation_view(row,account),'context':{**{k:v for k,v in source.items() if k not in ('evidence','legacy_assessment_inputs')},'unrated_skills':unrated_skill_count(source)},
+            'assessment':row.get('assessment'),'operation':roadmap_operation_view(row,account),'context':{**{k:v for k,v in source.items() if k not in ('evidence','legacy_assessment_inputs','practice_roadmap_version')},'unrated_skills':unrated_skill_count(source)},
             'stale':bool(row.get('active') and source.get('input_hash') and not assessment_matches(row['active'],source)),
             'tasks':timed_generation_tasks({**row,'planner':planner},free=access.free),
             'retry_request':retry_body(row,'message'),'planner':planner}
