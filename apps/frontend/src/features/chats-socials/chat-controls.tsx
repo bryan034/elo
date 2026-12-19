@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { errorText } from '@/lib/errors';
 import type { ChatStatus } from '@/lib/api/socials';
 import { useSwipeClose } from '@/components/ui/use-swipe-close';
@@ -41,13 +41,18 @@ export function useChatCommand<T extends object, R>(submit: (body: T & { mutatio
   }
  }
 
- return { busy, error, run };
+ function reset() {
+  attempt.current = null;
+  setError('');
+ }
+
+ return { busy, error, run, reset };
 }
 
 export function ChatDialog({ title, children, close, busy, centered = false }: { title: string; children: ReactNode; close: () => void; busy: boolean; centered?: boolean }) {
  const dialog = useRef<HTMLDialogElement>(null);
  useSwipeClose(dialog, busy ? undefined : close);
- useEffect(() => {
+ useLayoutEffect(() => {
   const node = dialog.current;
   node?.showModal();
   return () => { node?.close(); };

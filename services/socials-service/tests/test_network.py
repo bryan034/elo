@@ -144,6 +144,33 @@ def test_requests_are_private_retryable_and_only_assigned_host_can_decide(stack)
     assert workspace(client)['connections'] == []
 
 
+def test_pending_introduction_and_free_host_reply_remain_available_during_a_pause(stack):
+    client, _, _, _ = stack
+    expert(client)
+    pending = ok(call(client, 'POST', CONNECT, body=change()))
+    assert ok(call(client, 'GET', '/conversations')) == []
+    path = f"/conversations/{pending['id']}/messages"
+    message = {'mutation_id': key(), 'expected_version': pending['version'], 'text': 'Can we discuss SQL?'}
+    sent = ok(call(client, 'POST', path, body=message))
+    assert ok(call(client, 'POST', path, body=message)) == sent
+    duplicate = call(client, 'POST', path, body={**message, 'mutation_id': key()})
+    assert (duplicate.status_code, duplicate.json()['code']) == (409, 'connection_pending')
+    outgoing, = ok(call(client, 'GET', '/conversations'))
+    assert outgoing['id'] == pending['id'] and outgoing['latest'] == sent
+    assert not outgoing['as_expert']
+
+    ok(call(client, 'PUT', '/expert/availability', EXPERT, {
+        'expected_version': 0, 'mutation_id': key(), 'accepting': False, 'weekly': None,
+    }))
+    assert workspace(client, OTHER)['experts'] == []
+    assert workspace(client)['experts'][0]['accepting'] is False
+    assert call(client, 'POST', CONNECT, OTHER, change()).json()['code'] == 'requests_paused'
+    connection = ok(call(client, 'POST', f"/connections/{pending['id']}/decision", EXPERT, decision(pending)))
+    reply = {'mutation_id': key(), 'expected_version': connection['version'], 'text': 'Yes, what would you like to know?'}
+    ok(call(client, 'POST', path, EXPERT, reply))
+    assert [row['text'] for row in ok(call(client, 'GET', path))['messages']] == [message['text'], reply['text']]
+
+
 def test_withdraw_and_decide_are_atomic_and_late_accept_cannot_reopen_a_request(stack):
     client, _, _, _ = stack
     expert(client)

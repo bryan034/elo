@@ -6,15 +6,16 @@ import { ProfilePhoto } from '@/features/chats-socials/profile-photo';
 import { AccountAvatar, rememberAccountPhoto, useAccountPhoto } from '@/features/profile/account-photo';
 import { useProfile } from '@/features/profile/profile-provider';
 import { requestPasswordCode, resetPassword, signedInSessions, signOutOtherSessions, signOutSession, type SignedInSession } from '@/lib/api/account';
-import { changeDisplayName } from '@/lib/api/profile';
+import { useDisplayName } from '@/features/profile/use-display-name';
 import { loadMemberProfile, saveMemberProfile, SocialsError } from '@/lib/api/socials';
 import { errorText } from '@/lib/errors';
 
 function PhotoAndName() {
- const { account, token, refreshSession } = useProfile();
+ const { account, token } = useProfile();
+ const identity = useDisplayName();
  const photo = useAccountPhoto(token);
  const [choosing, setChoosing] = useState(false);
- const [name, setName] = useState<string | null>(null);
+ const [editingName, setEditingName] = useState(false);
  const [busy, setBusy] = useState(false);
  const [error, setError] = useState('');
  const [notice, setNotice] = useState('');
@@ -24,7 +25,12 @@ function PhotoAndName() {
   setBusy(true); setError(''); setNotice('');
   try {
    const profile = await loadMemberProfile(owner);
-   const saved = await saveMemberProfile(owner, { ...profile, photo: next }, profile.discoverable);
+   if (profile.photo !== photo && profile.photo !== next) {
+    rememberAccountPhoto(owner, profile.photo);
+    setError('Check the latest saved photo before trying again.');
+    return;
+   }
+   const saved = profile.photo === next ? profile : await saveMemberProfile(owner, { ...profile, photo: next }, profile.discoverable);
    rememberAccountPhoto(owner, saved.photo);
    setChoosing(false);
    setNotice(next ? 'Photo updated.' : 'Photo removed.');
@@ -34,15 +40,22 @@ function PhotoAndName() {
  }
  async function saveName(event: FormEvent) {
   event.preventDefault();
-  const next = (name ?? '').trim();
-  if (!next) { setError('Enter a display name.'); return; }
+  if (!identity.name.trim()) { setError('Enter a display name.'); return; }
   setBusy(true); setError(''); setNotice('');
-  try { await changeDisplayName(owner, next); await refreshSession(); setName(null); setNotice('Name updated.'); }
+  try {
+   const updated = await identity.save();
+   if (updated) rememberAccountPhoto(owner, updated.photo);
+   setEditingName(false);
+   setNotice('Name updated.');
+  }
   catch (cause) { setError(errorText(cause, 'Your name could not be saved. Try again.')); }
   finally { setBusy(false); }
  }
  return <section className="card settings-card" aria-labelledby="account-identity-title">
-  <div className="settings-card-copy"><h2 id="account-identity-title">Photo and name</h2><p>Shown in your sidebar, on your profile and to members you connect with on Network.</p></div>
+  <div className="settings-card-copy"><h2 id="account-identity-title">Photo and name</h2>
+   <p>Photo changes here save immediately. Your photo appears on your expert listing only when Network discovery is on.</p>
+   <p>Your display name updates your account and Network profile. Your reviewed expert listing keeps its own name.</p>
+  </div>
   <div className="settings-identity">
    <AccountAvatar name={account.name} photo={photo} className="avatar settings-identity-avatar"/>
    <div className="settings-identity-copy"><strong>{account.name}</strong>{account.email && <span>{account.email}</span>}</div>
@@ -51,14 +64,14 @@ function PhotoAndName() {
     {photo && <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void savePhoto(null)}>Remove photo</button>}
    </div>}
   </div>
-  {choosing && <ProfilePhoto change={next => void savePhoto(next)} cancel={() => setChoosing(false)}/>}
-  {name === null
-   ? <button type="button" className="text-link settings-text-action" onClick={() => { setName(account.name); setNotice(''); }}>Change display name</button>
+  {choosing && <fieldset className="socials-form" disabled={busy}><ProfilePhoto change={next => void savePhoto(next)} cancel={() => setChoosing(false)}/></fieldset>}
+  {!editingName
+   ? <button type="button" className="text-link settings-text-action" disabled={busy} onClick={() => { setEditingName(true); setNotice(''); }}>Change display name</button>
    : <form className="settings-form settings-name-form" onSubmit={saveName}>
-    <label>Display name<input value={name} maxLength={80} autoComplete="name" onChange={event => setName(event.target.value)} disabled={busy} required/></label>
+    <label>Display name<input value={identity.name} maxLength={80} autoComplete="name" onChange={event => identity.setName(event.target.value)} disabled={busy || !!identity.pending} required/></label>
     <div className="settings-form-actions">
-     <button type="button" className="btn ghost sm" onClick={() => setName(null)} disabled={busy}>Cancel</button>
-     <button type="submit" className="btn pri sm" disabled={busy}>{busy ? 'Saving…' : 'Save name'}</button>
+     <button type="button" className="btn ghost sm" onClick={() => { identity.setName(null); setEditingName(false); }} disabled={busy || !!identity.pending}>Cancel</button>
+     <button type="submit" className="btn pri sm" disabled={busy || !identity.dirty}>{busy ? 'Saving…' : identity.pending ? 'Retry' : 'Save name'}</button>
     </div>
    </form>}
   {notice && <p role="status" className="small">{notice}</p>}
@@ -156,8 +169,9 @@ function Devices() {
 }
 
 export function AccountSettings() {
+ const { account, token } = useProfile();
  return <>
-  <PhotoAndName/>
+  <PhotoAndName key={`${account?.id}:${token}`}/>
   <Password/>
   <Devices/>
   <DeleteAccount/>

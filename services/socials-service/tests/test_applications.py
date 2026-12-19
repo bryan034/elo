@@ -157,6 +157,8 @@ def test_locked_applicant_verified_submission_and_public_listing(pilot):
     assert_private(result)
     assert result['recommendation'] is None
     listing, = result['experts']
+    assert listing['linkedin_url'] == review['details']['linkedin_url']
+    assert ok(call(client, 'GET', '/expert/listing'))['expert'] == listing
     assert (listing['id'], listing['verified'], listing['years_experience'], listing['open_slots']) == (
         approved['expert_id'], True, 4, 0)
     assert listing['skills'] == [{'id': 'language.sql', 'name': 'SQL'}, {'id': 'tool.power_bi', 'name': 'Power BI'},
@@ -437,6 +439,7 @@ def test_curated_assignments_take_precedence_even_when_inactive(pilot):
     client, _, database, _ = pilot
     legacy = expert(client, account_id=OWNER)
     assert (legacy['verified'], legacy['skills'], legacy['years_experience']) == (False, [], None)
+    assert workspace(client, OTHER)['experts'][0]['verified'] is False
     assert ok(call(client, 'GET', APPLY + '/status')) == {'status': 'listed'}
     for status in ('listed', 'inactive'):
         assert workspace(client)['expert_application_status'] == status

@@ -100,9 +100,9 @@ and responsive layouts. Sample users and activity are not live application data:
 the integrated screens use empty states until the relevant service is implemented.
 Profile and planning-preference controls are connected to the Profile service;
 the Roadmap screen shows their saved summary. Saved CV upload, review and clarification
-are available. Bookings, networking, event/task mutations and roadmap generation
-remain unavailable. Roadmap/expert
-filters and week/month calendar toggles change presentation only.
+are available. The [Network pilot](../../services/socials-service/SPEC.md) supports
+member profiles, expert listings, connections, messages and coffee chat requests.
+Only accepted chats appear on the Roadmap agenda.
 
 See the [Profile service README](../../services/profile-service/README.md) for
 available endpoints and service rules. Endpoint lists are maintained there rather

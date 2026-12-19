@@ -17,7 +17,7 @@ import { Messages } from './messages';
 import { useConversations } from './use-messages';
 import { ExpertListing } from './expert-listing';
 import { ExpertReviews } from './expert-reviews';
-import { ApplyLink } from './expert-entry';
+import { ApplyLink, hasExpertListing } from './expert-entry';
 import { NetworkContext, networkPath, useNetwork, type NetworkTab } from './network-context';
 import { Contacts, ExpertRow, MemberRequests, ProfileDialog } from './network-people';
 import { NetworkUpgrade } from './network-upgrade';
@@ -62,7 +62,7 @@ function CoffeeChats({ report }: { report: (booking: ChatBooking) => void }) {
  const { token, data, refresh } = useNetwork();
  const router = useRouter();
  const params = useSearchParams();
- const available = data.experts.filter(item => item.open_slots);
+ const available = data.experts.filter(item => item.accepting && item.open_slots);
  const now = Date.now();
  const groups: Record<ChatView, ChatBooking[]> = { Upcoming: [], Pending: [], Past: [] };
  const byTime = [...data.bookings].sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
@@ -116,22 +116,25 @@ function tabs(data: SocialsWorkspace, unread: number) {
  return items;
 }
 
-function Network({ token, premium, data, refresh }: { token: string; premium: boolean; data: SocialsWorkspace; refresh: () => void }) {
+type BookingSheet = { expert: Expert; hidden: boolean };
+
+function Network({ token, premium, data, refresh, booking, book, notice, setNotice }: {
+ token: string; premium: boolean; data: SocialsWorkspace; refresh: () => void;
+ booking: BookingSheet | null; book: (expert: Expert) => void; notice: string; setNotice: (message: string) => void;
+}) {
  const params = useSearchParams();
  const router = useRouter();
  const nav = useRef<HTMLElement>(null);
- const [booking, setBooking] = useState<Expert | null>(null);
  const [report, setReport] = useState<ChatBooking | null>(null);
- const [notice, setNotice] = useState('');
  const conversations = useConversations(data.access === 'enabled' || data.expert_inbox || data.incoming.length ? token : undefined, params.get('tab') === 'messages');
  const threads = conversations.state.status === 'ready' ? conversations.state.data : [];
  const unread = threads.filter(item => item.unread).length;
- const introductions = new Set(threads.filter(item => item.as_expert && item.status === 'pending').map(item => item.id));
  const items = tabs(data, unread);
  const initial = data.access === 'locked' && data.expert_inbox ? 'expert' : 'discover';
  const requested = params.get('tab') ?? initial;
  const tab = items.find(item => item.id === requested)?.id ?? 'discover';
- const selected = data.experts.find(item => item.id === params.get('expert'));
+ const selectedId = params.get('expert');
+ const selected = data.access === 'enabled' ? data.experts.find(item => item.id === selectedId) : undefined;
  const close = () => {
   const next = new URLSearchParams(params);
   next.delete('expert');
@@ -150,11 +153,11 @@ function Network({ token, premium, data, refresh }: { token: string; premium: bo
   return () => window.removeEventListener('focus', refresh);
  }, [refresh]);
 
- return <NetworkContext value={{ token, tab, data, refresh, introductions, refreshInbox: conversations.retry, book: setBooking }}>
+ return <NetworkContext value={{ token, tab, data, refresh, conversations: conversations.state.status === 'ready' ? threads : undefined, refreshInbox: conversations.retry, book }}>
   <header className="socials-header network-header">
    <h1>Network</h1>
    {data.access === 'enabled' && <ApplyLink status={data.expert_application_status}/>}
-   {data.expert_application_status === 'approved' && <span className="member-expert">✦ Expert</span>}
+   {hasExpertListing(data.expert_application_status) && <span className="member-expert">✦ Expert</span>}
    <MyProfile/>
   </header>
   {items.length > 1 && <nav ref={nav} className="network-nav" aria-label="Networking">
@@ -167,6 +170,9 @@ function Network({ token, premium, data, refresh }: { token: string; premium: bo
   </nav>}
   <div className="network-stack">
    {notice && <p className="socials-notice" role="status">{notice}</p>}
+   {booking?.hidden && data.access === 'enabled' && <div className="socials-notice" role="status">
+    Your last request could not be confirmed. <button type="button" className="btn ghost sm" onClick={() => book(booking.expert)}>Check request with {booking.expert.name}</button>
+   </div>}
    {tab === 'discover' && (data.access === 'locked' ? <NetworkUpgrade status={data.expert_application_status} paused={premium}/> : <Discover/>)}
    {(tab === 'connections' || tab === 'saved') && <Contacts saved={tab === 'saved'}/>}
    {tab === 'messages' && <Messages inbox={conversations}/>}
@@ -174,23 +180,32 @@ function Network({ token, premium, data, refresh }: { token: string; premium: bo
    {tab === 'expert' && <ExpertInbox report={setReport}/>}
    {tab === 'review' && data.operator && <ExpertReviews/>}
   </div>
-  {selected && !booking && <ProfileDialog expert={selected} close={close}/>}
-  {booking && data.access === 'enabled' && <ChatRequest expert={booking} token={token} onClose={() => setBooking(null)} onSaved={chat => {
-   setBooking(null);
-   setNotice(chat.status === 'requested' ? 'Request sent. You’ll see the expert’s decision in Coffee chats.' : chatStatus[chat.status]);
-   router.push(coffeePath(chatView(chat, Date.now())));
-   refresh();
-  }}/>}
+  {selectedId && (!booking || booking.hidden) && <ProfileDialog expert={selected} close={close}/>}
   {report && <ReportChat booking={report} token={token} close={() => setReport(null)} saved={() => { setReport(null); setNotice('Report sent.'); }}/>}
  </NetworkContext>;
 }
 
 function SocialsPage({ token, premium }: { token: string; premium: boolean }) {
  const { state, retry } = useSection(loadSocials, token);
+ const router = useRouter();
+ const [booking, setBooking] = useState<BookingSheet | null>(null);
+ const [notice, setNotice] = useState('');
+ const book = (expert: Expert) => setBooking(current => ({ expert: current?.expert ?? expert, hidden: false }));
+ const data = state.status === 'ready' ? state.data : undefined;
+ const current = data?.experts.find(item => item.id === booking?.expert.id);
  return <div className="page on socials-page">
   {state.status === 'loading' && <PageSkeleton label="Loading network"/>}
   {state.status === 'error' && <div className="card socials-panel"><p role="alert">{state.message}</p><button type="button" className="btn ghost sm" onClick={retry}>Try again</button></div>}
-  {state.status === 'ready' && <Network token={token} premium={premium} data={state.data} refresh={retry}/>}
+  {data && <Network token={token} premium={premium} data={data} refresh={retry}
+   booking={booking} book={book} notice={notice} setNotice={setNotice}/>}
+  {booking && <ChatRequest expert={booking.expert} token={token} hidden={booking.hidden || data?.access !== 'enabled'}
+   unavailable={data && (!current ? 'missing' : !current.accepting ? 'paused' : undefined)}
+   onClose={unconfirmed => setBooking(unconfirmed ? { ...booking, hidden: true } : null)} refresh={retry} onSaved={chat => {
+    setBooking(null);
+    setNotice(chat.status === 'requested' ? 'Request sent. You’ll see the expert’s decision in Coffee chats.' : chatStatus[chat.status]);
+    router.push(coffeePath(chatView(chat, Date.now())));
+    retry();
+   }}/>}
  </div>;
 }
 

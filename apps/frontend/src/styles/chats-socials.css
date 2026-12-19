@@ -40,10 +40,6 @@
 .socials-cup svg { width: 28px; height: 28px; }
 .socials-panel { display: grid; gap: 10px; padding: 16px; overflow-wrap: anywhere; }
 .socials-availability { font-size: 13px; color: var(--forest); }
-.socials-times { position: relative; display: inline-block; }
-.socials-times > span { cursor: default; }
-.socials-times-popup { position: absolute; z-index: 20; top: 100%; left: 0; margin-top: 6px; min-width: 200px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--white); color: var(--ink); box-shadow: 0 8px 24px rgba(0,0,0,.12); font-size: 13px; }
-.socials-times-popup ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
 .socials-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .socials-notice { background: var(--mint-mist); border-radius: 10px; padding: 12px 16px; }
 .socials-error { color: var(--build-ink); overflow-wrap: anywhere; }
@@ -146,7 +142,7 @@
 .socials-options input, .socials-check input { width: 16px; height: 16px; flex: none; }
 .socials-options label:has(:checked) { background: var(--mint-mist); border-color: var(--mint-line); }
 .socials-options label:has(:disabled) { color: var(--slate); }
-.socials-check { display: flex; align-items: center; gap: 8px; }
+.socials-check { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .socials-agenda { margin-top: 24px; }
 .socials-agenda ul { display: grid; gap: 8px; list-style: none; padding: 0; margin-top: 10px; }
 .socials-agenda a { justify-self: start; text-decoration: underline; }
