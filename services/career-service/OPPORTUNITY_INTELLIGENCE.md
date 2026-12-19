@@ -1,9 +1,10 @@
 # Opportunity Intelligence
 
 Career researches a saved goal in five categories: interviews, internship experience, career
-progression, conversion outcomes, and company and team culture. One research run makes exactly one
-model request. That request searches the web once, reads each page once, answers every requested
-field and rates the goal's skills. CV upload and personal gap analysis are outside this feature.
+progression, conversion outcomes, and company and team culture. A full run makes up to five model
+requests. Refreshing a single category makes at most one, even on a cache miss. The other categories
+keep their results from the same target when available, or stay incomplete until requested.
+CV upload and personal gap analysis are outside this feature.
 
 ## One run
 
