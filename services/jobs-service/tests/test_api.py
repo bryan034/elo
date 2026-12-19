@@ -142,3 +142,15 @@ def test_a_pasted_link_is_saved_cleaned_and_tracked_like_any_other_job(client):
 def test_unsafe_links_are_refused(client, url):
     assert client.post('/api/v1/jobs/applications/link', json={**LINK, 'url': url}, headers=OWNER).status_code == 422
     assert client.get('/api/v1/jobs/applications', headers=OWNER).json()['items'] == []
+
+
+def test_detail_edits_preserve_status_history(client):
+    saved = client.post('/api/v1/jobs/applications', json={'posting_id': first_posting(client)['id']}, headers=OWNER).json()
+    path = '/api/v1/jobs/applications/' + saved['id']
+    for version, status in enumerate(('saved', 'applied', 'applied'), start=1):
+        result = client.patch(path, json={'expected_version': version, 'status': status,
+                                         'notes': f'Note {version}'}, headers=OWNER)
+        assert result.status_code == 200
+        item = result.json()
+        assert item['notes'] == f'Note {version}' and item['version'] == version + 1
+        assert [entry['status'] for entry in item['history']] == (['saved'] if version == 1 else ['saved', 'applied'])
