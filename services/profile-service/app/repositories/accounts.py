@@ -13,6 +13,7 @@ from app.core.mail import normalize_email
 from app.core.passwords import PASSWORD_RULES, hasher, meets_password_rules, password_matches
 from app.core.devices import device_label
 from app.core.security import digest, keyed, now
+from app.repositories.account_deletion import AccountDeletionRepository
 from app.repositories.billing import PremiumInviteRepository, WeekTokenRepository
 from app.repositories.expert_email import ExpertEmailRepository
 from app.repositories.verification import VerificationRepository
@@ -37,6 +38,7 @@ class AccountRepository:
         self.accounts.create_index('owner', unique=True, partialFilterExpression={'owner': {'$type': 'string'}})
         self.sessions.create_index('expires_at', expireAfterSeconds=0)
         self.flows.create_index('expires_at', expireAfterSeconds=0)
+        AccountDeletionRepository(database).recover()
 
     def local_accounts(self):
         return list(self.accounts.find({'provider': 'local_test', 'email': {'$type': 'string'}},
@@ -328,7 +330,7 @@ class AccountRepository:
         if (not session or (settings and session.get('auth_mode') != settings.mode)
             or not self.flows.find_one({'_id': session['flow'], 'active_session': session['_id'], 'status': 'completed'})):
             raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
-        account = self.accounts.find_one({'id': session['account_id'], 'email_verified': True})
+        account = self.accounts.find_one({'id': session['account_id'], 'email_verified': True, 'deletion': {'$exists': False}})
         if not account:
             raise HTTPException(401, 'Verify your email and sign in again.')
         if settings and account['provider'] == 'linkedin' and not settings.linkedin:

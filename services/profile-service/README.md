@@ -56,10 +56,17 @@ See the [billing lifecycle](SPECIFICATION.md#premium-subscriptions).
 | `POST /api/v1/profile/account-feedback` | Attach optional feedback to a deleted account, once, with the token from deletion (valid 24 hours). No session. |
 
 Deletion signs out other sessions, deletes the Stripe customer, asks each data-owning
-service to erase the owner, then erases Profile last. A failure returns 503 and keeps
-the account so the request can be repeated; a subscription that cannot be cancelled
-blocks deletion. The `deletion_feedback` collection keeps the old account ID, account
-age in days, Premium status and any feedback.
+service to erase the owner, then erases Profile last. A subscription that cannot
+be cancelled blocks deletion. A peer failure returns 503 and leaves the owner
+session usable for a retry. After all peers confirm erasure, a durable marker on
+the account disables normal access. Profile removes its other records before
+removing the account. Startup and a repeated DELETE with the original bearer
+can both finish interrupted local cleanup, even after session removal.
+
+The `deletion_feedback` collection keeps the old account ID, account age in
+days, Premium status and any feedback. Separate digests let the same DELETE
+retrieve the receipt until feedback is submitted or 24 hours have elapsed.
+The bearer and feedback token are never stored in plaintext.
 
 ## Manual capabilities — C07
 
