@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from pymongo import MongoClient
 from app.main import create_app
 from app.ai.errors import AIError
-from app.repositories.goals import now
+from app.repositories.goals import GoalError,now
 from app.schemas.analysis import Generation,ResearchSource
 from app.schemas.jd import JDExtraction,JDReply
 from app.schemas.research import SourcedTopics
@@ -107,14 +107,68 @@ def test_account_plan_allows_a_first_goal_and_replay(flow,request):
         assert replacement.status_code==202,replacement.text
         operation=BASE+'/operations/'+replacement.json()['operation_id']
         for _ in range(100):
-            result=client.get(operation,headers=headers()).json()
+            response=client.get(operation,headers=headers())
+            assert response.status_code==200,response.text
+            result=response.json()
             if result['status']=='succeeded':break
             time.sleep(.02)
+        else:
+            pytest.fail('Goal replacement did not complete')
         replaced=result['result']['current']['goal']
         assert replaced['_id']==first_id and replaced['target_revision']==2 and replaced['changes'][-1]['source']=='jd'
         return
     assert replacement.status_code==429 and replacement.json()['code']=='career_monthly_allowance'
     assert client.get(BASE,headers=headers()).json()['current']['goal']['_id']==first_id
+
+
+def test_workspace_read_during_goal_replacement_preserves_session_and_replay(flow,monkeypatch):
+    client,db,ai,_=flow
+    first=ingest(flow).json()
+    store=client.app.state.workspace_store
+    reads=[]
+    def read_after_save(owner):
+        reads.append(store.row(owner)['version'])
+    monkeypatch.setattr(store.goals,'after_save',read_after_save)
+    key=str(uuid4())
+    text='Second job: SQL is required.'
+    response=ingest(flow,text,key)
+    assert response.status_code==202,response.text
+    saved=response.json()
+    assert reads==[first['current']['selection_version']]
+    assert saved['session_id']!=first['session_id']
+    assert saved['current']['goal']['target_revision']==2
+    replay=ingest(flow,text,key)
+    assert replay.status_code==202,replay.text
+    assert replay.json()['session_id']==saved['session_id']
+    assert len([call for call in ai.calls if call.stage=='jd_extraction'])==2
+    state=db.career_state.find_one({'_id':OWNER})
+    assert 'incoming' not in state
+    assert [item['key'] for item in state['workspace_inputs']].count(key)==1
+
+
+@pytest.mark.parametrize('release',[False,True])
+def test_workspace_read_repairs_revision_after_input_lease_ends(flow,release):
+    client,db,_,_=flow
+    ingest(flow)
+    first=wait(flow)
+    store=client.app.state.workspace_store
+    key=str(uuid4())
+    assert store.claim_input(OWNER,key,'digest','premium')
+    db.career_goals.update_one({'_id':ObjectId(first['current']['goal']['_id'])},{'$inc':{'version':1}})
+    assert store.row(OWNER)['workspace']['revision']==first['revision']
+    with pytest.raises(GoalError) as stale:
+        store.check(OWNER,first['session_id'],first['revision'])
+    assert stale.value.status==409
+    for path in (BASE,BASE+'/progress'):
+        assert client.get(path,headers=headers()).status_code==409
+    if release:
+        store.release_input(OWNER,key)
+    else:
+        db.career_state.update_one({'_id':OWNER},{'$set':{'incoming.until':now()-timedelta(seconds=1)}})
+    repaired=store.row(OWNER)
+    assert repaired['workspace']['revision']==first['revision']+1
+    assert repaired['version']==first['current']['selection_version']+1
+    assert client.get(BASE,headers=headers()).status_code==200
 
 
 @pytest.mark.parametrize('path,kwargs',[

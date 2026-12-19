@@ -33,10 +33,19 @@ class WorkspaceStore:
             if workspace.get('phase')!='ready' or not stored or not same_target(load_goal(stored),workspace.get('revision',0)):
                 changes.update({'workspace.run_id':str(ObjectId()),'workspace.research_id':None,
                     'workspace.phase':'research_pending','workspace.error':None,'workspace.error_code':None,'workspace.retry_after':None,'workspace.limit_scope':None,'workspace.provider':None})
-            if self.rows.update_one({'_id':owner,'version':row['version'],'goal_id':goal['_id'],'workspace.revision':workspace.get('revision',0)},
+            repair={'_id':owner,'version':row['version'],'goal_id':goal['_id'],'workspace.revision':workspace.get('revision',0),
+                '$or':[{'incoming.until':{'$exists':False}},{'incoming.until':{'$lte':now()}}]}
+            if self.rows.update_one(repair,
                 {'$set':changes,'$inc':{'version':1},'$unset':{'workspace.edit_draft':'','workspace.worker_until':''}}).matched_count:inputs_changed()
             row=self.rows.find_one({'_id':owner}) or {}
         return row
+
+    def current_for_workspace(self,owner,workspace):
+        current=self.goals.current(owner)
+        goal=current['goal']
+        if goal and workspace.get('review_id')==goal.id and workspace['revision']!=goal.version:
+            raise GoalError(UPDATED_ELSEWHERE)
+        return current
 
     def ensure(self,owner):
         upsert=lambda:self.rows.update_one({'_id':owner},{'$setOnInsert':{'version':0,'goal_id':None,'receipts':[]}},upsert=True)
@@ -120,6 +129,8 @@ class WorkspaceStore:
         row=self.row(owner);workspace=row.get('workspace',{})
         if workspace.get('session_id')!=session:raise GoalError(NEWER_CONVERSATION)
         if review_version and workspace.get('revision')!=review_version:raise GoalError(UPDATED_ELSEWHERE)
+        if row.get('incoming') and workspace.get('review_id'):
+            self.current_for_workspace(owner,workspace)
         return row
 
     def phase(self,owner,session,expected_run,phase,**changes):
