@@ -203,11 +203,15 @@ class JobsStore:
         return self._application_view(row, {})
 
     def update_application(self, owner, identifier, expected_version, status, now, metadata=None):
+        criteria = {'_id': identifier, 'user_id': owner, 'version': expected_version}
+        current = self.applications.find_one(criteria, {'status': 1})
+        if not current:
+            self._raise_missing_or_changed(owner, identifier)
+        update = {'$set': {'status': status, 'updated_at': now, **(metadata or {})}, '$inc': {'version': 1}}
+        if current['status'] != status:
+            update['$push'] = {'history': {'$each': [{'status': status, 'at': now}], '$slice': -MAX_HISTORY}}
         row = self.applications.find_one_and_update(
-            {'_id': identifier, 'user_id': owner, 'version': expected_version},
-            {'$set': {'status': status, 'updated_at': now, **(metadata or {})}, '$inc': {'version': 1},
-             '$push': {'history': {'$each': [{'status': status, 'at': now}], '$slice': -MAX_HISTORY}}},
-            return_document=ReturnDocument.AFTER)
+            {**criteria, 'status': current['status']}, update, return_document=ReturnDocument.AFTER)
         if row:
             posting = None if self.live else self.postings.find_one({'_id': row['posting_id']}, {'status': 1})
             return self._application_view(row, {row['posting_id']: posting['status']} if posting else {})
