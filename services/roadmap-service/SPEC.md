@@ -109,8 +109,10 @@ routes are retired. Existing accepted plans and month blocks remain readable.
 
 The Generate endpoint requires a current Evaluation before it queues work. It returns HTTP
 409 with `assessment_required` if the Evaluation is missing or outdated, or
-`evaluation_running` while an Evaluation runs. The worker checks the Evaluation again before
-using it. The worker posts the Evaluation's ID and input hash to Assessment's
+`evaluation_running` while an Evaluation runs, including a refresh of a current result.
+Unresolved goal changes require a new Evaluation. The worker checks the Evaluation before
+using it and verifies that the same Evaluation is still current before publishing.
+The worker posts the Evaluation's ID and input hash to Assessment's
 `/internal/v1/assessments/roadmap` and polls every two seconds until it finishes.
 If Assessment fails, generation returns its error code. The outline model receives the
 closing plans. When validation rejects a draft, the model gets one repair attempt with the
