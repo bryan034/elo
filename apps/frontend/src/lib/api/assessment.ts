@@ -70,11 +70,12 @@ type ChatSkill = { name: string; canonical_skill_id: string | null };
 export type ReevaluatedSkillGroup = { version: number; level_before: number | null; level_after: number | null; required_score: number | null; sub_skills: ReevaluatedSkill['skill'][] };
 export const reevaluateSkillGroup = (token: string, body: ChatSkill & { sub_skills: ChatSkill[] }, signal?: AbortSignal) =>
  assessmentApi<ReevaluatedSkillGroup>('/skills/reevaluate-group', token, body, signal);
-export type SkillChatEntry = { role: 'person' | 'elo'; text: string; evidence: string | null; level: { before: number | null; after: number | null } | null; created_at: string };
+export type EvidenceTarget = { name: string; mutation_id: string; confirmed: boolean };
+export type SkillChatEntry = { evidence_targets?: EvidenceTarget[]; role: 'person' | 'elo'; text: string; evidence: string | null; level: { before: number | null; after: number | null } | null; created_at: string };
 export const skillChatHistory = (token: string, skill: ChatSkill, signal?: AbortSignal) =>
  assessmentApi<{ turns: SkillChatEntry[] }>(`/skills/chat?${new URLSearchParams(skill.canonical_skill_id ? { name: skill.name, canonical_skill_id: skill.canonical_skill_id } : { name: skill.name })}`, token, undefined, signal);
-export type SkillChatReply = { reply: string; evidence: string | null };
-export const skillChat = (token: string, body: ChatSkill & { message: string }, signal?: AbortSignal) =>
+export type SkillChatReply = { evidence_targets?: EvidenceTarget[]; reply: string; evidence: string | null };
+export const skillChat = (token: string, body: ChatSkill & { message: string; target_names?: string[] }, signal?: AbortSignal) =>
  assessmentApi<SkillChatReply>('/skills/chat', token, body, signal);
 export const ratingKey = (skill: { canonicalId?: string | null; name: string }) => skill.canonicalId || skill.name.trim().toLowerCase();
 

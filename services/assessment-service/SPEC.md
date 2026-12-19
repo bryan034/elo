@@ -194,9 +194,7 @@ was never judged, such as a goal skill with no evidence), its sources without re
 marked `cited` when the judgement relied on them, and the goal requirements the
 judgement links to (by name when there is no judgement). It explains the level against
 the understanding scale and never sets a score. `evidence` is a faithful first-person
-restatement of new experience or a concept the person explained, or null. Saved turns that offered
-evidence or recorded a level check are spelled out to the model, so it does not offer to
-save the same evidence twice. The route never changes the evaluation. The client saves
+restatement of new experience or a concept the person explained, or null. The optional target_names list identifies up to 12 skills. Each suggestion retains one mutation ID per target in evidence_targets. The chat checks the owner's current Profile declarations and contributions before describing a target as confirmed. On reload, the person can resume unfinished targets without resubmitting the chat. The route never changes the evaluation. The client saves
 `evidence` as a declaration and calls `POST /skills/reevaluate`.
 Generating a reply needs a configured model (`503 model_unavailable`) and a
 finished evaluation (`409 evaluation_required`).

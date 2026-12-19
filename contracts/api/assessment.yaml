@@ -3315,6 +3315,33 @@
         ],
         "title": "EvaluationStatus"
       },
+      "EvidenceTarget": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "mutation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Mutation Id"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "title": "Confirmed",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "mutation_id"
+        ],
+        "title": "EvidenceTarget"
+      },
       "ExpectationExample": {
         "properties": {
           "name": {
@@ -4451,6 +4478,13 @@
               }
             ]
           },
+          "evidence_targets": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceTarget"
+            },
+            "type": "array",
+            "title": "Evidence Targets"
+          },
           "created_at": {
             "type": "string",
             "title": "Created At"
@@ -4510,6 +4544,16 @@
             "maxLength": 2000,
             "minLength": 1,
             "title": "Message"
+          },
+          "target_names": {
+            "items": {
+              "type": "string",
+              "maxLength": 120,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Target Names"
           }
         },
         "additionalProperties": false,
@@ -4523,6 +4567,13 @@
       },
       "SkillChatReply": {
         "properties": {
+          "evidence_targets": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceTarget"
+            },
+            "type": "array",
+            "title": "Evidence Targets"
+          },
           "reply": {
             "type": "string",
             "title": "Reply"

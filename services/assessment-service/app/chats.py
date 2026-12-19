@@ -21,12 +21,32 @@ def _level(value):
     return 'not rated' if value is None else f'{value:g}'
 
 
+def confirmed_turns(turns, declarations):
+    saved = set()
+    for item in declarations:
+        name = item['name'].strip().casefold()
+        for entry in [item, *(item.get('contributions') or [])]:
+            saved.add((name, entry.get('description')))
+    result = []
+    for turn in turns:
+        targets = [{**target, 'confirmed': (target['name'].strip().casefold(), turn['evidence']) in saved}
+                   for target in turn.get('evidence_targets', [])]
+        result.append({**turn, 'evidence_targets': targets})
+    return result
+
+
 def model_conversation(turns, message):
-    """The newest saved turns plus the person's new message, with saved evidence and level checks spelled out."""
+    """The newest saved turns plus the person's new message, with proposed evidence distinguished from confirmed Profile entries."""
     def spoken(turn):
         text = turn['text']
         if turn.get('evidence'):
-            text += "\nSaved to the person's Skills Profile: " + turn['evidence']
+            targets = turn.get('evidence_targets', [])
+            confirmed = [target['name'] for target in targets if target['confirmed']]
+            text = 'Proposed evidence: ' + turn['evidence']
+            if confirmed:
+                text += '\nConfirmed in Skills Profile for: ' + ', '.join(confirmed)
+            if not targets or len(confirmed) < len(targets):
+                text += '\nProfile save unconfirmed for any remaining targets.'
         if turn.get('level'):
             text = ('Pip re-judged this skill with what the person said: level '
                     f"{_level(turn['level']['before'])} -> {_level(turn['level']['after'])}. {text}")
