@@ -65,7 +65,7 @@ def week_allowance(account, state, now, config=None):
     following = f'{year + number // 12}-{number % 12 + 1:02d}'
     needs_token = False
     if outline and state.get('active') and not state.get('week_candidate'):
-        chain = windows(state, config or saved_config(state), now, premium=False)
+        chain = planning_windows(state, config or saved_config(state), now, premium=False)
         current = next(chain, None)
         opened = next(chain, None) if current and current['block'] else current
         if opened and not opened['block']:
@@ -113,6 +113,20 @@ def check_week_allowance(account, window):
     if window['needs_token'] and (not week_tokens(account) or window['start'] >= window['end']):
         raise Problem(WEEK_ALLOWANCE_USED, 429, 'roadmap_monthly_allowance')
 
+def checked_window(state,config,week,account,now,*,revision,consented,confirmed_start,planned_end=None):
+    outline=state['outline_active']
+    raw=find_window(state,config,now,week,premium=account_type(account)=='premium',accepted=bool(week_block(state,day_of(week))))
+    window=window_access(raw,outline,account,now,exempt=revision)
+    check_week_allowance(account,window)
+    check_token_consent(window,consented)
+    first=state.get('first_week') or {}
+    deferred=first.get('status')=='awaiting_confirmation' and first.get('outline_id')==outline['id']
+    if window['needs_token'] and (deferred or confirmed_start is not None) and str(confirmed_start)!=window['start'].isoformat():
+        raise Problem('The week dates changed. Review the dates before spending a token.',409,'week_token_confirmation_required')
+    if planned_end and window['end']<planned_end:
+        raise Problem('Your week access changed during planning. Refresh and retry.',409,'inputs_changed')
+    return window
+
 
 def reset_day(config):
     return config.plan_day if config.plan_day is not None else (config.week_start_day+6)%7
@@ -157,6 +171,15 @@ def windows(state,config,now,*,premium):
         taken.update(w['week_start'] for w in chosen)
         yield {'key':chosen[0]['week_start'] if chosen else day.isoformat(),'start':day,'end':end,'block':None,'briefs':chosen}
         day=end
+
+def planning_windows(state,config,now,*,premium):
+    """Skip empty opening windows already passed over by the first-week planner."""
+    first=state.get('first_week') or {}
+    opening=first.get('week_start') if first.get('outline_id')==state['outline_active']['id'] else None
+    for window in windows(state,config,now,premium=premium):
+        if opening and window['key']<opening and not window['block']:continue
+        opening=None
+        yield window
 
 def find_window(state,config,now,key,*,premium,accepted=False):
     """The open window, or with `accepted` the accepted window, named by key; dates before today are left out."""
@@ -208,7 +231,7 @@ def planning(state,now,config=None,ignore_candidate=False,*,account):
     config=config or saved_config(state);capacity=Capacity(config,now)
     if not capacity.target or capacity.target<capacity.today:return None
     free=account_type(account)=='free'
-    chain=windows(state,config,now,premium=not free)
+    chain=planning_windows(state,config,now,premium=not free)
     current=next(chain,None);following=next(chain,None)
     if not current:return None
     today=capacity.today;base,end=current['start'],current['end']
@@ -749,7 +772,9 @@ def accept_week(state,source,identifier,now):
     else:state.setdefault('week_blocks',[]).append(record)
     state['week_candidate']=None;state['week_notice']=None
     first=state.get('first_week')
-    if first and first.get('week_start')==candidate['week_start']:first.update(status='planned',error=None)
+    if first and (first.get('week_start')==candidate['week_start'] or
+                  first.get('status')=='awaiting_confirmation' and first.get('outline_id')==outline['id'] and not block):
+        first.update(week_start=candidate['week_start'],status='planned',error=None)
 
 def queue_first_week(state,config,now,*,premium,replan=False):
     """Hand the first open window of a newly accepted outline to the week agent, which plans it on the next roadmap read.
@@ -779,10 +804,8 @@ def register_week_routes(app,context,mutate,worker):
                     or first.get('week_start')!=body.week_start.isoformat() or first.get('outline_id')!=outline['id']):
                 raise Problem('There is no failed first week to retry for this outline.',409,'week_not_found')
             config=saved_config(state,periods=(source.get('planning_defaults') or {}).get('availability_periods'));block=week_block(state,body.week_start)
-            window=find_window(state,config,now,body.week_start.isoformat(),premium=account_type(account)=='premium',accepted=bool(block))
-            window=window_access(window,outline,account,now,exempt=body.revision)
-            check_week_allowance(account,window)
-            check_token_consent(window,body.confirm_token)
+            window=checked_window(state,config,body.week_start.isoformat(),account,now,revision=body.revision,
+                                  consented=body.confirm_token,confirmed_start=body.confirmed_start_date)
             if body.replan_request and not body.revision:raise Problem('A task can only be re-planned by revising its accepted week.',422,'validation')
             if body.revision:
                 if not block:raise Problem('There is no accepted week to revise.',409,'week_not_found')

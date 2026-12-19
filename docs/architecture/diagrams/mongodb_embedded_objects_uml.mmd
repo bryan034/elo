@@ -1210,7 +1210,7 @@ class RoadmapPlannerState {
 }
 class FirstWeek {
     +String week_start?
-    +String status [queued|running|planned|failed]
+    +String status [queued|running|awaiting_confirmation|planned|failed]
     +Integer attempts
     +String outline_id
     +Object error?

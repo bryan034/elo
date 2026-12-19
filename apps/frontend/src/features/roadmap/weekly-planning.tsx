@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { PipPlanLock } from '@/components/ui/pip-plan-lock';
 import { ProcessingCard } from '@/components/ui/processing-card';
 import { WeekCheckin, WeekDialog } from './week-checkin';
-import type { Planner } from './types';
+import type { Planner, WeekFeedback } from './types';
 import { longDate } from './settings-panel';
 import { openPremium } from '@/lib/api/premium';
 import { longWeekday, shortDate, singaporeDayMonth } from './roadmap-calendar';
@@ -35,25 +35,34 @@ export function planningState(planner: Planner, viewedWeek: string | null | unde
  const week = revision ? revision.week_start : next?.week_start;
  const available = !!revision || !!next?.available;
  const planThis = next?.action === 'plan_this';
- const title = revision ? 'Update week' : planThis ? 'Plan this week' : 'Plan next week';
+ const first = planThis && planner.first_week?.status === 'awaiting_confirmation';
+ const title = revision ? 'Update week' : first ? 'Plan first week' : planThis ? 'Plan this week' : 'Plan next week';
  const blocked = frozen || !available;
  const reason = !available && next?.plan_day
   ? `You can plan next week from ${longWeekday(next.plan_day)}, ${shortDate(next.plan_day)}, the replan day in Plan settings, or as soon as you finish all of this week’s tasks.`
   : frozen ? paused : null;
- return { next, revision, week, available, planThis, title, blocked, reason };
+ return { next, revision, week, available, planThis, first, title, blocked, reason };
 }
 export function WeeklyPlanning({ planner, frozen, paused = null, change, premium = false, generationId, failure = null, requestError, viewWeek, viewedWeek, buyWeek, request = 0 }: {request?: number; viewedWeek?: string | null; buyWeek: () => void; planner: Planner; frozen: boolean; paused?: string | null; change: Change; premium?: boolean; generationId?: string; failure?: PlanFailure | null; requestError?: string; viewWeek?: (weekStart: string) => void}) {
  const [checkIn, setCheckIn] = useState<{ week: string } | null>(null);
  const trigger = useRef<HTMLButtonElement>(null);
  const tipId = useId();
  const submitting = useRef(false);
- const { next, revision, week, available, planThis, title, blocked, reason } = planningState(planner, viewedWeek, frozen, paused);
+ const { next, revision, week, available, planThis, first, title, blocked, reason } = planningState(planner, viewedWeek, frozen, paused);
  const handled = useRef(request);
  const allowance = planner.week_allowance;
  const balance = allowance?.week_tokens ?? planner.week_tokens;
  const needsToken = !revision && !premium && next?.action !== 'review' && (allowance?.needs_token ?? (!!week && detailLocked(planner, premium, week)));
  const locked = needsToken && !balance;
  const close = () => { setCheckIn(null); trigger.current?.focus(); };
+ async function submit(feedback?: WeekFeedback) {
+  if (submitting.current || blocked || locked || !week) return;
+  submitting.current = true;
+  try {
+   if (await change('/planner/weeks/generate', { week_start: week, ...(feedback && { feedback }), ...(revision && { revision: true }),
+    ...(needsToken && { confirm_token: true }), ...(needsToken && first && { confirmed_start_date: next?.start_date }) })) close();
+  } finally { submitting.current = false; }
+ }
  useEffect(() => {
   if (request === handled.current) return;
   handled.current = request;
@@ -89,15 +98,16 @@ export function WeeklyPlanning({ planner, frozen, paused = null, change, premium
      <button className="rv-btn pri" type="button" onClick={() => { close(); openPremium('plan'); }}>See Premium</button>
      <button className="rv-btn" type="button" data-buy-week="" aria-describedby="next-token" onClick={() => { close(); buyWeek(); }}>Buy a week token</button>
     </div>
+   </div> : first && needsToken ? <div className="checkin">
+    <p>Use one week token to plan your first available week? You have {balance} {balance === 1 ? 'token' : 'tokens'}.</p>
+    {(requestError || failure) && <p role="alert">{requestError || failure?.message}</p>}
+    <div className="checkin-nav">
+     <button type="button" className="checkin-link" onClick={close}>Cancel</button>
+     <button type="button" className="rv-btn pri" disabled={blocked} onClick={() => void submit()}>Use 1 token &amp; plan</button>
+    </div>
    </div> : <WeekCheckin planThis={planThis} unfinished={next?.unfinished ?? []} focus={next?.focus}
     disabled={frozen} tokens={needsToken ? balance : undefined} buyMore={() => { close(); buyWeek(); }} close={close} error={requestError || failure?.message}
-    submit={async feedback => {
-     if (submitting.current) return;
-     submitting.current = true;
-     try {
-      if (await change('/planner/weeks/generate', { week_start: week, feedback, ...(revision && { revision: true }), ...(needsToken && { confirm_token: true }) })) close();
-     } finally { submitting.current = false; }
-    }} />}
+    submit={submit} />}
   </WeekDialog>}
   {failure && !checkIn && <p role="alert">{failure.message}</p>}
   {next?.notice && <p role="status">{next.notice}</p>}
