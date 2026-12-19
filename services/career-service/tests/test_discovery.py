@@ -232,6 +232,32 @@ def restart(flow,body=None,key=None):
     return flow[0].post(BASE+'/restart',headers=headers(key=key),json=body)
 
 
+@pytest.mark.parametrize('legacy', [True, False])
+def test_restart_removes_saved_discovery_turns_and_rejects_delayed_copies(flow, legacy):
+    http, db = flow[:2]
+    previous = wait(flow, start(flow, 'I enjoy problem solving'))
+    message = next(m for m in previous['messages'] if m['role'] == 'user')
+    record = {'kind': 'discovery', 'title': 'Career discovery',
+              'messages': [{'role': 'user', 'content': message['content']}]}
+    if not legacy:
+        record['subject'] = previous['id']
+    pip = '/api/v1/career/pip'
+    saved = http.put(pip + '/records', headers=headers(), json=record)
+    assert saved.status_code == 200
+    chat_id = saved.json()['id']
+    chat = pip + '/chats/' + chat_id
+    assert http.get(chat, headers=headers(other=True)).status_code == 404
+    assert http.delete(chat, headers=headers(other=True)).status_code == 404
+    assert http.get(chat, headers=headers()).json()['messages'][0]['content'] == message['content']
+    assert restart(flow).status_code == 200
+    assert not db.career_pip_chats.find_one({'_id': chat_id})
+    assert http.get(BASE + '/' + previous['id'], headers=headers()).status_code == 404
+    assert http.get(chat, headers=headers()).status_code == 404
+    assert http.get(pip + '/chats', headers=headers()).json()['chats'] == []
+    assert http.put(pip + '/records', headers=headers(), json=record).status_code == 404
+    assert not db.career_pip_chats.find_one({'_id': chat_id})
+
+
 def test_restart_deletes_the_chat_and_goal_then_opens_an_isolated_empty_chat(flow):
     from app.domain.discovery_conversation import INTRODUCTION
     previous=wait(flow,start(flow,'I enjoy problem solving'))

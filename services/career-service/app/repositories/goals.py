@@ -65,8 +65,9 @@ def load_goal(row):
 
 
 class GoalStore:
-    def __init__(self, database):
+    def __init__(self, database, pip_chats=None):
         self.db = database.with_options(codec_options=CodecOptions(tz_aware=True))
+        self.pip_chats = pip_chats
         self.goals, self.state = self.db.career_goals, self.db.career_state
         self.after_save = None
 
@@ -380,9 +381,13 @@ class GoalStore:
         cleanup = (self.state.find_one({'_id': owner}, {'discovery_cleanup': 1}) or {}).get('discovery_cleanup')
         if not cleanup:
             return
+        if self.pip_chats is not None and not cleanup['keep']:
+            self.pip_chats.forget_discovery(owner, None)
         rows = self.db.research_contexts
         query = {'owner': owner, 'kind': 'career_discovery', 'created_at': {'$lte': cleanup['at']}, '_id': {'$ne': cleanup['keep']}}
         for row in rows.find(query, {'_id': 1}):
+            if self.pip_chats is not None:
+                self.pip_chats.forget_discovery(owner, row['_id'])
             threads = {'thread_id': {'$regex': '^discovery(-conversation)?:' + re.escape(row['_id']) + ':'}}
             for collection in ('career_checkpoints', 'career_checkpoint_writes'):
                 self.db[collection].delete_many(threads)

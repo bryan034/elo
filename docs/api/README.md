@@ -20,6 +20,7 @@ and custom headers at the gateway; private service calls retain owner bearers.
 | `/api/v1/reviews`, `/api/v1/review-schedules` | Manual or scheduled pace reviews and adaptation preferences | [review-service](../../services/review-service/README.md) | Planned |
 
 Page URLs such as `/profile` and `/roadmap` belong to the frontend. They are not API
-endpoints. Private `/internal/v1` routes are not exposed through the gateway.
+endpoints. Private `/internal/v1` routes are not exposed through the gateway. CV uses the
+private Career API to clear saved Pip reviews when an owner deletes a CV.
 
 Career discovery chat, direction (more/confirm) and restart routes are implemented under `/api/v1/career/discoveries`; see [Career service](../../services/career-service/README.md).

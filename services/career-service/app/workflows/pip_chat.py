@@ -11,6 +11,7 @@ from app.repositories.pip_chats import chat_message
 from app.repositories.pip_turns import receipt
 from app.schemas.pip import DESTINATIONS, PipChat, PipChatList, PipChatMessage, PipChatSummary, PipRoutedView
 from app.workflows import pip_actions, pip_adviser, pip_context, pip_route
+from app.workflows.pip_sources import check_source, live_chat, subject_for, visible
 
 
 HISTORY_TURNS = 6
@@ -43,7 +44,7 @@ def refused(asked, verdict):
 async def send(request, owner, account_type, command):
     store = request.app.state.pip_chats
     chat_id = command.chat_id
-    saved = await run_in_threadpool(store.get, owner, chat_id) if chat_id is not None else None
+    saved = await live_chat(request, owner, chat_id) if chat_id is not None else None
     asked = chat_message('user', command.message, now())
     turn = receipt(owner, command, asked['id'])
     result = await run_in_threadpool(store.turns.claim, turn)
@@ -116,19 +117,22 @@ async def prepare(request, owner, account_type, command, saved, asked):
 
 
 async def record(request, owner, body):
+    subject = await subject_for(request, owner, body)
+    await check_source(request, owner, body.kind, subject)
     at = now()
     messages = [chat_message(turn.role, turn.content, at) for turn in body.messages]
-    row = await run_in_threadpool(request.app.state.pip_chats.record, owner, body.kind, body.subject, body.title, messages)
+    row = await run_in_threadpool(request.app.state.pip_chats.record, owner, body.kind, subject, body.title, messages)
+    await check_source(request, owner, body.kind, subject, refresh=True)
     return summary(row)
 
 
 async def recent(request, owner):
     rows = await run_in_threadpool(request.app.state.pip_chats.recent, owner)
-    return PipChatList(chats=[summary(row) for row in rows])
+    return PipChatList(chats=[summary(row) for row in rows if await visible(request, owner, row)])
 
 
 async def transcript(request, owner, chat_id):
-    row = await run_in_threadpool(request.app.state.pip_chats.get, owner, chat_id)
+    row = await live_chat(request, owner, chat_id)
     return PipChat(**summary(row).model_dump(), messages=[
         PipChatMessage(id=item['id'], role=item['role'], content=item['content'],
             destination=DESTINATIONS.get(item['target']), created_at=item['created_at'])

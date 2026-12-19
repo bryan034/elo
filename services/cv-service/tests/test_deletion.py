@@ -2,10 +2,12 @@
 from copy import deepcopy
 from dataclasses import replace
 from uuid import uuid4
+import httpx
 import pytest
 from pymongo.errors import AutoReconnect
 from app.schemas.cv import Mutation, SelectionMutation
 from app.domain.errors import Conflict
+from app.clients.career import CareerTargetProvider
 from tests.conftest import docx, ready, upload, mutation, select
 
 
@@ -28,6 +30,7 @@ def test_delete_selected_cv_erases_content_chats_file_and_capacity(harness):
     manual_version = harness[4].declaration_version
     response = remove(client, cv)
     assert response.status_code == 200, response.text
+    assert harness[3].erased == [('Bearer owner-a', cv['id'])]
     assert response.json() == {'cv_id': cv['id'], 'deleted': True,
         'selection': {'cv_id': None, 'version': selected['version'] + 1}}
     assert response.headers['cache-control'] == 'no-store'
@@ -43,6 +46,25 @@ def test_delete_selected_cv_erases_content_chats_file_and_capacity(harness):
     assert receipt['deletion']['state'] == 'complete'
     assert not ({'file_name', 'source_hash', 'original_items', 'overlays', 'clarifications',
                  'history', 'extraction', 'candidate', 'prepared_context'} & receipt.keys())
+
+
+def test_delete_retries_owner_bound_pip_cleanup_after_career_outage(harness):
+    client, app, *_ = harness
+    cv = ready(harness)
+    sent = []
+
+    def reply(request):
+        sent.append((request.method, request.url.path, request.headers['authorization']))
+        return httpx.Response(503 if len(sent) == 1 else 204)
+
+    peer = httpx.AsyncClient(base_url='http://career.test', transport=httpx.MockTransport(reply))
+    app.state.target_provider = CareerTargetProvider(peer)
+    body = mutation(cv['version'])
+    path = '/api/v1/cv/' + cv['id']
+    assert client.request('DELETE', path, json=body).status_code == 503
+    assert client.get(path).status_code == 404
+    assert client.request('DELETE', path, json=body).status_code == 200
+    assert sent == [('DELETE', '/internal/v1/career/pip/cv/' + cv['id'], 'Bearer owner-a')] * 2
 
 
 def test_delete_retry_is_idempotent_and_does_not_clear_new_selection(harness):
@@ -73,6 +95,7 @@ def test_delete_requires_owner_authentication_version_and_valid_identifier(harne
     profile.revoked = True
     assert remove(client, cv).status_code == 401
     assert app.state.files.exists(cv['id']) and app.state.repository.get('owner-a', cv['id']) is not None
+    assert harness[3].erased == []
 
 
 @pytest.mark.parametrize('state', ['queued', 'failed', 'expired'])

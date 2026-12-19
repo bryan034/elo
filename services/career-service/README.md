@@ -110,6 +110,13 @@ Saved-goal Q&A uses backend topic routing and allowlisted projected facts. Expli
 
 ## Pip helper
 
+Discovery records use the session ID as their subject. Restart and replacement remove the old session's
+Pip chat. Older unbound Discovery records are hidden and cleared on restart. CV reviews use the CV ID,
+while manual experience chats have no CV subject. Career checks linked sources when saving and reading
+chats, and hides CV reviews if CV cannot confirm availability. The private owner-authenticated
+`DELETE /internal/v1/career/pip/cv/{cv_id}` removes that review and its saved reply data. Repeating
+the cleanup returns 204 even if no review remains.
+
 The browser sends a fresh UUID `turn_id` with each message, reusing it with the same message, chat and
 page details on retry. Career claims that turn for the owner before routing and keeps a private receipt
 for 24 hours. A repeat can finish saving the transcript without running actions again. Conflicting

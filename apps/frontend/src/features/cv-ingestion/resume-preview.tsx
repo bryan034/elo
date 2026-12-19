@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Icon } from '@/components/ui/icon';
+import { notifyPipChatsChanged } from '@/components/layout/pip-chat-events';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { CardSkeleton, EmptyState, PageTitle } from '@/components/ui/workspace-ui';
 import { useProfile } from '@/features/profile/profile-provider';
@@ -183,6 +184,7 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
   const body={expected_version:cv.version};setBusy(`delete:${cv.id}`);setError('');setNotice('');
   try{
    const result=await cvApi.delete(cv.id,{...body,mutation_id:getKey({operation:'delete',id:cv.id,...body})},token,lifetime.current.signal);
+   notifyPipChatsChanged();
    if(lifetime.current.signal.aborted)return;
    listSequence.current++;selectionRef.current=result.selection.cv_id;
    setList(previous=>previous?{...previous,cvs:previous.cvs.filter(item=>item.id!==cv.id),selection:result.selection}:previous);

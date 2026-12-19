@@ -2232,6 +2232,16 @@
               }
             }
           },
+          "404": {
+            "description": "The chat is missing, expired or belongs to another account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportErrorView"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
