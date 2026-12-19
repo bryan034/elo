@@ -1097,6 +1097,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "The goal changed during the workspace read. Reload the workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportErrorView"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1120,6 +1130,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/WorkspaceView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The goal changed during the workspace read. Reload the workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportErrorView"
                 }
               }
             }

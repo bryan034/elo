@@ -20,7 +20,7 @@ from app.schemas.analysis import Contract, CareerGoal, Generation
 from app.schemas.jd import JDSource, SaveReview, ChatText, JDExtraction
 from app.schemas.opportunity import SEARCH_ALLOWANCE_WAIT
 from app.schemas.workspace import WorkspaceView,OperationView,OperationError,WorkspaceChatReply,WorkspaceProgress,ProgressTask
-from app.schemas.preview import MONTHLY_GOAL_RESPONSE
+from app.schemas.preview import ImportErrorView,MONTHLY_GOAL_RESPONSE
 from app.workflows.goal_summary import summarize
 from app.workflows.setup_tasks import timed_workspace_tasks
 from app.workflows.unretrieved import unretrieved_sections
@@ -32,6 +32,7 @@ from elo_shared.skills import MAPPING_VERSION
 from app.core.user_messages import SAVE_FAILED, STORAGE_UNAVAILABLE, UPDATED_ELSEWHERE
 
 router=APIRouter(prefix='/api/v1/career/workspace',tags=['Single career workspace / LangGraph'])
+WORKSPACE_CONFLICT={409:{'model':ImportErrorView,'description':'The goal changed during the workspace read. Reload the workspace.'}}
 
 def store(request):
     if request.app.state.workspace_store is None:raise GoalError(STORAGE_UNAVAILABLE,503)
@@ -48,7 +49,7 @@ async def state(request,account):
         review=await thread(repo.reviews.get,str(row['goal_id']),account)
         await thread(repo.adopt_goal,account,row['goal_id'],review)
         row=await thread(repo.row,account);w=row.get('workspace',{})
-    current=await thread(repo.goals.current,account)
+    current=await thread(repo.current_for_workspace,account,w)
     if current['goal']:
         research_store=request.app.state.research_store
         record=await thread(research_store.read,account,current['goal'].id,current=True,goal_version=current['goal'].version) if research_store else None
@@ -70,7 +71,7 @@ async def state(request,account):
         'error_code':waiting_job['error_code'] if waiting_job else w.get('error_code'),
         'edit_question':(w.get('edit_draft') or {}).get('question'),'limit_scope':waiting_job.get('limit_scope') if waiting_job else w.get('limit_scope'),'provider':waiting_job.get('provider') if waiting_job else w.get('provider'),'retry_after':max(1,int((waiting_job['next_attempt_at']-now()).total_seconds())) if waiting_job else w.get('retry_after'),'exploration_id':w.get('exploration_id')},by_alias=True)
 
-@router.get('/progress',response_model=WorkspaceProgress)
+@router.get('/progress',response_model=WorkspaceProgress,responses=WORKSPACE_CONFLICT)
 async def progress(request:Request,account=Depends(owner)):
     repo=store(request);row=await thread(repo.row,account);w=row.get('workspace',{})
     opportunities=getattr(request.app.state,'opportunities',None)
@@ -79,7 +80,7 @@ async def progress(request:Request,account=Depends(owner)):
     if workflow and w.get('phase') in ('research_pending','researching','waiting_quota'):workflow.launch(account)
     cooling=bool(job and not job['finished'] and job.get('error_code') in ('source_rate_limited','rate_limited') and job['next_attempt_at']>now())
     phase='waiting_quota' if cooling else w.get('phase','empty')
-    current=await thread(repo.goals.current,account)
+    current=await thread(repo.current_for_workspace,account,w)
     goal=current['goal']
     return jsonable_encoder({'session_id':w.get('session_id'),'phase':phase,'tasks':timed_workspace_tasks(repo,account,w,goal,job,phase),'unretrieved':await read_unretrieved(request,goal,job),
         'revision':goal.version if goal else 0,'goal_id':goal.id if goal else None,'selection_version':current['selection_version'],
@@ -90,7 +91,7 @@ async def progress(request:Request,account=Depends(owner)):
         'retry_after':max(1,int((job['next_attempt_at']-now()).total_seconds())) if cooling else w.get('retry_after'),
         'provider':job.get('provider') if cooling else w.get('provider'),'limit_scope':job.get('limit_scope') if cooling else w.get('limit_scope')})
 
-@router.get('',response_model=WorkspaceView)
+@router.get('',response_model=WorkspaceView,responses=WORKSPACE_CONFLICT)
 async def read(request:Request,account=Depends(owner)):
     value=await state(request,account)
     if value['phase'] in ('research_pending','researching','waiting_quota'):request.app.state.workflow.launch(account)
