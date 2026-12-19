@@ -9,7 +9,8 @@ router = APIRouter(prefix='/api/v1/career/pip', tags=['Pip helper'])
 MISSING_CHAT = {404: {'model': ImportErrorView, 'description': 'The chat is missing, expired or belongs to another account.'}}
 
 
-@router.post('/route', response_model=PipRoutedView, responses=MISSING_CHAT)
+@router.post('/route', response_model=PipRoutedView, responses={**MISSING_CHAT,
+    409: {'model': ImportErrorView, 'description': 'This turn is pending or was submitted with different details.'}})
 async def route(body: PipRouteCommand, request: Request, account=Depends(owner), account_type=Depends(plan)):
     return await pip_chat.send(request, account, account_type, body)
 

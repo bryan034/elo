@@ -2150,6 +2150,16 @@
               }
             }
           },
+          "409": {
+            "description": "This turn is pending or was submitted with different details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportErrorView"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -6881,6 +6891,18 @@
             "maxLength": 1000,
             "minLength": 1,
             "title": "Message"
+          },
+          "turn_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turn Id"
           },
           "chat_id": {
             "anyOf": [

@@ -175,7 +175,7 @@ export type PipActionResult={
  status:'done'|'failed';summary:string;service:WorkspaceService;
 };
 export type PipRoute={reply:string;destination:PipDestination|null;offer:PipOffer|null;chat:PipChatSummary;actions:PipActionResult[]};
-export type PipPage={path?:string;time_zone?:string};
+export type PipPage={path?:string;time_zone?:string;turn_id?:string};
 export async function routePipMessage(message:string,token:string,signal?:AbortSignal,chatId?:string,page?:PipPage):Promise<PipRoute>{
  const answer=await careerApi<Omit<PipRoute,'actions'>&Partial<Pick<PipRoute,'actions'>>>('/pip/route',token,{method:'POST',body:JSON.stringify({message,chat_id:chatId??null,...page}),signal});
  return {...answer,actions:answer.actions??[]};

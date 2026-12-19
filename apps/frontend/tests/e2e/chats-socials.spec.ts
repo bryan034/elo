@@ -657,7 +657,7 @@ test('Pip uses current matches locally and lets a member open Messages on the sa
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: matches }));
  await page.route('**/api/v1/socials/expert-application/status', route => route.fulfill({ json: { status: 'none' } }));
  await page.route('**/api/v1/career/pip/route', route => {
-  expect(route.request().postDataJSON()).toEqual({ path: '/chats-socials', message: 'Who should I talk to?', chat_id: null, time_zone: expect.any(String) });
+  expect(route.request().postDataJSON()).toEqual({ path: '/chats-socials', message: 'Who should I talk to?', chat_id: null, time_zone: expect.any(String), turn_id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/) });
   const destination = { kind: 'page', target: 'expert_matches', href: '/chats-socials?tab=discover', label: 'Discover experts' };
   return route.fulfill({ json: { chat, reply: 'Browse the directory.', offer: null, actions: [], destination } });
  });

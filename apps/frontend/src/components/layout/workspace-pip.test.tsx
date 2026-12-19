@@ -24,7 +24,7 @@ vi.mock('@/features/profile/planning-preferences', () => ({ deviceTimeZone: () =
 vi.mock('@/lib/api/career', async original => ({ ...await original<typeof import('@/lib/api/career')>(), routePipMessage: vi.fn(), readPipChat: vi.fn(), deletePipChat: vi.fn() }));
 const saved = { id: 'chat-1', kind: 'helper' as const, href: null, title: 'Replan week 1', created_at: '2026-12-01T02:00:00Z', updated_at: '2026-12-01T02:00:00Z' };
 const answered = (reply: string, destination: PipRoute['destination'] = null, offer: PipOffer | null = null): PipRoute => ({ reply, destination, offer, chat: saved, actions: [] });
-const sentFrom = (path: string) => ({ path, time_zone: 'Asia/Singapore' });
+const sentFrom = (path: string) => ({ path, time_zone: 'Asia/Singapore', turn_id: expect.any(String) });
 const interview: PipDestination = { kind: 'page', target: 'interview_preparation', href: '/career-goal/interview', label: 'Interview preparation' };
 const adviser: PipDestination = { kind: 'chat', target: 'roadmap_adviser_chat', href: '/roadmap?chat=1', label: 'Roadmap chat' };
 const goalChat: PipDestination = { kind: 'chat', target: 'career_goal_chat', href: '/career-goal/chat', label: 'Career goal chat' };
@@ -498,7 +498,7 @@ it('sends the page without a time zone when the device has none', async () => {
  open();
  type('hello');
  await within(chat()).findByText('Sure.');
- expect(routePipMessage).toHaveBeenCalledWith('hello', 'synthetic-session', expect.any(AbortSignal), undefined, { path: '/dashboard' });
+ expect(routePipMessage).toHaveBeenCalledWith('hello', 'synthetic-session', expect.any(AbortSignal), undefined, { path: '/dashboard', turn_id: expect.any(String) });
 });
 
 it('offers saved destinations as buttons without opening them or restoring offers', async () => {
@@ -543,6 +543,8 @@ it('offers a retry and the quick replies when the route request fails', async ()
  expect(await within(chat()).findByRole('button', { name: 'Go to Skills Profile' })).toBeEnabled();
  expect(push).not.toHaveBeenCalled();
  expect(routePipMessage).toHaveBeenNthCalledWith(2, 'How good is my SQL?', 'synthetic-session', expect.any(AbortSignal), undefined, sentFrom('/dashboard'));
+ const attempts = vi.mocked(routePipMessage).mock.calls;
+ expect(attempts[1][4]?.turn_id).toBe(attempts[0][4]?.turn_id);
  expect(within(chat()).getAllByText('How good is my SQL?')).toHaveLength(1);
  expect(within(chat()).queryByRole('button', { name: 'Try again' })).toBeNull();
 });
