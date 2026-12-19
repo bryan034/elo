@@ -119,7 +119,7 @@ function NextStep({ step }: { step: Step }) {
 const Tick = () => <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4 8.4 2.6 2.6L12 5.4"/></svg>;
 const backlogHref = '/roadmap?view=day';
 
-function TodayCard({ section, retry, sessions, workspace, reload, show }: { section: Section<Workspace>; retry: () => void; sessions: HomeSession[]; workspace: Workspace | null; reload: () => void; show: (message: string) => void }) {
+export function TodayCard({ section, retry, sessions, workspace, reload, show }: { section: Section<Workspace>; retry: () => void; sessions: HomeSession[]; workspace: Workspace | null; reload: () => void; show: (message: string) => void }) {
  const { token } = useProfile();
  const planner = workspace?.planner ?? null;
  const today = planner?.runway.resolved.today;
@@ -128,11 +128,11 @@ function TodayCard({ section, retry, sessions, workspace, reload, show }: { sect
  const command = useRef<{ key: string; id: string } | null>(null);
  async function toggle(session: HomeSession) {
   if (!token || !session.taskId || !workspace || busy) return;
-  const status = session.done ? 'not_started' : 'completed', key = `${session.taskId}:${status}`;
+  const status = session.done ? 'not_started' : 'completed', key = `${workspace.version}:${session.taskId}:${session.id}:${status}`;
   if (command.current?.key !== key) command.current = { key, id: crypto.randomUUID() };
   setBusy(session.id); setError('');
   try {
-   await roadmapApi<Workspace>('/planner/tasks/status', token, { expected_version: workspace.version, mutation_id: command.current.id, task_id: session.taskId, status });
+   await roadmapApi<Workspace>('/planner/tasks/status', token, { expected_version: workspace.version, mutation_id: command.current.id, task_id: session.taskId, session_id: session.id, status });
    command.current = null; show(session.done ? 'Marked as not done' : 'Marked as done'); announceInputsChanged(); reload();
   } catch (cause) {
    setError(errorText(cause, 'This could not be saved. Try again.'));
