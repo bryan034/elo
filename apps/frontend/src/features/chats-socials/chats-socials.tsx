@@ -11,6 +11,7 @@ import { useSection } from '@/lib/api/workspace-summary';
 import { BookingDetails, ExpertBooking, ReportChat } from './chat-booking';
 import { chatStatus } from './chat-controls';
 import { ChatRequest } from './chat-request';
+import { pendingChatRequest, type PendingChatRequest } from './pending-chat-request';
 import { Discover } from './discover';
 import { MyProfile } from './member-profile';
 import { Messages } from './messages';
@@ -116,11 +117,11 @@ function tabs(data: SocialsWorkspace, unread: number) {
  return items;
 }
 
-type BookingSheet = { expert: Expert; hidden: boolean };
+type BookingSheet = { expert: Pick<Expert, 'id' | 'name'>; hidden: boolean; restored?: PendingChatRequest };
 
 function Network({ token, premium, data, refresh, booking, book, notice, setNotice }: {
  token: string; premium: boolean; data: SocialsWorkspace; refresh: () => void;
- booking: BookingSheet | null; book: (expert: Expert) => void; notice: string; setNotice: (message: string) => void;
+ booking: BookingSheet | null; book: (expert: BookingSheet['expert']) => void; notice: string; setNotice: (message: string) => void;
 }) {
  const params = useSearchParams();
  const router = useRouter();
@@ -185,12 +186,18 @@ function Network({ token, premium, data, refresh, booking, book, notice, setNoti
  </NetworkContext>;
 }
 
-function SocialsPage({ token, premium }: { token: string; premium: boolean }) {
+function SocialsPage({ owner, token, premium }: { owner: string; token: string; premium: boolean }) {
  const { state, retry } = useSection(loadSocials, token);
  const router = useRouter();
- const [booking, setBooking] = useState<BookingSheet | null>(null);
+ const selectedId = useSearchParams().get('expert');
+ const [booking, setBooking] = useState<BookingSheet | null>(() => {
+  const restored = pendingChatRequest(owner);
+  if (!restored) return null;
+  const expert = { id: restored.payload.expert_id, name: restored.expertName };
+  return { expert, hidden: selectedId !== expert.id, restored };
+ });
  const [notice, setNotice] = useState('');
- const book = (expert: Expert) => setBooking(current => ({ expert: current?.expert ?? expert, hidden: false }));
+ const book = (expert: BookingSheet['expert']) => setBooking(current => ({ ...(current ?? { expert }), hidden: false }));
  const data = state.status === 'ready' ? state.data : undefined;
  const current = data?.experts.find(item => item.id === booking?.expert.id);
  return <div className="page on socials-page">
@@ -198,7 +205,7 @@ function SocialsPage({ token, premium }: { token: string; premium: boolean }) {
   {state.status === 'error' && <div className="card socials-panel"><p role="alert">{state.message}</p><button type="button" className="btn ghost sm" onClick={retry}>Try again</button></div>}
   {data && <Network token={token} premium={premium} data={data} refresh={retry}
    booking={booking} book={book} notice={notice} setNotice={setNotice}/>}
-  {booking && <ChatRequest expert={booking.expert} token={token} hidden={booking.hidden || data?.access !== 'enabled'}
+  {booking && <ChatRequest owner={owner} expert={booking.expert} restored={booking.restored} token={token} hidden={booking.hidden || data?.access !== 'enabled'}
    unavailable={data && (!current ? 'missing' : !current.accepting ? 'paused' : undefined)}
    onClose={unconfirmed => setBooking(unconfirmed ? { ...booking, hidden: true } : null)} refresh={retry} onSaved={chat => {
     setBooking(null);
@@ -212,6 +219,6 @@ function SocialsPage({ token, premium }: { token: string; premium: boolean }) {
 export function ChatsSocials() {
  const { account, token } = useProfile();
  return account && token ? <Suspense fallback={<PageSkeleton label="Loading network"/>}>
-  <SocialsPage key={`${account.id}:${token}:${account.account_type}`} token={token} premium={account.account_type === 'premium'}/>
+  <SocialsPage key={`${account.id}:${token}:${account.account_type}`} owner={account.id} token={token} premium={account.account_type === 'premium'}/>
  </Suspense> : null;
 }

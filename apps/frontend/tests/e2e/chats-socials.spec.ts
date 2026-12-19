@@ -451,7 +451,7 @@ test('members can filter by skill and field without duplicating the recommended 
  await expect(page.getByRole('button', { name: 'Request a coffee chat' })).toHaveCount(0);
 });
 
-test('requests a chat once after a lost response and opens its confirmed follow-up in Roadmap', async ({ page }, testInfo) => {
+test('requests a chat once after a lost response and reload, then opens its confirmed follow-up in Roadmap', async ({ page }, testInfo) => {
  await signIn(page);
  let booking: ChatBooking | null = null;
  let reads = 0;
@@ -473,7 +473,7 @@ test('requests a chat once after a lost response and opens its confirmed follow-
  });
  await page.route('**/api/v1/socials/bookings', route => {
   const body = route.request().postDataJSON();
-  expect(body).toMatchObject({ expert_id: expert.id, slot_id: slot.id, slot_version: 1, duration_minutes: 30, adult_attested: true, question: request.question });
+  expect(body).toEqual({ mutation_id: expect.any(String), expert_id: expert.id, slot_id: slot.id, slot_version: 1, duration_minutes: 30, adult_attested: true, question: request.question });
   mutationIds.push(body.mutation_id);
   if (!booking) { booking = request; return route.abort('failed'); }
   return route.fulfill({ json: booking });
@@ -505,14 +505,26 @@ test('requests a chat once after a lost response and opens its confirmed follow-
  await expect(retry).toBeVisible();
  offline = false;
  await retry.click();
- await page.getByRole('button', { name: 'Check request with Synthetic Analyst' }).click();
+ const checkRequest = page.getByRole('button', { name: 'Check request with Synthetic Analyst' });
+ await expect(checkRequest).toBeVisible();
+ await page.reload();
+ await expect(checkRequest).toBeVisible();
+ await checkRequest.click();
  await expect(drawer.getByRole('textbox')).toHaveValue(request.question);
+ await expect(drawer.getByRole('textbox')).toBeDisabled();
+ await expect(drawer.getByRole('checkbox')).toBeChecked();
+ await expect(drawer.getByText(/8 Jan.*SGT.*30 minutes/)).toBeVisible();
+ await expect(drawer.getByRole('radio')).toHaveCount(0);
  expect(mutationIds).toHaveLength(1);
  await drawer.getByRole('button', { name: 'Retry same request' }).click();
  await expect(page.getByText('Waiting for reply', { exact: true })).toBeVisible();
  expect(mutationIds).toHaveLength(2);
  expect(mutationIds[0]).toBe(mutationIds[1]);
  expect(reads).toBe(1);
+ await page.reload();
+ await expect(page.getByText('Waiting for reply', { exact: true })).toBeVisible();
+ await expect(checkRequest).toHaveCount(0);
+ expect(mutationIds).toHaveLength(2);
 
  const pendingAgenda = page.waitForResponse('**/api/v1/socials/agenda');
  await page.goto('/roadmap');
@@ -525,6 +537,49 @@ test('requests a chat once after a lost response and opens its confirmed follow-
  await agenda.getByRole('link', { name: 'Open chat follow-up' }).click();
  await expect(page.getByText('Confirmed', { exact: true })).toBeVisible();
  await expect(page.getByRole('link', { name: 'Open meeting link' })).toHaveAttribute('href', booking.meeting_url!);
+});
+
+test('a reload during submission from a profile preserves the exact request until a definite rejection', async ({ page }) => {
+ await signIn(page);
+ const sent: unknown[] = [];
+ const reply = Promise.withResolvers<void>();
+ await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
+  ...network, access: 'enabled', experts: [{ ...expert, accepting: !sent.length, open_slots: sent.length ? 0 : 1 }],
+  recommendation: null, bookings: [], expert_inbox: false, expert_application_status: 'none',
+ } }));
+ await page.route('**/api/v1/socials/experts/analyst/slots', route => route.fulfill({ json: [slot] }));
+ await page.route('**/api/v1/socials/bookings', async route => {
+  sent.push(route.request().postDataJSON());
+  if (sent.length === 1) await reply.promise;
+  return route.fulfill({ status: 409, json: { code: 'requests_paused' } });
+ });
+ await page.goto('/chats-socials?expert=analyst');
+ const profile = page.getByRole('dialog', { name: 'Expert profile' });
+ await profile.getByRole('button', { name: 'Request a chat' }).click();
+ const dialog = page.getByRole('dialog', { name: `Request a chat with ${expert.name}` });
+ await dialog.getByRole('radio', { name: '1 hour' }).check();
+ await dialog.getByRole('radio', { name: /8 Jan/ }).check();
+ await dialog.getByRole('textbox').fill(`  ${request.question}  `);
+ await dialog.getByRole('checkbox').check();
+ try {
+  await dialog.getByRole('button', { name: 'Send request' }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  await expect(dialog.getByRole('button', { name: /Sending request/ })).toBeDisabled();
+  await page.reload();
+ } finally {
+  reply.resolve();
+ }
+ await expect(dialog.getByRole('textbox')).toHaveValue(request.question);
+ await expect(dialog.getByText(/8 Jan.*SGT.*60 minutes/)).toBeVisible();
+ expect(sent).toHaveLength(1);
+ await dialog.getByRole('button', { name: 'Retry same request' }).click();
+ await expect(dialog.getByRole('alert')).toHaveText('This expert is not taking new requests.');
+ expect(sent).toEqual([sent[0], sent[0]]);
+ await page.reload();
+ await profile.getByRole('button', { name: 'Close', exact: true }).click();
+ await expect(page.getByRole('heading', { name: 'Network', exact: true })).toBeVisible();
+ await expect(page.getByRole('button', { name: 'Check request with Synthetic Analyst' })).toHaveCount(0);
+ expect(sent).toHaveLength(2);
 });
 
 test('a taken time keeps the question and offers only the updated one-hour slot', async ({ page }) => {

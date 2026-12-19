@@ -1,17 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useState } from 'react';
-import { loadChatSlots, requestChat, SocialsError, type ChatBooking, type ChatDuration, type ChatSlot, type Expert, type RequestChat } from '@/lib/api/socials';
+import { loadChatSlots, requestChat, SocialsError, type ChatBooking, type ChatDuration, type ChatSlot, type Expert } from '@/lib/api/socials';
 import { useSection } from '@/lib/api/workspace-summary';
 import { CardSkeleton } from '@/components/ui/workspace-ui';
 import { ChatDialog, chatTime, useChatCommand } from './chat-controls';
+import { clearChatRequest, rememberChatRequest, type PendingChatRequest } from './pending-chat-request';
 
 type Choice = { slot: ChatSlot; duration: ChatDuration };
+type Attempt = Pick<PendingChatRequest, 'payload' | 'time'>;
 type RequestState =
  | { kind: 'choosing'; choice?: Choice }
  | { kind: 'taken' }
  | { kind: 'paused' | 'missing' }
- | { kind: 'unconfirmed'; payload: RequestChat; time: string };
+ | ({ kind: 'unconfirmed' } & Attempt);
 
 function TimePicker({ token, expertId, choice, select, busy, refresh }: {
  token: string; expertId: string; choice?: Choice; select: (choice?: Choice) => void; busy: boolean; refresh: () => void;
@@ -48,15 +50,20 @@ function TimePicker({ token, expertId, choice, select, busy, refresh }: {
  </>;
 }
 
-export function ChatRequest({ expert, token, hidden, unavailable, onClose, onSaved, refresh }: {
- expert: Expert; token: string; hidden: boolean; onClose: (unconfirmed: boolean) => void; onSaved: (booking: ChatBooking) => void; refresh: () => void;
+export function ChatRequest({ owner, expert, restored, token, hidden, unavailable, onClose, onSaved, refresh }: {
+ owner: string; expert: Pick<Expert, 'id' | 'name'>; restored?: PendingChatRequest;
+ token: string; hidden: boolean; onClose: (unconfirmed: boolean) => void; onSaved: (booking: ChatBooking) => void; refresh: () => void;
  unavailable?: 'paused' | 'missing';
 }) {
- const command = useChatCommand<RequestChat, ChatBooking>(body => requestChat(token, body));
- const [state, setState] = useState<RequestState>({ kind: 'choosing' });
+ const [canReload, setCanReload] = useState(true);
+ const command = useChatCommand<Attempt['payload'] & { time: string }, ChatBooking>(({ time, ...payload }) => {
+  setCanReload(rememberChatRequest(owner, { expertName: expert.name, time, payload }));
+  return requestChat(token, payload);
+ });
+ const [state, setState] = useState<RequestState>(restored ? { kind: 'unconfirmed', ...restored } : { kind: 'choosing' });
  const [revision, setRevision] = useState(0);
- const [question, setQuestion] = useState('');
- const [adult, setAdult] = useState(false);
+ const [question, setQuestion] = useState(restored?.payload.question ?? '');
+ const [adult, setAdult] = useState(!!restored);
  const choice = state.kind === 'choosing' ? state.choice : undefined;
  const unconfirmed = state.kind === 'unconfirmed';
  const blocked = state.kind === 'paused' || state.kind === 'missing' ? state.kind : !unconfirmed && unavailable;
@@ -72,22 +79,23 @@ export function ChatRequest({ expert, token, hidden, unavailable, onClose, onSav
   setRevision(value => value + 1);
  }
 
- function submit(payload: RequestChat, time: string) {
-  void command.run(payload, booking => {
+ function submit({ payload, time }: Attempt) {
+  void command.run({ ...payload, time }, booking => {
+   clearChatRequest(payload.mutation_id);
    if (booking.status === 'slot_unavailable') taken();
    else onSaved(booking);
   }, cause => {
-   if (cause instanceof SocialsError) {
-    if (cause.code === 'slot_unavailable' || cause.code === 'invalid_slot') return taken();
-    if (cause.code === 'requests_paused' || cause.code === 'expert_not_found') {
-     command.reset();
-     setState({ kind: cause.code === 'requests_paused' ? 'paused' : 'missing' });
-     refresh();
-     return;
-    }
-    if (cause.status < 500 && cause.status !== 408 && cause.code !== 'busy') return;
+   if (!(cause instanceof SocialsError) || cause.status >= 500 || cause.status === 408 || cause.code === 'busy') {
+    setState({ kind: 'unconfirmed', payload, time });
+    return;
    }
-   setState({ kind: 'unconfirmed', payload, time });
+   clearChatRequest(payload.mutation_id);
+   if (cause.code === 'slot_unavailable' || cause.code === 'invalid_slot') return taken();
+   if (cause.code === 'requests_paused' || cause.code === 'expert_not_found') {
+    command.reset();
+    setState({ kind: cause.code === 'requests_paused' ? 'paused' : 'missing' });
+    refresh();
+   } else if (unconfirmed) setState({ kind: 'choosing' });
   });
  }
 
@@ -95,12 +103,12 @@ export function ChatRequest({ expert, token, hidden, unavailable, onClose, onSav
  return <ChatDialog title={`Request a chat with ${expert.name}`} close={() => onClose(unconfirmed)} busy={command.busy}>
   <form className="socials-form" onSubmit={event => {
    event.preventDefault();
-   if (unconfirmed) return submit(state.payload, state.time);
+   if (unconfirmed) return submit(state);
    if (!choice || !adult || blocked) return;
-   submit({
-    expert_id: expert.id, slot_id: choice.slot.id, slot_version: choice.slot.version, duration_minutes: choice.duration,
-    question: question.trim(), adult_attested: true,
-   }, choice.slot.starts_at);
+   submit({ time: choice.slot.starts_at, payload: {
+    mutation_id: crypto.randomUUID(), expert_id: expert.id, slot_id: choice.slot.id, slot_version: choice.slot.version,
+    duration_minutes: choice.duration, question: question.trim(), adult_attested: true,
+   } });
   }}>
    {state.kind === 'taken' && <p role="alert" className="socials-error">That time was taken. Choose another time.</p>}
    {blocked ? <p role="alert" className="socials-error">{blocked === 'missing' ? 'This expert listing is no longer available.' : 'This expert is not taking new requests.'}</p>
@@ -111,7 +119,8 @@ export function ChatRequest({ expert, token, hidden, unavailable, onClose, onSav
     <textarea value={question} maxLength={1000} rows={3} disabled={disabled} onChange={event => setQuestion(event.target.value)} placeholder="What does a typical week in your role look like?"/>
    </label>
    {!blocked && <label className="socials-check"><input type="checkbox" checked={adult} disabled={disabled} onChange={event => setAdult(event.target.checked)}/> I confirm I’m 18 or over.</label>}
-   {unconfirmed ? <p role="alert" className="socials-error">We couldn't confirm your request. Retry the same request to check.</p>
+   {unconfirmed ? <p role="alert" className="socials-error">We couldn't confirm your request. Retry the same request to check.
+    {!canReload && ' Keep this page open. Your browser couldn’t save the request for a reload.'}</p>
     : !blocked && command.error && <p role="alert" className="socials-error">{command.error}</p>}
    {!blocked && <button className="btn pri socials-submit" disabled={command.busy || (!unconfirmed && (!choice || !adult))}>
     {command.busy ? 'Sending request…' : unconfirmed ? 'Retry same request' : 'Send request'}

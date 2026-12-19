@@ -21,13 +21,13 @@ export function useChatCommand<T extends object, R>(submit: (body: T & { mutatio
  const attempt = useRef<{ payload: string; id: string } | null>(null);
  const running = useRef(false);
 
- async function run(body: T, saved: (value: R) => void, failed?: (cause: unknown) => void) {
+ async function run(body: T & { mutation_id?: string }, saved: (value: R) => void, failed?: (cause: unknown) => void) {
   if (running.current) return;
   running.current = true;
   setBusy(true);
   setError('');
   const payload = JSON.stringify(body);
-  if (attempt.current?.payload !== payload) attempt.current = { payload, id: crypto.randomUUID() };
+  if (attempt.current?.payload !== payload) attempt.current = { payload, id: body.mutation_id ?? crypto.randomUUID() };
   try {
    const result = await submit({ ...body, mutation_id: attempt.current.id });
    attempt.current = null;
