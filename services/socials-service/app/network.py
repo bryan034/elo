@@ -21,6 +21,10 @@ def conflict():
     return Problem('This connection has changed. Refresh and try again.', 409, 'connection_changed')
 
 
+def peer_pair(row):
+    return digest(sorted((row['member_id'], row['expert_account_id'])))
+
+
 def replayed(row, command):
     payload = digest(command.model_dump(mode='json'))
     if row.get('mutation_id') == str(command.mutation_id):
@@ -54,6 +58,14 @@ class Network:
         for collection in (self.saved, self.connections):
             collection.create_index([('member_id', 1), ('expert_id', 1)], unique=True)
         self.connections.create_index([('expert_account_id', 1), ('status', 1)])
+        self.connections.create_index('peer_pair', sparse=True, unique=True)
+        legacy = {'peer': True, 'status': {'$in': ['connected', 'pending']}, 'peer_pair': {'$exists': False}}
+        for row in self.connections.find(legacy).sort([('status', 1), ('_id', 1)]):
+            match = {**legacy, '_id': row['_id'], 'version': row['version']}
+            try:
+                self.connections.update_one(match, {'$set': {'peer_pair': peer_pair(row)}})
+            except DuplicateKeyError:
+                self.connections.update_one(match, {'$set': {'status': 'withdrawn'}, '$inc': {'version': 1}})
 
     def summary(self, account_id, experts, suggestions, *, enabled, peer_access):
         received = {'expert_account_id': account_id, 'status': {'$in': ['pending', 'connected']}}
@@ -102,11 +114,17 @@ class Network:
             if replayed(row, command):
                 return view(row)
             if command.action == 'request' and row['status'] == 'withdrawn':
+                if row.get('peer'):
+                    row['peer_pair'] = peer_pair(row)
+                    reverse = {'peer_pair': row['peer_pair'], 'member_id': target['account_id']}
+                    if self.connections.find_one(reverse, {'_id': 1}):
+                        raise conflict()
                 if 'channel' in row:
                     row['past_channels'] = [*row.get('past_channels', []), row['channel']]
                 row.update(member_name=account['name'][:120], status='pending', channel=str(uuid4()))
             elif command.action == 'withdraw' and row['status'] == 'pending':
                 row['status'] = 'withdrawn'
+                row.pop('peer_pair', None)
             else:
                 raise conflict()
             if save_revision(self.connections, previous, row):
@@ -130,6 +148,8 @@ class Network:
             ):
                 raise Problem('This listing is paused.', 403, 'expert_inactive')
             row['status'] = 'connected' if command.decision == 'accept' else 'declined'
+            if row['status'] == 'declined':
+                row.pop('peer_pair', None)
             if save_revision(self.connections, previous, row):
                 return incoming(row)
         raise busy()
