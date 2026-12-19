@@ -3,7 +3,7 @@ import json
 import os
 from concurrent.futures import ThreadPoolExecutor
 from io import StringIO
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from threading import Barrier, Event, Lock
 from time import time
 from urllib.parse import parse_qs, urlsplit
@@ -17,7 +17,8 @@ from stripe import APIConnectionError, HTTPClient, StripeClient
 from app import premium_trial
 from app.clients.stripe_billing import StripeBilling
 from app.core.billing import stripe_settings
-from app.domain.billing import extended_access
+from app.core.security import now
+from app.domain.billing import extended_access, singapore_date, singapore_month
 from app.domain.legal import PRIVACY_VERSION, TERMS_VERSION
 from app.main import create_app
 from app.repositories.billing import BillingRepository, PremiumInviteRepository, TrialRepository
@@ -157,6 +158,24 @@ def register(client, mail):
 
 def session_plan(client, headers):
     return client.get(BASE + '/auth/session', headers=headers).json()['account_type']
+
+
+@pytest.mark.parametrize('access', [False, True])
+def test_disabled_billing_keeps_session_tokens_and_access(billing, monkeypatch, access):
+    client, stripe, accounts, mail = billing
+    headers, identifier = register(client, mail)
+    monkeypatch.setattr(client.app.state, 'billing', None)
+    at = now()
+    through = (singapore_date(at) + timedelta(days=5)).isoformat() if access else None
+    accounts.update_one({'id': identifier}, {'$set': {
+        'week_tokens': {'balance': 3, 'monthly_grant': singapore_month(at)}, 'premium_acc_access': through}})
+    session = client.get(BASE + '/auth/session', headers=headers)
+    assert session.status_code == 200
+    assert (session.json()['week_tokens'], session.json()['premium_acc_access']) == (3, through)
+    status = client.get(BASE + '/billing', headers=headers)
+    assert status.status_code == 200 and status.json()['enabled'] is False
+    assert (status.json()['week_tokens'], status.json()['premium_acc_access']) == (3, through)
+    assert not stripe.requests
 
 
 def signed(body, timestamp=None):
