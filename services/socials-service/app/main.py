@@ -91,11 +91,15 @@ def notifier(request, background):
 
 
 async def recovery(store: Socials, stop: asyncio.Event):
+    failures = 0
     while not stop.is_set():
         try:
             await run_in_threadpool(store.recover)
-        except PyMongoError:
-            logger.warning('Socials recovery is unavailable. The next check will retry.')
+            failures = 0
+        except Exception as error:
+            failures += 1
+            logger.error('Socials recovery will retry after %d consecutive failures (%s).',
+                         failures, type(error).__name__)
         try:
             await asyncio.wait_for(stop.wait(), timeout=3)
         except TimeoutError:
