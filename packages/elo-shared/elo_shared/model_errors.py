@@ -135,3 +135,18 @@ def raise_for_completion_error(envelope):
         error = choices[0].get('error')
         if error is not None:
             raise _failure(error)
+
+
+def completion_choice(envelope):
+    raise_for_completion_error(envelope)
+    choices = envelope.get('choices') if isinstance(envelope, dict) else None
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        raise TypeError('Invalid completion choice')
+    return choices[0]
+
+
+def completion_content(choice):
+    message = choice.get('message')
+    if not isinstance(message, dict) or not isinstance(message.get('content'), str):
+        raise TypeError('Invalid completion content')
+    return message['content']
