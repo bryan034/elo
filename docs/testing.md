@@ -97,9 +97,14 @@ Each service's `tests/` directory is the pytest discovery root. Profile, CV and 
 ## Automation
 
 `.github/workflows/ci.yml` runs on PRs targeting `main`, every push to `main`
-(including merges), merge-queue checks, and manual dispatch. All nine backend suites
-run independently. Frontend jobs run TypeScript/unit checks and Playwright browser
-tests against a production Next.js build. Unit and browser test discovery are separate.
+(including merges), merge-queue checks, and manual dispatch. An active run on
+`main` finishes even when more commits land. Only the newest pending run for
+`main` waits its turn, so intermediate queued runs can still show as cancelled.
+New commits on a PR cancel its earlier runs.
+
+All nine backend suites run independently. Frontend jobs run TypeScript/unit
+checks and Playwright browser tests against a production Next.js build. Unit
+and browser test discovery are separate.
 There are no path filters that could skip required jobs. The final `Test gate` fails
 if any test job fails, is cancelled, or is skipped. Browser reports and failure
 traces are uploaded for seven days; use synthetic data because artifacts may contain
