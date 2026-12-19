@@ -12,8 +12,8 @@ export function onSideChatChange(listener: () => void) {
  return () => window.removeEventListener(panelChange, listener);
 }
 
-export function SideChatPanel({ id, label, panelRef, overlay, className, onKeyDown, onSwipeClose, children }: {
- id?: string; label: string; panelRef?: Ref<HTMLElement>; overlay?: boolean; className?: string; onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void; onSwipeClose?: () => void; children: ReactNode;
+export function SideChatPanel({ id, label, panelRef, overlay, modal, className, onKeyDown, onSwipeClose, children }: {
+ id?: string; label: string; panelRef?: Ref<HTMLElement>; overlay?: boolean; modal?: boolean; className?: string; onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void; onSwipeClose?: () => void; children: ReactNode;
 }) {
  const panel = useRef<HTMLElement>(null);
  useSwipeClose(panel, onSwipeClose);
@@ -40,7 +40,7 @@ export function SideChatPanel({ id, label, panelRef, overlay, className, onKeyDo
  }, []);
  const classes = ['side-chat side-chat-dock helper-open', overlay && 'side-chat-overlay', className].filter(Boolean).join(' ');
  return <div className={classes}>
-  <section id={id} ref={node => {
+  <section id={id} role={modal ? 'dialog' : undefined} aria-modal={modal || undefined} ref={node => {
    panel.current = node;
    if (typeof panelRef === 'function') panelRef(node);
    else if (panelRef) panelRef.current = node;

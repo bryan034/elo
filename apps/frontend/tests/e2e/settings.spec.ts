@@ -52,6 +52,55 @@ async function signIn(page: Page) {
   return state;
 }
 
+test('Settings removes only the saved photo and retries a name refresh without renaming twice', async ({ page }) => {
+  await signIn(page);
+  let name = 'sam lee';
+  let renames = 0;
+  let refreshFailed = false;
+  let refreshed = false;
+  const photo = await page.evaluate(() => document.createElement('canvas').toDataURL('image/jpeg'));
+  const details = { headline: 'Exploring finance', experiences: [{ role: 'Intern', company: 'Studio', description: '', dates: '2024' }], discoverable: true };
+  let profile = { ...details, name, photo: photo as string | null, id: 'member_1', version: 4 };
+  await page.route('**/api/v1/profile/auth/session', route => route.fulfill({ json: {
+    id: 'synthetic', name, email: 'sam@example.test', provider: 'email', email_verified: true, account_type: 'free',
+  } }));
+  await page.route('**/api/v1/profile/auth/name', route => {
+    name = route.request().postDataJSON().name;
+    renames++;
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.route('**/api/v1/socials/profile', route => {
+    if (route.request().method() === 'PUT') {
+      expect(route.request().postDataJSON()).toEqual({ ...details, photo: null, adult_attested: true, expected_version: 4 });
+      profile = { ...profile, photo: null, version: 5 };
+    } else if (renames) {
+      if (!refreshFailed) {
+        refreshFailed = true;
+        return route.fulfill({ status: 503, json: {} });
+      }
+      refreshed = true;
+      profile = { ...profile, name };
+    }
+    return route.fulfill({ json: profile });
+  });
+  await page.goto('/settings/account');
+  await expect(page.locator('.settings-identity img.avatar-photo')).toBeVisible();
+  await page.getByRole('button', { name: 'Remove photo' }).click();
+  await expect(page.getByText('Photo removed.')).toBeVisible();
+  await expect(page.locator('.settings-identity .avatar')).toHaveText('S');
+  await expect(page.locator('.me .avatar')).toHaveText('S');
+  await page.getByRole('button', { name: 'Change display name' }).click();
+  await page.getByLabel('Display name', { exact: true }).fill('Jamie Lee');
+  await page.getByRole('button', { name: 'Save name' }).click();
+  await expect(page.getByText('Display name saved. Retry to refresh your Network profile.')).toBeVisible();
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(page.getByText('Name updated.')).toBeVisible();
+  await expect(page.locator('.me .avatar')).toHaveText('J');
+  expect(renames).toBe(1);
+  expect(refreshed).toBe(true);
+  expect(profile).toMatchObject({ ...details, name: 'Jamie Lee', photo: null, version: 5 });
+});
+
 test('Settings swaps the sidebar for its own sections and saves each choice where it belongs', async ({ page }) => {
   const state = await signIn(page);
   await page.goto('/settings/notifications');
@@ -98,6 +147,7 @@ test('phones pick a Settings section from the page', async ({ page }) => {
   const sections = page.getByRole('main').getByRole('navigation', { name: 'Settings sections' });
   await sections.getByRole('link', { name: 'Privacy & data' }).click();
   await expect(page.getByRole('heading', { name: 'Privacy & data', level: 1 })).toBeVisible();
-  await expect(page.getByText('Hidden from Discover. Members can’t find you there.')).toBeVisible();
+  await expect(page.getByText('Discovery is off. Existing connections see only your name.')).toBeVisible();
+  await expect(page.getByText(/Turning off discovery hides your member card and photo/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

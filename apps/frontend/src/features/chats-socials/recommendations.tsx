@@ -1,14 +1,13 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/ui/icon';
-import type { Expert, ExpertMatch } from '@/lib/api/socials';
-import { matchReason } from './match-reason';
+import type { Expert } from '@/lib/api/socials';
 import { useNetwork } from './network-context';
 import { Cover } from './network-art';
 import { ExpertCard } from './network-people';
 import { prefersReducedMotion } from '@/lib/preferences';
 
-function MatchCards({ matches }: { matches: { expert: Expert; match: ExpertMatch }[] }) {
+function MatchCards({ matches }: { matches: Expert[] }) {
  const track = useRef<HTMLDivElement>(null);
  const [edges, setEdges] = useState({ start: true, end: true });
  function measure() {
@@ -33,7 +32,7 @@ function MatchCards({ matches }: { matches: { expert: Expert; match: ExpertMatch
    <button type="button" className="btn ghost sm" aria-label="Next expert" disabled={edges.end} onClick={() => move(1)}><Icon name="chevronLeft"/></button>
   </div>}
   <div className="network-cards" ref={track} onScroll={measure}>
-   {matches.map(({ expert, match }) => <ExpertCard key={expert.id} expert={expert} reason={matchReason(expert, match)}/>)}
+   {matches.map(expert => <ExpertCard key={expert.id} expert={expert}/>)}
   </div>
  </>;
 }
@@ -43,7 +42,7 @@ export function Recommendations() {
  const byId = new Map(data.experts.map(expert => [expert.id, expert]));
  const matches = data.recommendations.flatMap(match => {
   const expert = byId.get(match.expert_id);
-  return expert ? [{ expert, match }] : [];
+  return expert?.accepting ? [expert] : [];
  });
  return <section className="network-matches" aria-labelledby="socials-recommended">
   {(data.goal_role || data.goal_company) && <Link className="member-goal" href="/career-goal">

@@ -20,9 +20,11 @@ function NetworkVisibility() {
   return () => controller.abort();
  }, [token]);
  const status = failed ? 'Your Network profile could not be checked right now.' : visible === null ? 'Checking…'
-  : visible ? 'Visible in Discover. Members can find you and send connection requests.' : 'Hidden from Discover. Members can’t find you there.';
+  : visible ? 'Discovery is on. Eligible members can see your photo, headline and experience.' : 'Discovery is off. Existing connections see only your name.';
  return <section className="card settings-card settings-row-card" aria-labelledby="privacy-network-title">
-  <div className="settings-card-copy"><h2 id="privacy-network-title">Network visibility</h2><p role="status">{status}</p></div>
+  <div className="settings-card-copy"><h2 id="privacy-network-title">Network visibility</h2><p role="status">{status}</p>
+   <p>Turning off discovery hides your member card and photo. Your approved expert listing stays available without the photo.</p>
+  </div>
   <Link className="btn ghost sm" href="/chats-socials/profile">Review in Network</Link>
  </section>;
 }

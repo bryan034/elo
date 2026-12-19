@@ -19,9 +19,10 @@ def require_accepting(expert):
 
 
 class Listings:
-    def __init__(self, experts, schedules):
+    def __init__(self, experts, schedules, profiles):
         self.experts = experts
         self.schedules = schedules
+        self.profiles = profiles
 
     def directory(self, member_id, network):
         related = network.connections.distinct('expert_id', {
@@ -39,8 +40,9 @@ class Listings:
             raise Problem('An expert listing is required.', 403, 'expert_required')
         if command is not None:
             expert = self.update(expert, command)
+        photo = self.profiles.photos([expert]).get(account_id)
         return HostListing(
-            expert=expert_view(expert, len(self.schedules.open_slots([expert]))),
+            expert=expert_view(expert, len(self.schedules.open_slots([expert])), photo),
             active=expert['active'], version=expert.get('settings_version', 0),
             weekly=expert.get('weekly'), skills=list(SKILLS.values()),
         )

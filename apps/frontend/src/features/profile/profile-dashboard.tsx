@@ -27,7 +27,8 @@ export function ProfileDashboard({ openBuyWeek = false, checkoutReturn = false }
   const photo = useSection(loadMemberProfile, token);
   function edit() { setEditing(true); }
   if (!profile) return null;
-  if (editing) return <>{banner}<ProfileForm onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); photo.retry(); showBanner('Changes saved'); }} /></>;
+  function closeEditor() { setEditing(false); photo.retry(); }
+  if (editing) return <>{banner}<ProfileForm onCancel={closeEditor} onSaved={() => { closeEditor(); showBanner('Changes saved'); }} /></>;
   const premium = account?.account_type === 'premium';
   const student = profile.occupational_status === 'student';
   const employed = profile.occupational_status === 'employed';

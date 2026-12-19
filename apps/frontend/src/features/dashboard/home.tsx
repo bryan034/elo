@@ -1,7 +1,9 @@
 "use client";
 import Link from 'next/link';
-import { useCallback, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { CardSkeleton } from '@/components/ui/workspace-ui';
+import { usePhoneLayout } from '@/components/ui/use-phone-layout';
+import { Icon } from '@/components/ui/icon';
 import { PipPlanLock } from '@/components/ui/pip-plan-lock';
 import { useToast } from '@/components/ui/toast';
 import { announceInputsChanged, useComparison, withSavedEvaluation } from '@/features/assessment/comparison';
@@ -15,6 +17,7 @@ import type { CurrentGoal } from '@/lib/api/career';
 import { loadGoal, loadRoadmap, loadSkills, useSection, type Section, type SkillsSummary } from '@/lib/api/workspace-summary';
 import { errorText } from '@/lib/errors';
 import { formatDayMonthYear } from '@/lib/format';
+import { PhoneToday, sessionHref, sessionTime } from './phone-today';
 import { daysBetween, duration, homeSessions, hours, longDay, monthTicks, nextCheckpoint, orderedCheckpoints, planWeek, plural, shortDate, timeline, todayPlan, weekDays, weekPace, type HomeSession } from './home-data';
 import '@/styles/workspace-pages.css';
 import './home-phone.css';
@@ -119,26 +122,58 @@ function NextStep({ step }: { step: Step }) {
 const Tick = () => <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4 8.4 2.6 2.6L12 5.4"/></svg>;
 const backlogHref = '/roadmap?view=day';
 
-export function TodayCard({ section, retry, sessions, workspace, reload, show }: { section: Section<Workspace>; retry: () => void; sessions: HomeSession[]; workspace: Workspace | null; reload: () => void; show: (message: string) => void }) {
+export function TodayCard({ section, retry, sessions, workspace, reload, show, phone, firstName }: {
+ section: Section<Workspace>; retry: () => void; sessions: HomeSession[]; workspace: Workspace | null;
+ reload: () => void; show: (message: string) => void; phone?: boolean; firstName?: string;
+}) {
  const { token } = useProfile();
  const planner = workspace?.planner ?? null;
  const today = planner?.runway.resolved.today;
- const day = useMemo(() => today ? todayPlan(sessions, today) : null, [sessions, today]);
- const [busy, setBusy] = useState<string | null>(null), [error, setError] = useState('');
+ const day = useMemo(() => today ? todayPlan(sessions, today, phone ? 'time' : 'unfinished') : null, [sessions, today, phone]);
+ const [busy, setBusy] = useState<string | null>(null);
+ const [error, setError] = useState<{ sessionId: string; done: boolean; message: string } | null>(null);
+ const errorId = useId();
+ const failure = useRef<HTMLDivElement>(null);
+ useEffect(() => {
+  if (phone && error) failure.current?.scrollIntoView({ block: 'nearest' });
+ }, [phone, error]);
  const command = useRef<{ key: string; id: string } | null>(null);
  async function toggle(session: HomeSession) {
   if (!token || !session.taskId || !workspace || busy) return;
   const status = session.done ? 'not_started' : 'completed', key = `${workspace.version}:${session.taskId}:${session.id}:${status}`;
   if (command.current?.key !== key) command.current = { key, id: crypto.randomUUID() };
-  setBusy(session.id); setError('');
+  setBusy(session.id); setError(null);
   try {
    await roadmapApi<Workspace>('/planner/tasks/status', token, { expected_version: workspace.version, mutation_id: command.current.id, task_id: session.taskId, session_id: session.id, status });
    command.current = null; show(session.done ? 'Marked as not done' : 'Marked as done'); announceInputsChanged(); reload();
   } catch (cause) {
-   setError(errorText(cause, 'This could not be saved. Try again.'));
+   const message = errorText(cause, phone ? 'Couldn’t save this change.' : 'This could not be saved. Try again.');
+   if (message) setError({ sessionId: session.id, done: session.done, message });
    if (cause && typeof cause === 'object' && 'status' in cause && cause.status === 409) { command.current = null; reload(); }
   } finally { setBusy(null); }
  }
+ const tasks = day && day.items.length > 0 && <ul className="ws-todo" aria-label="Today’s tasks">{day.items.map(item => {
+  const time = phone ? sessionTime(item.startTime, planner?.config.time_format) : item.startTime;
+  const failed = phone && error?.sessionId === item.id && error.done === item.done;
+  const body = <>
+   <span className="t">{item.title}</span>
+   <span className="ws-todo-meta">
+    {time && <span>{time}</span>}
+    <span className="task-duration">{duration(item.minutes)}</span>
+    {item.skills.slice(0, 2).map(name => <span key={name} className="ws-pill have">{name}</span>)}
+   </span>
+  </>;
+  return <li key={item.id} className={item.done ? 'done' : undefined}>
+   <button type="button" role="checkbox" className="ws-check" aria-checked={item.done} aria-label={item.title} aria-describedby={failed ? errorId : undefined}
+    disabled={busy !== null || !item.taskId} onClick={() => void toggle(item)}>{item.done && <Tick/>}</button>
+   {phone ? <Link className="ws-todo-body" href={sessionHref(item)}>{body}<Icon name="chevron"/></Link> : <span className="ws-todo-body">{body}</span>}
+   {failed && <div className="phone-save-error" ref={failure}>
+    <span role="alert" id={errorId}>{error.message}</span>
+    <button type="button" aria-label={`Retry saving ${item.title}`} onClick={() => void toggle(item)}>Retry</button>
+   </div>}
+  </li>;
+ })}</ul>;
+ if (phone && planner?.active && day) return <PhoneToday planner={planner} day={day} firstName={firstName}>{tasks}</PhoneToday>;
  const next = day?.next;
  const nextLine = next ? <span className="ws-sub">Next: <b>{next.title}</b>, {shortDate(next.date)}{next.startTime ? `, ${next.startTime}` : ''}</span> : null;
  return <article className="ws-card" aria-labelledby="home-today-title" data-tour="home-today">
@@ -162,12 +197,9 @@ export function TodayCard({ section, retry, sessions, workspace, reload, show }:
   </div> : <>
    <div className="ws-today-top"><div className="ws-big">{day.done}<small>of {day.items.length} done</small></div><span className="ws-sub">{duration(day.minutes)} planned</span></div>
    <div className="ws-track" role="progressbar" aria-label="Today’s tasks done" aria-valuemin={0} aria-valuemax={day.items.length} aria-valuenow={day.done}><i style={{ width: `${day.done / day.items.length * 100}%` }}/></div>
-   <ul className="ws-todo" aria-label="Today’s tasks">{day.items.map(item => <li key={item.id} className={item.done ? 'done' : undefined}>
-    <button type="button" role="checkbox" className="ws-check" aria-checked={item.done} aria-label={item.title} disabled={busy !== null || !item.taskId} onClick={() => void toggle(item)}>{item.done && <Tick/>}</button>
-    <span className="ws-todo-body"><span className="t">{item.title}</span><span className="ws-todo-meta">{item.startTime && <span>{item.startTime}</span>}<span>{duration(item.minutes)}</span>{item.skills.slice(0, 2).map(name => <span key={name} className="ws-pill have">{name}</span>)}</span></span>
-   </li>)}</ul>
+   {tasks}
   </>)}
-  {error && <p className="ws-sub" role="alert" style={{ color: 'var(--ws-amber)' }}>{error}</p>}
+  {error && <p className="ws-sub" role="alert" style={{ color: 'var(--ws-amber)' }}>{error.message}</p>}
  </article>;
 }
 
@@ -340,6 +372,7 @@ export function HomeDashboard() {
  const lockedWeek = weekLock(planner?.overview, premium);
  const sessions = useMemo(() => homeSessions(planner, premium), [planner, premium]);
  const allSet = states.every(state => state === 'done');
+ const todayFirst = usePhoneLayout() && allSet;
  const reload = useCallback(() => { roadmap.retry(); }, [roadmap]);
  const reviewNeeded = skills.state.status === 'ready' && skills.state.data.reviewNeeded;
 
@@ -356,20 +389,21 @@ export function HomeDashboard() {
  })();
  const firstName = account?.name?.trim().split(/\s+/)[0];
  const failed = [{ section: goal, label: 'career goal' }, { section: skills, label: 'skills profile' }].filter(item => item.section.state.status === 'error');
- return <section className="page on ws-page ws-home">
-  {toast}
-  <section className={`ws-hero${settled && allSet && planner?.active ? ' is-timeline' : ''}`} aria-labelledby="home-hi">
-   <div className="ws-hero-head"><div className="ws-eyebrow">{longDay(today)}</div><h1 id="home-hi">Welcome back{firstName ? `, ${firstName}` : ''}.</h1></div>
+ const overview = <section className={`ws-hero${settled && allSet && planner?.active ? ' is-timeline' : ''}`} aria-labelledby={todayFirst ? 'home-milestones' : 'home-hi'}>
+   {todayFirst ? <h2 className="ws-hero-head" id="home-milestones">Milestones</h2> : <div className="ws-hero-head"><div className="ws-eyebrow">{longDay(today)}</div><h1 id="home-hi">Welcome back{firstName ? `, ${firstName}` : ''}.</h1></div>}
    {settled && (allSet && planner?.active ? <RoadmapTimeline planner={planner} today={today} sessions={sessions} lockedWeek={lockedWeek}/> : <SetupPath states={states}/>)}
    {settled && !flags.includes('error') && !allSet && step && <NextStep step={step}/>}
    {!settled && <p role="status" data-tour-pending className="ws-hero-next ws-sub" style={{ color: '#94a3b8' }}>Checking your progress…</p>}
    {settled && flags.includes('error') && <div className="ws-hero-next ws-hero-error" role="alert"><span className="ws-sub" style={{ color: '#fcd34d' }}>Some of your information could not be loaded.{failed.length ? '' : ' Retry it in the cards below.'}</span>{failed.map(item => <button key={item.label} type="button" className="ws-chip warn" onClick={item.section.retry}>Retry {item.label}</button>)}</div>}
-  </section>
-  <AccountPanel/>
+  </section>;
+ return <section className="page on ws-page ws-home">
+  {toast}
+  {!todayFirst && <>{overview}<AccountPanel/></>}
   <section className="ws-grid2" aria-label="Today">
-   <TodayCard section={roadmap.state} retry={roadmap.retry} sessions={sessions} workspace={workspace} reload={reload} show={show}/>
+   <TodayCard section={roadmap.state} retry={roadmap.retry} sessions={sessions} workspace={workspace} reload={reload} show={show} phone={todayFirst} firstName={firstName}/>
    <PaceCard section={roadmap.state} retry={roadmap.retry} sessions={sessions}/>
   </section>
+  {todayFirst && <>{overview}<AccountPanel/></>}
   <section className="ws-grid2 even" aria-label="Roadmap">
    <RoadmapCard section={roadmap.state} retry={roadmap.retry} sessions={sessions} lockedWeek={lockedWeek}/>
    <SkillsCard goal={goal.state} skills={skills.state} comparison={comparison} retry={() => { goal.retry(); skills.retry(); }}/>

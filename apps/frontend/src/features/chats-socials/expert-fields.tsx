@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Icon } from '@/components/ui/icon';
 import type { ChatSkill, ExpertApplication } from '@/lib/api/socials';
-import { ExpertIdentity } from './expert-identity';
+import { ExpertIdentity, expertPhotoSharing } from './expert-identity';
 import type { ExpertForm } from './use-expert-application';
 
 const publicFields = [
  ['name', 'Display name', 'Your name'], ['role', 'Job title', 'Data analyst'],
  ['organisation', 'Organisation', 'Company or organisation'], ['field', 'Field', 'Data analytics'],
 ] as const;
+const linkedInDisclosure = 'Members can open your LinkedIn profile from your expert listing.';
 
 export function hasLongPrefill(values: ExpertForm) {
  return publicFields.some(([id]) => values[id].length > 120);
@@ -36,16 +37,19 @@ export function isAboutComplete(values: ExpertForm) {
 
 type Fields = { values: ExpertForm; update: (change: Partial<ExpertForm>) => void };
 
-export function ListingPreview({ values, skills }: { values: ExpertForm; skills: ChatSkill[] }) {
+export function ListingPreview({ values, skills, review }: { values: ExpertForm; skills: ChatSkill[]; review: boolean }) {
+ const link = values.linkedin_url.trim();
  const person = {
-  ...values, name: values.name.trim(), years_experience: values.years_experience === '' ? null : Number(values.years_experience),
+  name: values.name.trim(), role: values.role.trim(), organisation: values.organisation.trim(), field: values.field.trim(),
+  years_experience: values.years_experience === '' ? null : Number(values.years_experience),
+  bio: values.bio.trim(), linkedin_url: link && validLinkedIn(link) ? link : null, verified: false,
   skills: [...skills.filter(skill => values.skill_ids.includes(skill.id)), ...values.custom_skills.map(name => ({ id: `custom.${name}`, name }))],
  };
  return <aside className="expert-preview" aria-labelledby="listing-title">
   <h2 id="listing-title">What members will see</h2>
-  <ExpertIdentity person={person}/>
-  {values.linkedin_url.trim() && <span className="small">LinkedIn · {values.linkedin_url.trim()}</span>}
-  <p>Once approved, your listing will show a verified badge. Your email, mobile number and qualifications stay private.</p>
+  {review && person.linkedin_url && <p>{linkedInDisclosure}</p>}
+  <article className="network-card"><ExpertIdentity person={person}/></article>
+  <p>{review ? expertPhotoSharing : 'Your email, mobile number and qualifications stay private.'}</p>
  </aside>;
 }
 
@@ -72,13 +76,14 @@ export function AboutFields({ values, update, skills }: Fields & { skills: ChatS
      <input required type="number" min={0} max={100} step={1} inputMode="numeric" placeholder="e.g. 5" value={values.years_experience}
       onChange={event => update({ years_experience: event.target.value })}/>
     </label>
-    <label>LinkedIn profile
+    <label><span id="expert-linkedin-label">LinkedIn profile</span>
      <input required type="url" maxLength={2048} placeholder="https://linkedin.com/in/…" value={values.linkedin_url}
+      aria-labelledby="expert-linkedin-label" aria-describedby="expert-linkedin-help"
       onChange={event => {
        event.target.setCustomValidity(validLinkedIn(event.target.value) ? '' : 'Enter an https://linkedin.com/in/ profile link.');
        update({ linkedin_url: event.target.value });
       }}/>
-     <span className="expert-hint">The elo team checks it to verify your role.</span>
+     <span className="expert-hint" id="expert-linkedin-help">{linkedInDisclosure}</span>
     </label>
     <label className="expert-wide"><span>Qualifications or certifications <span className="expert-optional">(optional)</span></span>
      <input maxLength={160} value={values.qualification} placeholder="Only the elo team will see this" onChange={event => update({ qualification: event.target.value })}/>
@@ -121,7 +126,8 @@ export function DiscussionSkills({ skills, selected, custom, select }: {
 
  return <fieldset className="expert-topics">
    <legend>What can you talk about?</legend>
-   <div><p>Choose up to five skills, including your own, to help members find you.</p><span aria-live="polite">{total} of {MAX_SKILLS}</span></div>
+   <div><p>Choose up to five skills.</p><span aria-live="polite">{total} of {MAX_SKILLS}</span></div>
+   <p id="expert-skills-help">Members can see and search for your custom skills. Only catalogue skills count for automatic skill matches.</p>
    <div className="expert-choices">
     {visible.map(skill => {
      const active = selected.includes(skill.id);
@@ -139,7 +145,7 @@ export function DiscussionSkills({ skills, selected, custom, select }: {
     {expanded ? 'Show fewer skills' : `Show all ${skills.length} skills`}
    </button>}
    <div className="expert-add">
-    <input aria-label="Add your own skill" aria-invalid={Boolean(problem)} aria-describedby={problem ? 'expert-custom-error' : undefined} maxLength={40} disabled={full}
+    <input aria-label="Add your own skill" aria-invalid={Boolean(problem)} aria-describedby={problem ? 'expert-custom-error' : 'expert-skills-help'} maxLength={40} disabled={full}
      value={draft} placeholder="Add a skill (max 2 words)"
      onChange={event => { setDraft(event.target.value); setProblem(''); }}
      onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); add(); } }}/>

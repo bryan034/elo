@@ -89,7 +89,7 @@ test('the expert teaser moves to a single row above the offer on narrow screens'
  await expect(columns.nth(1).locator('.teaser-track')).toHaveCSS('animation-name', 'none');
 });
 
-test('a Free applicant can resume, verify, submit, revise and reach the inbox', async ({ page }) => {
+test('a Free applicant can resume, verify, submit, revise and reach the inbox', async ({ page }, testInfo) => {
  await signIn(page);
  await page.setViewportSize({ width: 390, height: 844 });
  const path = '/api/v1/socials/expert-application';
@@ -148,11 +148,13 @@ test('a Free applicant can resume, verify, submit, revise and reach the inbox', 
  await page.getByLabel('Job title').fill('Analyst');
  await page.getByLabel('Field', { exact: true }).fill('Data');
  await page.getByLabel('Years of experience').fill('5');
+ await expect(page.getByRole('textbox', { name: 'LinkedIn profile', exact: true })).toHaveAccessibleDescription('Members can open your LinkedIn profile from your expert listing.');
  await page.getByLabel('LinkedIn profile').fill('https://www.linkedin.com/in/synthetic-member');
  await page.getByLabel('How can you help members?').fill('I can review a portfolio project.');
  await page.getByLabel('Qualifications or certifications').fill('Private certificate');
  for (const skill of skills.slice(0, 4)) await page.getByRole('button', { name: skill.name, exact: true }).click();
  const own = page.getByLabel('Add your own skill');
+ await expect(own).toHaveAccessibleDescription(/Only catalogue skills count for automatic skill matches/);
  await own.fill('Prompt design engineering');
  await page.getByRole('button', { name: 'Add', exact: true }).click();
  await expect(page.getByRole('alert').filter({ hasText: 'up to two words' })).toBeVisible();
@@ -162,7 +164,18 @@ test('a Free applicant can resume, verify, submit, revise and reach the inbox', 
  await expect(page.getByText('5 of 5')).toBeVisible();
  await expect(page.getByRole('button', { name: 'Java', exact: true })).toBeDisabled();
  await expect(own).toBeDisabled();
- expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+ const next = page.getByRole('button', { name: 'Save and continue' });
+ for (const width of [360, 768, 1280, 390]) {
+  await page.setViewportSize({ width, height: 844 });
+  await next.evaluate(element => element.scrollIntoView({ block: 'end' }));
+  await expect.poll(async () => {
+   const button = await next.boundingBox();
+   const pip = await page.getByRole('button', { name: 'Open Pip', exact: true }).boundingBox();
+   return button!.x + button!.width <= pip!.x || button!.y + button!.height <= pip!.y || pip!.y + pip!.height <= button!.y;
+  }).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+ }
+ await page.screenshot({ path: testInfo.outputPath('expert-actions-mobile.png') });
  await page.getByRole('button', { name: 'Save and exit' }).click();
  await expect(page.getByRole('link', { name: 'Continue application' })).toBeVisible();
  await page.goto('/profile');
@@ -187,6 +200,9 @@ test('a Free applicant can resume, verify, submit, revise and reach the inbox', 
  expect(verificationIds).toHaveLength(2);
  expect(verificationIds[0]).toBe(verificationIds[1]);
  const preview = page.getByRole('complementary', { name: 'What members will see' });
+ await expect(preview.getByText('Members can open your LinkedIn profile from your expert listing.')).toBeVisible();
+ await expect(preview.getByRole('link')).toHaveAttribute('href', 'https://www.linkedin.com/in/synthetic-member');
+ await expect(page.getByRole('region', { name: 'Private details' })).not.toContainText(/linkedin/i);
  await expect(preview).toContainText('Analyst at Synthetic Studio');
  await expect(preview).not.toContainText('analyst@company.test');
  await expect(preview).not.toContainText('80000000');
@@ -219,6 +235,92 @@ test('a Free applicant can resume, verify, submit, revise and reach the inbox', 
  expect(myProfileBox!.x).toBeGreaterThan(badgeBox!.x);
  await expect(page.getByRole('link', { name: 'Apply to be an expert' })).toHaveCount(0);
  expect(sent).toBe(1);
+});
+
+test('an approved listing shows the previewed link and review label without opening a private application in Discover', async ({ page }, testInfo) => {
+ await signIn(page);
+ const details = {
+  name: 'Alex Tan', role: expert.role, field: expert.field, organisation: expert.organisation, years_experience: 4,
+  linkedin_url: 'https://www.linkedin.com/in/' + 'synthetic-profile'.repeat(6), bio: 'I can review SQL projects.',
+  work_email: 'alex@example.test', mobile: '+6580000000', qualification: 'Private certificate', skill_ids: [skills[0].id], custom_skills: [],
+ };
+ let actor = 'applicant';
+ let status = 'draft';
+ let privateReads = 0;
+ const application = { details, skills, reason: null, email_verified: true, challenge: null };
+ const queue = { account_id: 'applicant', name: details.name, role: details.role, organisation: details.organisation, submitted_at: slot.starts_at, version: 4 };
+ await page.route('**/api/v1/profile/auth/session', route => route.fulfill({ json: {
+  id: actor, name: actor, provider: 'local_test', account_type: actor === 'member' ? 'premium' : 'free',
+ } }));
+ await page.route('**/api/v1/socials/expert-application', route => {
+  privateReads++;
+  return route.fulfill({ json: { ...application, status, version: 3 } });
+ });
+ await page.route('**/api/v1/socials/expert-application/submit', route => {
+  expect(route.request().postDataJSON()).toMatchObject({ expected_version: 3, adult_attested: true });
+  status = 'submitted';
+  return route.fulfill({ json: { ...application, status, version: 4 } });
+ });
+ const base = '**/api/v1/socials/operator/expert-applications';
+ await page.route(base, route => route.fulfill({ json: status === 'submitted' ? [queue] : [] }));
+ await page.route(base + '/applicant', route => {
+  privateReads++;
+  return route.fulfill({ json: { ...application, ...queue, status, email_verified_at: slot.starts_at, expert_id: null } });
+ });
+ await page.route(base + '/applicant/decision', route => {
+  expect(actor).toBe('reviewer');
+  expect(route.request().postDataJSON()).toMatchObject({ expected_version: 4, decision: 'approve' });
+  status = 'approved';
+  return route.fulfill({ json: { account_id: queue.account_id, version: 5, expert_id: expert.id, status, reason: null } });
+ });
+ const photo = await page.evaluate(() => document.createElement('canvas').toDataURL('image/jpeg'));
+ const approved = { ...expert, name: details.name, linkedin_url: details.linkedin_url, bio: details.bio, verified: true, photo };
+ const manual = { ...expert, name: 'Blair Koh', id: 'manual' };
+ await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
+  ...network, operator: actor === 'reviewer', access: actor === 'member' ? 'enabled' : 'locked',
+  experts: actor === 'member' && status === 'approved' ? [approved, manual] : [],
+  recommendation: null, bookings: [], expert_inbox: false, expert_application_status: 'none',
+ } }));
+
+ await page.goto('/chats-socials/apply');
+ const preview = page.getByRole('complementary', { name: 'What members will see' });
+ for (const width of [390, 1280]) {
+  await page.setViewportSize({ width, height: 844 });
+  await expect(preview.getByRole('link')).toHaveAttribute('href', details.linkedin_url);
+  await expect(preview).not.toContainText(/reviewed by elo|verified badge/i);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath(`expert-review-${width}.png`), fullPage: true });
+ }
+ await page.getByRole('checkbox', { name: /at least 18/ }).check();
+ await page.getByRole('button', { name: 'Submit application' }).click();
+ await expect(page.getByRole('heading', { name: 'Application under review' })).toBeVisible();
+ expect(privateReads).toBe(1);
+ actor = 'reviewer';
+ await page.goto('/chats-socials?tab=review');
+ await expect(page.getByRole('article').getByRole('link', { name: /Open profile/ })).toHaveAttribute('href', details.linkedin_url);
+ await page.getByRole('button', { name: 'Approve application' }).click();
+ await expect(page.getByText('Alex Tan is now listed as an expert.')).toBeVisible();
+ actor = 'member';
+ await page.goto('/chats-socials');
+ const row = page.getByRole('article').filter({ hasText: details.name });
+ await expect(row.getByText('Reviewed by elo')).toBeVisible();
+ await expect(row.getByAltText('')).toHaveAttribute('src', photo);
+ const unreviewed = page.getByRole('article').filter({ hasText: manual.name });
+ await expect(unreviewed.getByText('✦ Expert')).toBeVisible();
+ await expect(unreviewed).not.toContainText(/reviewed by elo/i);
+ await row.getByRole('link', { name: 'View profile' }).click();
+ const dialog = page.getByRole('dialog', { name: 'Expert profile' });
+ for (const width of [1280, 390]) {
+  await page.setViewportSize({ width, height: 844 });
+  await expect(dialog.getByText('Application reviewed by elo')).toBeVisible();
+  await expect(dialog.getByRole('link', { name: /View LinkedIn profile/ })).toHaveAttribute('href', details.linkedin_url);
+  for (const value of [details.work_email, details.mobile, details.qualification]) await expect(dialog).not.toContainText(value);
+ }
+ await page.keyboard.press('Escape');
+ await unreviewed.getByRole('link', { name: 'View profile' }).click();
+ await expect(dialog.getByText(manual.name)).toBeVisible();
+ await expect(dialog).not.toContainText(/reviewed by elo/i);
+ expect(privateReads).toBe(2);
 });
 
 test('clearing a private phone number survives Back and Save and exit while a code is pending', async ({ page }) => {
@@ -312,6 +414,14 @@ test('members can filter by skill and field without duplicating the recommended 
  await page.goto('/chats-socials');
  await expect(page.getByText('Synthetic can discuss SQL and Power BI.')).toBeVisible();
  await expect(page.getByText('Email verified')).toHaveCount(0);
+ const recommended = page.getByRole('region', { name: 'Recommended for you' }).getByRole('link', { name: 'View profile' });
+ await recommended.focus();
+ await page.keyboard.press('Enter');
+ const profile = page.getByRole('dialog', { name: 'Expert profile' });
+ await expect(profile.getByText('Synthetic can discuss SQL and Power BI.')).toBeVisible();
+ await expect(profile.getByText('Data · 6 years of experience')).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(recommended).toBeFocused();
  const header = page.locator('.network-header');
  await expect(header.getByRole('link', { name: 'Become an expert' })).toBeVisible();
  const [applyBox, profileBox] = await Promise.all([header.getByRole('link', { name: 'Become an expert' }).boundingBox(), header.getByRole('link', { name: 'My profile' }).boundingBox()]);
@@ -321,22 +431,34 @@ test('members can filter by skill and field without duplicating the recommended 
  await page.getByRole('button', { name: 'Show results' }).click();
  await expect(page.getByRole('heading', { name: 'Synthetic Analyst' })).toHaveCount(1);
  await expect(page.getByRole('heading', { name: 'Synthetic Designer' })).toHaveCount(0);
+ const result = page.getByRole('region', { name: 'Search results' }).getByRole('link', { name: 'View profile' });
+ await result.click();
+ await expect(profile.getByText('Synthetic can discuss SQL and Power BI.')).toBeVisible();
+ await profile.getByRole('button', { name: 'Close' }).click();
+ await expect(result).toBeFocused();
  await page.getByRole('button', { name: 'Filters (1)' }).click();
  await page.getByRole('combobox', { name: 'Field' }).selectOption('Design');
  await page.getByRole('button', { name: 'Show results' }).click();
  await expect(page.getByText('No experts match those filters.')).toBeVisible();
  await page.getByRole('button', { name: 'Clear filters' }).click();
  await page.getByRole('region', { name: 'More experts' }).getByRole('link', { name: 'View profile' }).click();
- const profile = page.getByRole('dialog', { name: 'Expert profile' });
  await expect(profile.getByText('No upcoming times')).toBeVisible();
- await expect(profile.getByRole('button', { name: 'Request a chat' })).toBeDisabled();
+ await expect(profile.getByRole('button', { name: 'Request a chat' })).toHaveCount(0);
+ await expect(profile.getByText('Synthetic can discuss SQL and Power BI.')).toHaveCount(0);
+ await profile.getByRole('link', { name: 'Write introduction' }).click();
+ await expect(page.getByRole('textbox', { name: 'Write a message' })).toBeEmpty();
+ await expect(page.getByText('Sending your introduction also requests a connection.')).toBeVisible();
+ await expect(page.getByRole('button', { name: 'Request a coffee chat' })).toHaveCount(0);
 });
 
-test('requests a chat once after a lost response and opens its confirmed follow-up in Roadmap', async ({ page }, testInfo) => {
+test('requests a chat once after a lost response and reload, then opens its confirmed follow-up in Roadmap', async ({ page }, testInfo) => {
  await signIn(page);
  let booking: ChatBooking | null = null;
+ let reads = 0;
+ let offline = false;
  const mutationIds: string[] = [];
  await page.route('**/api/v1/socials/workspace', route => {
+  if (offline) return route.fulfill({ status: 503, json: {} });
   const state: SocialsWorkspace = {
    ...network, access: 'enabled', experts: [{ ...expert, open_slots: booking ? 0 : 1 }],
    goal_role: expert.role, goal_available: true,
@@ -345,10 +467,13 @@ test('requests a chat once after a lost response and opens its confirmed follow-
   };
   return route.fulfill({ json: state });
  });
- await page.route('**/api/v1/socials/experts/analyst/slots', route => route.fulfill({ json: [slot] }));
+ await page.route('**/api/v1/socials/experts/analyst/slots', route => {
+  reads++;
+  return route.fulfill({ json: [slot] });
+ });
  await page.route('**/api/v1/socials/bookings', route => {
   const body = route.request().postDataJSON();
-  expect(body).toMatchObject({ expert_id: expert.id, slot_id: slot.id, slot_version: 1, duration_minutes: 30, adult_attested: true, question: request.question });
+  expect(body).toEqual({ mutation_id: expect.any(String), expert_id: expert.id, slot_id: slot.id, slot_version: 1, duration_minutes: 30, adult_attested: true, question: request.question });
   mutationIds.push(body.mutation_id);
   if (!booking) { booking = request; return route.abort('failed'); }
   return route.fulfill({ json: booking });
@@ -370,12 +495,41 @@ test('requests a chat once after a lost response and opens its confirmed follow-
  await drawer.getByRole('textbox', { name: /What would you like to ask/ }).fill(request.question);
  await page.screenshot({ path: testInfo.outputPath('request-mobile.png') });
  await drawer.getByRole('button', { name: 'Send request' }).click();
- await expect(drawer.getByRole('alert')).toBeVisible();
- await drawer.getByRole('button', { name: 'Send request' }).click();
+ await expect(drawer.getByRole('alert')).toHaveText("We couldn't confirm your request. Retry the same request to check.");
+ await expect(drawer.getByRole('textbox')).toBeDisabled();
+ await expect(drawer.getByRole('radio')).toHaveCount(0);
+ await page.keyboard.press('Escape');
+ offline = true;
+ await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+ const retry = page.getByRole('button', { name: 'Try again', exact: true });
+ await expect(retry).toBeVisible();
+ offline = false;
+ await retry.click();
+ const checkRequest = page.getByRole('button', { name: 'Check request with Synthetic Analyst' });
+ await expect(checkRequest).toBeVisible();
+ await page.reload();
+ await expect(checkRequest).toBeVisible();
+ await checkRequest.click();
+ await expect(drawer.getByRole('textbox')).toHaveValue(request.question);
+ await expect(drawer.getByRole('textbox')).toBeDisabled();
+ await expect(drawer.getByRole('checkbox')).toBeChecked();
+ await expect(drawer.getByText(/8 Jan.*SGT.*30 minutes/)).toBeVisible();
+ await expect(drawer.getByRole('radio')).toHaveCount(0);
+ expect(mutationIds).toHaveLength(1);
+ await drawer.getByRole('button', { name: 'Retry same request' }).click();
  await expect(page.getByText('Waiting for reply', { exact: true })).toBeVisible();
  expect(mutationIds).toHaveLength(2);
  expect(mutationIds[0]).toBe(mutationIds[1]);
+ expect(reads).toBe(1);
+ await page.reload();
+ await expect(page.getByText('Waiting for reply', { exact: true })).toBeVisible();
+ await expect(checkRequest).toHaveCount(0);
+ expect(mutationIds).toHaveLength(2);
 
+ const pendingAgenda = page.waitForResponse('**/api/v1/socials/agenda');
+ await page.goto('/roadmap');
+ await pendingAgenda;
+ await expect(page.getByRole('region', { name: 'Expert chats' })).toHaveCount(0);
  booking = { ...request, version: 3, status: 'accepted', meeting_url: 'https://meet.example.test/synthetic' };
  await page.goto('/roadmap');
  const agenda = page.getByRole('region', { name: 'Expert chats' });
@@ -383,6 +537,93 @@ test('requests a chat once after a lost response and opens its confirmed follow-
  await agenda.getByRole('link', { name: 'Open chat follow-up' }).click();
  await expect(page.getByText('Confirmed', { exact: true })).toBeVisible();
  await expect(page.getByRole('link', { name: 'Open meeting link' })).toHaveAttribute('href', booking.meeting_url!);
+});
+
+test('a reload during submission from a profile preserves the exact request until a definite rejection', async ({ page }) => {
+ await signIn(page);
+ const sent: unknown[] = [];
+ const reply = Promise.withResolvers<void>();
+ await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
+  ...network, access: 'enabled', experts: [{ ...expert, accepting: !sent.length, open_slots: sent.length ? 0 : 1 }],
+  recommendation: null, bookings: [], expert_inbox: false, expert_application_status: 'none',
+ } }));
+ await page.route('**/api/v1/socials/experts/analyst/slots', route => route.fulfill({ json: [slot] }));
+ await page.route('**/api/v1/socials/bookings', async route => {
+  sent.push(route.request().postDataJSON());
+  if (sent.length === 1) await reply.promise;
+  return route.fulfill({ status: 409, json: { code: 'requests_paused' } });
+ });
+ await page.goto('/chats-socials?expert=analyst');
+ const profile = page.getByRole('dialog', { name: 'Expert profile' });
+ await profile.getByRole('button', { name: 'Request a chat' }).click();
+ const dialog = page.getByRole('dialog', { name: `Request a chat with ${expert.name}` });
+ await dialog.getByRole('radio', { name: '1 hour' }).check();
+ await dialog.getByRole('radio', { name: /8 Jan/ }).check();
+ await dialog.getByRole('textbox').fill(`  ${request.question}  `);
+ await dialog.getByRole('checkbox').check();
+ try {
+  await dialog.getByRole('button', { name: 'Send request' }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  await expect(dialog.getByRole('button', { name: /Sending request/ })).toBeDisabled();
+  await page.reload();
+ } finally {
+  reply.resolve();
+ }
+ await expect(dialog.getByRole('textbox')).toHaveValue(request.question);
+ await expect(dialog.getByText(/8 Jan.*SGT.*60 minutes/)).toBeVisible();
+ expect(sent).toHaveLength(1);
+ await dialog.getByRole('button', { name: 'Retry same request' }).click();
+ await expect(dialog.getByRole('alert')).toHaveText('This expert is not taking new requests.');
+ expect(sent).toEqual([sent[0], sent[0]]);
+ await page.reload();
+ await profile.getByRole('button', { name: 'Close', exact: true }).click();
+ await expect(page.getByRole('heading', { name: 'Network', exact: true })).toBeVisible();
+ await expect(page.getByRole('button', { name: 'Check request with Synthetic Analyst' })).toHaveCount(0);
+ expect(sent).toHaveLength(2);
+});
+
+test('a taken time keeps the question and offers only the updated one-hour slot', async ({ page }) => {
+ await signIn(page);
+ await page.setViewportSize({ width: 360, height: 800 });
+ let reads = 0;
+ const ids: string[] = [];
+ const replacement: ChatSlot = { id: 'later', version: 8, starts_at: '2030-01-10T04:00:00Z', durations: [60] };
+ const booked = { ...request, starts_at: replacement.starts_at, duration_minutes: 60 };
+ await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
+  ...network, access: 'enabled', experts: [expert], recommendation: null, bookings: ids.length === 2 ? [booked] : [],
+  expert_inbox: false, expert_application_status: 'none',
+ } }));
+ await page.route('**/api/v1/socials/experts/analyst/slots', route => route.fulfill({ json: [++reads === 1 ? slot : replacement] }));
+ await page.route('**/api/v1/socials/bookings', route => {
+  const body = route.request().postDataJSON();
+  ids.push(body.mutation_id);
+  expect(body.question).toBe(request.question);
+  if (ids.length === 1) {
+   expect(body).toMatchObject({ slot_id: slot.id, slot_version: 1, duration_minutes: 30 });
+   return route.fulfill({ status: 409, json: { code: 'slot_unavailable' } });
+  }
+  expect(body).toMatchObject({ slot_id: 'later', slot_version: 8, duration_minutes: 60 });
+  return route.fulfill({ json: booked });
+ });
+ await page.goto('/chats-socials');
+ await page.getByRole('button', { name: 'Request a chat' }).click();
+ const dialog = page.getByRole('dialog');
+ await dialog.getByRole('radio', { name: /8 Jan/ }).check();
+ await dialog.getByRole('textbox').fill(request.question);
+ await dialog.getByRole('checkbox').check();
+ await dialog.getByRole('button', { name: 'Send request' }).click();
+ await expect(dialog.getByRole('alert')).toHaveText('That time was taken. Choose another time.');
+ await expect(dialog.getByRole('radio', { name: '1 hour' })).toBeChecked();
+ await expect(dialog.getByRole('radio', { name: '30 minutes' })).toHaveCount(0);
+ await expect(dialog.getByRole('textbox')).toHaveValue(request.question);
+ await expect(dialog.getByRole('button', { name: 'Send request' })).toBeDisabled();
+ expect(ids).toHaveLength(1);
+ await dialog.getByRole('radio', { name: /10 Jan.*SGT/ }).check();
+ await dialog.getByRole('button', { name: 'Send request' }).click();
+ await expect(page.getByText('Waiting for reply', { exact: true })).toBeVisible();
+ expect(reads).toBe(2);
+ expect(ids).toHaveLength(2);
+ expect(ids[0]).not.toBe(ids[1]);
 });
 
 test('shows an assigned expert inbox while the member directory is locked', async ({ page }) => {
@@ -440,11 +681,13 @@ test('a member can search for a profile, bookmark it and withdraw a request afte
  await search.fill('sTuDio');
  await page.getByRole('button', { name: 'Save Synthetic Analyst' }).click();
  await page.getByRole('link', { name: 'Saved', exact: true }).click();
- await page.getByRole('link', { name: 'Synthetic Analyst' }).click();
+ const saved = page.getByRole('link', { name: 'Synthetic Analyst' });
+ await saved.click();
  const dialog = page.getByRole('dialog');
  await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
  await expect(dialog.getByRole('button', { name: 'Withdraw request' })).toBeVisible();
  await page.keyboard.press('Escape');
+ await expect(saved).toBeFocused();
  await page.getByRole('link', { name: 'My connections' }).click();
  await expect(page.getByRole('heading', { name: 'Sent requests' })).toBeVisible();
  await page.reload();
@@ -458,7 +701,13 @@ test('a member can search for a profile, bookmark it and withdraw a request afte
 
 test('recommendations explain the goal, page through verified experts on mobile and recover when Career returns', async ({ page }) => {
  await signIn(page);
+ await page.emulateMedia({ reducedMotion: 'reduce' });
  await page.setViewportSize({ width: 390, height: 844 });
+ const reads: string[] = [];
+ page.on('request', req => {
+  const path = new URL(req.url()).pathname;
+  if (/\/socials\/(workspace|expert-application|experts\/[^/]+\/slots)$/.test(path)) reads.push(path);
+ });
  const experts = ['Lin', 'Ali', 'Teo'].map(name => ({ ...expert, id: name, name, verified: true, skills: [skills[0]] }));
  let available = false;
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
@@ -472,15 +721,31 @@ test('recommendations explain the goal, page through verified experts on mobile 
  await page.getByRole('button', { name: 'Retry recommendations' }).click();
  const matches = page.getByRole('region', { name: 'Recommended for you' });
  await expect(matches.getByRole('article')).toHaveCount(3);
+ await expect(page.getByRole('heading', { name: 'More experts' })).toHaveCount(0);
  await expect(matches.getByText('Lin can discuss SQL.')).toBeVisible();
  await expect(matches.getByRole('link', { name: 'Junior Data Analyst' })).toHaveAttribute('href', '/career-goal');
  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
  await expect(matches.getByRole('button', { name: 'Previous expert' })).toBeDisabled();
  await matches.getByRole('button', { name: 'Next expert' }).click();
  await expect(matches.getByRole('button', { name: 'Previous expert' })).toBeEnabled();
+ const current = matches.getByRole('article').filter({ hasText: 'Ali can discuss SQL.' }).getByRole('link', { name: 'View profile' });
+ await current.focus();
+ const scroll = () => current.evaluate(link => [link.closest('.network-cards')?.scrollLeft, link.closest('main')?.scrollTop]);
+ await expect.poll(async () => (await scroll())[0]).toBeGreaterThan(120);
+ const position = await scroll();
+ await page.keyboard.press('Enter');
+ await expect(page.getByRole('dialog').getByText('Ali can discuss SQL.')).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(current).toBeFocused();
+ expect(await scroll()).toEqual(position);
+ expect(reads).toEqual(['/api/v1/socials/workspace', '/api/v1/socials/workspace']);
  await page.getByRole('searchbox', { name: 'Search experts' }).fill('Teo');
  await expect(page.getByRole('article')).toHaveCount(1);
  await expect(page.getByRole('article')).toContainText('Teo');
+ await page.getByRole('link', { name: 'View profile' }).click();
+ await expect(page.getByRole('dialog').getByText('Teo can discuss SQL.')).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(page.getByRole('searchbox', { name: 'Search experts' })).toHaveValue('Teo');
 });
 
 test('messages keep the draft on a lost response and retry the same send once', async ({ page }) => {
@@ -607,10 +872,11 @@ test('only a reviewer can see the queue and decline with feedback or approve the
  expect(pending).toEqual([]);
 });
 
-test('a Free expert can edit their listing and publish weekly times from the mobile inbox', async ({ page }) => {
+test('a Free expert can edit their listing and publish weekly times from the mobile inbox', async ({ page }, testInfo) => {
  await signIn(page);
  await page.setViewportSize({ width: 375, height: 812 });
- const host = { ...expert, verified: true, years_experience: 5, skills: [skills[0]] };
+ const photo = await page.evaluate(() => document.createElement('canvas').toDataURL('image/jpeg'));
+ const host: Expert = { ...expert, verified: true, years_experience: 5, skills: [skills[0]], photo };
  let version = 0;
  let weekly: { weekday: number; time: string } | null = null;
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
@@ -622,6 +888,8 @@ test('a Free expert can edit their listing and publish weekly times from the mob
    const body = route.request().postDataJSON();
    expect(body.expected_version).toBe(version++);
    expect(body.mutation_id).toBeTruthy();
+   expect(body).not.toHaveProperty('photo');
+   expect(route.request().postData()).not.toContain('data:image');
    if (route.request().url().endsWith('/availability')) {
     expect(body).toMatchObject({ accepting: true, weekly: { weekday: 2, time: '19:30' } });
     weekly = body.weekly;
@@ -634,6 +902,10 @@ test('a Free expert can edit their listing and publish weekly times from the mob
  });
  await page.goto('/chats-socials');
  await expect(page.locator('.network-header').getByText('✦ Expert')).toBeVisible();
+ const summary = page.getByRole('complementary', { name: 'Your expert listing' });
+ await expect(summary.getByAltText('')).toHaveAttribute('src', photo);
+ await expect(summary.getByText('Application reviewed by elo')).toBeVisible();
+ await expect(summary.getByRole('link', { name: 'Manage Network photo' })).toHaveAttribute('href', '/chats-socials/profile');
  await page.getByRole('button', { name: 'Edit expert profile' }).click();
  await page.getByLabel('How can you help members?').fill('I can help with SQL.');
  await page.getByRole('button', { name: 'Save expert profile' }).click();
@@ -644,6 +916,13 @@ test('a Free expert can edit their listing and publish weekly times from the mob
  await page.getByLabel('Time in Singapore').selectOption('19:30');
  await page.getByRole('button', { name: 'Save availability' }).click();
  await expect(page.getByText('Wednesdays · 7:30 pm SGT')).toBeVisible();
+ await expect(summary.getByAltText('')).toHaveAttribute('src', photo);
+ host.photo = null;
+ await page.getByRole('button', { name: 'Refresh requests' }).click();
+ await expect(summary.getByText('SA', { exact: true })).toBeVisible();
+ await expect(summary.getByAltText('')).toHaveCount(0);
+ await expect(summary.getByText('Open to requests')).toBeVisible();
+ await page.screenshot({ path: testInfo.outputPath('expert-host-mobile.png'), fullPage: true });
  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
@@ -676,14 +955,15 @@ test('Pip uses current matches locally and lets a member open Messages on the sa
  await expect(page.getByRole('textbox', { name: 'Write a message' })).toBeEmpty();
 });
 
-test('review selected CV experience, crop a private photo and publish only the edited profile', async ({ page }) => {
+test('review selected CV experience, crop a private photo and publish only the edited profile', async ({ page }, testInfo) => {
  await signIn(page, 'free');
  await page.setViewportSize({ width: 390, height: 844 });
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
   ...network, access: 'locked', experts: [], bookings: [], recommendation: null, expert_inbox: false, expert_application_status: 'none',
  } }));
- const experience = { role: 'Analyst', company: 'Example Studio', dates: '2022 – 2024', description: 'Built reports.' };
- await page.route('**/api/v1/cv/network-experience', route => route.fulfill({ json: { experiences: [experience] } }));
+ const experience = { role: 'Analyst', company: 'Example Studio', dates: '2022 – 2024', description: 'A'.repeat(999) + '📊' };
+ const other = { ...experience, role: 'Intern', description: 'x'.repeat(121) };
+ await page.route('**/api/v1/cv/network-experience', route => route.fulfill({ json: { experiences: [other, experience] } }));
  let profile = { ...ownProfile };
  let writes = 0;
  await page.route('**/api/v1/socials/profile', route => {
@@ -691,7 +971,7 @@ test('review selected CV experience, crop a private photo and publish only the e
    const body = route.request().postDataJSON();
    expect(body.expected_version).toBe(profile.version);
    expect(body.photo).toMatch(/^data:image\/jpeg;base64,/);
-   expect(body.experiences).toEqual([{ ...experience, role: 'Data Analyst' }]);
+   expect(body.experiences).toEqual([{ ...experience, role: writes === 0 ? 'Data Analyst' : 'Reporting Analyst' }]);
    expect(body.discoverable).toBe(true);
    expect(body.adult_attested).toBe(true);
    profile = { ...profile, ...body, version: profile.version + 1 };
@@ -704,12 +984,18 @@ test('review selected CV experience, crop a private photo and publish only the e
  await expect(page).toHaveURL(/chats-socials\/profile$/);
  await expect(page.getByLabel('Show my profile in Discover')).not.toBeChecked();
  await page.getByLabel('Headline').fill('Analytics lead');
- await page.getByRole('button', { name: 'Review', exact: true }).click();
+ await page.getByRole('button', { name: 'Review', exact: true }).first().click();
  const dialog = page.getByRole('dialog');
+ await expect(dialog.getByText('121/1000')).toBeVisible();
+ await expect(dialog.getByLabel('Description')).toHaveValue(other.description);
+ await page.keyboard.press('Escape');
+ await page.getByRole('button', { name: 'Review', exact: true }).last().click();
  await dialog.getByLabel('Job title').fill('Data Analyst');
- await expect(dialog.getByText('14/120')).toBeVisible();
- await dialog.getByLabel('Description').fill('x'.repeat(130));
- await expect(dialog.getByText('120/120')).toBeVisible();
+ await expect(dialog.getByText('1000/1000')).toBeVisible();
+ await dialog.getByLabel('Description').fill(experience.description + 'x');
+ await expect(dialog.getByText(/1001\/1000.*Shorten the description/)).toBeVisible();
+ await expect(dialog.getByRole('button', { name: 'Use experience' })).toBeDisabled();
+ await expect(dialog.getByLabel('Description')).toHaveValue(experience.description + 'x');
  await dialog.getByLabel('Description').fill(experience.description);
  await dialog.getByRole('button', { name: 'Use experience' }).click();
  await page.getByRole('button', { name: 'Add photo' }).click();
@@ -727,13 +1013,19 @@ test('review selected CV experience, crop a private photo and publish only the e
  await expect(dialog).toHaveCount(0);
  await page.getByRole('button', { name: 'Preview card' }).click();
  await expect(dialog.getByText('Data Analyst at Example Studio')).toBeVisible();
- await expect(dialog.getByText('Built reports.')).toBeHidden();
+ await expect(dialog.getByText(experience.description)).toBeHidden();
  await dialog.getByRole('button', { name: 'Show description' }).click();
- await expect(dialog.getByText('Built reports.')).toBeVisible();
+ await expect(dialog.getByText(experience.description)).toBeVisible();
  await dialog.getByRole('button', { name: 'Close' }).click();
  expect(writes).toBe(0);
  await page.getByLabel('Show my profile in Discover').check();
  await expect(page.getByRole('button', { name: 'Save profile' })).toBeDisabled();
+ await expect(page.locator('.member-status')).toHaveText('Discovery is off. Save to turn it on.');
+ const reminder = page.getByRole('button', { name: /Confirm you’re 18/ });
+ await reminder.press('Enter');
+ await expect(page.getByLabel('I confirm I am 18 or older')).toBeFocused();
+ expect(writes).toBe(0);
+ await page.screenshot({ path: testInfo.outputPath('profile-visibility-390.png') });
  await page.getByLabel('I confirm I am 18 or older').check();
  await page.getByRole('button', { name: 'Save profile' }).click();
  await expect(page.getByRole('status').filter({ hasText: 'Changes saved' })).toBeVisible();
@@ -742,6 +1034,17 @@ test('review selected CV experience, crop a private photo and publish only the e
  await expect(page.getByLabel('Headline')).toHaveValue('Analytics lead');
  await expect(page.getByText('Data Analyst at Example Studio').first()).toBeVisible();
  expect(writes).toBe(1);
+ await page.getByRole('button', { name: 'Edit', exact: true }).click();
+ await expect(dialog.getByLabel('Description')).toHaveValue(experience.description);
+ await dialog.getByLabel('Job title').fill('Reporting Analyst');
+ await dialog.getByRole('button', { name: 'Use experience' }).click();
+ await page.getByRole('button', { name: 'Save profile' }).click();
+ await expect(page.getByRole('status').filter({ hasText: 'Changes saved' })).toBeVisible();
+ await page.reload();
+ await page.getByRole('button', { name: 'Edit', exact: true }).click();
+ await expect(dialog.getByLabel('Job title')).toHaveValue('Reporting Analyst');
+ await expect(dialog.getByLabel('Description')).toHaveValue(experience.description);
+ expect(writes).toBe(2);
 });
 
 test('relevant members can be saved and connected with independently of expert bookings', async ({ page }) => {
@@ -785,30 +1088,134 @@ test('relevant members can be saved and connected with independently of expert b
  await expect(page.getByRole('button', { name: 'Withdraw request' })).toBeVisible();
 });
 
+test('both editors keep manual experience and photo replacements local until saved', async ({ page }, testInfo) => {
+ await signIn(page, 'free');
+ await page.emulateMedia({ reducedMotion: 'reduce' });
+ const original = await page.evaluate(() => document.createElement('canvas').toDataURL('image/jpeg'));
+ const member = { ...ownProfile, photo: original, name: 'Synthetic Member', version: 3 };
+ const writes: string[] = [];
+ page.on('request', request => {
+  if (['PUT', 'PATCH'].includes(request.method())) writes.push(new URL(request.url()).pathname);
+ });
+ await page.route('**/api/v1/profile/school-categories', route => route.fulfill({ json: [{ id: 'university', label: 'University' }] }));
+ await page.route('**/api/v1/profile/planning-inputs*', route => route.fulfill({ json: {
+  profile_version: 1, planning_revision: 1, ready: false, issues: [], availability_periods: [],
+ } }));
+ await page.route('**/api/v1/profile', route => route.fulfill({ json: {
+  version: 1, onboarding_complete: true, occupational_status: 'employed', school_category: null, education: {},
+ } }));
+ await page.route('**/api/v1/socials/profile', route => route.fulfill({ json: member }));
+ let cvFails = true;
+ await page.route('**/api/v1/cv/network-experience', route => cvFails
+  ? route.fulfill({ status: 503, json: { detail: 'Unavailable' } })
+  : route.fulfill({ json: { experiences: [] } }));
+ for (const path of ['/chats-socials/profile', '/profile/edit']) {
+  cvFails = true;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(path);
+  await expect(page.getByRole('textbox', { name: 'Display name' })).toHaveCount(1);
+  const retry = page.getByRole('button', { name: 'Retry CV suggestions' });
+  await expect(retry).toBeVisible();
+  await page.getByRole('button', { name: 'Add experience' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Job title').fill('Analytics intern');
+  await dialog.getByRole('button', { name: 'Use experience' }).click();
+  await expect(page.getByText('Analytics intern', { exact: true })).toBeVisible();
+  cvFails = false;
+  await retry.click();
+  await expect(page.getByText('Checking your selected CV…')).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+  await page.getByRole('button', { name: 'Change photo' }).click();
+  await dialog.getByLabel('Upload a photo').setInputFiles({
+   name: 'replacement.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(original.split(',')[1], 'base64'),
+  });
+  await dialog.getByRole('button', { name: 'Use photo' }).click();
+  const avatar = page.locator('.member-editor img.network-avatar');
+  await expect(avatar).not.toHaveAttribute('src', original);
+  await page.getByRole('button', { name: 'Undo photo change' }).click();
+  await expect(avatar).toHaveAttribute('src', original);
+  await page.getByLabel('Display name', { exact: true }).fill('A'.repeat(80));
+  await page.getByLabel('Show my profile in Discover').check();
+  const bar = page.locator('.member-bar, .profile-editor-actions');
+  await expect(bar.getByRole('button', { name: /^Save/ })).toBeDisabled();
+  async function checkBar(width: number) {
+   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+   const pip = await page.getByRole('button', { name: 'Open Pip', exact: true }).boundingBox();
+   const footer = await bar.boundingBox();
+   expect(footer!.x + footer!.width).toBeLessThanOrEqual(pip!.x);
+   for (const button of await bar.getByRole('button').all()) {
+    const box = await button.boundingBox();
+    expect(box!.x + box!.width).toBeLessThanOrEqual(pip!.x);
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+   }
+   if (width <= 820) {
+    const tabs = await page.getByRole('navigation', { name: 'Main sections' }).boundingBox();
+    expect(footer!.y + footer!.height).toBeLessThanOrEqual(tabs!.y);
+    expect(pip!.y + pip!.height).toBeLessThanOrEqual(tabs!.y);
+   }
+  }
+  for (const width of [360, 390, 768, 1280, 375]) {
+   await page.setViewportSize({ width, height: width === 375 ? 667 : 844 });
+   await page.getByLabel('Headline').scrollIntoViewIfNeeded();
+   await checkBar(width);
+   if (width === 360 || width === 1280) await page.screenshot({ path: testInfo.outputPath(`${path.endsWith('edit') ? 'combined' : 'member'}-${width}.png`) });
+  }
+  await bar.getByRole('button', { name: /Confirm you’re 18/ }).click();
+  const age = page.getByLabel('I confirm I am 18 or older');
+  await expect(age).toBeFocused();
+  await checkBar(375);
+  await age.check();
+  await expect(bar.getByRole('button', { name: /^Save/ })).toBeEnabled();
+  await checkBar(375);
+  await page.screenshot({ path: testInfo.outputPath(`${path.endsWith('edit') ? 'combined' : 'member'}-age-375.png`) });
+  await page.getByRole('button', { name: 'Preview card' }).click();
+  await expect(dialog.getByText('Analytics intern', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Preview card' })).toBeFocused();
+  if (path.endsWith('profile')) await page.getByRole('button', { name: 'Discard' }).click();
+  await page.reload();
+  await expect(avatar).toHaveAttribute('src', original);
+  await expect(page.getByLabel('Show my profile in Discover')).not.toBeChecked();
+  await expect(page.getByText('Analytics intern', { exact: true })).toHaveCount(0);
+  expect(writes).toEqual([]);
+ }
+});
+
 test('removing the profile photo saves immediately, confirms with a toast and reports failures', async ({ page }) => {
  await signIn(page, 'free');
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
   ...network, access: 'locked', experts: [], bookings: [], recommendation: null, expert_inbox: false, expert_application_status: 'none',
  } }));
- let profile = { ...ownProfile, photo: 'data:image/jpeg;base64,AA==' };
+ let profile = { ...ownProfile, photo: 'data:image/jpeg;base64,AA==', headline: 'Saved headline' };
  let fail = true;
  const writes: unknown[] = [];
  await page.route('**/api/v1/socials/profile', route => {
   if (route.request().method() === 'PUT') {
    const body = route.request().postDataJSON();
    if (fail) return route.fulfill({ status: 503, json: { detail: 'Unavailable' } });
+   expect(body.headline).toBe('Saved headline');
+   expect(body.discoverable).toBe(false);
+   expect(body.expected_version).toBe(0);
    writes.push(body.photo);
    profile = { ...profile, ...body, version: profile.version + 1 };
   }
   return route.fulfill({ json: profile });
  });
  await page.goto('/chats-socials/profile');
- await page.getByRole('button', { name: 'Remove photo' }).click();
+ await page.getByLabel('Headline').fill('Unsaved headline');
+ await page.getByLabel('Show my profile in Discover').check();
+ await page.getByRole('button', { name: 'Remove saved photo now' }).click();
  await expect(page.getByRole('alert').filter({ hasText: 'Could not remove your photo' })).toBeVisible();
- await expect(page.getByRole('button', { name: 'Remove photo' })).toBeVisible();
+ await expect(page.getByRole('button', { name: 'Remove saved photo now' })).toBeVisible();
  fail = false;
- await page.getByRole('button', { name: 'Remove photo' }).click();
+ await page.getByRole('button', { name: 'Remove saved photo now' }).click();
  await expect(page.getByRole('status').filter({ hasText: 'Photo removed' })).toBeVisible();
+ await expect(page.getByRole('button', { name: 'Add photo' })).toBeVisible();
+ await expect(page.getByLabel('Headline')).toHaveValue('Unsaved headline');
+ await expect(page.getByLabel('Show my profile in Discover')).toBeChecked();
+ await page.getByRole('button', { name: 'Discard' }).click();
+ await expect(page.getByLabel('Headline')).toHaveValue('Saved headline');
+ await page.reload();
  await expect(page.getByRole('button', { name: 'Add photo' })).toBeVisible();
  expect(writes).toEqual([null]);
 });

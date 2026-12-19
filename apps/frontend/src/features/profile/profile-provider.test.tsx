@@ -94,7 +94,7 @@ test('failed logout stays locked across remount and offers termination retry',as
  fireEvent.click(screen.getByText('Create',{exact:true}));
  await waitFor(()=>expect(screen.getByTestId('profile')).toHaveTextContent('Private course'));
  storePipHandoff('career_goal_chat','Private message');
- for(const key of ['elo.career.operation','elo.tour','elo.job-apply-visits.synthetic-id']) sessionStorage.setItem(key,'private');
+ for(const key of ['elo.career.operation','elo.tour','elo.job-apply-visits.synthetic-id','elo.socials.pending-chat']) sessionStorage.setItem(key,'private');
  failedLogout=true;fireEvent.click(screen.getByText('Logout',{exact:true}));
  expect(takePipHandoff('career_goal_chat')).toBeNull();
  expect(JSON.stringify(Object.entries(sessionStorage))).not.toContain('private');

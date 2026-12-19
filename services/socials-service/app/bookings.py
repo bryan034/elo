@@ -77,7 +77,7 @@ class Socials:
         self.experts = database.experts
         self.applications = Applications(database)
         self.schedules = Schedules(database.schedules, self.experts)
-        self.listings = Listings(self.experts, self.schedules)
+        self.listings = Listings(self.experts, self.schedules, self.profiles)
         self.reports = database.reports
         self.dev_roles = DevRoles(database, self.experts)
 

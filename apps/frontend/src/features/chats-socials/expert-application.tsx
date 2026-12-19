@@ -22,7 +22,7 @@ type Step = 1 | 2 | 3;
 const steps = ['About you', 'Email', 'Review'];
 const descriptions = [
  'Tell members what you do and how you can help. Your regular profile won’t change.',
- 'We’ll send a code to confirm your email. The elo team will check your LinkedIn profile against your role and organisation.',
+ 'We’ll send a code to confirm your email. Members won’t see your email or mobile number.',
  'Check your listing and private details before sending them to the elo team.',
 ];
 
@@ -50,7 +50,7 @@ function ApplicationResult({ saved, refresh }: { saved: ExpertApplication; refre
   <span className="socials-cup"><Icon name={waiting ? 'doc' : 'chat'}/></span>
   <h1 tabIndex={-1} autoFocus>{waiting ? 'Application under review' : inactive ? 'Expert listing paused' : saved.status === 'approved' ? 'Your application is approved' : 'You’re already an expert'}</h1>
   <p>{waiting ? 'Your email is verified. The elo team will review your details before your listing goes live. You can check the status here or in My profile.'
-   : inactive ? 'Your profile is hidden from the directory. You can still manage existing requests.'
+   : inactive ? 'Your expert listing is hidden from the directory. You can still manage existing requests.'
    : 'Your usual workspace is still here. Set your availability and reply to members in your expert inbox.'}</p>
   <div className="expert-buttons">
    <Link className="btn pri" href={waiting ? '/chats-socials' : '/chats-socials?tab=expert#expert-inbox'}>{waiting ? 'Back to Network' : 'Open expert inbox'}</Link>
@@ -155,16 +155,15 @@ function ExpertEditor({ initial, name, employment, token, refresh }: Applicant &
        resend={async () => { if (await run(undefined, { action: 'send' })) setCode(''); }}/>}
      </>}
      {step === 3 && <>
-      <div className="expert-private">
-       <h3><Icon name="lock"/> Private details</h3>
+      <section className="expert-private" aria-labelledby="expert-private-title">
+       <h3 id="expert-private-title"><Icon name="lock"/> Private details</h3>
        <p>Only you and the elo team can see these.</p>
        <dl>
-        <div><dt>Email</dt><dd>{saved.details?.work_email} <span className="socials-proof"><Icon name="check"/> Verified</span></dd></div>
-        <div><dt>LinkedIn</dt><dd>{saved.details?.linkedin_url}</dd></div>
+        <div><dt>Email</dt><dd>{saved.details?.work_email} <span className="socials-proof"><Icon name="check"/> Email verified</span></dd></div>
         <div><dt>Mobile number</dt><dd>{saved.details?.mobile || 'Not provided'}</dd></div>
         <div><dt>Qualifications</dt><dd>{saved.details?.qualification || 'Not provided'}</dd></div>
        </dl>
-      </div>
+      </section>
       <label className="expert-attestation"><input type="checkbox" checked={adult} required onChange={event => setAdult(event.target.checked)}/>
        <span>I confirm I’m at least 18 and the details above are accurate.</span>
       </label>
@@ -195,7 +194,7 @@ function ExpertEditor({ initial, name, employment, token, refresh }: Applicant &
      </div>
     </div>
    </form>
-   <ListingPreview values={values} skills={saved.skills}/>
+   <ListingPreview values={values} skills={saved.skills} review={step === 3}/>
   </div>
  </>;
 }

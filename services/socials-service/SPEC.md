@@ -91,8 +91,9 @@ applications tab uses it. The setting grants review only. The other
 excluding the operator's own application. It includes no private contact
 fields. Read `GET /operator/expert-applications/{account_id}` for review.
 Compare the employer, role and the applicant's LinkedIn profile. A verified
-mailbox shows control of that address only. The badge
-does not certify job title or skill level.
+mailbox shows control of that address only. The listing's `verified: true`
+means elo reviewed the application. The review does not certify employment,
+skill level or ownership of the LinkedIn account.
 
 Send the reviewed version and a fresh mutation ID to
 `POST /operator/expert-applications/{account_id}/decision`. Use
@@ -148,6 +149,12 @@ four weekly 30-minute windows are calculated on read. Existing appointments
 and manual windows take precedence. Each recurring time has a stable ID and
 joins the normal schedule on request. Recovery rechecks the
 current offer before claiming an unheld time and honours existing holds.
+
+The directory, the host's listing and both update responses show the saved
+Network photo only when the member has turned on discovery. Otherwise,
+`expert.photo` is null. Pausing requests does not change photo sharing.
+Only `PUT /profile` changes the photo. Hiding a member profile leaves the
+expert listing in place.
 
 ## Member profiles
 

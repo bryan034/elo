@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEv
 import Image from 'next/image';
 import { onSideChatChange, SideChatChoice } from '@/components/ui/side-chat';
 import { useToast } from '@/components/ui/toast';
+import { isPhoneLayout } from '@/components/ui/use-phone-layout';
 import { useProfile } from '@/features/profile/profile-provider';
 import { errorText } from '@/lib/errors';
 import { PipHelperChat } from './pip-helper-chat';
@@ -110,6 +111,7 @@ function FloatingPip() {
  const [announced, setAnnounced] = useState(false);
  const area = useRef<HTMLDivElement>(null);
  const toggle = useRef<HTMLButtonElement>(null);
+ const restorePhoneFocus = useRef(false);
  const drag = useRef<{ id: number; start: Position; position: Position; moved: boolean } | null>(null);
  const suppressClick = useRef(false);
  const [preferences, setPreferences] = useState(defaults);
@@ -134,8 +136,13 @@ function FloatingPip() {
   setAnnounced(true);
   showToast('Chat deleted');
  }
- const showChat = () => { setPipChatOpen(true); setChatOpen(true); };
+ const showChat = () => { restorePhoneFocus.current = false; setPipChatOpen(true); setChatOpen(true); };
  useEffect(() => onPipChatOpen(saved => { startConversation(saved); showChat(); }), []);
+ useEffect(() => {
+  if (chatOpen || !restorePhoneFocus.current || dock === 'no-room') return;
+  restorePhoneFocus.current = false;
+  (document.querySelector<HTMLButtonElement>('.phone-pip') ?? toggle.current)?.focus();
+ }, [chatOpen, dock]);
  useEffect(() => onPageSideChatOpened(() => closeChat(false)), []);
  useEffect(() => () => setPipChatOpen(false), []);
 
@@ -205,7 +212,8 @@ function FloatingPip() {
   setPipChatOpen(false);
   setChatOpen(false);
   startConversation(null);
-  if (returnFocus) requestAnimationFrame(() => toggle.current?.focus());
+  restorePhoneFocus.current = returnFocus && isPhoneLayout();
+  if (returnFocus && !restorePhoneFocus.current) requestAnimationFrame(() => toggle.current?.focus());
  }
 
  function moveWithKeys(event: KeyboardEvent<HTMLButtonElement>) {

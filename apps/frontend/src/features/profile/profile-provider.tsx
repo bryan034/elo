@@ -3,6 +3,7 @@ import { createContext, useContext, useState, useEffect, useCallback, useRef, ty
 import { ApiError, profileApi, startLinkedIn, type LinkedInCallback, type LinkedInStart } from '@/lib/api/profile';
 import type { Category, Profile } from './types';
 import { clearApplyVisits } from '@/features/jobs/visit-storage';
+import { clearChatRequest } from '@/features/chats-socials/pending-chat-request';
 import { forgetExtraction, pendingExtraction } from '@/features/career/pending-extraction';
 import { clearPendingTour } from '@/features/tour/tour-storage';
 import { clearPipHandoff } from '@/lib/pip-handoff';
@@ -79,6 +80,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   validation.current?.controller.abort(); validation.current = null; needsProfileValidation.current = false;
   operation.current++; latestProfile.current = null; currentAccount.current = null; activeToken.current = undefined; activeEpoch.current = undefined; setToken(undefined); setAccount(null); setProfile(null); setLoadError(''); setSessionError(''); setSessionChecking(false);
   clearPipHandoff();
+  clearChatRequest();
   forgetExtraction();
   clearPendingTour();
   clearApplyVisits(sessionStorage);

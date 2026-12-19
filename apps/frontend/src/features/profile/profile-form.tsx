@@ -1,25 +1,48 @@
 "use client";
 import { useEffect, useState, useRef, type FormEvent } from 'react';
-import { ApiError, changeDisplayName, profileApi } from '@/lib/api/profile';
+import { ApiError, profileApi } from '@/lib/api/profile';
 import { PlanningPreferences } from './planning-preferences';
 import { useProfile } from './profile-provider';
 import { PageSkeleton, PageTitle } from '@/components/ui/workspace-ui';
 import { EmploymentSuggestions } from './employment-suggestions';
 import { SchoolBrowser } from './school-browser';
 import { EducationFields, editorFrom, educationPayload, type EducationEditor } from './education-fields';
-import type { Institution } from './types';
+import type { EducationDraft, Institution } from './types';
 import { statuses, type Category, type OccupationalStatus, type Profile, type SchoolCategory } from './types';
 import { errorText } from '@/lib/errors';
-import { MemberProfileFields, PreviewCardButton, useMemberProfileEdit } from '@/features/chats-socials/member-profile';
+import { AgeReminder, DisplayName, MemberProfileFields, PreviewCardButton, useMemberProfileEdit } from '@/features/chats-socials/member-profile';
 import '@/styles/settings.css';
 import '@/styles/profile-editor.css';
 
-export function ProfileForm({ initialSetup = false, onSaved, onCancel }: {
+type FormProps = {
   initialSetup?: boolean; onSaved?: () => void; onCancel?: () => void;
+};
+
+function backgroundMatches(saved: Profile, change: {
+  occupational_status: OccupationalStatus; school_category: SchoolCategory | null; no_previous_education: boolean;
+  previously_employed?: boolean | null; employment?: Profile['employment']; education?: EducationDraft; confirm_education_context?: boolean;
 }) {
+  const school = change.education?.institution;
+  const current = saved.education.institution;
+  if (school?.kind === 'custom' && (current?.kind !== 'custom' || school.name.trim() !== current.name)) return false;
+  if (school?.kind === 'catalogue' && school.id !== current?.id) return false;
+  return change.occupational_status === saved.occupational_status && change.school_category === (saved.school_category ?? null)
+    && change.no_previous_education === !!saved.no_previous_education
+    && (change.previously_employed === undefined || change.previously_employed === saved.previously_employed)
+    && (!change.confirm_education_context || !saved.education_review_required)
+    && (!change.employment || (['employer', 'role', 'industry'] as const).every(key => (change.employment?.[key] ?? null) === (saved.employment?.[key] ?? null)))
+    && (['graduation_year', 'course', 'study_year'] as const).every(key => change.education?.[key] === undefined || change.education[key] === (saved.education[key] ?? null));
+}
+
+export function ProfileForm(props: FormProps) {
+  const { account, token } = useProfile();
+  return <ProfileEditor key={`${account?.id}:${token}`} {...props}/>;
+}
+
+function ProfileEditor({ initialSetup = false, onSaved, onCancel }: FormProps) {
   const preserveDraft = useRef(false);
   const pending = useRef<{signature:string;key:string}|null>(null);
-  const { mode: authMode, token, account, refreshSession, profile, categories, loading, configError, loadError, reload, setProfile } = useProfile();
+  const { mode: authMode, token, account, profile, categories, loading, configError, loadError, reload, setProfile } = useProfile();
   const [noPrevious, setNoPrevious] = useState(false);
   const [employer, setEmployer] = useState('');
   const [role, setRole] = useState('');
@@ -35,7 +58,8 @@ export function ProfileForm({ initialSetup = false, onSaved, onCancel }: {
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const [conflict, setConflict] = useState(false);
-  const net = useMemberProfileEdit(initialSetup ? undefined : token, account ? { name: account.name, rename: async name => { await changeDisplayName(token!, name); await refreshSession(); } } : undefined);
+  const net = useMemberProfileEdit(initialSetup ? undefined : token);
+  const checkBackground = useRef(false);
   const [initializedSource, setInitializedSource] = useState<string | null>(null);
   const educationSource = JSON.stringify([profile?.occupational_status, profile?.school_category, profile?.education, profile?.education_review_required, profile?.no_previous_education, profile?.employment, profile?.previously_employed]);
   useEffect(() => {
@@ -68,29 +92,52 @@ export function ProfileForm({ initialSetup = false, onSaved, onCancel }: {
     if (status === 'unemployed' && previouslyEmployed === null) { setError('Tell us whether you were previously employed.'); return; }
     if (status === 'student' && !category) { setError('Choose a school category.'); return; }
     if (!token || !profile) { setError('Sign in and load your profile before saving.'); return; }
-    const networkProblem = !finish && net.dirty ? net.check() : '';
-    if (networkProblem) { setError(networkProblem); net.flag(); return; }
+    if (net.needsAge || net.recovery || net.busy || conflict || saving) return;
+    if (!initialSetup && account && !net.name.trim()) { setError('Enter a display name.'); return; }
     setSaving(true);
     try {
       const education = noPrevious && status !== 'student' ? {} : educationPayload({ ...editor, graduationDirty: status === 'unemployed' && previouslyEmployed === false && editor.graduationDirty }, institutionDirty, status);
-      const body = {expected_version:profile.version, occupational_status:status, school_category:category||null,
+      const body = {expected_version:profile.version, occupational_status:status, school_category:category || null,
         no_previous_education:noPrevious&&status!=='student',
         ...(status==='unemployed'?{previously_employed:previouslyEmployed}:{}),
         ...((status==='employed'||(status==='unemployed'&&previouslyEmployed===true))?{employment:{employer:employer.trim()||null,role:role.trim()||null,industry:industry.trim()||null}}:{}),
         ...(Object.keys(education).length?{education}:{}),...(confirmed?{confirm_education_context:true}:{})};
-      const signature=JSON.stringify(body);
-      if(!pending.current||pending.current.signature!==signature)pending.current={signature,key:crypto.randomUUID()};
-      const updated=await profileApi<Profile>(finish?'/onboarding/complete':'',{
-        method:finish?'POST':'PATCH',body:signature,...(finish?{headers:{'Idempotency-Key':pending.current.key}}:{}),
-      },token);
-      if(!setProfile(updated))return;
-      pending.current=null;setEditor(editorFrom(updated.education));setInstitutionDirty(false);setConfirmed(false);setConflict(false);
-      setMessage(finish?'Setup complete.':'Profile saved.');
+      let backgroundSaved = false;
+      if (checkBackground.current) {
+        const latest = await profileApi<Profile>('', {}, token);
+        checkBackground.current = false;
+        if (latest.version !== profile.version) {
+          if (!backgroundMatches(latest, body)) {
+            setConflict(true);
+            setError('Your saved background changed. Load the latest values before trying again.');
+            return;
+          }
+          if (!setProfile(latest)) return;
+          backgroundSaved = true;
+        }
+      }
+      if (!backgroundSaved && (initialSetup || !backgroundMatches(profile, body))) {
+        const signature=JSON.stringify(body);
+        if(!pending.current||pending.current.signature!==signature)pending.current={signature,key:crypto.randomUUID()};
+        checkBackground.current = !finish;
+        const updated=await profileApi<Profile>(finish?'/onboarding/complete':'',{
+          method:finish?'POST':'PATCH',body:signature,...(finish?{headers:{'Idempotency-Key':pending.current.key}}:{}),
+        },token);
+        checkBackground.current = false;
+        if(!setProfile(updated))return;
+        pending.current=null;setEditor(editorFrom(updated.education));setInstitutionDirty(false);setConfirmed(false);setConflict(false);
+        backgroundSaved = true;
+      }
       if (!finish) {
-        if (net.dirty && !(await net.save())) { setMessage('Background saved. Your Network profile was not saved.'); return; }
+        if (net.dirty && !(await net.save())) {
+          if (backgroundSaved) setMessage('Background saved. Your other edits are still here.');
+          return;
+        }
         onSaved?.();
       }
+      setMessage(finish?'Setup complete.':'Profile saved.');
     } catch(e) {
+      if (e instanceof ApiError && e.status < 500) checkBackground.current = false;
       if(finish&&(!(e instanceof ApiError)||e.status>=500)) {
         try {const latest=await profileApi<Profile>('',{},token);if(latest.onboarding_complete&&setProfile(latest)){return;}}catch{}
       }
@@ -98,7 +145,7 @@ export function ProfileForm({ initialSetup = false, onSaved, onCancel }: {
       setError(errorText(e, 'That didn’t save. Your changes are still here — try again.'));
     } finally {setSaving(false);}
   }
-  const disabled = saving || loading || initializedSource !== educationSource || !authMode || needsSignIn || !profile || !!configError;
+  const disabled = saving || net.busy || loading || initializedSource !== educationSource || !authMode || needsSignIn || !profile || !!configError;
   function changeCategory(value: string) {
     setNoPrevious(value === 'none'); setCategory(value === 'none' ? '' : value as SchoolCategory);
     setExpanded(value && value !== 'none' && value !== category ? value as SchoolCategory : null); setConfirmed(false); setMessage('');
@@ -116,7 +163,7 @@ export function ProfileForm({ initialSetup = false, onSaved, onCancel }: {
         <legend>About you</legend>
         <p className="profile-editor-section-desc">Your current situation helps tailor your plan.</p>
         <div className="profile-editor-fields">
-        {!initialSetup && account && <label className="profile-editor-label">Display name<input type="text" maxLength={80} value={net.name} onChange={e => net.setName(e.target.value)} /></label>}
+        {!initialSetup && account && <DisplayName edit={net} className="profile-editor-label"/>}
         <label className="profile-editor-label">Occupational status<select value={status} onChange={e => {
           if (e.target.value === 'unemployed' && status !== 'unemployed') setPreviouslyEmployed(null);
           setStatus(e.target.value as OccupationalStatus | ''); if (e.target.value === 'student') setNoPrevious(false); setConfirmed(false); setMessage('');
@@ -166,16 +213,18 @@ export function ProfileForm({ initialSetup = false, onSaved, onCancel }: {
           <div><h2 id="profile-network-title">Network profile</h2><p>How other members see you in Network. Saved separately from your background.</p></div>
           <PreviewCardButton edit={net} />
         </div>
-        <div className="profile-editor-card"><MemberProfileFields edit={net} variant="rows" /></div>
+        <div className="profile-editor-card"><MemberProfileFields edit={net} variant="rows" disabled={saving} /></div>
       </section>}
+      {!initialSetup && !net.profile && net.error && <p role="alert" className="error">{net.error}</p>}
+      {!initialSetup && !net.profile && net.status === 'error' && <button className="btn ghost" type="button" onClick={net.retry}>Retry loading Network profile</button>}
       {error && <p role="alert" className="error form-error">{error}</p>}
       {message && <p role="status" className="success">{message}</p>}
       {(conflict || (!configError && !loadError && token && !profile && !loading)) && <button type="button" className="btn ghost" disabled={saving} onClick={conflict ? reconcile : reload}>
         {conflict ? 'Load latest saved values (keep draft)' : 'Retry loading'}</button>}
       <div className="profile-editor-actions">
-        <span className="muted">Changes are saved only when you choose Save.</span>
-        <div>{onCancel && <button type="button" className="btn ghost" disabled={saving} onClick={onCancel}>Cancel</button>}
-          <button className="btn pri" type="submit" disabled={disabled || conflict || categories.length === 0}>{saving ? 'Saving…' : initialSetup ? 'Finish setup' : onSaved ? 'Save changes' : 'Save background'}</button>
+        {net.needsAge ? <AgeReminder/> : <span className="muted">{net.base?.photo ? 'Removing your saved photo takes effect immediately. Save to apply other edits.' : 'Save to apply your changes.'}</span>}
+        <div>{onCancel && <button type="button" className="btn ghost" disabled={saving || net.busy} onClick={onCancel}>Cancel</button>}
+          <button className="btn pri" type="submit" disabled={disabled || conflict || net.needsAge || !!net.recovery || categories.length === 0}>{saving ? 'Saving…' : initialSetup ? 'Finish setup' : onSaved || net.dirty ? 'Save changes' : 'Save background'}</button>
           {initialSetup && <button type="button" className="btn ghost" disabled={disabled || conflict} onClick={() => void save(undefined, false)}>Save progress</button>}
         </div>
       </div>

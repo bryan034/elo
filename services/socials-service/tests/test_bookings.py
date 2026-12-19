@@ -212,6 +212,51 @@ def test_premium_can_book_without_operator_setup_and_keep_bookings_after_downgra
     assert call(client, 'GET', f'/experts/{DIRECTORY_ID}/slots').json()['code'] == 'premium_required'
 
 
+def test_recommendations_recover_after_a_missing_goal_and_a_career_outage(stack):
+    client, _, _, upstream = stack
+    expert(client)
+    upstream.goal = None
+    empty = workspace(client)
+    assert empty['goal_available'] and not empty['recommendations']
+    upstream.goal_available = False
+    unavailable = workspace(client)
+    assert not unavailable['goal_available'] and not unavailable['recommendations']
+    assert unavailable['experts'] == empty['experts']
+    upstream.goal_available = True
+    upstream.goal = {'role': 'Developer'}
+    recovered = workspace(client)
+    assert recovered['recommendations'] == [
+        {'expert_id': DIRECTORY_ID, 'role_match': True, 'field_match': False, 'matched_skills': []},
+    ]
+    assert recovered['recommendation'] is None
+    slot(client)
+    assert workspace(client)['recommendation']['expert_id'] == DIRECTORY_ID
+
+
+def test_replacing_a_taken_time_and_replaying_the_request_after_a_pause(stack):
+    client, _, _, _ = stack
+    expert(client)
+    first = slot(client)
+    replacement = slot(client, hour=5, durations=(60,))
+    ok(call(client, 'POST', '/bookings', OTHER, request_body(first)))
+    taken = call(client, 'POST', '/bookings', body=request_body(first))
+    assert (taken.status_code, taken.json()['code']) == (409, 'slot_unavailable')
+    assert ok(call(client, 'GET', f'/experts/{DIRECTORY_ID}/slots')) == [replacement]
+    invalid = call(client, 'POST', '/bookings', body=request_body(replacement))
+    assert (invalid.status_code, invalid.json()['code']) == (422, 'invalid_slot')
+    command = request_body(replacement, duration=60)
+    booking = ok(call(client, 'POST', '/bookings', body=command))
+    assert booking['status'] == 'requested'
+    ok(call(client, 'PUT', '/expert/availability', EXPERT, {
+        'expected_version': 0, 'mutation_id': key(), 'accepting': False, 'weekly': None,
+    }))
+    paused = call(client, 'POST', '/bookings', body={**command, 'mutation_id': key()})
+    assert (paused.status_code, paused.json()['code']) == (409, 'requests_paused')
+    assert ok(call(client, 'POST', '/bookings', body=command)) == booking
+    assert workspace(client)['bookings'] == [booking]
+    assert ok(call(client, 'GET', '/agenda')) == []
+
+
 def test_daily_schedules_prevent_overlaps_and_preserve_publish_replays(stack):
     client, _, _, _ = stack
     expert(client)

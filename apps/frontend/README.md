@@ -188,6 +188,8 @@ Never-employed unemployed users with a last school answer graduation year immedi
 
 Ordinary tab switches and periodic session checks preserve mounted forms and unsent CV/Career drafts. Temporary validation failures offer retry; authentication expiry, revocation, sign-out and account changes clear private state. There is no five-minute inactivity lock or forced refresh policy. Unsent drafts remain in React memory, so explicit browser refresh, browser/OS tab discard or confirmed navigation may discard them. CV upload/source switches ask before discarding an unsent draft.
 
+When a member sends a coffee chat request, Network saves the submitted question, time, expert and original request ID in the current tab’s `sessionStorage` before sending. After a reload, the same account can use **Check request** and **Retry same request** to get the outcome without creating a second booking. Reloading never resends the request automatically. A definitive reply or sign-out clears the saved request. If browser storage is unavailable, retry only works while the page stays open.
+
 ## Docker Fast Refresh
 
 The [development Compose override](../../infrastructure/docker/README.md#hot-reload-during-development)

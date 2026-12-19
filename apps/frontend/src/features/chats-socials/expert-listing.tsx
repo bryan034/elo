@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { Icon } from '@/components/ui/icon';
 import { CardSkeleton } from '@/components/ui/workspace-ui';
@@ -5,8 +6,8 @@ import { loadListing, updateListing, type HostListing, type ListingChange } from
 import { useSection } from '@/lib/api/workspace-summary';
 import { ChatDialog, useChatCommand } from './chat-controls';
 import { BioField, DiscussionSkills } from './expert-fields';
+import { ExpertIdentity, expertPhotoSharing } from './expert-identity';
 import { useNetwork } from './network-context';
-import { Avatar, ExpertName, Tags } from './network-people';
 import '@/styles/expert-application.css';
 import '@/styles/expert-listing.css';
 
@@ -42,7 +43,7 @@ function ListingDialog({ listing, action, close, saved }: {
   }}>
    <fieldset className="expert-body" disabled={command.busy}>
     {profile ? <>
-     <p className="small">Contact the elo team to change your reviewed name, role or organisation.</p>
+     <p className="small">Contact the elo team to change the name, role or organisation on your expert listing.</p>
      <BioField value={bio} change={setBio}/>
      <label>Years of experience<input type="number" min={0} max={100} step={1} required value={years} onChange={event => setYears(event.target.value)}/></label>
      <DiscussionSkills skills={listing.skills} selected={skills} custom={custom} select={(ids, own) => { setSkills(ids); setCustom(own); }}/>
@@ -68,25 +69,20 @@ function ListingDialog({ listing, action, close, saved }: {
 function ListingSummary({ listing }: { listing: HostListing }) {
  const { expert, weekly } = listing;
  return <aside className="network-card network-summary" aria-label="Your expert listing">
-  <div className="network-cover" aria-hidden="true"/>
-  <div className="network-card-body">
-   <div className="network-split">
-    <Avatar name={expert.name}/>
-    <span className={expert.accepting ? 'network-plan' : 'socials-state is-requested'}>{expert.accepting ? 'Open to requests' : 'Listing paused'}</span>
-   </div>
-   <div>
-    <h3><ExpertName expert={expert}/></h3>
-    <p>{expert.role} at {expert.organisation}</p>
-   </div>
-   {expert.bio && <p className="network-bio">{expert.bio}</p>}
-   <Tags expert={expert}/>
+  <ExpertIdentity person={expert}>
    <div className="network-hours">
-    <Icon name="chat"/><div><strong>Coffee chats</strong>
+    <Icon name="chat"/><div>
+     <span className={expert.accepting ? 'network-plan' : 'socials-state is-requested'}>{expert.accepting ? 'Open to requests' : 'Listing paused'}</span>
      {weekly && expert.accepting && <p>{days[weekly.weekday]}s · {clock(weekly.time)} SGT</p>}
-     <p>{expert.open_slots ? `${expert.open_slots} upcoming ${expert.open_slots === 1 ? 'time' : 'times'}` : 'No open times'}</p>
+     {expert.accepting && <p>{expert.open_slots ? `${expert.open_slots} upcoming ${expert.open_slots === 1 ? 'time' : 'times'}` : 'No open times'}</p>}
     </div>
    </div>
-  </div>
+   <div className="network-photo">
+    <p className="small">{expertPhotoSharing}</p>
+    <p className="small">With discovery off, members can’t find you as a peer and your peer connections see only your name. Your expert listing stays in place.</p>
+    <Link className="text-link" href="/chats-socials/profile">Manage Network photo</Link>
+   </div>
+  </ExpertIdentity>
  </aside>;
 }
 

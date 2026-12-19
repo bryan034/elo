@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { errorText } from '@/lib/errors';
 import type { ChatStatus } from '@/lib/api/socials';
 import { useSwipeClose } from '@/components/ui/use-swipe-close';
@@ -21,13 +21,13 @@ export function useChatCommand<T extends object, R>(submit: (body: T & { mutatio
  const attempt = useRef<{ payload: string; id: string } | null>(null);
  const running = useRef(false);
 
- async function run(body: T, saved: (value: R) => void, failed?: (cause: unknown) => void) {
+ async function run(body: T & { mutation_id?: string }, saved: (value: R) => void, failed?: (cause: unknown) => void) {
   if (running.current) return;
   running.current = true;
   setBusy(true);
   setError('');
   const payload = JSON.stringify(body);
-  if (attempt.current?.payload !== payload) attempt.current = { payload, id: crypto.randomUUID() };
+  if (attempt.current?.payload !== payload) attempt.current = { payload, id: body.mutation_id ?? crypto.randomUUID() };
   try {
    const result = await submit({ ...body, mutation_id: attempt.current.id });
    attempt.current = null;
@@ -41,13 +41,18 @@ export function useChatCommand<T extends object, R>(submit: (body: T & { mutatio
   }
  }
 
- return { busy, error, run };
+ function reset() {
+  attempt.current = null;
+  setError('');
+ }
+
+ return { busy, error, run, reset };
 }
 
 export function ChatDialog({ title, children, close, busy, centered = false }: { title: string; children: ReactNode; close: () => void; busy: boolean; centered?: boolean }) {
  const dialog = useRef<HTMLDialogElement>(null);
  useSwipeClose(dialog, busy ? undefined : close);
- useEffect(() => {
+ useLayoutEffect(() => {
   const node = dialog.current;
   node?.showModal();
   return () => { node?.close(); };

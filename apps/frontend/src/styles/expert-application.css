@@ -4,7 +4,7 @@
  margin: 0 auto;
  color: var(--ink);
 }
-.expert-page :is(input, a, button):focus-visible { outline: 2px solid var(--forest); outline-offset: 3px; }
+.expert-page :is(input, textarea, a, button):focus-visible { outline: 2px solid var(--forest); outline-offset: 3px; }
 .expert-back { display: inline-flex; align-items: center; gap: 4px; color: var(--slate); font-size: 14px; text-decoration: none; margin-bottom: 20px; }
 .expert-back:hover { color: var(--forest); }
 .expert-heading, .expert-buttons, .expert-actions, .expert-steps, .expert-steps li, .expert-choices, .expert-code, .expert-topics > div:first-of-type {
@@ -46,9 +46,18 @@
  line-height: 1.5;
  color: var(--slate);
 }
-.expert-preview { position: sticky; top: 22px; background: var(--mint-mist); gap: 14px; padding: 22px; overflow-wrap: anywhere; }
+.expert-preview { position: sticky; top: 22px; background: var(--mint-mist); gap: 14px; padding: 22px; overflow-wrap: anywhere; grid-template-columns: minmax(0, 1fr); }
 .expert-preview h2 { font-size: 18px; font-weight: 600; }
 .expert-preview > p { margin: 0; font-size: 13px; }
+.expert-linkedin, .network-photo .text-link {
+ display: grid;
+ grid-template-columns: minmax(0, 1fr);
+ align-items: center;
+ min-height: 44px;
+ color: var(--forest-ink);
+ font-size: 14px;
+ line-height: 1.55;
+}
 .expert-body textarea {
  width: 100%;
  min-width: 0;
@@ -125,7 +134,7 @@
 .expert-actions { justify-content: space-between; padding-top: 20px; border-top: 1px solid var(--line); }
 .expert-actions .expert-buttons { margin-left: auto; }
 .expert-page .btn { text-decoration: none; }
-.expert-page button.text-link { border: 0; padding: 0; background: transparent; min-height: 42px; }
+.expert-page button.text-link { border: 0; padding: 0; background: transparent; min-width: 44px; min-height: 44px; }
 .expert-page .text-link { color: var(--forest-ink); font-size: 14px; font-weight: 500; }
 .expert-page .text-link:disabled { color: var(--slate); cursor: default; }
 .expert-contact p + label { margin-top: 20px; }
@@ -142,7 +151,7 @@
 .expert-private dt { font-size: 13px; color: var(--slate); }
 .expert-private dd { margin: 2px 0 0; font-weight: 500; overflow-wrap: anywhere; }
 .expert-private .socials-proof { margin-left: 6px; vertical-align: middle; }
-.expert-attestation { display: flex; align-items: flex-start; gap: 12px; font-size: 15px; line-height: 1.5; }
+.expert-attestation { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; font-size: 15px; line-height: 1.5; }
 .expert-attestation input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--forest); }
 .expert-page .expert-result { max-width: 680px; margin-inline: auto; padding: clamp(22px, 4vw, 44px); }
 .expert-result .socials-cup { background: var(--mint-mist); }
@@ -151,6 +160,7 @@
  .expert-layout { grid-template-columns: minmax(0, 1fr); }
  .expert-layout.is-review .expert-preview { grid-row: 1; }
  .expert-preview { padding: 18px; position: static; }
+ .app:has(.workspace-pip:not([data-placed])) .expert-actions { padding-inline-end: 144px; }
 }
 @container expert-page (max-width: 550px) {
  .expert-inputs { grid-template-columns: minmax(0, 1fr); }
@@ -159,22 +169,25 @@
  .expert-steps li { font-size: 13px; gap: 4px; }
  .expert-steps span { width: 23px; height: 23px; font-size: 12px; }
  .expert-steps li:not(:last-child)::after { display: none; }
- .expert-choices button { min-height: 40px; }
  .expert-actions .expert-buttons { width: 100%; }
  .expert-actions .btn { flex: 1 0 auto; }
  .expert-page .expert-form { padding: 18px; }
  .expert-body input:not([type=checkbox]) { font-size: 16px; }
 }
 
+@media (max-width: 820px) {
+ .app:has(.workspace-pip:not([data-placed])) .expert-actions { padding-inline-end: 48px; }
+ .expert-back, .expert-choices button { min-height: 44px; }
+}
+
 @media (max-width: 600px) {
  .expert-heading { margin-bottom: 16px; }
- .expert-back { min-height: 44px; margin-bottom: 4px; }
+ .expert-back { margin-bottom: 4px; }
  .expert-heading h1, .expert-result h1 { font-size: 28px; line-height: 1.15; }
  .expert-page h2 { font-size: 20px; }
  .expert-page .expert-form, .expert-preview { border-radius: var(--phone-radius); }
  .expert-layout:not(.is-review) .expert-preview { display: none; }
  .expert-body textarea { font-size: 16px; }
- .expert-choices button { min-height: 44px; }
  .expert-add input, .expert-add .btn { height: 48px; }
  .expert-actions .btn { min-height: 44px; }
 }

@@ -24,9 +24,10 @@ The sidebar uses `BrandLogo` and the Elo visual tokens in
 `src/styles/elo-theme.css`. Profile details and sign-out use the existing Profile
 provider. Skills Profile (`/cv`) and Search Jobs (`/jobs`) remain separate destinations.
 
-`WorkspacePip` shows a draggable Pip on every workspace page (arrow keys move it; a drag never opens it).
+`WorkspacePip` provides the workspace chat and a draggable Pip launcher (arrow keys move it and a drag never opens it).
 On desktop it can be placed anywhere in the viewport, including every corner; on career chat pages its unmoved default rests above the composer instead of shrinking the travel area.
 At 820px and below it is a small fixed launcher above the tab bar, is hidden on full-screen chats, and offers no size setting; side chats open as bottom sheets at 600px and below.
+On Home at 600px and below after setup, the Today card replaces the floating launcher. It respects the same visibility setting. Opening Pip on a phone focuses Close and keeps the covered workspace inert. Closing the sheet returns focus to the launcher on the current page.
 Clicking Pip opens a side chat (`PipHelperChat`) that asks "What do you need help with?" and offers quick
 replies. Career goal, roadmap, skills and job shortcuts navigate directly. Expert questions use the same routing API as typed messages. The header shows **Online** for a new chat, then the chat's title once Pip answers. A typed message goes to `POST /api/v1/career/pip/route`, with the
 `chat_id` on follow-ups; Pip's reply is shown with a button for the returned page or chat.

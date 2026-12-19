@@ -14,6 +14,7 @@ function subscribe(listener: () => void) {
 }
 
 export function rememberAccountPhoto(owner: string, photo: string | null) {
+ if (loading === owner) loading = null;
  saved = { owner, photo };
  listeners.forEach(listener => listener());
 }

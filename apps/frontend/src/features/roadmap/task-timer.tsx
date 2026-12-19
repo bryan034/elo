@@ -25,6 +25,14 @@ function store(sessionId: string, saved: Saved | null) {
  } catch { return; }
 }
 
+export function startSessionTimer(sessionId: string) {
+ const saved = load(sessionId);
+ if (saved?.startedAt != null) return saved;
+ const running = { startedAt: Date.now(), elapsedMs: saved?.elapsedMs ?? 0 };
+ store(sessionId, running);
+ return running;
+}
+
 export function formatCountdown(seconds: number) {
  const sign = seconds < 0 ? '-' : '';
  const total = Math.abs(seconds);
@@ -61,7 +69,7 @@ export function TaskTimer({ sessionId, minutes }: { sessionId: string; minutes: 
  }, [running, phase]);
 
  const write = (next: Saved | null, message: string) => { setSaved(next); store(sessionId, next); setNote(message); };
- const start = () => { setNow(Date.now()); write({ startedAt: Date.now(), elapsedMs: 0 }, 'Timer started'); };
+ const start = () => { setNow(Date.now()); setSaved(startSessionTimer(sessionId)); setNote('Timer started'); };
  const toggle = () => {
   if (!saved) return;
   if (running) write({ startedAt: null, elapsedMs: saved.elapsedMs + Math.max(Date.now() - saved.startedAt!, 0) }, 'Timer paused');
