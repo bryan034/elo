@@ -71,7 +71,7 @@ class LiveJobs:
             row.update(posted_at=EPOCH if estimated else row['posted_at'], posted_at_estimated=estimated, status='open')
         return list(rows.values()), failures, now
 
-    def search(self, query, cursor=None, limit=20, ranking=None):
+    def search(self, query, cursor=None, limit=20, ranking=None, posted_within_days=None):
         boundary = _decode_cursor(cursor) if cursor and ranking is None else None
         rows, failures, now = self.read(query)
         def matches(row):
@@ -92,19 +92,37 @@ class LiveJobs:
             def order(row):
                 title=set(query_terms(row['title']))
                 return (len(title&role_terms)*4+len(matched(row)),row['posted_at'].isoformat(),row['_id'])
-            signature=hashlib.sha256(json.dumps({'ranking':ranking,'query':query},sort_keys=True,default=str).encode()).hexdigest()[:12]
-            rows=sorted((row for row in rows if matches(row)),key=order,reverse=True)
-            total=len(rows)
+            as_of = now
             if cursor:
                 try:
-                    decoded=json.loads(base64.urlsafe_b64decode(cursor))
-                    if decoded['v']!=1 or decoded['context']!=signature:raise ValueError
-                    boundary=tuple(decoded['position'])
-                except (ValueError,KeyError,TypeError):raise Problem('The recommended search changed. Start a new search.',409,'search_changed') from None
+                    decoded = json.loads(base64.urlsafe_b64decode(cursor))
+                    as_of = datetime.fromisoformat(decoded['as_of'])
+                    position = decoded['position']
+                    if (decoded['v'] != 2 or as_of.tzinfo is None or not now - timedelta(days=1) <= as_of <= now
+                            or not isinstance(position, list) or len(position) != 3 or type(position[0]) is not int
+                            or not all(isinstance(value, str) for value in position[1:])):
+                        raise ValueError
+                    boundary = tuple(position)
+                except (ValueError, KeyError, TypeError, OverflowError):
+                    raise Problem('The recommended search changed. Start a new search.', 409, 'search_changed') from None
+            context = {'ranking': ranking, 'query': query, 'days': posted_within_days, 'as_of': as_of.isoformat()}
+            signature = hashlib.sha256(json.dumps(context, sort_keys=True, default=str).encode()).hexdigest()[:12]
+            if cursor and decoded.get('context') != signature:
+                raise Problem('The recommended search changed. Start a new search.', 409, 'search_changed')
+            if posted_within_days:
+                recent = as_of - timedelta(days=posted_within_days)
+                dates = query.get('posted_at', {})
+                query = {**query, 'posted_at': {**dates, '$gte': max(recent, dates.get('$gte', recent))}}
+            rows=sorted((row for row in rows if matches(row)),key=order,reverse=True)
+            total=len(rows)
+            if boundary:
                 rows=[row for row in rows if order(row)<boundary]
             page=rows[:limit]
             items=[{**_posting_view(row),'matched_skills':matched(row) if ranking.get('skills_available',True) else None,'match_basis':'Profile skill names appearing in listing text; not a competence assessment.'} for row in page]
-            next_cursor=base64.urlsafe_b64encode(json.dumps({'v':1,'context':signature,'position':order(page[-1])}).encode()).decode() if len(rows)>limit else None
+            next_cursor = None
+            if len(rows) > limit:
+                payload = {'v': 2, 'context': signature, 'as_of': as_of.isoformat(), 'position': order(page[-1])}
+                next_cursor = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode()
             return {'items':items,'total':total,'next_cursor':next_cursor,'unavailable_sources':failures,'retrieved_at':now}
         rows = sorted((r for r in rows if matches(r)), key=lambda r: (r['posted_at'], r['_id']), reverse=True)
         total = len(rows)

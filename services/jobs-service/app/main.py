@@ -55,7 +55,7 @@ def create_app(store=None, upstream=None, clock=None, catalogue=None):
         if posted_from and posted_to and posted_from > posted_to:
             raise Problem('Choose a start date on or before the end date.', 422, 'validation')
         earliest = start_of_day(posted_from) if posted_from else None
-        if posted_within_days:
+        if posted_within_days and sort != 'recommended':
             recent = app.state.clock() - timedelta(days=posted_within_days)
             earliest = max(earliest, recent) if earliest else recent
         query = search_filter(q, job_type or (), industry or (), workplace or (), company or (), earliest,
@@ -79,7 +79,7 @@ def create_app(store=None, upstream=None, clock=None, catalogue=None):
                     if error.status in (401,403):raise
                     listing={}
             ranking={'role':goal.get('role',''),'skills':sorted(set(names)),'skills_available':isinstance(results[1],dict) and isinstance(results[2],dict) and bool(listing)}
-            return await thread(lambda: catalogue.search(query,cursor,limit,ranking=ranking))
+            return await thread(lambda: catalogue.search(query, cursor, limit, ranking=ranking, posted_within_days=posted_within_days))
         return await thread(lambda: catalogue.search(query, cursor, limit))
 
     @app.get('/api/v1/jobs/filters', response_model=FilterOptions)
