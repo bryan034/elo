@@ -2,6 +2,7 @@
 from copy import deepcopy
 from uuid import uuid4
 import pytest
+from fastapi import HTTPException
 from pydantic import ValidationError
 from elo_shared.skills_profile import SkillsProfileWrite
 from app.domain.capabilities import CapabilityConflict
@@ -115,11 +116,30 @@ def test_removing_an_intake_skill_preserves_separately_attached_user_description
     declaration = repo.current('alice')['declarations'][0]
     repo.create('alice', payload(expected_version=1, name='pandas', mutation_id='extra-statement',
         mode='attach', attach_to_id=declaration['id'], description='I also used pandas for an independent volunteering task.'))
-    skills.save('alice', write(saved['version'], status='saved', entries=[]))
+    removed = skills.save('alice', write(saved['version'], status='saved', entries=[]))
     remaining = repo.current('alice')['declarations']
     assert len(remaining) == 1 and remaining[0]['source_entry_id'] is None
     assert remaining[0]['description'] == 'I also used pandas for an independent volunteering task.'
     assert len(remaining[0]['contributions']) == 1
+    restore = write(removed['version'], status='saved', entries=saved['entries'])
+    restored = skills.save('alice', restore)
+    assert skills.save('alice', restore) == restored
+    published, = repo.current('alice')['declarations']
+    assert published['id'] == declaration['id']
+    assert published['source_entry_id'] == saved['entries'][0]['id']
+    assert published['contributions'].count(remaining[0]['contributions'][0]) == 1
+
+
+def test_two_spellings_with_the_same_skill_id_cannot_publish_duplicate_declarations(repo):
+    skills = SkillsProfileRepository(repo)
+    experience = entry()
+    experience['skills'].append({**experience['skills'][0], 'name': 'ｐandas'})
+    before = repo.current('alice')
+    with pytest.raises(HTTPException) as error:
+        skills.save('alice', write(status='saved', entries=[experience]))
+    assert error.value.status_code == 422
+    assert repo.current('alice') == before
+    assert skills.current('alice')['version'] == 0
 
 
 def test_profile_contract_matches_runtime(client):
