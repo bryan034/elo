@@ -109,8 +109,8 @@ def create_app(*, store=None, upstream=None, internal_token=None):
 
     @app.get(PREFIX, response_model=NotificationPage)
     def list_notifications(account: Account, notifications: Store,
-                           limit: Annotated[int, Query(ge=1, le=100)] = 50):
-        return notifications.page(account['id'], limit)
+                           limit: Annotated[int, Query(ge=1, le=100)] = 50, before: Identifier | None = None):
+        return notifications.page(account['id'], limit, before)
 
     @app.get(f'{PREFIX}/unread-count', response_model=UnreadCount)
     def unread_count(account: Account, notifications: Store):

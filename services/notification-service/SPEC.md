@@ -19,7 +19,7 @@ session. Services that create notifications send it as `account_id`.
 | `created_at` | UTC time the service stored it |
 | `read_at` | UTC time it was first read, or `null` |
 
-Lists are newest first. Each account keeps its 200 newest notifications. Creating another deletes the oldest beyond
+Lists are newest first. The before parameter continues after an owner-scoped notification ID, using the ID to break timestamp ties. A missing or unavailable anchor returns 404. Each account keeps its 200 newest notifications. Creating another deletes the oldest beyond
 the cap, read or unread.
 
 ## Public routes

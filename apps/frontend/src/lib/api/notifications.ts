@@ -35,9 +35,19 @@ async function request(path: string, token: string, init: RequestInit = {}): Pro
 }
 
 export async function listNotifications(token: string, signal?: AbortSignal): Promise<NotificationList> {
- const body = await request('?limit=50', token, { signal });
- if (!isList(body)) throw new NotificationsError('Notifications aren’t loading right now.', 502);
- return body;
+ const items: AppNotification[] = [];
+ let unread_count = 0;
+ const pageSize = 100;
+ const retained = 200;
+ while (items.length < retained) {
+  const before = items.length ? '&before=' + encodeURIComponent(items[items.length - 1].id) : '';
+  const body = await request('?limit=' + pageSize + before, token, { signal });
+  if (!isList(body)) throw new NotificationsError('Notifications could not be loaded.', 502);
+  unread_count = body.unread_count;
+  items.push(...body.items);
+  if (body.items.length < pageSize) break;
+ }
+ return { items, unread_count };
 }
 
 export async function notificationUnreadCount(token: string, signal?: AbortSignal): Promise<number> {

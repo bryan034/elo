@@ -34,8 +34,15 @@ class Notifications:
         self.rows.create_index([('owner', ASCENDING), ('dedupe_key', ASCENDING)], unique=True)
         self.rows.create_index([('owner', ASCENDING), ('section', ASCENDING)])
 
-    def page(self, owner, limit):
-        rows = self.rows.find({'owner': owner}).sort(NEWEST).limit(limit)
+    def page(self, owner, limit, before=None):
+        query = {'owner': owner}
+        if before is not None:
+            anchor = self.rows.find_one({'owner': owner, '_id': before}, {'created_at': 1})
+            if not anchor:
+                raise Problem('This notification was not found.', 404, 'not_found')
+            query['$or'] = [{'created_at': {'$lt': anchor['created_at']}},
+                            {'created_at': anchor['created_at'], '_id': {'$lt': before}}]
+        rows = self.rows.find(query).sort(NEWEST).limit(limit)
         return {'items': [view(row) for row in rows], 'unread_count': self.unread(owner)}
 
     def unread(self, owner):
