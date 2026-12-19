@@ -65,9 +65,11 @@ class Applications:
     def ensure_indexes(self):
         self.records.create_index([('status', 1), ('submitted_at', 1), ('_id', 1)])
         self.records.create_index('expires_at', expireAfterSeconds=0)
+        self.experts.create_index('publication_id', sparse=True)
 
     def listing(self, account_id):
-        return self.experts.find_one({'account_id': account_id}, {'active': 1, 'verified': 1},
+        return self.experts.find_one({'account_id': account_id, 'publication_id': {'$exists': False}},
+                                     {'active': 1, 'verified': 1},
                                      sort=[('active', -1), ('verified', -1)])
 
     def read(self, account_id, *, summary=False):
@@ -94,7 +96,8 @@ class Applications:
         if row and row['status'] == 'assigning':
             raise changed()
         if row and row.get('expert_id') and row['details'].get('mobile'):
-            inactive = {'_id': row['expert_id'], 'account_id': account_id, 'active': False}
+            inactive = {'_id': row['expert_id'], 'account_id': account_id, 'active': False,
+                        'publication_id': {'$exists': False}}
             if self.experts.find_one(inactive, {'_id': 1}):
                 self.clear_mobile(account_id, row['expert_id'])
                 row['details']['mobile'] = None
@@ -110,13 +113,21 @@ class Applications:
                 raise assignment_conflict()
             verified = existing.get('verified', False)
             fields = command.model_dump(exclude_unset=verified)
+            update = {'$set': fields}
             if verified:
                 if any(key in fields and fields[key] != existing[key] for key in ExpertProfile.model_fields):
                     raise Problem('Changes to a verified expert profile require a new review.', 409, 'review_required')
-                if not existing['active'] or not command.active:
+                if existing.get('publication_id') and fields.get('active'):
+                    raise changed()
+                if not command.active:
+                    update['$unset'] = {'publication_id': ''}
+                if not command.active or (not existing['active'] and not existing.get('publication_id')):
                     self.clear_mobile(command.account_id, expert_id)
-            return self.experts.find_one_and_update({'_id': expert_id, 'account_id': command.account_id},
-                                                    {'$set': fields}, return_document=ReturnDocument.AFTER)
+            saved = self.experts.find_one_and_update({'_id': expert_id, 'account_id': command.account_id},
+                                                     update, return_document=ReturnDocument.AFTER)
+            if saved is None:
+                raise changed()
+            return saved
 
         claim = {'_id': command.account_id, 'status': 'assigning', 'assignment_id': str(uuid4())}
         try:
@@ -242,6 +253,11 @@ class Applications:
                     raise changed()
         if row['status'] == 'approving':
             self.publish(row)
+        elif row['status'] == 'approved':
+            staged = self.experts.find_one({'_id': row['expert_id'], 'account_id': account_id,
+                                            'publication_id': {'$exists': True}})
+            if staged:
+                self.finish_publication(staged)
         return {
             'account_id': account_id, 'version': row['version'], 'status': row['status'],
             'reason': row['reason'], 'expert_id': row.get('expert_id'),
@@ -249,20 +265,37 @@ class Applications:
 
     def publish(self, row):
         expert_id = row['expert_id']
+        source = {'_id': row['_id'], 'expert_id': expert_id, 'status': {'$in': ['approving', 'approved']}}
+        if not self.records.find_one(source, {'_id': 1}):
+            raise changed()
         fields = {key: row['details'][key] for key in (*ExpertProfile.model_fields, 'years_experience', 'skill_ids')}
         fields['bio'] = row['details'].get('bio', '')
         fields['custom_skills'] = row['details'].get('custom_skills', [])
         assignment = {'_id': expert_id, 'account_id': row['_id'], 'verified': True}
         try:
-            self.experts.update_one(
-                assignment, {'$setOnInsert': {**fields, 'active': True, 'aliases': []}}, upsert=True,
+            staged = self.experts.find_one_and_update(
+                assignment, {'$setOnInsert': {**fields, 'active': False, 'aliases': [], 'publication_id': str(uuid4())}},
+                upsert=True, return_document=ReturnDocument.AFTER,
             )
         except DuplicateKeyError:
-            if not self.experts.find_one(assignment, {'_id': 1}):
+            staged = self.experts.find_one(assignment)
+            if not staged:
                 raise assignment_conflict() from None
-        self.records.update_one({'_id': row['_id'], 'status': 'approving', 'expert_id': expert_id},
-                                {'$set': {'status': 'approved'}})
+        if not self.records.update_one(source, {'$set': {'status': 'approved'}}).matched_count:
+            self.experts.delete_one(assignment)
+            raise changed()
+        if staged.get('publication_id'):
+            self.finish_publication(staged)
         row['status'] = 'approved'
+
+    def finish_publication(self, staged):
+        target = {key: staged[key] for key in ('_id', 'account_id', 'publication_id')}
+        source = self.records.find_one({'_id': staged['account_id'], 'expert_id': staged['_id']}, {'status': 1})
+        if source is None:
+            self.experts.delete_one(target)
+            raise changed()
+        if source['status'] == 'approved':
+            self.experts.update_one(target, {'$set': {'active': True}, '$unset': {'publication_id': ''}})
 
     def recover(self):
         for row in self.records.find({'status': 'approving'}):
@@ -270,3 +303,8 @@ class Applications:
                 self.publish(row)
             except Problem:
                 logger.warning('An expert application is still awaiting publication.')
+        for staged in self.experts.find({'publication_id': {'$exists': True}}, {'account_id': 1, 'publication_id': 1}):
+            try:
+                self.finish_publication(staged)
+            except Problem:
+                logger.info('Cancelled an expert publication without a matching application.')

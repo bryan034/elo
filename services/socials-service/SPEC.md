@@ -106,9 +106,12 @@ The private `expert_applications` record uses the account ID as its key.
 An indexed queue orders submitted snapshots by time and account. One
 versioned write records the winning reviewer, decision receipt and, on
 approval, a generated listing ID. A retry or the recovery worker completes
-an interrupted approval with insert-only publication. Conflicting decisions
-fail, and recovery cannot overwrite an operator's changes or reactivate a
-hidden listing. Creating a curated listing reserves the same account key
+an interrupted approval. A new listing starts inactive with a unique
+publication ID. Only the matching approved application can activate that
+staged listing. Erasure removes the application first and then the listing.
+Recovery removes abandoned staged listings and finishes approved ones.
+Pausing a listing cancels pending activation. Conflicting decisions fail.
+Creating a curated listing reserves the same account key
 briefly to prevent a competing application. Existing curated records keep
 their IDs and do not receive a verification badge. For curated records,
 the operator PUT keeps its replacement behaviour. Omitting the LinkedIn

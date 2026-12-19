@@ -122,6 +122,7 @@ class Socials:
 
     def delete_account(self, account_id):
         """Erase the member's own records and listing, and remove them from other people's chats."""
+        self.applications.records.delete_one({'_id': account_id})
         for _ in range(RETRIES):
             wallet = self.wallets.find_one({'_id': account_id})
             if wallet is None:
@@ -140,7 +141,6 @@ class Socials:
         self.profiles.records.delete_one({'account_id': account_id})
         self.schedules.collection.delete_many({'expert_id': {'$in': listings}})
         self.experts.delete_many({'account_id': account_id})
-        self.applications.records.delete_one({'_id': account_id})
         self.reports.delete_many({'reporter_id': account_id})
         self.dev_roles.roles.delete_one({'_id': account_id})
 
