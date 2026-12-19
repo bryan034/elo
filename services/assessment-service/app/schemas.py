@@ -361,10 +361,16 @@ class SkillChatInput(Contract):
     name:SkillName
     canonical_skill_id:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=160)]|None=None
     message:Text
+    target_names:list[SkillName]=Field(default_factory=list,max_length=12)
 class SkillChatOutput(Contract):
     reply:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=1200)]
     evidence:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=1500)]|None
+class EvidenceTarget(Contract):
+    name:SkillName
+    mutation_id:UUID
+    confirmed:bool=False
 class SkillChatReply(Contract):
+    evidence_targets:list[EvidenceTarget]=Field(default_factory=list)
     reply:str
     evidence:str|None
 class SkillLevelChange(Contract):
@@ -376,6 +382,7 @@ class SkillChatEntry(Contract):
     text:str
     evidence:str|None=None
     level:SkillLevelChange|None=None
+    evidence_targets:list[EvidenceTarget]=Field(default_factory=list)
     created_at:str
 class SkillChatHistory(Contract):
     """The newest saved turns of one skill's Skills Helper conversation, oldest first."""

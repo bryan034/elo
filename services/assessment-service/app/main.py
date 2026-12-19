@@ -17,7 +17,7 @@ from elo_shared.skills import normalize
 from elo_shared.runtime import application, authenticated, Problem, begin, run_operation, stamp, digest
 from app.schemas import EvaluationCommand, EvaluationRead, Generate, InputsChanged, InputsChangedAccepted, Result, Context, Current, ComparisonSnapshot, DashboardSource, RequirementsRefresh, RequirementsRefreshed, SkillRatingInput, SkillRatings, SkillReevaluateInput, SkillReevaluated, SkillGroupReevaluateInput, SkillGroupReevaluated, SkillChatInput, SkillChatOutput, SkillChatReply, SkillChatHistory, SkillPracticeInput, SkillPracticeSaved, RoadmapAssessmentRequest, RoadmapAssessmentRun, RoadmapAssessmentState, batch_schema
 from app.inputs import GOAL_REFINEMENTS, capture, goal_skill_requirements, input_hash, legacy_input_hash, planning_hash
-from app.chats import SkillChats, chat_key, elo_turn, model_conversation, person_turn
+from app.chats import SkillChats, chat_key, confirmed_turns, elo_turn, model_conversation, person_turn
 from app.decisions import DecisionsClient
 from app.domain import OutputProblem, INSTRUCTIONS, validate_batch, group_outcome, left_out, model_evidence
 from app.skills import current_goal_scores, evaluate_skills, left_out_sections, link_profile, find_skill, new_sub_skills, reevaluate_skill, reevaluate_skills, skill_context, CHAT_INSTRUCTIONS
@@ -560,13 +560,25 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None,deci
         await prune(account['id'])
         return {'version':saved['version'],'result_id':refreshed['id'],'refreshed':changes}
 
+    async def chat_turns(account, key):
+        turns = await thread(saved_chats().turns, account['id'], key)
+        if not any(turn.get('evidence_targets') for turn in turns):
+            return turns
+        try:
+            current = await app.state.upstream.read('profile', '/api/v1/profile/capabilities', account['token'])
+        except Problem as error:
+            if error.status in (401, 403):
+                raise
+            current = {}
+        return confirmed_turns(turns, current.get('declarations', []))
+
     @app.get('/api/v1/assessments/skills/chat',response_model=SkillChatHistory)
     async def skill_chat_history(name:Annotated[str,Query(min_length=1,max_length=120)],
                                  canonical_skill_id:Annotated[str|None,Query(min_length=1,max_length=160)]=None,account=Depends(authenticated)):
         """The saved Skills Helper conversation about one skill, oldest turn first."""
-        return {'turns':await thread(saved_chats().turns,account['id'],chat_key(name,canonical_skill_id))}
+        return {'turns':await chat_turns(account,chat_key(name,canonical_skill_id))}
 
-    @app.post('/api/v1/assessments/skills/chat',response_model=SkillChatReply)
+    @app.post('/api/v1/assessments/skills/chat',response_model=SkillChatReply,response_model_exclude_unset=True)
     async def skill_chat(body:SkillChatInput,account=Depends(authenticated)):
         """Answer the person's next message about one skill's saved judgement, reading the earlier turns from the saved
         conversation. Saves the message and reply together; never changes the evaluation. New experience the person
@@ -580,10 +592,14 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None,deci
         if not profile or profile.get('status') not in ('evaluated','partial'):raise Problem('Evaluate your skills against your goal first.',409,'evaluation_required')
         context=skill_context(practised_result(result,await practice_points(account['id'])),body.name,body.canonical_skill_id)
         key=chat_key(body.name,body.canonical_skill_id)
-        conversation=model_conversation(await thread(saved_chats().turns,account['id'],key),body.message)
+        conversation=model_conversation(await chat_turns(account,key),body.message)
         output=await app.state.model.generate(SkillChatOutput,CHAT_INSTRUCTIONS,{**context,'conversation':conversation})
-        await thread(saved_chats().append,account['id'],key,body.name,person_turn(body.message),elo_turn(output.reply,output.evidence))
-        return output
+        turn = elo_turn(output.reply, output.evidence)
+        if output.evidence:
+            turn['evidence_targets'] = [{'name': name, 'mutation_id': str(uuid4()), 'confirmed': False}
+                                        for name in dict.fromkeys(body.target_names or [body.name])]
+        await thread(saved_chats().append, account['id'], key, body.name, person_turn(body.message), turn)
+        return SkillChatReply(**output.model_dump(), evidence_targets=turn.get('evidence_targets', []))
 
     @app.get('/api/v1/assessments/{identifier}',response_model=Result)
     async def history(identifier:str,account=Depends(authenticated)):

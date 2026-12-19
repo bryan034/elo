@@ -181,7 +181,33 @@ def test_each_skill_keeps_its_own_conversation_and_the_model_reads_the_saved_tur
     assert model.chats[2]['conversation'] == [{'role': 'person', 'text': 'What would raise this?'}]
 
     assert _chat(client, 'Python', 'Anything else?').status_code == 200
-    assert model.chats[3]['conversation'][3] == {'role': 'elo', 'text': "Synthetic reply.\nSaved to the person's Skills Profile: I built a scraper on my own at a hackathon."}
+    turn = model.chats[3]['conversation'][3]
+    assert 'Proposed evidence: I built a scraper on my own at a hackathon.' in turn['text']
+    assert 'Profile save unconfirmed' in turn['text'] and 'Saved to' not in turn['text']
+
+
+def test_chat_reconciles_each_proposed_target_against_current_profile():
+    class Current(Sources):
+        async def read(self, service, path, token, params=None):
+            if path == '/api/v1/profile/capabilities':
+                return {'declarations': self.source['declarations'], 'version': self.source['declarations_version']}
+            return await super().read(service, path, token, params)
+
+    sources, model = Current(), Adviser('Built a typed API.')
+    client = _evaluated(sources, model)
+    path = '/api/v1/assessments/skills/chat'
+    answer = client.post(path, headers=H, json={'name': 'Python', 'message': 'Built a typed API.',
+                         'target_names': ['APIs', 'Types']}).json()
+    targets = answer['evidence_targets']
+    assert len({item['mutation_id'] for item in targets}) == 2 and not any(t['confirmed'] for t in targets)
+    sources.source['declarations'].append(_declaration('api', 'APIs', model.evidence))
+    saved = client.get(path, headers=H, params={'name': 'Python'}).json()['turns'][-1]
+    assert saved['evidence_targets'] == [{**targets[0], 'confirmed': True}, targets[1]]
+    model.evidence = None
+    assert _chat(client, 'Python', 'What next?').status_code == 200
+    text = model.chats[-1]['conversation'][1]['text']
+    assert 'Confirmed in Skills Profile for: APIs' in text and 'Types' not in text
+    assert 'Profile save unconfirmed' in text
 
 
 def _add_python(sources):
