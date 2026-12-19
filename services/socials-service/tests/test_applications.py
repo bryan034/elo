@@ -277,6 +277,78 @@ def test_parallel_duplicate_approval_returns_one_stable_listing(pilot):
     assert database.experts.find_one({'account_id': OWNER})['_id'] == ok(first)['expert_id']
 
 
+@pytest.mark.parametrize('when', ['after_read', 'before_insert', 'after_insert', 'after_approval'])
+def test_erasure_wins_against_an_in_flight_publication(pilot, monkeypatch, when):
+    client, store, database, _ = pilot
+    command = mutation(submitted(client)['version'], decision='approve')
+    applications = store.applications
+
+    def pause(_row):
+        raise AutoReconnect('Synthetic interruption before publication')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(applications, 'publish', pause)
+        assert call(client, 'POST', DECIDE, OPERATOR, command).status_code == 503
+    assert database.expert_applications.find_one({'_id': OWNER})['status'] == 'approving'
+    publish = applications.publish
+    insert = applications.experts.find_one_and_update
+    approve = applications.records.update_one
+
+    def resume(snapshot):
+        if when == 'after_read':
+            store.delete_account(OWNER)
+        return publish(snapshot)
+
+    def stage(*args, **kwargs):
+        if when == 'before_insert':
+            store.delete_account(OWNER)
+        result = insert(*args, **kwargs)
+        assert not workspace(client, OTHER)['experts']
+        if when == 'after_insert':
+            store.delete_account(OWNER)
+        return result
+
+    def complete(*args, **kwargs):
+        result = approve(*args, **kwargs)
+        if when == 'after_approval':
+            store.delete_account(OWNER)
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(applications, 'publish', resume)
+        patch.setattr(applications.experts, 'find_one_and_update', stage)
+        patch.setattr(applications.records, 'update_one', complete)
+        store.recover()
+    for _ in range(2):
+        assert not database.expert_applications.count_documents({'_id': OWNER})
+        assert not database.experts.count_documents({'account_id': OWNER})
+        assert not workspace(client, OTHER)['experts']
+        store.recover()
+
+
+@pytest.mark.parametrize('erased', [False, True])
+def test_interrupted_publication_keeps_staged_profiles_hidden_until_reconciled(pilot, monkeypatch, erased):
+    client, store, database, _ = pilot
+    command = mutation(submitted(client)['version'], decision='approve')
+    records = store.applications.records
+    approve = records.update_one
+
+    def lost_acknowledgement(*args, **kwargs):
+        approve(*args, **kwargs)
+        raise AutoReconnect('Synthetic interruption after approval')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(records, 'update_one', lost_acknowledgement)
+        assert call(client, 'POST', DECIDE, OPERATOR, command).status_code == 503
+    assert not workspace(client, OTHER)['experts']
+    if erased:
+        database.expert_applications.delete_one({'_id': OWNER})
+    store.recover()
+    store.recover()
+    assert database.experts.count_documents({'account_id': OWNER}) == int(not erased)
+    assert len(workspace(client, OTHER)['experts']) == int(not erased)
+
+
 def test_publication_recovers_without_reactivating_or_overwriting(pilot, monkeypatch):
     client, store, database, _ = pilot
     row = submitted(client)
