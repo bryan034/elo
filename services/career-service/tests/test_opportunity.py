@@ -21,6 +21,7 @@ from app.repositories.goals import now
 from app.schemas.opportunity import CATEGORIES,FIELDS
 from app.workflows.opportunity.domain import public_opportunity
 from app.workflows.opportunity.engine import OpportunityEngine
+from app.workflows.opportunity.store import OpportunityStore
 from tests.test_workspace import AI,OWNER,OTHER,headers,BASE,ingest
 from tests.web_search import citation,response
 
@@ -199,6 +200,29 @@ def test_the_request_holds_only_public_details_and_skill_names(opportunity_flow)
     assert 'company: Example' in rows and 'role: Data Analyst Intern' in rows and f'recruitment year: {now().year}' in rows
     sent=json.dumps(flow[3].requests[0])
     for private in ('PRIVATE','SQL is required',OWNER,'job_url'):assert private not in sent
+
+
+@pytest.mark.parametrize('has_prior',[True,False])
+def test_category_refresh_without_shared_cache_only_dispatches_requested_category(opportunity_flow,monkeypatch,has_prior):
+    flow=opportunity_flow
+    assert ingest(flow).status_code==202
+    _,original,_=research(flow)
+    assert len(flow[3].requests)==5
+    monkeypatch.setattr(OpportunityStore,'cached',lambda *_:None)
+    if not has_prior:
+        flow[1].research_contexts.update_one({'_id':original['job_id']},{'$unset':{'research_id':''}})
+    chosen=CATEGORIES[0]
+    assert refresh(flow,category=chosen).status_code in (200,202)
+    _,current,_=research(flow)
+    assert current['job_id']!=original['job_id']
+    assert job_row(flow)['requested']==[chosen]
+    assert len(flow[3].requests)==6
+    assert set(asked_fields(flow[3].requests[-1]))==set(FIELDS[chosen])
+    for key in CATEGORIES[1:]:
+        if has_prior:
+            assert current['categories'][key]==original['categories'][key]
+        else:
+            assert current['categories'][key]['status']=='partial'
 
 
 def test_retry_reuses_the_saved_goal_and_four_successful_categories(opportunity_flow):
