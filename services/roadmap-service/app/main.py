@@ -11,7 +11,7 @@ from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.dev_sample import run_sample,sample_mutation
 from elo_shared.plans import account_type
-from elo_shared.runtime import application,authenticated,Problem,begin,launch,stamp,digest
+from elo_shared.runtime import application,authenticated,Problem,begin,launch,stamp,digest,MemoryStore,purge_store
 from app.calendars.repository import Calendars
 from app.calendars.routes import load_busy, register_calendars, revoke_google
 from app.calendars.sync import background_sync, planning_intervals
@@ -23,6 +23,7 @@ from app.schemas.roadmap import GeneratePlan,PlannerConfig,SaveConfig
 from app.planning.capacity import Capacity,normalized
 from app.planning.dev_sample import respond as sample_answers,sample_config
 from app.planning.chat import chat_turn
+from app.planning.evidence import confirmation_store
 from app.planning.goal_alignment import assessment_matches, require_goal_alignment
 from app.planning import notices
 from app.planning.generator import is_first_week_operation, stamp_generation_times, timed_generation_tasks
@@ -41,7 +42,11 @@ from app.schemas.roadmap import DashboardSource
 ROADMAP_CONTEXT_BYTES=250000
 
 def create_app(store=None,upstream=None,model=None,clock=None,notifications=None):
-    app=application('elo Roadmap Adviser API','ROADMAP',store=store,upstream=upstream,model=model,max_context_bytes=ROADMAP_CONTEXT_BYTES,before_purge=revoke_google)
+    async def before_purge(instance,owner):
+        await revoke_google(instance,owner)
+        if isinstance(instance.state.evidence_confirmations,MemoryStore):
+            await thread(purge_store,instance.state.evidence_confirmations,owner)
+    app=application('elo Roadmap Adviser API','ROADMAP',store=store,upstream=upstream,model=model,max_context_bytes=ROADMAP_CONTEXT_BYTES,before_purge=before_purge)
     app.state.clock=clock or (lambda:datetime.now(timezone.utc))
     app.state.stamp_tasks=stamp_generation_times
     shared_lifespan=app.router.lifespan_context
@@ -52,6 +57,7 @@ def create_app(store=None,upstream=None,model=None,clock=None,notifications=None
             instance.state.notifications=notifications or Notifications(notify_client)
             await thread(remove_retired_settings,instance.state.store)
             instance.state.calendars=Calendars(instance.state.store)
+            instance.state.evidence_confirmations=confirmation_store(instance.state.store)
             await thread(instance.state.calendars.remove_apple_passwords)
             instance.state.calendar_http=client
             refresh=asyncio.create_task(background_sync(instance))

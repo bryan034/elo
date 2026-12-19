@@ -481,6 +481,14 @@ class roadmaps["elo_roadmap.roadmaps"] {
     +Object deadline_outcome? [roadmap-v2]
     +Object[] beyond_deadline? [roadmap-v2]
 }
+class roadmap_evidence_confirmations["elo_roadmap.evidence_confirmations"] {
+    <<operational>>
+    +String _id [owner UUID]
+    +Integer version
+    +Object entries [proposal hash to workspace version, Profile command fields and acknowledged version]
+    +String updated_at
+}
+roadmap_workspaces --> roadmap_evidence_confirmations : confirms session evidence
 class roadmap_workspaces["elo_roadmap.workspaces"] {
     <<operational>>
     +String _id [owner UUID]

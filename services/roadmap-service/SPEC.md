@@ -474,8 +474,12 @@ dependents require that remainder before the complete prerequisite is considered
 Unfinished-work overflow fails explicitly rather than silently omitting tasks.
 
 Explicit evidence confirmation uses stable proposal content as its identity. Unrelated
-progress does not reoffer the same confirmed evidence, and an exact confirmation retry
-checks the local receipt before making another Profile write. Completing a task adds
+progress does not reoffer the same confirmed evidence. Roadmap reserves the proposal
+hash and original Profile command in the owner's `evidence_confirmations` record.
+The hash binds the note and skill name. A matching declaration is reused only when
+there is exactly one match. Retries after a lost response replay the original command.
+After Profile acknowledges the write, retries use the saved Profile version to finish
+the local confirmation without sending the note again. Completing a task adds
 practice points in Assessment. Submitting a suggestion to Profile requires explicit confirmation.
 
 
