@@ -16,6 +16,8 @@ class GenerateWeek(Mutation):
         description='Retry automatic publication for the saved outline after its first week failed.')
     confirm_token:bool=Field(default=False,strict=True,exclude_if=lambda value:not value,
         description='The user agreed to spend one week token when this Free window needs one. Without it such a window is refused with week_token_confirmation_required and nothing is spent.')
+    confirmed_start_date:date|None=Field(default=None,exclude_if=lambda value:value is None,
+        description='The displayed week_planning.start_date. Required when confirming a deferred first week that costs a token.')
 
 class CarryChoice(Contract):
     task_id:Key

@@ -206,8 +206,14 @@ evidence proposal that the user can confirm in Profile. Older plans without sub-
 continue to use whole-skill planning.
 
 On `GET /progress` or `GET /workspace` with no operation running, a `queued` first week starts
-as a `week_generate` operation and is published
-without a separate review. For a Premium account, the same reads on or after the current
+as a `week_generate` operation and is published without a separate review if already covered.
+If the first window with study time requires a token, `first_week.status` becomes
+`awaiting_confirmation`. Reads never confirm a spend. The outline stays active and
+`week_planning` and `week_allowance` identify that window for explicit confirmation
+through `POST /planner/weeks/generate` with its week key, the current workspace version,
+`confirm_token: true` and the displayed `start_date` as `confirmed_start_date`.
+Roadmap verifies the date at submission, at worker startup and immediately before spending.
+For a Premium account, the same reads on or after the current
 window's reset day start the next window as a `week_generate` operation, recorded in
 `planner.next_window` so it runs at most once per window and outline; the workspace version
 check lets only one concurrent read start it. Its week is published like any later

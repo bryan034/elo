@@ -9007,6 +9007,7 @@
             "enum": [
               "queued",
               "running",
+              "awaiting_confirmation",
               "planned",
               "failed"
             ],
@@ -9224,6 +9225,19 @@
             "title": "Confirm Token",
             "description": "The user agreed to spend one week token when this Free window needs one. Without it such a window is refused with week_token_confirmation_required and nothing is spent.",
             "default": false
+          },
+          "confirmed_start_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Start Date",
+            "description": "The displayed week_planning.start_date. Required when confirming a deferred first week that costs a token."
           }
         },
         "additionalProperties": false,
@@ -13401,6 +13415,18 @@
             "type": "boolean",
             "title": "Confirm Token",
             "default": false
+          },
+          "confirmed_start_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Start Date"
           }
         },
         "additionalProperties": false,

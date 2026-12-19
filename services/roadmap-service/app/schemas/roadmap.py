@@ -780,6 +780,7 @@ class RetryWeek(Mutation):
     feedback:WeekFeedback|None=None
     replan_request:ReplanRequest|None=Field(default=None,exclude_if=lambda value:not value)
     confirm_token:bool=Field(default=False,exclude_if=lambda value:not value)
+    confirmed_start_date:date|None=Field(default=None,exclude_if=lambda value:value is None)
 class UnfinishedTask(Contract):
     task_id:str
     title:str
@@ -814,7 +815,7 @@ class WeekOverview(SavedWeekObjective):
 class FirstWeek(Contract):
     """The week agent's progress on a new roadmap's first week. `failed` after two failed attempts."""
     week_start:str|None
-    status:Literal['queued','running','planned','failed']
+    status:Literal['queued','running','awaiting_confirmation','planned','failed']
     attempts:int=Field(default=0,ge=0)
     outline_id:str
     error:OperationError|None=None
