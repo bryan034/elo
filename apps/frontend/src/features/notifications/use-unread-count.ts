@@ -7,6 +7,7 @@ const POLL_MS = 60_000;
 export function useUnreadCount(token: string | undefined, enabled: boolean, paused: boolean) {
  const [count, setCount] = useState(0);
  const active = enabled && !!token;
+ useEffect(() => { setCount(0); }, [token]);
  useEffect(() => {
   if (!active) { setCount(0); return; }
   let abort = new AbortController();
@@ -19,7 +20,7 @@ export function useUnreadCount(token: string | undefined, enabled: boolean, paus
     const next = await notificationUnreadCount(token, signal);
     if (!signal.aborted) setCount(next);
    } catch {
-    if (!signal.aborted) setCount(0);
+    return;
    }
   };
   if (paused) return;

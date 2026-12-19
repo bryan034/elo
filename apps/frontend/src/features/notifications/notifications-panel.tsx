@@ -62,18 +62,22 @@ export function NotificationsPanel({ token, onClose, setUnread }: {
  const panel = useRef<HTMLDivElement>(null);
  useSwipeClose(panel, onClose);
  const [items, setItems] = useState<AppNotification[] | null>(null);
+ const [unavailable, setUnavailable] = useState(false);
+ const [attempt, setAttempt] = useState(0);
  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
  const groups = useMemo(() => groupNotifications(items ?? []), [items]);
 
  useEffect(() => {
   const abort = new AbortController();
+  setUnavailable(false);
+  setItems(null);
   listNotifications(token, abort.signal).then(
    list => { if (!abort.signal.aborted) { setItems(list.items); setUnread(list.unread_count); } },
-   () => { if (!abort.signal.aborted) { setItems([]); setUnread(0); } },
+   () => { if (!abort.signal.aborted) { setUnavailable(true); } },
   );
   return () => abort.abort();
- }, [token, setUnread]);
+ }, [token, setUnread, attempt]);
 
  useEffect(() => panel.current?.focus(), []);
 
@@ -166,7 +170,11 @@ export function NotificationsPanel({ token, onClose, setUnread }: {
     {!empty && items !== null && <button type="button" className="notif-clear" aria-label="Clear all notifications" onClick={removeAll}><XMark/><span>Clear all</span></button>}
     <button type="button" className="notif-close" aria-label="Close notifications" onClick={onClose}><Icon name="chevron"/></button>
    </div>
-   {items === null && <p className="visually-hidden" role="status">Loading notifications</p>}
+   {unavailable && <div className="notif-empty" role="alert">
+    <p>Notifications could not be loaded.</p>
+    <button type="button" className="notif-act" onClick={() => setAttempt(value => value + 1)}>Retry</button>
+   </div>}
+   {!unavailable && items === null && <p className="visually-hidden" role="status">Loading notifications</p>}
    {empty && <div className="notif-empty">
     <Image src="/brand/pip-avatar.webp" alt="" width={60} height={60} unoptimized/>
     <strong>You're all caught up</strong>
