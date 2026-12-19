@@ -28,9 +28,10 @@ class SkillPractice:
             raise Problem('This isn’t available right now. Please try again later.', 503, 'storage')
         return self.collection
 
-    def _swap(self, owner, expected, row):
+    def _swap(self, owner, expected, previous_version, row):
         try:
-            done = self._rows().update_one({'_id': owner, 'digest': expected}, {'$set': row}, upsert=expected is None)
+            match = {'_id': owner, 'digest': expected, 'roadmap_version': previous_version}
+            done = self._rows().update_one(match, {'$set': row}, upsert=expected is None and previous_version is None)
         except DuplicateKeyError:
             return False
         return bool(done.matched_count or done.upserted_id)
@@ -38,15 +39,20 @@ class SkillPractice:
     def read(self, owner):
         return self._rows().find_one({'_id': owner}) or {'digest': None, 'skills': []}
 
-    def replace(self, owner, expected, skills):
+    def replace(self, owner, expected, skills, roadmap_version=None):
         value = practice_digest(skills)
-        if self.read(owner)['digest'] == value:
+
+        def replay(current):
+            return current.get('roadmap_version') == roadmap_version and current['digest'] == value
+
+        current = self.read(owner)
+        if replay(current):
             return value
-        row = {'owner': owner, 'digest': value, 'skills': skills, 'updated_at': stamp()}
-        if self._swap(owner, expected, row):
-            return value
-        if self.read(owner)['digest'] == value:
-            return value
+        previous = current.get('roadmap_version')
+        if previous is None or (roadmap_version is not None and roadmap_version > previous):
+            row = {'owner': owner, 'digest': value, 'skills': skills, 'roadmap_version': roadmap_version, 'updated_at': stamp()}
+            if self._swap(owner, expected, previous, row) or replay(self.read(owner)):
+                return value
         raise Problem('Your practice points changed. Read them again before saving.', 409, 'practice_changed')
 
 
@@ -56,9 +62,10 @@ class MemoryPractice(SkillPractice):
         self.rows = {}
         self.lock = Lock()
 
-    def _swap(self, owner, expected, row):
+    def _swap(self, owner, expected, previous_version, row):
         with self.lock:
-            if self.read(owner)['digest'] != expected:
+            current = self.read(owner)
+            if current['digest'] != expected or current.get('roadmap_version') != previous_version:
                 return False
             self.rows[owner] = row
             return True

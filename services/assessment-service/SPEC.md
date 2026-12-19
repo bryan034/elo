@@ -335,14 +335,16 @@ progress toward the whole-number role target.
 
 ## Current skill levels and Roadmap points
 
-Ready `GET /context` responses include `skill_levels` and `practice_digest`. Each
+Ready `GET /context` responses include `skill_levels`, `practice_digest` and `practice_roadmap_version`. Each
 level shows the assessed level, points from completed tasks, and guidance for
 reaching the next whole level. The current level is capped at 10. A skill
 with points and no assessed level starts at 1 before points are added.
 
 Roadmap sends owner-scoped point totals through
 `POST /internal/v1/assessments/skill-practice`. Assessment checks the previous
-digest before replacing the totals. Historical comparison reads keep their saved
+digest and requires a newer Roadmap workspace version before replacing the totals.
+Replaying the same version and digest is safe. Unversioned writes work only until
+the first versioned projection. Historical comparison reads keep their saved
 scores. Points apply to live views and do not change comparison freshness.
 
 ## Saved evaluation freshness and level reuse
