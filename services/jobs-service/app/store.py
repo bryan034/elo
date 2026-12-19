@@ -63,6 +63,9 @@ class JobsStore:
         self.postings = database.job_postings
         self.sources = database.job_sources
         self.applications = database.job_applications
+        self.applications.create_index(
+            [('user_id', ASCENDING), ('capacity_slot', ASCENDING)], unique=True,
+            partialFilterExpression={'capacity_slot': {'$exists': True}})
 
     def ensure_indexes(self):
         if self.live is not None:
@@ -148,12 +151,33 @@ class JobsStore:
     def _application_view(self, row, statuses):
         fallback = 'unknown' if self.live or row.get('source') == 'link' else 'removed'
         return {'id': row['_id'], 'posting_status': statuses.get(row['posting_id'], fallback),
-                **{k: v for k, v in row.items() if k not in ('_id', 'user_id')}}
+                **{k: v for k, v in row.items() if k not in ('_id', 'user_id', 'capacity_slot')}}
 
     def list_applications(self, owner):
         rows = list(self.applications.find({'user_id': owner}).sort('updated_at', DESCENDING).limit(MAX_APPLICATIONS_PER_OWNER))
         statuses = {} if self.live else {r['_id']: r['status'] for r in self.postings.find({'_id': {'$in': [r['posting_id'] for r in rows]}}, {'status': 1})}
         return {'items': [self._application_view(r, statuses) for r in rows]}
+
+    def _insert_application(self, row):
+        owner = row['user_id']
+        existing = {'_id': row['_id'], 'user_id': owner}
+        # Legacy rows reserve the lowest slots. New rows claim a slot with the same atomic insert as the application.
+        legacy = self.applications.count_documents({'user_id': owner, 'capacity_slot': {'$exists': False}})
+        occupied = set(self.applications.distinct('capacity_slot', {'user_id': owner}))
+        for slot in range(MAX_APPLICATIONS_PER_OWNER - 1, legacy - 1, -1):
+            if slot in occupied:
+                continue
+            try:
+                self.applications.insert_one({**row, 'capacity_slot': slot})
+                return row
+            except DuplicateKeyError:
+                saved = self.applications.find_one(existing)
+                if saved:
+                    return saved
+        saved = self.applications.find_one(existing)
+        if saved:
+            return saved
+        raise Problem('You have reached the saved job limit. Remove a saved job and retry.', 413, 'application_capacity')
 
     def create_application(self, owner, posting_id, now):
         """The identity comes from owner and posting, so a repeated save returns the same record."""
@@ -166,16 +190,11 @@ class JobsStore:
             raise Problem('This job is no longer listed.', 404, 'not_found')
         if existing:
             return self._application_view(existing, {posting_id: posting['status']})
-        if self.applications.count_documents({'user_id': owner}) >= MAX_APPLICATIONS_PER_OWNER:
-            raise Problem('You have reached the saved job limit. Remove a saved job and retry.', 413, 'application_capacity')
         row = {'_id': identifier, 'user_id': owner, 'posting_id': posting_id, 'version': 1, 'status': 'saved',
                'snapshot': {k: posting[k] for k in ('title', 'company', 'location', 'job_type', 'listing_url', 'apply_url')},
                'deadline':posting.get('application_deadline').date().isoformat() if posting.get('application_deadline') else None,
                'history': [{'status': 'saved', 'at': now}], 'created_at': now, 'updated_at': now}
-        try:
-            self.applications.insert_one(row)
-        except DuplicateKeyError:
-            row = self.applications.find_one({'_id': identifier, 'user_id': owner})
+        row = self._insert_application(row)
         return self._application_view(row, {posting_id: posting['status']})
 
     def save_link(self, owner, body, now):
@@ -189,17 +208,12 @@ class JobsStore:
         existing = self.applications.find_one({'user_id': owner, 'snapshot.listing_url': url})
         if existing:
             return self._application_view(existing, {})
-        if self.applications.count_documents({'user_id': owner}) >= MAX_APPLICATIONS_PER_OWNER:
-            raise Problem('You have reached the saved job limit. Remove a saved job and retry.', 413, 'application_capacity')
         identifier = hashlib.sha256(f'{owner}:link:{url}'.encode()).hexdigest()[:32]
         row = {'_id': identifier, 'user_id': owner, 'posting_id': hashlib.sha256(f'link:{url}'.encode()).hexdigest()[:32],
                'source': 'link', 'version': 1, 'status': 'saved',
                'snapshot': {'title': title, 'company': company, 'location': location, 'job_type': body.job_type, 'listing_url': url, 'apply_url': url},
                'history': [{'status': 'saved', 'at': now}], 'created_at': now, 'updated_at': now}
-        try:
-            self.applications.insert_one(row)
-        except DuplicateKeyError:
-            row = self.applications.find_one({'_id': identifier, 'user_id': owner})
+        row = self._insert_application(row)
         return self._application_view(row, {})
 
     def update_application(self, owner, identifier, expected_version, status, now, metadata=None):

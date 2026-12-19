@@ -522,6 +522,7 @@ class job_applications["elo_jobs.job_applications"] {
     +String _id [owner and posting or link hash]
     +String user_id
     +String posting_id
+    +Integer capacity_slot [unique per owner, absent on legacy records]
     +String source [listing or link; absent means listing]
     +Integer version
     +String status [self-reported]
