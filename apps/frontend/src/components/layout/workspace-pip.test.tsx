@@ -44,15 +44,15 @@ class TestPointerEvent extends MouseEvent {
   this.pointerId = init.pointerId ?? 1; this.isPrimary = init.isPrimary ?? true; this.pointerType = init.pointerType ?? 'mouse';
  }
 }
-const touch = { coarse: false };
+const touch = { coarse: false, phone: false };
 const originals = { PointerEvent: window.PointerEvent, ResizeObserver: window.ResizeObserver, matchMedia: window.matchMedia };
 beforeAll(() => {
  Object.assign(window, { PointerEvent: TestPointerEvent, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
-  matchMedia: (query: string) => ({ matches: query !== '(pointer: coarse)' || touch.coarse, addEventListener() {}, removeEventListener() {} }) });
+  matchMedia: (query: string) => ({ matches: query === '(max-width: 600px)' ? touch.phone : query !== '(pointer: coarse)' || touch.coarse, addEventListener() {}, removeEventListener() {} }) });
  HTMLElement.prototype.setPointerCapture = () => {};
 });
 afterAll(() => { Object.assign(window, originals); });
-beforeEach(() => { touch.coarse = false; flags.jobs = true; device.zone = 'Asia/Singapore'; visit('/dashboard'); localStorage.clear(); sessionStorage.clear(); push.mockReset(); vi.mocked(routePipMessage).mockReset(); vi.mocked(readPipChat).mockReset(); vi.mocked(deletePipChat).mockReset(); });
+beforeEach(() => { touch.coarse = touch.phone = false; flags.jobs = true; device.zone = 'Asia/Singapore'; visit('/dashboard'); localStorage.clear(); sessionStorage.clear(); push.mockReset(); vi.mocked(routePipMessage).mockReset(); vi.mocked(readPipChat).mockReset(); vi.mocked(deletePipChat).mockReset(); });
 afterEach(() => vi.restoreAllMocks());
 
 const pip = () => screen.getByRole('button', { name: 'Open Pip' });
@@ -84,6 +84,18 @@ it('leaves the keyboard closed when the side chat opens on a touch screen', asyn
  const box = within(region).getByRole('textbox', { name: 'Tell Pip what you need' });
  await act(async () => { await Promise.resolve(); });
  expect(box).not.toHaveFocus();
+});
+
+it('focuses Close in the phone sheet and restores the launcher on dismissal', () => {
+ touch.phone = touch.coarse = true;
+ render(<div className="app"><WorkspacePip /></div>);
+ const launcher = pip();
+ fireEvent.click(launcher);
+ const sheet = screen.getByRole('dialog', { name: 'Ask Pip for help' });
+ const close = within(sheet).getByRole('button', { name: 'Close chat with Pip' });
+ expect(close).toHaveFocus();
+ fireEvent.click(close);
+ expect(launcher).toHaveFocus();
 });
 
 const caption = () => chat().querySelector('.adviser-context');

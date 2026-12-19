@@ -28,7 +28,9 @@ error and warning colours keep their semantic meaning. Desktop navigation uses a
 (Home, Career Goal, Skills Profile, Roadmap, Search Jobs; Search Jobs is currently hidden by a feature flag), with coming-soon pages below a divider. At 820px and below, phones get
 a compact sticky top bar (elo mark, the page title once the page heading scrolls away, and a profile link) and a bottom tab bar of
 the main sections plus More, which opens a bottom sheet with the remaining pages, Pip chats, Settings, the profile and Sign out.
-Pip docks above the tab bar, and dialogs and side chats become bottom sheets at 600px and below. Phone pages use 16px gutters,
+Pip docks above the tab bar. At 600px and below, dialogs and side chats become bottom sheets. Session time fields, timer buttons, session navigation and notes toolbar buttons have at least 44 × 44px touch targets at these widths.
+After setup, Home at that width leads with today's sessions and places Pip inside the first card so the checklist stays clear.
+Phone pages use 16px gutters,
 44px touch targets, 16px form inputs and sentence-case labels, and hide decorative previews. Keyboard focus and reduced-motion support are preserved.
 
 Career Discovery and Goal conversation share the full-screen chat layout, elo avatar

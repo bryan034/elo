@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { sessionTime } from './phone-today';
 import { daysBetween, duration, homeSessions, monthTicks, nextCheckpoint, orderedCheckpoints, timeline, todayPlan, weekDays, weekPace, weekStart, type HomeSession } from './home-data';
 import type { Planner, PlanMilestone } from '@/features/roadmap/types';
 
@@ -6,6 +7,14 @@ const session = (id: string, date: string, done = false, extra: Partial<HomeSess
 const milestone = (key: string, start: string, end: string, checkpoints: { title: string; date: string; reached?: boolean }[] = []) => ({ id: `id-${key}`, key, title: `Milestone ${key}`, estimated_minutes: 3000, projected_start: start, projected_end: end, checkpoints: checkpoints.map((item, index) => ({ key: `c${index}`, title: item.title, date: item.date, reached_at: item.reached ? `${item.date}T10:00:00Z` : null })) }) as unknown as PlanMilestone;
 
 describe('dates', () => {
+ // Value: protects=phone agenda clock preferences and flexible sessions; fails_when=noon and midnight swap or unscheduled tasks show a time;
+ // why_new=mobile layout tests check order and navigation only; seam=none; no_claim=rendered layout
+ it('distinguishes midnight, noon and flexible sessions in the selected clock format', () => {
+  expect(sessionTime('00:05', '12h')).toBe('12:05 am');
+  expect(sessionTime('12:05', '12h')).toBe('12:05 pm');
+  expect(sessionTime('13:05', '24h')).toBe('13:05');
+  expect(sessionTime(null, '24h')).toBe('Anytime');
+ });
  it('finds the Monday of a week and the days between dates', () => {
   expect(weekStart('2026-11-15')).toBe('2026-11-09');
   expect(weekStart('2026-11-09')).toBe('2026-11-09');
@@ -17,6 +26,16 @@ describe('dates', () => {
 });
 
 describe('today and this week', () => {
+ it('keeps the phone agenda in time order as tasks finish, with flexible tasks last', () => {
+  const today = '2030-01-09';
+  const sessions = [session('anytime', today, false, { startTime: null }), session('evening', today),
+   session('morning', today, true, { startTime: '09:00' }), session('tomorrow', '2030-01-10')];
+  const day = todayPlan(sessions, today, 'time');
+  expect(day.items.map(item => item.id)).toEqual(['morning', 'evening', 'anytime']);
+  expect(day.done).toBe(1);
+  expect(day.next?.id).toBe('tomorrow');
+ });
+
  it('lists today’s sessions in time order with done ones last, and the next session after today', () => {
   const all = [session('late', '2026-11-11', false, { startTime: '20:00' }), session('early', '2026-11-11', true, { startTime: '08:00', minutes: 45 }), session('old', '2026-11-10', false, { missed: true }), session('tomorrow', '2026-11-12')];
   const day = todayPlan(all, '2026-11-11');

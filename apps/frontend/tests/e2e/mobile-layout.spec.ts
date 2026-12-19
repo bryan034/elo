@@ -6,7 +6,7 @@ import { featureFlags } from '../../src/lib/feature-flags';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
-async function signIn(page: Page) {
+async function signIn(page: Page, name = 'Synthetic User') {
  await page.clock.setFixedTime(new Date('2030-01-09T09:15:00Z'));
  await page.addInitScript(() => { localStorage.setItem('elo.access-epoch', '1'); sessionStorage.setItem('elo.session', JSON.stringify({ marker: 'synthetic-token', epoch: '1' })); });
  const plan = roadmap();
@@ -15,7 +15,7 @@ async function signIn(page: Page) {
  const profile = { version: 2, onboarding_complete: true, occupational_status: 'student', school_category: 'university', education_review_required: false, education: { institution: { kind: 'custom', name: 'Synthetic University' }, course: 'Computing', study_year: 3 }, current_study_year: 3 };
  const current = { goal: null, selection_version: 0, dependent_results_need_review: false };
  const answers: Record<string, unknown> = {
-  '/api/v1/profile/auth/session': { id: 'synthetic', name: 'Synthetic User', provider: 'local_test', onboarding_complete: true, email_verified: true },
+  '/api/v1/profile/auth/session': { id: 'synthetic', name, provider: 'local_test', onboarding_complete: true, email_verified: true },
   '/api/v1/profile/auth-config': { mode: 'local_test' },
   '/api/v1/profile/school-categories': [],
   '/api/v1/profile/planning-inputs': { profile_version: 1, planning_revision: 0, ready: false, issues: [], availability_periods: [] },
@@ -44,6 +44,232 @@ async function signIn(page: Page) {
 
 const tabbar = (page: Page) => page.getByRole('navigation', { name: 'Main sections' });
 const moreTab = (page: Page) => tabbar(page).getByRole('button', { name: 'More' });
+
+async function plannedHome(page: Page, options: { restDay?: boolean; name?: string } = {}) {
+ await signIn(page, options.name);
+ const plan = roadmap();
+ plan.milestones[0].title = 'SQL for analysis';
+ plan.assignments = ['Review table keys', 'Practise SQL joins', 'Compare query results', 'Rehearse your answer'].map((title, i) => ({
+  ...plan.assignments[0], id: `session-${i}`, key: `session-${i}`, task_id: `task-${i}`, title,
+  date: options.restDay ? '2030-01-10' : '2030-01-09',
+  start_time: ['09:00', '10:00', '13:00', '17:30'][i], duration_minutes: [10, 25, 15, 20][i],
+  status: i || options.restDay ? 'scheduled' : 'completed',
+ }));
+ const state = workspace();
+ state.planner = { ...state.planner, active: plan, active_review: review(plan) };
+ await page.route('**/career/goals/current', route => route.fulfill({ json: careerWorkspace.current }));
+ await page.route('**/cv/skills', route => route.fulfill({ json: { ...emptySkillList, skills: [{ key: 'sql', name: 'SQL', basis: 'declared', sources: [] }] } }));
+ await page.route('**/roadmaps/workspace*', route => route.fulfill({ json: state }));
+ await page.goto('/dashboard');
+ await expect(page.locator('.ws-tl-card')).toHaveCount(1);
+ await page.evaluate(() => document.fonts.ready);
+ return state;
+}
+
+test('desktop Home keeps the milestone timeline above today’s tasks', async ({ page }, testInfo) => {
+ await page.emulateMedia({ reducedMotion: 'reduce' });
+ await page.setViewportSize({ width: 1440, height: 960 });
+ await plannedHome(page);
+ for (const width of [1440, 1024, 601]) {
+  await page.setViewportSize({ width, height: 960 });
+  const hero = page.getByRole('region', { name: 'Welcome back, Synthetic.' });
+  await expect(hero.getByText('SQL for analysis')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Start session' })).toHaveCount(0);
+  const tasks = page.getByRole('list', { name: 'Today’s tasks' });
+  expect((await hero.boundingBox())!.y).toBeLessThan((await tasks.boundingBox())!.y);
+  await page.screenshot({ path: testInfo.outputPath(`home-${width}.png`), fullPage: true, animations: 'disabled' });
+ }
+});
+
+test('phone Home puts the next session and today’s tasks before milestones', async ({ page }, testInfo) => {
+ await plannedHome(page, { name: 'Maya Tan' });
+ const start = page.getByRole('link', { name: 'Start session' });
+ const tasks = page.getByRole('list', { name: 'Today’s tasks' });
+ const pip = page.getByRole('button', { name: 'Open Pip' });
+ await expect(start).toHaveAttribute('href', '/roadmap?view=day&date=2030-01-09&task=session-1');
+ await expect(tasks.getByRole('checkbox').first()).toBeChecked();
+ for (const [width, height] of [[360, 800], [375, 667], [390, 844], [430, 932]]) {
+  await page.setViewportSize({ width, height });
+  await expect(start).toBeInViewport({ ratio: 1 });
+  const last = (await tasks.getByRole('link').last().boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual((await tabbar(page).boundingBox())!.y);
+  expect((await pip.boundingBox())!.y).toBeLessThan((await tasks.boundingBox())!.y);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath(`home-${width}.png`) });
+ }
+ await pip.click();
+ await page.getByRole('button', { name: 'Close chat with Pip' }).click();
+ await expect(pip).toBeFocused();
+ await start.click();
+ const dialog = page.getByRole('dialog', { name: 'Practise SQL joins' });
+ await expect(dialog.getByRole('button', { name: 'Pause timer' })).toBeVisible();
+ await page.clock.setFixedTime(new Date('2030-01-09T09:17:00Z'));
+ await dialog.getByRole('button', { name: 'Pause timer' }).click();
+ await expect(dialog.getByRole('button', { name: 'Resume timer' })).toBeVisible();
+ await page.goto('/dashboard');
+ await start.click();
+ await expect(dialog.getByRole('button', { name: 'Pause timer' })).toContainText('23:00');
+});
+
+test.describe('phone Home with a touch screen', () => {
+ test.use({ hasTouch: true, isMobile: true });
+
+ test('Pip keeps keyboard focus in the sheet and returns it to the real opener', async ({ page }) => {
+  await plannedHome(page);
+  const trigger = page.getByRole('button', { name: 'Open Pip' });
+  const dialog = page.getByRole('dialog', { name: 'Ask Pip for help' });
+  const close = dialog.getByRole('button', { name: 'Close chat with Pip' });
+  await trigger.press('Enter');
+  await expect(close).toBeFocused();
+  await page.locator('.ws-check').first().evaluate(button => button.focus());
+  await expect(close).toBeFocused();
+  for (const key of ['Tab', 'Shift+Tab']) {
+   for (let i = 0; i < 12; i++) {
+    await page.keyboard.press(key);
+    expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
+   }
+  }
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await trigger.tap();
+  await close.tap();
+  await expect(trigger).toBeFocused();
+  await trigger.tap();
+  await page.setViewportSize({ width: 601, height: 844 });
+  await expect(page.getByRole('region', { name: 'Ask Pip for help' })).toBeVisible();
+  const task = page.getByRole('checkbox', { name: 'Practise SQL joins' });
+  await task.focus();
+  await expect(task).toBeFocused();
+  await page.setViewportSize({ width: 600, height: 844 });
+  await expect(close).toBeFocused();
+  await close.tap();
+  await expect(trigger).toBeFocused();
+  await expect(page.getByRole('checkbox', { name: 'Practise SQL joins' })).toBeEnabled();
+ });
+
+ for (const action of ['What can I do here?', 'Send message', 'Enter in the composer']) {
+  test(`Pip keeps focus in the sheet while “${action}” is pending and after a failure`, async ({ page }) => {
+   await plannedHome(page);
+   const pending = Promise.withResolvers<void>();
+   await page.route('**/career/pip/route', async route => {
+    await pending.promise;
+    await route.fulfill({ status: 503, json: {} });
+   });
+   await page.getByRole('button', { name: 'Open Pip' }).press('Enter');
+   const dialog = page.getByRole('dialog', { name: 'Ask Pip for help' });
+   const composer = dialog.getByRole('textbox');
+   if (action !== 'What can I do here?') await composer.fill('Help me get started');
+   const trigger = action === 'Enter in the composer' ? composer : dialog.getByRole('button', { name: action });
+   await trigger.press('Enter');
+   await expect(dialog.getByRole('status', { name: 'Pip is thinking' })).toBeVisible();
+   expect.soft(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
+   pending.resolve();
+   await expect(dialog.getByRole('button', { name: 'Try again' })).toBeVisible();
+   expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
+   if (trigger === composer) await expect(composer).toBeFocused();
+  });
+ }
+
+ test('a save failure stays by its task above the tabs and Retry repeats the same update', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const state = await plannedHome(page, { name: 'Maya Tan' });
+  const items = state.planner.active!.assignments;
+  items.push(...['Review notes', 'Write summary'].map((title, i) => ({
+   ...items[3], title, id: 'extra-' + i, key: 'extra-' + i, task_id: 'extra-' + i, start_time: i ? '19:00' : '18:00',
+  })));
+  await page.reload();
+  const requests: { session_id: string; mutation_id: string }[] = [];
+  await page.route('**/roadmaps/planner/tasks/status', route => {
+   requests.push(route.request().postDataJSON());
+   if (requests.length === 1) return route.fulfill({ status: 503, json: {} });
+   items[1].status = 'completed';
+   state.version++;
+   return route.fulfill({ json: state });
+  });
+  const task = page.getByRole('checkbox', { name: 'Practise SQL joins' });
+  await task.tap();
+  const retry = page.getByRole('button', { name: 'Retry saving Practise SQL joins' });
+  await expect(task).not.toBeChecked();
+  await expect(task).toHaveAccessibleDescription('Couldn’t save this change.');
+  await expect(retry).toBeInViewport({ ratio: 1 });
+  const box = (await retry.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(box.y + box.height).toBeLessThanOrEqual((await tabbar(page).boundingBox())!.y);
+  await retry.tap();
+  await expect(task).toBeChecked();
+  await expect(retry).toHaveCount(0);
+  expect(requests).toHaveLength(2);
+  expect(requests[0].session_id).toBe(items[1].id);
+  expect(requests[1]).toEqual(requests[0]);
+ });
+});
+
+test('phone Home opens a session with room to tap the time, navigation and timer controls', async ({ page }) => {
+ await plannedHome(page, { name: 'Maya Tan' });
+ await page.getByRole('link', { name: 'Start session' }).click();
+ const dialog = page.getByRole('dialog', { name: 'Practise SQL joins' });
+ const pause = dialog.getByRole('button', { name: 'Pause timer' });
+ await expect(pause).toBeVisible();
+ for (const width of [320, 360, 390, 430, 600]) {
+  await page.setViewportSize({ width, height: 800 });
+  const sizes = await dialog.locator('.tm-seg, .tm-nav button, .tm-timer button, .notes-toolbar button').evaluateAll(nodes =>
+   nodes.map(node => {
+    const { width, height } = node.getBoundingClientRect();
+    return { name: node.getAttribute('aria-label'), width, height };
+   }));
+  expect(sizes.length).toBeGreaterThanOrEqual(10);
+  expect(sizes.filter(size => size.width < 44 || size.height < 44), String(width)).toEqual([]);
+  expect(await dialog.locator('.tm-head').evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+ }
+ await pause.click();
+ await expect(dialog.getByRole('button', { name: 'Resume timer' })).toBeVisible();
+ await dialog.getByRole('button', { name: 'Reset timer' }).click();
+ await expect(dialog.getByRole('button', { name: 'Start timer' })).toBeVisible();
+});
+
+test('phone Home respects the saved dark theme and opens task details without starting a timer', async ({ page, baseURL }, testInfo) => {
+ await page.context().addCookies([{ name: 'elo-theme', value: 'dark', url: baseURL! }]);
+ await plannedHome(page);
+ await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+ await expect(page.getByRole('link', { name: 'Start session' })).toBeVisible();
+ await page.screenshot({ path: testInfo.outputPath('home-dark.png'), animations: 'disabled' });
+ await page.getByRole('link', { name: /Compare query results/ }).click();
+ const dialog = page.getByRole('dialog', { name: 'Compare query results' });
+ await expect(dialog.getByRole('button', { name: 'Start timer' })).toBeVisible();
+});
+
+test('phone Home shows the next planned day and honours a hidden Pip', async ({ page }, testInfo) => {
+ await page.addInitScript(() => localStorage.setItem('elo.pip.hidden', '1'));
+ await plannedHome(page, { restDay: true });
+ await expect(page.getByRole('heading', { name: 'Rest day' })).toBeVisible();
+ await expect(page.getByRole('link', { name: /Next on 10 Jan/ })).toHaveAttribute('href', '/roadmap?view=day&date=2030-01-10&task=session-0');
+ await expect(page.getByRole('link', { name: 'Start session' })).toHaveCount(0);
+ await expect(page.getByRole('button', { name: 'Open Pip' })).toHaveCount(0);
+ await page.screenshot({ path: testInfo.outputPath('rest-day.png'), animations: 'disabled' });
+});
+
+test('phone Home advances after completion and allows undo on a finished day', async ({ page }) => {
+ const state = await plannedHome(page);
+ const assignments = state.planner.active!.assignments;
+ await page.route('**/roadmaps/planner/tasks/status', route => {
+  const change = route.request().postDataJSON();
+  const item = assignments.find(row => row.id === change.session_id && row.task_id === change.task_id)!;
+  item.status = change.status === 'completed' ? 'completed' : 'scheduled';
+  state.version++;
+  return route.fulfill({ json: state });
+ });
+ const start = page.getByRole('link', { name: 'Start session' });
+ const task = (name: string) => page.getByRole('checkbox', { name });
+ await task('Practise SQL joins').click();
+ await expect(start).toHaveAttribute('href', /task=session-2$/);
+ await task('Compare query results').click();
+ await expect(start).toHaveAttribute('href', /task=session-3$/);
+ await task('Rehearse your answer').click();
+ await expect(page.getByRole('heading', { name: 'You’re done for today' })).toBeVisible();
+ await expect(start).toHaveCount(0);
+ await task('Review table keys').press('Space');
+ await expect(start).toHaveAttribute('href', /task=session-0$/);
+});
 
 for (const path of ['/dashboard', '/career-goal', '/cv', '/roadmap', '/calendar', '/profile', '/settings']) {
  test(`${path} fits a phone screen under the tab bar`, async ({ page }) => {
@@ -109,7 +335,7 @@ test('Pip rests above the tab bar, can be dragged, and opens as a sheet with its
  expect(moved.y + moved.height).toBeLessThanOrEqual(bar.y);
  await page.keyboard.press('Escape');
  await pip.click();
- const panel = page.getByRole('region', { name: 'Ask Pip for help' });
+ const panel = page.getByRole('dialog', { name: 'Ask Pip for help' });
  await expect(panel.getByRole('textbox', { name: 'Tell Pip what you need' })).toBeInViewport();
  await expect.poll(async () => { const box = (await panel.boundingBox())!; return [box.width, Math.round(box.y + box.height)]; }).toEqual([390, 844]);
  await expect(pip).toBeHidden();
