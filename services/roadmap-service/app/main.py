@@ -31,7 +31,7 @@ from app.planning.retired_settings import remove_retired_settings
 from app.planning.practice import practice_digest,practice_totals,unrated_skill_count
 from app.planning.routes import register_planner
 from app.planning.state import planner_state,retry_body,roadmap_operation_view,with_periods
-from app.planning.state import plan_review, planning_basis_changed, planning_source_changed
+from app.planning.state import evaluation_current, plan_review, planning_basis_changed, planning_source_changed
 from app.planning.tasks import task_readiness
 from app.planning.views import planner_view
 from app.planning.visibility import active_visibility, history_visibility
@@ -89,12 +89,13 @@ def create_app(store=None,upstream=None,model=None,clock=None,notifications=None
     async def evaluation(account):
         """The current Evaluation, or an immediate conflict: a roadmap is never generated from an outdated or running Evaluation."""
         current=await app.state.upstream.read('assessment','/api/v1/assessments/current',account['token'])
+        if not current.get('ready'):raise Problem('Complete your selected CV and Career goal first.',409,'inputs_missing')
+        if (current.get('updating') or (current.get('operation') or {}).get('status') in ('pending','running')
+                or (current.get('evaluation') or {}).get('processing')=='evaluating'):
+            raise Problem('Your evaluation is still running. Generate again when it finishes.',409,'evaluation_running')
         profile=(current.get('result') or {}).get('skill_profile')
         if (current.get('stale') is False and profile and profile.get('status') in ('evaluated','partial','empty')
-                and current.get('evaluation',{}).get('freshness')=='current'):return current['result']
-        if not current.get('ready'):raise Problem('Complete your selected CV and Career goal first.',409,'inputs_missing')
-        if (current.get('operation') or {}).get('status') in ('pending','running'):
-            raise Problem('Your evaluation is still running. Generate again when it finishes.',409,'evaluation_running')
+                and evaluation_current(current)):return current['result']
         raise Problem('Evaluate your latest skills against your Career goal before generating a roadmap.',409,'assessment_required')
     async def worker(row,account):
         if row['pending']['kind'] not in ('outline_generate','week_generate'):
