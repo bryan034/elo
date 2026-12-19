@@ -180,6 +180,13 @@ request with expected version zero, or the current version after withdrawal.
 A pending request can be withdrawn by its sender, accepted by its active host
 or declined by its assigned host. Declining prevents repeat requests.
 
+For member profiles, a unique unordered account pair covers pending and connected
+requests in either direction. A reciprocal invitation returns 409 and the
+existing invitation stays in the recipient's inbox. Expert listings remain
+separate. On startup, existing connected rows take precedence over pending
+rows, with connection ID breaking ties. Duplicate rows are withdrawn and
+their message channels retained as for an ordinary withdrawal.
+
 The server derives the sender's display name and both account IDs from the
 session and listing. Hosts receive a connection ID and display name. They
 never receive bookmarks, member account IDs or career goals. Version checks
