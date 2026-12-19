@@ -300,6 +300,16 @@ class career_pip_chats["elo_career.career_pip_chats"] {
     +Date expires_at [TTL_90d_after_last_message]
 }
 
+class career_pip_turns["elo_career.career_pip_turns"] {
+    <<private>>
+    +String _id [owner_and_turn_hash]
+    +String user_id
+    +String digest
+    +String chat_id
+    +Object result? [saved_reply_and_action_outcomes]
+    +Date expires_at [TTL_24h]
+}
+
 class cv_upload_capacity["elo_ingestion.cv_upload_capacity"] {
     <<operational>>
     +String _id [uploads]
@@ -385,6 +395,7 @@ cv_upload_capacity --> cvs : reserves record and original capacity
 cvs "1" --> "0..1" cv_originals : private original until deletion or legacy expiry
 users "1" --> "0..*" career_operations : owns background work
 users "1" --> "0..*" career_pip_chats : owns Pip chats
+users "1" --> "0..*" career_pip_turns : owns Pip retry receipts
 note for cv_upload_capacity "One journaled CAS ledger; account totals derived from at most 20,000 fixed-shape entries. File locks and generation checks fence publication/deletion; no TTL release of uncertain bytes. Development reset releases only the caller's entries after their CV records and files are removed, including stale entries from earlier resets."
 users "1" --> "0..*" cv_conversations : owns private retained history
 cv_conversations --> cvs : optional source reference

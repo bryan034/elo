@@ -82,7 +82,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
  const [entries, setEntries] = useState<Entry[]>([]);
  const [draft, setDraft] = useState('');
  const [busy, setBusy] = useState(false);
- const [failedMessage, setFailedMessage] = useState<string | null>(null);
+ const [failedMessage, setFailedMessage] = useState<{ message: string; page: PipPage } | null>(null);
  const [offer, setOffer] = useState<PipAction | null>(null);
  const [showReplies, setShowReplies] = useState(!savedChat);
  const [chat, setChat] = useState(savedChat ?? null);
@@ -204,6 +204,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
 
  async function ask(message: string, retry = false, path?: string) {
   if (!token || busy || !message || history !== 'ready') return;
+  const page = retry && failedMessage ? failedMessage.page : { ...currentPage(path), turn_id: crypto.randomUUID() };
   if (!retry) push({ from: 'you', text: message });
   if (draft.trim() === message) setDraft('');
   setFailedMessage(null);
@@ -213,7 +214,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
   const abort = new AbortController();
   request.current = abort;
   try {
-   const answer = await routePipMessage(message, token, abort.signal, chat?.id, currentPage(path));
+   const answer = await routePipMessage(message, token, abort.signal, chat?.id, page);
    if (abort.signal.aborted) return;
    setChat(answer.chat);
    notifyPipChatsChanged();
@@ -238,7 +239,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
     notifyPipChatsChanged();
    }
    push({ from: 'alert', text: expired ? 'That chat is no longer available. Try again to start a new one.' : errorText(cause, 'Pip couldn’t reply just now.') });
-   setFailedMessage(message);
+   setFailedMessage({ message, page });
    setShowReplies(true);
   } finally {
    if (!abort.signal.aborted) setBusy(false);
@@ -284,7 +285,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
    </>}
    {busy && <SideChatThinking />}
    {((showReplies && (!awaitingDestination || followUps.length > 0)) || failedMessage) && <SideChatReplies>
-    {failedMessage && <button type="button" className="solid" disabled={busy} onClick={() => void ask(failedMessage, true)}>Try again</button>}
+    {failedMessage && <button type="button" className="solid" disabled={busy} onClick={() => void ask(failedMessage.message, true)}>Try again</button>}
     {!awaitingDestination && <button type="button" disabled={busy} onClick={() => void ask(pageQuestion)}>What can I do here?</button>}
     {followUps.map(question =>
      <button key={question} type="button" disabled={busy} onClick={() => void ask(question)}>{question}</button>)}

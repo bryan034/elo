@@ -110,6 +110,13 @@ Saved-goal Q&A uses backend topic routing and allowlisted projected facts. Expli
 
 ## Pip helper
 
+The browser sends a fresh UUID `turn_id` with each message, reusing it with the same message, chat and
+page details on retry. Career claims that turn for the owner before routing and keeps a private receipt
+for 24 hours. A repeat can finish saving the transcript without running actions again. Conflicting
+details or an action whose result is still unknown return 409. Deleting the chat clears the saved
+response. Older clients that omit the ID can recover a failed transcript save by resending the same
+request, but need an ID to distinguish retries after a successful save from a new message.
+
 - `POST /api/v1/career/pip/route` — Answers one trimmed `message` (1–1,000 characters) from the workspace Pip chat, with an optional `chat_id`, the browser `path` and the IANA `time_zone` (default `Asia/Singapore`). Returns a `reply`, the saved `chat` summary, `actions` (outcomes of anything Pip carried out, `[]` otherwise), an optional `destination` (`kind` `chat` or `page`, `target`, `href`, `label`) that the client opens only when the user chooses it, and an optional `offer` (`text` and an `action` with `label`, `destination` and optional `handoff` message). `href` and `label` always come from the server (`app/schemas/pip.py` and `app/domain/pip_pages.py`), never from the model. No Free-plan allowance is used.
   - **Network** uses fixed buttons to navigate to matching experts, saved profiles, connections, messages, coffee chats, applications and the expert inbox. After the safety check, networking shortcuts and page guides skip the routing model. Pip opens the Premium dialog for locked discovery. Anyone can apply on their existing plan. The browser checks the signed-in member’s current Socials data for a live recommendation or host status. Career saves the general destination. It receives no directory, conversation or booking data from Socials. Networking destinations cannot trigger job or study actions.
   - **Page guide:** when `path` matches a known page and the message asks what that page does, the reply is that page's fixed guide, `destination` is null and `offer` is the next task chosen from live facts. Outside the fixed networking shortcuts, requested actions take priority over the guide so the routing model is called either way. The OpenAI Decisions API (`POST /v1/decisions`, `CAREER_DECISIONS_*`) detects this; page help needs a `page_help` choice with confidence of at least 0.6. When Decisions is unconfigured or fails, the routing model's `intent` decides.

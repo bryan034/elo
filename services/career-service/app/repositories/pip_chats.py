@@ -8,6 +8,7 @@ from bson.codec_options import CodecOptions
 from pymongo import ReturnDocument
 from app.core.user_messages import NOT_FOUND
 from app.repositories.goals import GoalError, now
+from app.repositories.pip_turns import MemoryPipTurns, MongoPipTurns
 
 RETENTION = timedelta(days=90)
 MAX_CHATS = 50
@@ -44,15 +45,17 @@ def merged(saved, recorded):
 
 def new_chat(owner, title, messages):
     at = messages[-1]['created_at']
-    return {'_id': str(ObjectId()), 'user_id': owner, 'title': title, 'messages': messages[-MAX_MESSAGES:],
+    return {'_id': messages[0]['id'], 'user_id': owner, 'title': title, 'messages': messages[-MAX_MESSAGES:],
         'created_at': at, 'updated_at': at, 'expires_at': at + RETENTION}
 
 
 class MongoPipChatStore:
     def __init__(self, database):
         self.rows = database.career_pip_chats.with_options(codec_options=CodecOptions(tz_aware=True))
+        self.turns = MongoPipTurns(database)
 
     def ensure_indexes(self):
+        self.turns.ensure_indexes()
         self.rows.create_index([('user_id', 1), ('updated_at', -1)])
         self.rows.create_index([('expires_at', 1)], expireAfterSeconds=0)
 
@@ -68,7 +71,7 @@ class MongoPipChatStore:
 
     def create(self, owner, title, messages):
         row = new_chat(owner, title, messages)
-        self.rows.insert_one(row)
+        self.rows.update_one({'_id': row['_id'], 'user_id': owner}, {'$setOnInsert': row}, upsert=True)
         return row
 
     def record(self, owner, kind, subject, title, messages):
@@ -85,15 +88,17 @@ class MongoPipChatStore:
 
     def append(self, owner, chat_id, messages):
         at = messages[-1]['created_at']
-        row = self.rows.find_one_and_update({'_id': chat_id, 'user_id': owner, 'expires_at': {'$gt': now()}},
+        row = self.rows.find_one_and_update({'_id': chat_id, 'user_id': owner, 'expires_at': {'$gt': now()},
+            'messages.id': {'$ne': messages[0]['id']}},
             {'$push': {'messages': {'$each': messages, '$slice': -MAX_MESSAGES}},
              '$max': {'updated_at': at, 'expires_at': at + RETENTION}},
             projection={'messages': 0}, return_document=ReturnDocument.AFTER)
         if row is None:
-            raise PipChatNotFound()
+            return self.get(owner, chat_id)
         return row
 
     def delete(self, owner, chat_id):
+        self.turns.forget(owner, chat_id)
         if self.rows.delete_one({'_id': chat_id, 'user_id': owner}).deleted_count == 0:
             raise PipChatNotFound()
 
@@ -101,6 +106,7 @@ class MongoPipChatStore:
 class MemoryPipChatStore:
     def __init__(self):
         self.rows = {}
+        self.turns = MemoryPipTurns()
 
     def live(self, owner, chat_id):
         row = self.rows.get(chat_id)
@@ -117,7 +123,7 @@ class MemoryPipChatStore:
 
     def create(self, owner, title, messages):
         row = new_chat(owner, title, messages)
-        self.rows[row['_id']] = deepcopy(row)
+        self.rows.setdefault(row['_id'], deepcopy(row))
         return row
 
     def record(self, owner, kind, subject, title, messages):
@@ -130,6 +136,8 @@ class MemoryPipChatStore:
 
     def append(self, owner, chat_id, messages):
         row = self.live(owner, chat_id)
+        if any(item['id'] == messages[0]['id'] for item in row['messages']):
+            return deepcopy(row)
         at = messages[-1]['created_at']
         row['messages'] = [*row['messages'], *deepcopy(messages)][-MAX_MESSAGES:]
         row['updated_at'] = max(row['updated_at'], at)
@@ -140,4 +148,5 @@ class MemoryPipChatStore:
         row = self.rows.get(chat_id)
         if row is None or row['user_id'] != owner:
             raise PipChatNotFound()
+        self.turns.forget(owner, chat_id)
         del self.rows[chat_id]
