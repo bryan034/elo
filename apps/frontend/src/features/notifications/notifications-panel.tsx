@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { Icon } from '@/components/ui/icon';
 import {
- clearAllNotifications, clearNotificationSection, deleteNotification, listNotifications, markNotificationRead,
+ clearAllNotifications, clearNotificationSection, deleteNotification, listNotifications, markAllNotificationsRead, markNotificationRead,
  type AppNotification, type NotificationSection,
 } from '@/lib/api/notifications';
 import { groupNotifications, inAppPath, relativeTime, sectionIcons, sectionNames, type Stack } from './grouping';
@@ -64,6 +64,8 @@ export function NotificationsPanel({ token, onClose, setUnread }: {
  const [items, setItems] = useState<AppNotification[] | null>(null);
  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+ const [marking, setMarking] = useState(false);
+ const [markFailed, setMarkFailed] = useState(false);
  const groups = useMemo(() => groupNotifications(items ?? []), [items]);
 
  useEffect(() => {
@@ -102,6 +104,21 @@ export function NotificationsPanel({ token, onClose, setUnread }: {
  const removeOne = (item: AppNotification) => remove([item], () => deleteNotification(item.id, token));
  const removeSection = (section: NotificationSection) => remove((items ?? []).filter(item => item.section === section), () => clearNotificationSection(section, token));
  const removeAll = () => remove(items ?? [], () => clearAllNotifications(token));
+
+ async function markAll() {
+  setMarking(true);
+  setMarkFailed(false);
+  try {
+   await markAllNotificationsRead(token);
+   const read_at = new Date().toISOString();
+   setItems(current => current?.map(item => item.read_at ? item : { ...item, read_at }) ?? null);
+   setUnread(0);
+  } catch {
+   setMarkFailed(true);
+  } finally {
+   setMarking(false);
+  }
+ }
 
  function open(item: AppNotification) {
   if (!item.read_at) {
@@ -173,6 +190,8 @@ export function NotificationsPanel({ token, onClose, setUnread }: {
     <p>Pip will tell you here when a week is ready or someone replies.</p>
    </div>}
    {items !== null && !empty && <div className="notif-list">
+    {items.some(item => !item.read_at) && <button className="notif-clear" type="button" disabled={marking || leaving.size > 0} onClick={() => void markAll()}>Mark all as read</button>}
+    {markFailed && <p role="alert">Could not mark notifications as read. Try again.</p>}
     {groups.map(group => <div key={group.label} className="notif-group" role="group" aria-label={group.label}>
      <h3 className="notif-grp">{group.label}</h3>
      {group.stacks.map(renderStack)}

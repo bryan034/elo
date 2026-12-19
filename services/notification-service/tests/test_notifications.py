@@ -147,3 +147,23 @@ def test_account_deletion_erases_preferences(stack):
     preferences(client, week_ready=False)
     assert client.delete(f'{INTERNAL}/account', headers={'Authorization': f'Bearer {OWNER}'}).status_code == 204
     assert database.notification_preferences.count_documents({'_id': OWNER}) == 0
+
+
+def test_older_pages_are_owner_scoped_and_stable_at_the_retention_limit(stack):
+    client, database = stack
+    first = emit(client, 'one').json()
+    foreign = emit(client, 'foreign', OTHER).json()
+    row = database.notifications.find_one({'_id': first['id']})
+    database.notifications.insert_many([{**row, '_id': f'notice-{i:03}', 'dedupe_key': str(i)}
+                                        for i in range(1, OWNER_CAP)])
+    assert call(client, 'GET', '?before=' + foreign['id']).status_code == 404
+    seen = []
+    for _ in range(4):
+        query = '?limit=50' + ('&before=' + seen[-1] if seen else '')
+        result = page(client, query=query)
+        assert result['unread_count'] == OWNER_CAP
+        seen.extend(item['id'] for item in result['items'])
+    assert len(seen) == len(set(seen)) == OWNER_CAP and foreign['id'] not in seen
+    assert call(client, 'POST', '/read-all').status_code == 204
+    assert page(client)['unread_count'] == 0 and page(client, OTHER)['unread_count'] == 1
+    assert database.notifications.count_documents({'owner': OWNER}) == OWNER_CAP

@@ -8,7 +8,7 @@ token-guarded route. Status: Live (v1). Roadmap and Socials send notifications; 
 
 These routes need a verified Profile session with finished onboarding.
 
-- `GET /api/v1/notifications?limit=<1..100>` returns the newest notifications first (default 50) and the unread count.
+- `GET /api/v1/notifications?limit=<1..100>` returns the newest notifications first (default 50) and the unread count. Pass the last notification ID as the before parameter to continue to older items.
 - `GET /api/v1/notifications/unread-count` returns only the unread count.
 - `POST /api/v1/notifications/{id}/read` marks one notification read. Repeating it keeps the first read time; an unknown ID returns 404.
 - `POST /api/v1/notifications/read-all` marks every unread notification read.
