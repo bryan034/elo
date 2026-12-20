@@ -8,6 +8,7 @@ from pymongo.errors import DuplicateKeyError
 from app.core.security import now
 from app.domain.billing import effective_account_type, singapore_date
 from app.repositories.billing import TrialRepository
+from app.schemas.analytics import EmailGrant
 
 SGT = ZoneInfo('Asia/Singapore')
 PREMIUM = ['premium_request', 'premium_waitlist']
@@ -115,6 +116,12 @@ class Analytics:
         return dict(rows=rows, total=result['count'][0]['n'] if result['count'] else 0)
 
     def grant(self, grant):
+        trials = TrialRepository(self.accounts)
+        if isinstance(grant, EmailGrant):
+            matches = list(trials.lookup(grant.email).limit(2))
+            if len(matches) != 1:
+                return False
+            return trials.grant(matches[0]['id'], grant.through, email=grant.email, actor=grant.actor)
         entry = self.interest.find_one({'_id': ObjectId(grant.request_id), 'kind': {'$in': PREMIUM}})
         if not entry:
             return False
@@ -125,5 +132,4 @@ class Analytics:
                 if latest['_id'] != entry['_id']:
                     return False
                 break
-        return TrialRepository(self.accounts).grant(entry['account_id'], grant.through,
-                                                    request_id=grant.request_id, actor=grant.actor)
+        return trials.grant(entry['account_id'], grant.through, request_id=grant.request_id, actor=grant.actor)

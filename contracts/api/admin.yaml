@@ -212,7 +212,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Approval"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Approval"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EmailApproval"
+                  }
+                ],
+                "title": "Data"
               }
             }
           },
@@ -294,6 +302,44 @@
         }
       }
     },
+    "/api/role": {
+      "post": {
+        "summary": "Change Role",
+        "operationId": "change_role_api_role_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Invitation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/revoke": {
       "post": {
         "summary": "Revoke",
@@ -346,6 +392,7 @@
             "title": "Through"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "request_id",
@@ -433,6 +480,27 @@
         ],
         "title": "Done"
       },
+      "EmailApproval": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "through": {
+            "type": "string",
+            "format": "date",
+            "title": "Through"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "through"
+        ],
+        "title": "EmailApproval"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -462,6 +530,7 @@
             "title": "Role"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "email",

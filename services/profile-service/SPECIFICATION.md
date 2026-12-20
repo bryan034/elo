@@ -122,10 +122,14 @@ Stripe routes answer 503, and `auth-config` returns `payments_enabled: false`.
 `purchase_interest` document per click. It grants nothing.
 
 The admin queue selects one request per verified account, preferring the latest
-direct request to a waitlist link click. The grant operation accepts only an
-existing Premium interest ID and a Singapore expiry date. The account update
-checks trial, Stripe and manual Premium state atomically and records the request
-and operator digest. The portal has separate email invitations, password hashes,
+direct request to a waitlist link click. Only owners and Premium managers can
+grant by current request ID or by email with an inclusive Singapore end date
+within 365 days. An email grant requires a single verified match and creates no
+interest record. The conditional update checks that email again alongside
+verification, trial, Stripe and manual Premium state. It records the source,
+operator digest and time, retaining the last used request ID to prevent replay.
+Only owners can change an enrolled viewer to a manager or back. Sessions read
+the current role on each request. The portal has separate email invitations, password hashes,
 authenticator codes, revocable sessions, rate limits and 90-day audit records.
 
 Activity accepts a closed list of workspace sections, visible seconds and a

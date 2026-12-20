@@ -35,6 +35,8 @@ dialog::backdrop{background:rgb(17 24 39/.48)}
 dialog strong,code{display:block;margin:14px 0;overflow-wrap:anywhere}
 label{display:grid;gap:7px;margin:18px 0}
 #login button{width:100%}
+#direct{margin-bottom:20px}
+#direct input,#search input{width:min(280px,100%)}
 #invite,#search{justify-content:start;margin-bottom:20px}
 #content,.stack{display:grid;gap:18px;min-width:0}
 .panel{background:var(--white);border-radius:16px;border:1px solid var(--line);padding:24px;min-width:0}

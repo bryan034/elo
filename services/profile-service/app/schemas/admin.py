@@ -1,4 +1,3 @@
-from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
@@ -7,6 +6,7 @@ from app.schemas.analytics import Overview
 
 
 class Invitation(BaseModel):
+    model_config = ConfigDict(extra='forbid')
     email: str = Field(max_length=254)
     role: Literal['viewer', 'manager']
 
@@ -34,11 +34,6 @@ class Traffic(BaseModel):
 class Report(BaseModel):
     metrics: Overview
     traffic: Traffic | None
-
-
-class Approval(BaseModel):
-    request_id: str = Field(pattern='^[0-9a-f]{24}$')
-    through: date
 
 
 class Removal(BaseModel):
