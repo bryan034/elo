@@ -4,6 +4,7 @@
 }
 admin.elocareers.com {
   tls internal
+  import /data/admin-tls/*.caddy
   request_body {
     max_size 4KB
   }

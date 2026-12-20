@@ -55,6 +55,12 @@ async function api(path, data) {
     signedOut();
     throw new Error('Sign in to continue.');
   }
+  if (response.status === 403 && (path === 'grant' || path.startsWith('requests?'))) {
+    $('dialog').close();
+    $('[data-tab=requests]').hidden = true;
+    show('overview');
+    throw new Error('Premium permission required. Contact the owner or reload to check your access.');
+  }
   if (!response.ok) {
     const result = await response.json().catch(() => ({}));
     throw new Error(result.detail || 'Unable to load data. Try again.');
@@ -158,12 +164,10 @@ function overview({ metrics: m, traffic: u }) {
       line('Free now', m.accounts - m.premium), line('Other Premium access', m.premium - m.subscriptions))))];
 }
 
-function confirmation(email, requestId) {
-  const grant = Boolean(requestId);
+function confirmation(email, title, explanation, label, action, grant = false) {
   $('#recipient').textContent = email;
-  $('#confirm-title').textContent = grant ? 'Grant complimentary Premium?' : 'Revoke admin access?';
-  $('#explain').textContent = grant ? 'Access starts immediately. There is no charge or automatic renewal.' :
-    'This ends the current session and cancels any pending invitation.';
+  $('#confirm-title').textContent = title;
+  $('#explain').textContent = explanation;
   $('dialog label').hidden = !grant;
   const date = $('dialog input');
   date.disabled = !grant;
@@ -171,14 +175,34 @@ function confirmation(email, requestId) {
   date.max = addDays(364);
   date.value = addDays(29);
   $('dialog [role=alert]').textContent = '';
-  $('dialog .primary').textContent = grant ? 'Confirm grant' : 'Revoke access';
+  $('dialog .primary').textContent = label;
   handle('#confirm', async () => {
-    await api(grant ? 'grant' : 'revoke', grant ? { request_id: requestId, through: date.value } : { email });
+    const message = await action(date.value);
     $('dialog').close();
     await refresh();
-    notify(grant ? 'Premium granted through ' + date.value + ' SGT.' : 'Access revoked.');
+    if (!$('#workspace').hidden && !$('#notice').textContent) notify(message);
   });
   $('dialog').showModal();
+}
+
+function confirmGrant(email, requestId) {
+  confirmation(email, 'Grant complimentary Premium?', 'Access starts immediately. There is no charge or automatic renewal.',
+    'Confirm grant', async through => {
+      await api('grant', requestId ? { request_id: requestId, through } : { email, through });
+      if (!requestId) $('#direct').reset();
+      return 'Premium granted to ' + email + ' through ' + through + ' SGT.';
+    }, true);
+}
+
+function confirmRole(email, role) {
+  const enable = role === 'manager';
+  const label = enable ? 'Allow grants' : 'Remove permission';
+  confirmation(email, enable ? 'Allow Premium grants?' : 'Remove Premium permission?',
+    enable ? 'This admin can view requests and grant Premium by request or email.' :
+      'This admin will keep analytics access. Existing Premium grants will continue.', label, async () => {
+      await api('role', { email, role });
+      return enable ? 'Premium grants enabled.' : 'Premium permission removed.';
+    });
 }
 
 function requests({ rows, total }) {
@@ -190,7 +214,7 @@ function requests({ rows, total }) {
     const status = { premium: 'Premium', billing: 'Stripe linked', expired: 'Grant ended' }[item.status];
     const details = group('', node('strong', item.email), node('small', source + ' · ' + timestamp(item.requested_at) + ' SGT'));
     const action = status ? node('span', status + (item.through && item.through !== '9999-12-31' ? ' · ' + item.through : ''))
-      : button('Grant Premium', () => confirmation(item.email, item.request_id), true);
+      : button('Grant Premium', () => confirmGrant(item.email, item.request_id), true);
     panel.append(group('row line', details, action));
   }
   const controls = group('row');
@@ -200,12 +224,26 @@ function requests({ rows, total }) {
 }
 
 function team(rows) {
+  const roles = { owner: 'Owner', manager: 'Premium manager', viewer: 'Analytics viewer' };
   const panel = group('panel', node('h2', 'Team members'),
     node('p', 'Invitations expire in 30 minutes. Members also need private network access.'));
   for (const item of rows) {
     const row = group('row line', group('', node('strong', item.email),
-      node('small', item.role + (item.pending ? ' · Invitation pending' : ''))));
-    if (item.role !== 'owner') row.append(button('Revoke', () => confirmation(item.email)));
+      node('small', roles[item.role] + (item.pending ? ' · Invitation pending' : ''))));
+    if (item.role !== 'owner') {
+      const actions = group('row');
+      if (!item.pending) {
+        const enabled = item.role === 'manager';
+        actions.append(button(enabled ? 'Remove Premium permission' : 'Allow Premium grants',
+          () => confirmRole(item.email, enabled ? 'viewer' : 'manager')));
+      }
+      actions.append(button('Revoke', () => confirmation(item.email, 'Revoke admin access?',
+        'This ends the current session and cancels any pending invitation.', 'Revoke access', async () => {
+          await api('revoke', { email: item.email });
+          return 'Access revoked.';
+        })));
+      row.append(actions);
+    }
     panel.append(row);
   }
   return [panel];
@@ -228,6 +266,7 @@ async function refresh() {
 }
 
 function show(next) {
+  notify();
   tab = next;
   for (const link of document.querySelectorAll('[data-tab]')) {
     link.setAttribute('aria-current', link.dataset.tab === next ? 'page' : 'false');
@@ -235,6 +274,7 @@ function show(next) {
   $('#heading').textContent = titles[tab];
   $('#fresh').textContent = '';
   $('#range').hidden = tab !== 'overview';
+  $('#direct').hidden = tab !== 'requests';
   $('#search').hidden = tab !== 'requests';
   $('#invite').hidden = tab !== 'team';
   $('#content').replaceChildren();
@@ -258,7 +298,7 @@ async function start() {
   const { role } = await api('me');
   $('#login').hidden = true;
   for (const selector of ['#workspace', 'nav', '#logout']) $(selector).hidden = false;
-  $('[data-tab=requests]').hidden = role === 'viewer';
+  $('[data-tab=requests]').hidden = !['owner', 'manager'].includes(role);
   $('[data-tab=team]').hidden = role !== 'owner';
   show('overview');
 }
@@ -273,6 +313,7 @@ handle('#invite', async () => {
   await refresh();
   notify('Invitation sent.');
 });
+handle('#direct', () => confirmGrant($('#direct input').value.trim()));
 handle('#search', async () => {
   offset = 0;
   search = $('#search input').value.trim();

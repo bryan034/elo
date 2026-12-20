@@ -2094,7 +2094,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Grant"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Grant"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EmailGrant"
+                  }
+                ],
+                "title": "Request"
               }
             }
           }
@@ -4143,6 +4151,33 @@
         "additionalProperties": true,
         "type": "object",
         "title": "EducationView"
+      },
+      "EmailGrant": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "through": {
+            "type": "string",
+            "format": "date",
+            "title": "Through"
+          },
+          "actor": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Actor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "through",
+          "actor"
+        ],
+        "title": "EmailGrant"
       },
       "EmploymentOption": {
         "properties": {

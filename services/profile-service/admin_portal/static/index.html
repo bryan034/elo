@@ -38,8 +38,18 @@
         </div>
       </div>
       <p id="fresh"></p>
+      <form method="post" id="direct" class="panel row" hidden>
+        <div>
+          <h2>Grant by email</h2>
+          <p>Use a verified Free account email. No prior request is needed.</p>
+        </div>
+        <div class="row">
+          <input type="email" aria-label="Recipient email" placeholder="Recipient email" maxlength="254" required>
+          <button class="primary">Review grant</button>
+        </div>
+      </form>
       <form method="post" id="search" class="row" hidden>
-        <input type="search" aria-label="Exact account email" placeholder="Exact account email" maxlength="254"><button>Search</button>
+        <input type="search" aria-label="Exact account email" placeholder="Filter requests by email" maxlength="254"><button>Search</button>
       </form>
       <form method="post" id="invite" class="row" hidden>
         <input type="email" placeholder="Email address" aria-label="Invite email" required>

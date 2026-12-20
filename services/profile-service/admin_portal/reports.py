@@ -15,6 +15,8 @@ def profile(client, path, *, params=None, body=None):
         result = client.request('POST' if body else 'GET', 'http://profile-service:8000/internal/v1/profile/admin/' + path,
                                 params=params, json=body, headers={'X-Admin-Token': os.environ['ADMIN_INTERNAL_TOKEN']})
         if result.status_code == 409:
+            if body and 'email' in body:
+                raise HTTPException(409, 'Use an email matching one verified Free account with no Stripe link or active trial.')
             raise HTTPException(409, 'This request has changed or is ineligible. Refresh and try again.')
         if result.status_code == 422:
             raise HTTPException(422, 'Check the date and request details.')

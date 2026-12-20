@@ -8,8 +8,8 @@ assessments and roadmaps can use their saved information. P01–P16 are availabl
 The optional [admin deployment](../../docs/production.md#private-admin-portal) runs `admin_portal.main` separately from Profile with its own database and sessions.
 
 - `POST /api/v1/profile/activity` accepts consented workspace usage.
-- Private Profile reports use `GET /internal/v1/profile/admin/overview` and `GET /internal/v1/profile/admin/requests`. `POST /internal/v1/profile/admin/grant` applies a dated complimentary trial.
-- The private portal serves `/api/` operations for enrolment, login, logout, member management, reports and grants. Its API is never routed through the public gateway.
+- Private Profile reports use `GET /internal/v1/profile/admin/overview` and `GET /internal/v1/profile/admin/requests`. `POST /internal/v1/profile/admin/grant` applies a dated complimentary trial by request ID or verified email.
+- The private portal serves `/api/` operations for enrolment, login, logout, member management, reports and grants. Owners assign or withdraw Premium manager access with `POST /api/role`. Only owners and managers can use `POST /api/grant`. Its API is never routed through the public gateway.
 
 ## Premium billing
 

@@ -92,3 +92,47 @@ def test_admin_contract():
     from pathlib import Path
     contract = Path(__file__).resolve().parents[3] / 'contracts/api/admin.yaml'
     assert app.openapi() == json.loads(contract.read_text())
+
+
+def test_only_owner_can_delegate_and_withdraw_grants_in_live_sessions(portal, monkeypatch):
+    from app.core.security import digest
+
+    db, mail = portal
+    owner = TestClient(app, base_url=ORIGIN, headers={'Origin': ORIGIN})
+    admin = TestClient(app, base_url=ORIGIN, headers={'Origin': ORIGIN})
+    email = 'member@example.test'
+    permission = {'email': email, 'role': 'manager'}
+    grant = {'email': ' Learner@example.test ', 'through': '2030-01-01'}
+    forwarded = []
+
+    def profile(_client, path, *, body):
+        assert path == 'grant'
+        forwarded.append(body)
+        return {'ok': True}
+
+    monkeypatch.setattr('admin_portal.main.profile', profile)
+    monkeypatch.setattr(app.state, 'http', None, raising=False)
+    assert admin.post('/api/grant', json=grant).status_code == 401
+    invite(db, mail, 'owner@example.test', 'owner')
+    enroll(owner, mail)
+    assert owner.post('/api/invite', json={'email': email, 'role': 'viewer'}).status_code == 200
+    assert owner.post('/api/role', json=permission).status_code == 409
+    enroll(admin, mail)
+    assert admin.post('/api/grant', json=grant).status_code == 403
+    assert admin.post('/api/role', json=permission).status_code == 403
+    assert owner.post('/api/role', json={**permission, 'role': 'owner'}).status_code == 422
+    assert owner.post('/api/role', json={'email': 'owner@example.test', 'role': 'viewer'}).status_code == 409
+    assert owner.post('/api/role', json=permission).status_code == 200
+    assert admin.get('/api/me').json()['role'] == 'manager'
+    assert admin.post('/api/role', json=permission).status_code == 403
+    assert admin.post('/api/invite', json=permission).status_code == 403
+    for extra in [{'actor': 'f' * 64}, {'request_id': 'a' * 24}, {'email': 'bad address'}]:
+        assert admin.post('/api/grant', json={**grant, **extra}).status_code == 422
+    assert admin.post('/api/grant', json=grant).status_code == 200
+    assert owner.post('/api/role', json={'email': email, 'role': 'viewer'}).status_code == 200
+    assert admin.post('/api/grant', json=grant).status_code == 403
+    assert admin.post('/api/grant', json={'request_id': 'a' * 24, 'through': grant['through']}).status_code == 403
+    assert owner.post('/api/grant', json=grant).status_code == 200
+    assert forwarded == [dict(email='learner@example.test', through=grant['through'], actor=digest(actor))
+                         for actor in [email, 'owner@example.test']]
+    assert db.audit.count_documents({'action': 'grant completed', 'target': digest('learner@example.test')}) == 2

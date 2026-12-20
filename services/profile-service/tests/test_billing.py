@@ -507,3 +507,35 @@ def test_private_analytics_and_complimentary_grants(billing, monkeypatch):
     assert session_plan(client, user) == 'premium'
     assert client.get(private + 'overview?days=7', headers=secret).json()['premium'] == 1
     assert client.get(private + 'requests', headers=secret).json()['rows'][0]['status'] == 'premium'
+
+
+def test_email_grant_requires_one_verified_eligible_account_and_no_request(billing, monkeypatch):
+    client, _, accounts, mail = billing
+    user, uid = register(client, mail)
+    secret = {'X-Admin-Token': uuid4().hex}
+    monkeypatch.setenv('ADMIN_INTERNAL_TOKEN', secret['X-Admin-Token'])
+    path = '/internal/v1/profile/admin/grant'
+    email = accounts.find_one({'id': uid})['email']
+    through = singapore_date(now()).isoformat()
+    grant = dict(email=email.upper(), through=through, actor='b' * 64)
+    assert client.post(path, json=grant, headers=user).status_code == 404
+    assert client.post(path, json={**grant, 'request_id': 'a' * 24}, headers=secret).status_code == 422
+    assert client.post(path, json={**grant, 'through': '9999-12-31'}, headers=secret).status_code == 422
+    assert client.post(path, json={**grant, 'email': 'missing@example.test'}, headers=secret).status_code == 409
+    for state in [{'email_verified': False}, {'account_type': 'premium'}, {'billing': {'customer': 'fixture'}}]:
+        accounts.update_one({'id': uid}, {'$set': state})
+        assert client.post(path, json=grant, headers=secret).status_code == 409
+        accounts.update_one({'id': uid}, {'$set': {'email_verified': True, 'account_type': 'free'},
+                                          '$unset': {'billing': ''}})
+    accounts.insert_one(dict(id='duplicate', identity='google:fixture', email=email, email_verified=True))
+    assert client.post(path, json=grant, headers=secret).status_code == 409
+    accounts.delete_one({'id': 'duplicate'})
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: client.post(path, json=grant, headers=secret).status_code, range(2)))
+    assert sorted(results) == [200, 409]
+    assert session_plan(client, user) == 'premium'
+    record = accounts.find_one({'id': uid})
+    assert record['premium_trial_through'] == through
+    assert record['admin_grant']['source'] == 'email'
+    assert record['admin_grant']['actor'] == grant['actor']
+    assert accounts.database.purchase_interest.count_documents({}) == 0

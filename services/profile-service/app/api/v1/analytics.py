@@ -11,7 +11,7 @@ from app.domain.billing import singapore_date
 from app.domain.privacy import present_privacy
 from app.repositories.analytics import Analytics
 from app.schemas.accounts import Done
-from app.schemas.analytics import Activity, Grant, Overview, Requests
+from app.schemas.analytics import Activity, EmailGrant, Grant, Overview, Requests
 
 router = APIRouter(tags=['Product analytics'])
 
@@ -46,7 +46,7 @@ def premium_requests(offset: Annotated[int, Query(ge=0)] = 0, search: Annotated[
 
 
 @router.post('/internal/v1/profile/admin/grant')
-def grant(request: Grant, data=Depends(reporting)) -> Done:
+def grant(request: Grant | EmailGrant, data=Depends(reporting)) -> Done:
     today = singapore_date(now())
     if not today <= request.through < today + timedelta(days=365):
         raise HTTPException(422, 'Choose a date within the next 365 days.')

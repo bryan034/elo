@@ -227,7 +227,7 @@ elo_prod restart gateway
 elo_prod --profile admin exec -T admin-edge cat /data/caddy/pki/authorities/local/root.crt > elo-admin-root.crt
 ```
 
-4. Use the public root certificate from the authenticated server session to establish trust on managed devices. Verify its fingerprint over a trusted channel before installation. Protect the Caddy certificate volume and never export the signing key. If device-wide trust is inappropriate, replace internal TLS with a managed certificate obtained via DNS validation. Never bypass certificate warnings. Test from an unapproved network first. The private name should fail to resolve or connect. On an approved device the site should present a valid certificate and require sign-in.
+4. Use the public root certificate from the authenticated server session to establish trust on managed devices. Verify its fingerprint over a trusted channel before installation. Protect the Caddy certificate volume and never export the signing key. For cross-browser access without installing a private root, use the [DNS certificate procedure](#private-admin-certificate) below. Hostname-specific Keychain trust may work in Safari while Chrome and Firefox reject the issuer. Never bypass certificate warnings. Test from an unapproved network first. The private name should fail to resolve or connect. On an approved device the site should present a valid certificate and require sign-in.
 5. Run the following owner invitation command interactively from the production shell. Enter the owner's email at the prompt. The command sends one email. Only server operators can provision owners. Never give a team member server access to use the portal.
 
 ```sh
@@ -238,7 +238,39 @@ elo_prod --profile admin exec admin-portal python -m admin_portal.access
 
 ### Operating the portal
 
-- **Team access** lets owners invite analytics viewers and Premium managers. Revoke a team member to invalidate their session immediately on subsequent requests. Remove their VPN access too. Revoke and re-invite a member to replace lost credentials. Preserve a second trusted owner or a controlled server recovery channel.
-- **Premium requests** is restricted to managers and owners. Confirm the email and last day of access before granting. A direct request is explicit. A waitlist click only records opening the Google Form, so check the submission separately. Grants follow the complimentary trial restrictions above and have a maximum of 365 days. They do not create Stripe subscriptions. The recipient sees Premium on session refresh. Revoke early using the existing trial command.
+- **Team access** lets owners invite analytics viewers and Premium managers. Choose **Allow Premium grants** or **Remove Premium permission** for an enrolled member. The server checks the new role on the next request. Reload the page to see newly available tabs. Revoke a team member to invalidate their session immediately on subsequent requests. Remove their VPN access too. Revoke and re-invite a member to replace lost credentials. Preserve a second trusted owner or a controlled server recovery channel.
+- **Premium requests** is restricted to managers and owners. Use **Grant by email** even without a request. Enter the verified account email, choose **Review grant**, check the recipient and last day in Singapore, then confirm. The email must match exactly one verified Free account without linked billing or an active trial. This does not send an invitation or reserve access for future signups. A direct request is explicit. A waitlist click only records opening the Google Form, so check the submission separately. Grants follow the complimentary trial restrictions above and have a maximum of 365 days. They do not create Stripe subscriptions. The recipient sees Premium on session refresh. Revoke early using the existing trial command.
 - **Overview** loads current counts on demand and refreshes every five minutes while visible. Profile owns daily usage for 37 days, enough for 30 days of seven-day windows. The oldest windows can be incomplete during rollout. Time measures visible tabs and can include idle time or multiple windows. Anonymous Umami visitors cannot be used to backfill unique accounts. A reporting outage is shown separately.
 - To disable the portal, remove VPN access and stop `admin-edge` and `admin-portal`. Clear the reporting token and recreate Profile to disable the private operations and account activity collection. Keep the database and certificate volumes intact.
+
+
+### Private admin certificate
+
+Use a publicly trusted certificate for the exact admin name. DNS validation publishes a TXT record and the hostname appears in certificate transparency logs. Keep the private DNS address and VPN restrictions in place. The admin edge still uses internal TLS on installations without a certificate snippet.
+
+Run Certbot on the server. Follow its prompt to publish the TXT value at `_acme-challenge.admin.elocareers.com` and check it against the authoritative nameservers before continuing. Remove only the completed challenge value afterwards.
+
+```sh
+sudo certbot certonly --manual --preferred-challenges dns --cert-name admin.elocareers.com -d admin.elocareers.com
+```
+
+Install the chain and key into the private admin volume from the server shell. Keep both the key and the Caddy volume out of Git. Validate the configuration before restarting only the admin edge.
+
+```sh
+install_admin_certificate() {
+  local source=/etc/letsencrypt/live/admin.elocareers.com
+  local dest=/data/admin-tls
+  local file
+  elo_prod --profile admin exec -T admin-edge mkdir -p -m 700 "$dest" || return 1
+  for file in fullchain.pem privkey.pem; do
+    sudo cat "$source/$file" | elo_prod --profile admin exec -T admin-edge sh -c 'umask 077; cat > "$1"' sh "$dest/$file" || return 1
+  done
+  printf '%s\n' 'tls /data/admin-tls/fullchain.pem /data/admin-tls/privkey.pem' |
+    elo_prod --profile admin exec -T admin-edge sh -c 'cat > /data/admin-tls/certificate.caddy' || return 1
+  elo_prod --profile admin exec -T admin-edge caddy validate --config /etc/caddy/Caddyfile &&
+    elo_prod --profile admin restart admin-edge
+}
+install_admin_certificate
+```
+
+From an approved device, check `curl -fsS https://admin.elocareers.com/ -o /dev/null` and the certificate expiry in the browser. Manual DNS issuance does **not** renew automatically. Schedule renewal at least 30 days before expiry. Repeat issuance with the new challenge, reinstall the files, restart and verify.

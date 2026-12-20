@@ -15,8 +15,8 @@ from admin_portal.access import (
     COOKIE, ORIGIN, audit, connect, current, enrollment, invite, login, manager, owner,
 )
 from admin_portal.reports import profile, traffic
-from app.schemas.admin import Approval, Invitation, Removal, Report
-from app.schemas.analytics import Requests
+from app.schemas.admin import Invitation, Removal, Report
+from app.schemas.analytics import Approval, EmailApproval, Requests
 from app.schemas.accounts import Done
 from app.core.mail import SmtpMailer, mail_settings
 from app.core.security import digest
@@ -108,12 +108,13 @@ def requests(request: Request, offset: int = Query(ge=0), search: str = Query(''
 
 
 @app.post('/api/grant')
-def grant(data: Approval, request: Request, member=Depends(manager)) -> Done:
+def grant(data: Approval | EmailApproval, request: Request, member=Depends(manager)) -> Done:
     db = request.app.state.db
-    audit(db, 'grant attempted', member['_id'], data.request_id)
+    target = data.request_id if isinstance(data, Approval) else digest(data.email)
+    audit(db, 'grant attempted', member['_id'], target)
     result = profile(request.app.state.http, 'grant',
                      body={**data.model_dump(mode='json'), 'actor': digest(member['_id'])})
-    audit(db, 'grant completed', member['_id'], data.request_id)
+    audit(db, 'grant completed', member['_id'], target)
     return result
 
 
@@ -129,6 +130,18 @@ def add(data: Invitation, request: Request, member=Depends(owner)):
     audit(db, 'invite', member['_id'], digest(data.email))
     invite(db, request.app.state.mailer, data.email, data.role)
     return {'ok': True}
+
+
+@app.post('/api/role')
+def change_role(data: Invitation, request: Request, member=Depends(owner)) -> Done:
+    db = request.app.state.db
+    previous = 'viewer' if data.role == 'manager' else 'manager'
+    audit(db, 'assign ' + data.role, member['_id'], digest(data.email))
+    result = db.members.update_one({'_id': data.email, 'role': previous, 'password': {'$exists': True}},
+                                   {'$set': {'role': data.role}})
+    if not result.modified_count:
+        raise HTTPException(409, 'This permission cannot be changed. Refresh team access.')
+    return Done(ok=True)
 
 
 @app.post('/api/revoke')

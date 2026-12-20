@@ -27,14 +27,19 @@ class TrialRepository:
         return self.accounts.find({'email': email, 'email_verified': True},
                                   {'_id': 0, 'id': 1, 'provider': 1, 'premium_trial_through': 1})
 
-    def grant(self, account_id: str, through: date, *, request_id=None, actor=None) -> bool:
+    def grant(self, account_id: str, through: date, *, request_id=None, email=None, actor=None) -> bool:
         at = now()
         if through < singapore_date(at):
             raise ValueError('Choose today or a later date in Singapore.')
         changes = {'premium_trial_through': through.isoformat()}
         guard = {}
+        if actor:
+            changes.update({'admin_grant.actor': actor, 'admin_grant.at': at,
+                            'admin_grant.source': 'email' if email else 'request'})
+        if email:
+            guard['email'] = email
         if request_id:
-            changes['admin_grant'] = {'request_id': request_id, 'actor': actor, 'at': at}
+            changes['admin_grant.request_id'] = request_id
             guard['admin_grant.request_id'] = {'$ne': request_id}
         return self.accounts.update_one(
             {'id': account_id, 'email_verified': True, 'account_type': {'$ne': 'premium'},

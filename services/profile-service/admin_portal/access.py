@@ -38,7 +38,7 @@ def invite(db, mailer, email, role):
                               {'$set': {'invite': digest(key), 'until': now() + timedelta(minutes=30),
                                         'secret': pyotp.random_base32()}}, upsert=True)
     except DuplicateKeyError as exc:
-        raise HTTPException(409, 'Already invited or enrolled. Revoke access before changing roles.') from exc
+        raise HTTPException(409, 'Already invited or enrolled. Check Team access to manage permissions.') from exc
     mailer.send_message(address, 'Your invitation to elo Admin',
                         f'Connect to the private network and open {ORIGIN}/#invite={key}\n\n'
                         'This one-time link expires in 30 minutes. Do not share it.')

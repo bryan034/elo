@@ -1,6 +1,8 @@
 from datetime import date, datetime
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.core.mail import normalize_email
 
 Page = Literal['calendar', 'career', 'career-goal', 'chats-socials', 'cv', 'dashboard', 'jobs',
                'profile', 'reviews', 'roadmap', 'settings']
@@ -13,10 +15,28 @@ class Activity(BaseModel):
     buy_week: bool = Field(default=False, strict=True)
 
 
-class Grant(BaseModel):
+class Approval(BaseModel):
     model_config = ConfigDict(extra='forbid')
     request_id: str = Field(pattern='^[0-9a-f]{24}$')
     through: date
+
+
+class EmailApproval(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    email: str = Field(max_length=254)
+    through: date
+
+    @field_validator('email')
+    @classmethod
+    def valid_email(cls, value: str) -> str:
+        return normalize_email(value.strip())
+
+
+class EmailGrant(EmailApproval):
+    actor: str = Field(pattern='^[a-f0-9]{64}$')
+
+
+class Grant(Approval):
     actor: str = Field(pattern='^[a-f0-9]{64}$')
 
 
