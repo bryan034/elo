@@ -213,6 +213,8 @@ users "1" --> "0..*" daily_activity : id matches account_id
 class admin_members["elo_portal.members"] {
     +String _id
     +String role
+    +Boolean records?
+    +String elo_session? [bound workspace session digest]
     +String password
     +String secret
     +String session

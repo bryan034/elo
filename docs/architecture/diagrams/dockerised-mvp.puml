@@ -66,7 +66,15 @@ node "Docker Compose — elo-profile (local) or elo-production" {
 Browser --> AdminEdge : Restricted VPN
 AdminEdge --> Portal
 Portal --> PortalDB
-Portal --> Profile : Token guarded reporting and grants
+Gateway --> Portal : Optional /admin/ with live membership check
+Portal --> Profile : Session validation, reporting and grants
+cloud "Google Forms" as Forms
+Profile --> Forms : Read waitlist submissions
+Profile --> CV : Private record summaries
+Profile --> Career : Private record summaries
+Profile --> Assessment : Private record summaries
+Profile --> Roadmap : Private record summaries
+Profile --> Jobs : Private record summaries
 Portal --> Umami : Stats API
 Browser --> Gateway : Local HTTP
 Browser --> Edge : Production HTTPS

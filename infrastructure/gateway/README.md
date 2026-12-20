@@ -59,3 +59,5 @@ exit. It verifies the Caddy response headers and development route restrictions 
 `/api/v1/profile/account-feedback` accepts 16 KiB without a session and shares the account access limit.
 
 The gateway limits account access to three requests per second per IP. Password recovery allows three requests per minute. Career imports and CV uploads each allow two requests per minute in their own buckets. The gateway allows a short burst in each bucket and returns HTTP 429 when a request exceeds it.
+
+The [optional workspace admin portal](../../docs/production.md#workspace-entry-at-elocareerscomadmin) accepts a matched browser session at `POST /api/v1/admin/access` (1 KiB). On `elocareers.com` the gateway strips `/admin` from portal paths (4 KiB) and clears upstream Authorization. The portal validates the signed entry cookie and live membership before serving any page, asset or operation. The private service routes stay blocked.

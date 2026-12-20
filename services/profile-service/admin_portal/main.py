@@ -8,16 +8,19 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from pymongo.errors import PyMongoError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from admin_portal.access import (
-    COOKIE, ORIGIN, audit, connect, current, enrollment, invite, login, manager, owner,
+    ORIGIN, analyst, audit, connect, current, enrollment, invite, limited, login, manager, owner,
 )
+from admin_portal.entry import PUBLIC, access, identify, session_cookie
 from admin_portal.reports import profile, traffic
-from app.schemas.admin import Invitation, Removal, Report
+from app.schemas.admin import Invitation, RecordPermission, Removal, Report
 from app.schemas.analytics import Approval, EmailApproval, Requests
 from app.schemas.accounts import Done
+from app.schemas.records import RecordSelection, UserSearch, UserRecords, UserResults
 from app.core.mail import SmtpMailer, mail_settings
 from app.core.security import digest
 
@@ -42,13 +45,16 @@ async def lifespan(application):
 
 
 app = FastAPI(title='elo Admin', lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=['admin.elocareers.com'])
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=['admin.elocareers.com', 'elocareers.com'])
 app.mount('/assets', StaticFiles(directory=STATIC), name='assets')
 
 
 @app.middleware('http')
 async def protect(request, call_next):
-    if request.method != 'GET' and (request.headers.get('origin') != ORIGIN or
+    public = request.url.hostname == 'elocareers.com'
+    if public and request.url.path != '/api/v1/admin/access' and not await run_in_threadpool(identify, request):
+        return Response(status_code=404, headers={'Cache-Control': 'no-store'})
+    if request.method != 'GET' and (request.headers.get('origin') != (PUBLIC if public else ORIGIN) or
                                     request.headers.get('content-type') != 'application/json'):
         return Response(status_code=403)
     response = await call_next(request)
@@ -76,20 +82,22 @@ def index():
     return FileResponse(STATIC / 'index.html')
 
 
+app.post('/api/v1/admin/access')(access)
 app.post('/api/enroll')(enrollment)
 app.post('/api/login')(login)
 
 
 @app.get('/api/me')
 def me(member=Depends(current)):
-    return {'email': member['_id'], 'role': member['role']}
+    return {'email': member['_id'], 'role': member['role'], 'records': member.get('records', False)}
 
 
 @app.post('/api/logout')
 def logout(request: Request, response: Response, member=Depends(current)):
-    request.app.state.db.members.update_one({'_id': member['_id'], 'session': digest(request.cookies[COOKIE])},
-                                            {'$unset': {'session': '', 'expires': ''}})
-    response.delete_cookie(COOKIE, secure=True, httponly=True, samesite='strict')
+    cookie, path = session_cookie(request)
+    request.app.state.db.members.update_one({'_id': member['_id'], 'session': digest(request.cookies[cookie])},
+                                            {'$unset': {'session': '', 'expires': '', 'elo_session': ''}})
+    response.delete_cookie(cookie, path=path, secure=True, httponly=True, samesite='strict')
     return {'ok': True}
 
 
@@ -120,15 +128,15 @@ def grant(data: Approval | EmailApproval, request: Request, member=Depends(manag
 
 @app.get('/api/team', dependencies=[Depends(owner)])
 def team(request: Request):
-    return [{'email': m['_id'], 'role': m['role'], 'pending': 'until' in m}
-            for m in request.app.state.db.members.find({}, {'role': 1, 'until': 1})]
+    return [{'email': m['_id'], 'role': m['role'], 'records': m.get('records', False), 'pending': 'until' in m}
+            for m in request.app.state.db.members.find({}, {'role': 1, 'records': 1, 'until': 1})]
 
 
 @app.post('/api/invite')
 def add(data: Invitation, request: Request, member=Depends(owner)):
     db = request.app.state.db
     audit(db, 'invite', member['_id'], digest(data.email))
-    invite(db, request.app.state.mailer, data.email, data.role)
+    invite(db, request.app.state.mailer, data.email, data.role, data.records)
     return {'ok': True}
 
 
@@ -144,6 +152,17 @@ def change_role(data: Invitation, request: Request, member=Depends(owner)) -> Do
     return Done(ok=True)
 
 
+@app.post('/api/record-permission')
+def record_permission(data: RecordPermission, request: Request, member=Depends(owner)) -> Done:
+    db = request.app.state.db
+    audit(db, 'allow records' if data.records else 'remove records', member['_id'], digest(data.email))
+    result = db.members.update_one({'_id': data.email, 'role': {'$in': ['manager', 'viewer']},
+                                    'password': {'$exists': True}}, {'$set': {'records': data.records}})
+    if not result.matched_count:
+        raise HTTPException(409, 'This permission cannot be changed. Refresh team access.')
+    return Done(ok=True)
+
+
 @app.post('/api/revoke')
 def revoke(data: Removal, request: Request, member=Depends(owner)):
     db = request.app.state.db
@@ -151,3 +170,19 @@ def revoke(data: Removal, request: Request, member=Depends(owner)):
     if not db.members.delete_one({'_id': data.email, 'role': {'$ne': 'owner'}}).deleted_count:
         raise HTTPException(409, 'This access cannot be revoked here.')
     return {'ok': True}
+
+
+@app.post('/api/users')
+def users(query: UserSearch, request: Request, member=Depends(analyst)) -> UserResults:
+    db = request.app.state.db
+    limited(db, 'lookup:' + digest(member['_id']), 100)
+    audit(db, 'search users ' + query.purpose, member['_id'])
+    return profile(request.app.state.http, 'users', body=query.model_dump(mode='json'))
+
+
+@app.post('/api/records')
+def records(query: RecordSelection, request: Request, member=Depends(analyst)) -> UserRecords:
+    db = request.app.state.db
+    limited(db, 'records:' + digest(member['_id']), 200)
+    audit(db, 'view ' + query.section + ' ' + query.purpose, member['_id'], digest(str(query.account_id)))
+    return profile(request.app.state.http, 'records', body=query.model_dump(mode='json'))

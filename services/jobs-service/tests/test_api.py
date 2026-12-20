@@ -154,3 +154,26 @@ def test_detail_edits_preserve_status_history(client):
         item = result.json()
         assert item['notes'] == f'Note {version}' and item['version'] == version + 1
         assert [entry['status'] for entry in item['history']] == (['saved'] if version == 1 else ['saved', 'applied'])
+
+
+def test_record_projection_is_scoped_and_has_no_private_application_notes(client, monkeypatch):
+    from uuid import uuid4
+    identifier = str(uuid4())
+    path = '/internal/v1/jobs/admin/records'
+    query = {'account_id': identifier}
+    headers = {'X-Records-Token': uuid4().hex}
+    monkeypatch.delenv('ADMIN_RECORDS_TOKEN', raising=False)
+    assert client.post(path, json=query, headers=headers).status_code == 404
+    monkeypatch.setenv('ADMIN_RECORDS_TOKEN', headers['X-Records-Token'])
+    assert client.post(path, json=query, headers=OWNER).status_code == 404
+    assert client.post(path, json={**query, 'collection': 'anything'}, headers=headers).status_code == 422
+    for index in range(12):
+        client.store.applications.insert_one({'_id': str(index), 'user_id': identifier if index else str(uuid4()),
+            'status': 'saved', 'snapshot': {'title': 'Developer', 'apply_url': 'private'}, 'notes': 'private',
+            'created_at': NOW + timedelta(minutes=index)})
+    page = client.post(path, json=query, headers=headers).json()
+    assert page['total'] == 11 and len(page['rows']) == 10
+    assert page['rows'][0]['snapshot.title'] == 'Developer'
+    assert 'private' not in str(page)
+    last = client.post(path, json={**query, 'offset': 10}, headers=headers).json()
+    assert [row['record_id'] for row in last['rows']] == ['1']

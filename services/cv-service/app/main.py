@@ -6,6 +6,7 @@ from uuid import uuid4
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
+from elo_shared.admin_records import register_records
 from elo_shared.dev_reset import dev_reset_enabled
 from app.api.v1.cv import authenticated, bearer
 from app.core.auth import session_account_id
@@ -102,6 +103,10 @@ def create_app(repository=None, profile_client=None, extractor=None, settings=No
     app = FastAPI(title='elo CV API', version='0.1.0', lifespan=lifespan,
                   description='C01–C09 saved CV upload, review, source corrections, clarification and explicit versioned selection.')
     app.add_middleware(BodyLimit, maximum=settings.max_file_bytes)
+    register_records(app, 'cv', lambda state: state.repository.collection,
+                     ['display_name', 'file_name', 'file_type', 'operation.status',
+                      'skills.name', 'version', 'created_at', 'updated_at'],
+                     filters={'deletion': {'$exists': False}})
     app.include_router(conversation_router)
     app.include_router(router)
 

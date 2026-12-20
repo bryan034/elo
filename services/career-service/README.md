@@ -352,3 +352,7 @@ Each goal skill also lists up to 8 `sub_skills` written by the Career model (nam
 ## Account deletion
 
 Private `DELETE /internal/v1/career/account` (called by Profile) erases the owner's goals, chats, research runs and checkpoints; shared public research stays.
+
+## Private admin reports
+
+`POST /internal/v1/career/admin/records` returns the current goal and target skills for one account to Profile. It requires a separate records token and has no public gateway route.

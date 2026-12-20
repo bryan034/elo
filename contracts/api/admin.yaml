@@ -375,6 +375,138 @@
           }
         }
       }
+    },
+    "/api/v1/admin/access": {
+      "post": {
+        "summary": "Access",
+        "operationId": "access_api_v1_admin_access_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/record-permission": {
+      "post": {
+        "summary": "Record Permission",
+        "operationId": "record_permission_api_record_permission_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordPermission"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users": {
+      "post": {
+        "summary": "Users",
+        "operationId": "users_api_users_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserSearch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResults"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/records": {
+      "post": {
+        "summary": "Records",
+        "operationId": "records_api_records_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRecords"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -383,7 +515,7 @@
         "properties": {
           "request_id": {
             "type": "string",
-            "pattern": "^[0-9a-f]{24}$",
+            "pattern": "^[0-9a-f]{64}$",
             "title": "Request Id"
           },
           "through": {
@@ -528,6 +660,11 @@
               "manager"
             ],
             "title": "Role"
+          },
+          "records": {
+            "type": "boolean",
+            "title": "Records",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -717,11 +854,8 @@
           },
           "source": {
             "type": "string",
-            "enum": [
-              "premium_request",
-              "premium_waitlist"
-            ],
-            "title": "Source"
+            "title": "Source",
+            "const": "google_forms"
           },
           "requested_at": {
             "type": "string",
@@ -875,6 +1009,212 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "RecordPermission": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "records": {
+            "type": "boolean",
+            "title": "Records"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "records"
+        ],
+        "title": "RecordPermission"
+      },
+      "RecordSelection": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "offset": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Offset",
+            "default": 0
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "support",
+              "safety"
+            ],
+            "title": "Purpose"
+          },
+          "section": {
+            "type": "string",
+            "enum": [
+              "account",
+              "profile",
+              "skills",
+              "cv",
+              "career",
+              "assessments",
+              "roadmaps",
+              "jobs"
+            ],
+            "title": "Section"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id",
+          "purpose",
+          "section"
+        ],
+        "title": "RecordSelection"
+      },
+      "UserRecords": {
+        "properties": {
+          "rows": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserSummary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "total",
+          "user"
+        ],
+        "title": "UserRecords"
+      },
+      "UserResults": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/UserSummary"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "total"
+        ],
+        "title": "UserResults"
+      },
+      "UserSearch": {
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "support",
+              "safety"
+            ],
+            "title": "Purpose"
+          },
+          "search": {
+            "type": "string",
+            "maxLength": 254,
+            "minLength": 2,
+            "pattern": "^[^\\x00]+$",
+            "title": "Search"
+          },
+          "offset": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Offset",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "purpose",
+          "search"
+        ],
+        "title": "UserSearch"
+      },
+      "UserSummary": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "plan": {
+            "type": "string",
+            "enum": [
+              "free",
+              "premium"
+            ],
+            "title": "Plan"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_id",
+          "name",
+          "email",
+          "plan",
+          "created_at"
+        ],
+        "title": "UserSummary"
       }
     }
   }

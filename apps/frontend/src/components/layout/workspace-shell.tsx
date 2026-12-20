@@ -1,4 +1,5 @@
 "use client";
+import { checkAdminAccess } from '@/lib/api/admin';
 import { BrandLogo } from '@/components/ui/brand-logo';
 import { featureFlags } from '@/lib/feature-flags';
 import { WorkspaceLink } from '@/components/ui/workspace-link';
@@ -140,10 +141,25 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   if (window.location.search || window.location.hash) { window.history.pushState(null, '', home); window.dispatchEvent(new PopStateEvent('popstate')); }
   window.scrollTo?.({ top: 0 });
  };
- const { profile, account, mode, token, signOut, loading, configError, loadError, sessionChecking, sessionError } = useProfile();
+ const { profile, account, mode, token, adminEnabled, signOut, loading, configError, loadError, sessionChecking, sessionError } = useProfile();
  const locked = Boolean(sessionChecking || sessionError);
  const gated = !!account?.legal_acceptance_required;
  const notifications = !locked && !gated && !!token;
+ const [adminSession, setAdminSession] = useState<string>();
+ useEffect(() => {
+  setAdminSession(undefined);
+  if (!adminEnabled || !notifications || !token) return;
+  const controller = new AbortController();
+  const check = () => {
+   void checkAdminAccess(token, controller.signal).then(allowed => {
+    if (!controller.signal.aborted) setAdminSession(allowed ? token : undefined);
+   }).catch(() => { if (!controller.signal.aborted) setAdminSession(undefined); });
+  };
+  check();
+  window.addEventListener('focus', check);
+  return () => { controller.abort(); window.removeEventListener('focus', check); };
+ }, [adminEnabled, notifications, token]);
+ const adminLink = notifications && adminSession === token && <a href="/admin/" target="_blank" rel="noopener noreferrer"><Icon name="lock"/>Admin</a>;
  const [unread, setUnread] = useUnreadCount(token, notifications, notifOpen);
  const closeNotifications = () => { setNotifOpen(false); notifOpener.current?.focus(); };
  const toggleNotifications = (event: MouseEvent<HTMLButtonElement>) => {
@@ -186,7 +202,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     <div className="side-bottom"><PlanChip/>{profileRow}</div>
    </> : <>
     <nav className="nav" aria-label="Main navigation"><NavLinks pathname={pathname} items={nav} activity={goalActivity}/></nav>
-    <nav className="nav nav-more" aria-label="More"><NavLinks pathname={pathname} items={more}/><PipChats/></nav>
+    <nav className="nav nav-more" aria-label="More"><NavLinks pathname={pathname} items={more}/><PipChats/>{adminLink}</nav>
     <div className="side-bottom"><div className="side-foot">
      {notifications && <div className="nav nav-notifications"><button type="button" className="notif-toggle" aria-label={bellLabel} aria-haspopup="dialog" aria-expanded={notifOpen} onClick={toggleNotifications}>
      <Icon name="bell"/>Notifications{unread > 0 && <span className="notif-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
@@ -202,7 +218,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
    <button ref={moreButton} type="button" className={inMore.some(isActive) ? 'on' : ''} aria-current={inMore.some(isActive) ? 'true' : undefined} aria-haspopup="dialog" aria-expanded={moreOpen} data-tour="more" onClick={() => setMoreOpen(true)}><Icon name="more"/>More</button>
   </nav>
   {moreOpen && !locked && <MoreSheet onClose={closeMore}>
-   <nav className="nav workspace-more-nav" aria-label="More pages"><NavLinks pathname={pathname} items={overflow}/><PipChats onOpen={closeMore}/></nav>
+   <nav className="nav workspace-more-nav" aria-label="More pages"><NavLinks pathname={pathname} items={overflow}/><PipChats onOpen={closeMore}/>{adminLink}</nav>
    {settingsLink}
    <div className="workspace-more-account">{profileRow}</div>
   </MoreSheet>}

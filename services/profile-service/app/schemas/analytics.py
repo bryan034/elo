@@ -17,7 +17,7 @@ class Activity(BaseModel):
 
 class Approval(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    request_id: str = Field(pattern='^[0-9a-f]{24}$')
+    request_id: str = Field(pattern='^[0-9a-f]{64}$')
     through: date
 
 
@@ -43,7 +43,7 @@ class Grant(Approval):
 class RequestRow(BaseModel):
     request_id: str
     email: str
-    source: Literal['premium_request', 'premium_waitlist']
+    source: Literal['google_forms']
     requested_at: datetime
     status: Literal['eligible', 'premium', 'billing', 'expired']
     through: date | None

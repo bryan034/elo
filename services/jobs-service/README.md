@@ -38,3 +38,7 @@ See the [contract](../../contracts/api/jobs.yaml), [tests](tests/README.md) and 
 ## Account deletion
 
 Private `DELETE /internal/v1/jobs/account` (called by Profile) erases the owner's application records.
+
+## Private admin reports
+
+`POST /internal/v1/jobs/admin/records` returns saved job summaries and application status for one account to Profile. It requires a separate records token and has no public gateway route.

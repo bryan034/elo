@@ -37,3 +37,7 @@ Standalone comparison is available before a roadmap exists. Without a selected C
 ## Account deletion
 
 Private `DELETE /internal/v1/assessments/account` (called by Profile) erases the owner's Evaluations, roadmap Assessments, practice points and skill chats.
+
+## Private admin reports
+
+`POST /internal/v1/assessments/admin/records` returns evaluation summaries and skill names for one account to Profile. It requires a separate records token and has no public gateway route.

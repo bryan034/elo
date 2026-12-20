@@ -16,7 +16,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.command == 'PUT':
             self.rfile.read(int(self.headers['Content-Length']))
-        if self.path == '/api/v1/profile/billing/webhook':
+        if self.headers.get('Host') == 'elocareers.com' and self.path == '/api/v1/admin/access':
+            authenticated = self.headers.get('Authorization') == 'Bearer ' + 'a' * 64 and not self.headers.get('Cookie')
+        elif self.headers.get('Host') == 'elocareers.com' and self.path in ['/', '/api/me', '/assets/admin.js']:
+            authenticated = not self.headers.get('Authorization') and self.headers.get('Cookie') == '__Secure-elo_entry=synthetic'
+        elif self.path == '/api/v1/profile/billing/webhook':
             body = self.rfile.read(int(self.headers.get('Content-Length', '0')))
             authenticated = (self.headers.get('Stripe-Signature') == 'synthetic-signature'
                              and not self.headers.get('Authorization') and not self.headers.get('Cookie')
@@ -58,6 +62,15 @@ def verify(base):
             time.sleep(0.2)
     cookie = {'Cookie': f'elo_session={MARKER}.{CREDENTIAL}'}
     browser = {'X-Elo-Browser': '1', 'X-Elo-Session': MARKER}
+    host = {'Host': 'elocareers.com'}
+    entry = '/api/v1/admin/access'
+    assert request(entry, {**host, **cookie}, 'POST') == 404
+    assert request(entry, {**host, **cookie, **browser}, 'POST') == 200
+    assert request(entry, {**host, **cookie, **browser}, 'POST', b'x' * 1025) == 413
+    for path in ['/admin/', '/admin/api/me', '/admin/assets/admin.js']:
+        assert request(path, {**host, **cookie, **browser}) == 404
+        assert request(path, {**host, 'Cookie': '__Secure-elo_entry=synthetic', 'Authorization': 'Bearer anything'}) == 200
+    assert request('/admin/api/grant', {**host, 'Cookie': '__Secure-elo_entry=synthetic'}, 'POST', b'x' * 4097) == 413
     for prefix in ['profile', 'profile/billing', 'career/', 'cv', 'assessments', 'roadmaps', 'dashboard', 'jobs',
                    'socials/profile', 'socials/expert-application', 'socials/expert-application/status',
                    'socials/expert-application/work-email/code', 'socials/operator/expert-applications', 'notifications']:
@@ -133,7 +146,7 @@ def main():
                        for value in ['--network-alias', service + '-service']]
             upstream, gateway = name + '-upstream', name + '-gateway'
             docker('run', '-d', '--rm', '--name', upstream, '--network', network, *aliases,
-                   '--network-alias', 'frontend', '-v', f'{server}:/server.py:ro', 'python:3.12-slim', 'python', '/server.py')
+                   '--network-alias', 'admin-portal', '--network-alias', 'frontend', '-v', f'{server}:/server.py:ro', 'python:3.12-slim', 'python', '/server.py')
             containers.append(upstream)
             docker('run', '-d', '--rm', '--name', gateway, '--network', network, '--network-alias', 'gateway', '-p', '127.0.0.1::80',
                    '-v', f'{ROOT / "infrastructure/gateway/nginx.conf"}:/etc/nginx/nginx.conf:ro', 'nginx:alpine')

@@ -9,6 +9,21 @@ class Invitation(BaseModel):
     model_config = ConfigDict(extra='forbid')
     email: str = Field(max_length=254)
     role: Literal['viewer', 'manager']
+    records: bool = Field(default=False, strict=True)
+
+
+class RecordPermission(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    email: str = Field(max_length=254)
+    records: bool = Field(strict=True)
+
+
+class SessionLookup(BaseModel):
+    session_id: str = Field(pattern='^[a-f0-9]{64}$')
+
+
+class Identity(BaseModel):
+    email: str
 
 
 class Credentials(BaseModel):

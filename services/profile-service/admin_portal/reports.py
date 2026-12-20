@@ -4,24 +4,30 @@ from uuid import UUID
 import httpx
 from fastapi import HTTPException
 from pydantic import ValidationError
-from app.schemas.admin import Traffic
+from app.schemas.admin import Identity, Traffic
 
 from app.schemas.analytics import Overview, Requests
 from app.schemas.accounts import Done
+from app.schemas.records import UserRecords, UserResults
 
 
 def profile(client, path, *, params=None, body=None):
     try:
         result = client.request('POST' if body else 'GET', 'http://profile-service:8000/internal/v1/profile/admin/' + path,
-                                params=params, json=body, headers={'X-Admin-Token': os.environ['ADMIN_INTERNAL_TOKEN']})
+                                params=params, json=body, timeout=30, headers={'X-Admin-Token': os.environ['ADMIN_INTERNAL_TOKEN']})
+        if path in {'users', 'records'} and result.status_code >= 400:
+            raise HTTPException(503, 'Records unavailable. Check the account and service access, then retry.')
+        if result.status_code == 503 and path in {'requests', 'grant'}:
+            raise HTTPException(503, 'Waitlist unavailable. Check Profile and Google Forms access, then refresh.')
         if result.status_code == 409:
             if body and 'email' in body:
-                raise HTTPException(409, 'Use an email matching one verified Free account with no Stripe link or active trial.')
+                raise HTTPException(409, 'No eligible submitted waitlist form for this account.')
             raise HTTPException(409, 'This request has changed or is ineligible. Refresh and try again.')
         if result.status_code == 422:
             raise HTTPException(422, 'Check the date and request details.')
         result.raise_for_status()
-        return {'overview': Overview, 'requests': Requests, 'grant': Done}[path].model_validate_json(result.content)
+        return {'identity': Identity, 'overview': Overview, 'requests': Requests, 'grant': Done,
+                'users': UserResults, 'records': UserRecords}[path].model_validate_json(result.content)
     except (httpx.HTTPError, ValidationError) as exc:
         raise HTTPException(503, 'Profile is unavailable. Refresh before retrying.') from exc
 

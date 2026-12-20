@@ -2761,6 +2761,165 @@
           }
         ]
       }
+    },
+    "/internal/v1/profile/admin/identity": {
+      "post": {
+        "tags": [
+          "Product analytics"
+        ],
+        "summary": "Identity",
+        "operationId": "identity_internal_v1_profile_admin_identity_post",
+        "parameters": [
+          {
+            "name": "x-admin-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "X-Admin-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionLookup"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Identity"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/profile/admin/users": {
+      "post": {
+        "tags": [
+          "Product analytics"
+        ],
+        "summary": "Users",
+        "operationId": "users_internal_v1_profile_admin_users_post",
+        "parameters": [
+          {
+            "name": "x-admin-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "X-Admin-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserSearch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResults"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/profile/admin/records": {
+      "post": {
+        "tags": [
+          "Product analytics"
+        ],
+        "summary": "Records",
+        "operationId": "records_internal_v1_profile_admin_records_post",
+        "parameters": [
+          {
+            "name": "x-admin-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "X-Admin-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordSelection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRecords"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3057,6 +3216,11 @@
           "privacy_version": {
             "type": "string",
             "title": "Privacy Version"
+          },
+          "admin_enabled": {
+            "type": "boolean",
+            "title": "Admin Enabled",
+            "default": false
           }
         },
         "type": "object",
@@ -4383,7 +4547,7 @@
         "properties": {
           "request_id": {
             "type": "string",
-            "pattern": "^[0-9a-f]{24}$",
+            "pattern": "^[0-9a-f]{64}$",
             "title": "Request Id"
           },
           "through": {
@@ -5615,11 +5779,8 @@
           },
           "source": {
             "type": "string",
-            "enum": [
-              "premium_request",
-              "premium_waitlist"
-            ],
-            "title": "Source"
+            "title": "Source",
+            "const": "google_forms"
           },
           "requested_at": {
             "type": "string",
@@ -6264,6 +6425,219 @@
           "key"
         ],
         "title": "WeekTokenSpend"
+      },
+      "Identity": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "Identity"
+      },
+      "RecordSelection": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "offset": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Offset",
+            "default": 0
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "support",
+              "safety"
+            ],
+            "title": "Purpose"
+          },
+          "section": {
+            "type": "string",
+            "enum": [
+              "account",
+              "profile",
+              "skills",
+              "cv",
+              "career",
+              "assessments",
+              "roadmaps",
+              "jobs"
+            ],
+            "title": "Section"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id",
+          "purpose",
+          "section"
+        ],
+        "title": "RecordSelection"
+      },
+      "SessionLookup": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Session Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id"
+        ],
+        "title": "SessionLookup"
+      },
+      "UserRecords": {
+        "properties": {
+          "rows": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserSummary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "total",
+          "user"
+        ],
+        "title": "UserRecords"
+      },
+      "UserResults": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/UserSummary"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "total"
+        ],
+        "title": "UserResults"
+      },
+      "UserSearch": {
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "support",
+              "safety"
+            ],
+            "title": "Purpose"
+          },
+          "search": {
+            "type": "string",
+            "maxLength": 254,
+            "minLength": 2,
+            "pattern": "^[^\\x00]+$",
+            "title": "Search"
+          },
+          "offset": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Offset",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "purpose",
+          "search"
+        ],
+        "title": "UserSearch"
+      },
+      "UserSummary": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "plan": {
+            "type": "string",
+            "enum": [
+              "free",
+              "premium"
+            ],
+            "title": "Plan"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_id",
+          "name",
+          "email",
+          "plan",
+          "created_at"
+        ],
+        "title": "UserSummary"
       }
     },
     "securitySchemes": {

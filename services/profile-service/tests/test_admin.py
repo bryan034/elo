@@ -8,7 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 from pymongo import MongoClient
 
-from admin_portal.access import COOKIE, ORIGIN, invite
+from admin_portal.access import ORIGIN, invite
+from admin_portal.entry import COOKIE
 from admin_portal.main import app
 from admin_portal.reports import traffic
 from app.core.security import now
@@ -16,7 +17,7 @@ from app.core.security import now
 
 class Mail:
     def send_message(self, _address, _title, message):
-        self.ticket = message.split('#invite=')[1].split()[0]
+        self.ticket = message.split('#invite=')[-1].split('code: ')[-1].split()[0]
 
 
 @pytest.fixture
@@ -136,3 +137,77 @@ def test_only_owner_can_delegate_and_withdraw_grants_in_live_sessions(portal, mo
     assert forwarded == [dict(email='learner@example.test', through=grant['through'], actor=digest(actor))
                          for actor in [email, 'owner@example.test']]
     assert db.audit.count_documents({'action': 'grant completed', 'target': digest('learner@example.test')}) == 2
+
+
+def test_workspace_entry_requires_same_live_member_and_separate_totp(portal, monkeypatch):
+    from admin_portal.entry import ENTRY, PUBLIC, SESSION
+    from app.core.security import digest
+
+    db, mail = portal
+    address = 'lead@example.test'
+    monkeypatch.setenv('ADMIN_OWNER_EMAIL', address)
+    monkeypatch.setenv('ADMIN_INTERNAL_TOKEN', uuid4().hex)
+    monkeypatch.setattr(app.state, 'http', None, raising=False)
+    identities = {digest('first'): address, digest('other'): 'other@example.test', digest('second'): address}
+
+    def identity(_http, path, body):
+        assert path == 'identity'
+        return SimpleNamespace(email=identities[body['session_id']])
+
+    monkeypatch.setattr('admin_portal.entry.profile', identity)
+    browser = TestClient(app, base_url=PUBLIC, headers={'Origin': PUBLIC})
+
+    def check(token):
+        return browser.post('/api/v1/admin/access', json={}, headers={'Authorization': 'Bearer ' + token}).json()['ok']
+
+    def request(method, path, **kwargs):
+        cookies = '; '.join(f'{key}={browser.cookies[key]}' for key in [ENTRY, SESSION] if key in browser.cookies)
+        return browser.request(method, path, headers={'Cookie': cookies}, **kwargs)
+
+    for path in ['/', '/assets/admin.js', '/api/me']:
+        assert request('GET', path).status_code == 404
+    assert not check('first')
+    invite(db, mail, address, 'owner')
+    ticket = mail.ticket
+    assert check('first')
+    assert request('GET', '/').status_code == 200
+    assert request('GET', '/api/me').status_code == 401
+    invite(db, mail, 'other@example.test', 'manager', True)
+    assert request('POST', '/api/enroll', json={'invitation': mail.ticket}).status_code == 404
+    info = request('POST', '/api/enroll', json={'invitation': ticket}).json()
+    data = dict(email=address, invitation=ticket, password='synthetic fixture only', code=pyotp.TOTP(info['secret']).now())
+    assert request('POST', '/api/login', json={**data, 'code': str((int(data['code']) + 1) % 1000000).zfill(6)}).status_code == 401
+    assert request('POST', '/api/login', json=data).status_code == 200
+    assert request('GET', '/api/me').json()['role'] == 'owner'
+    assert check('other')
+    assert request('GET', '/api/me').status_code == 401
+    assert check('second')
+    assert request('GET', '/api/me').status_code == 401
+    assert check('first')
+    db.members.delete_one({'_id': address})
+    assert request('GET', '/').status_code == 404
+    assert request('GET', '/api/me').status_code == 404
+
+
+def test_owner_can_grant_record_permission_without_grant_rights(portal, monkeypatch):
+    db, mail = portal
+    owner = TestClient(app, base_url=ORIGIN, headers={'Origin': ORIGIN})
+    invite(db, mail, 'owner@example.test', 'owner')
+    enroll(owner, mail)
+    analyst = TestClient(app, base_url=ORIGIN, headers={'Origin': ORIGIN})
+    email = 'analyst@example.test'
+    invite(db, mail, email, 'viewer')
+    enroll(analyst, mail)
+    search = {'search': 'learner', 'purpose': 'support'}
+    permission = {'email': email, 'records': True}
+    monkeypatch.setattr(app.state, 'http', None, raising=False)
+    monkeypatch.setattr('admin_portal.main.profile', lambda *_args, **_kwargs: {'rows': [], 'total': 0})
+    assert analyst.post('/api/record-permission', json=permission).status_code == 403
+    assert analyst.post('/api/users', json=search).status_code == 403
+    assert owner.post('/api/record-permission', json=permission).status_code == 200
+    assert analyst.post('/api/users', json={'search': 'learner'}).status_code == 422
+    assert analyst.post('/api/users', json=search).status_code == 200
+    assert analyst.get('/api/requests?offset=0').status_code == 403
+    assert owner.post('/api/record-permission', json={**permission, 'records': False}).status_code == 200
+    assert analyst.post('/api/users', json=search).status_code == 403
+    assert db.audit.count_documents({'action': 'search users support'}) == 1

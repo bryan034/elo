@@ -104,3 +104,7 @@ Guided review also invites a quoted 1–10 skill self-rating as a rough baseline
 ## Account deletion
 
 Private `DELETE /internal/v1/cv/account` (called by Profile) erases the owner's CVs, original uploads, extraction state and conversations.
+
+## Private admin reports
+
+`POST /internal/v1/cv/admin/records` returns visible saved CV metadata and skill names for one account to Profile. It requires a separate records token and has no public gateway route.
