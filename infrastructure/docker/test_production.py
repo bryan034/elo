@@ -59,6 +59,10 @@ class ProductionTest(unittest.TestCase):
         services = model['services']
         self.assertEqual({n for n, s in services.items() if 'ADMIN_INTERNAL_TOKEN' in s.get('environment', {})},
                          {'admin-portal', 'profile-service'})
+        self.assertEqual({n for n, s in services.items() if 'WAITLIST_SERVICE_ACCOUNT_JSON' in s.get('environment', {})},
+                         {'profile-service'})
+        self.assertEqual({n for n, s in services.items() if 'ADMIN_RECORDS_TOKEN' in s.get('environment', {})},
+                         {f'{s}-service' for s in ('cv', 'profile', 'career', 'assessment', 'roadmap', 'jobs')})
         self.assertNotIn('ports', services['admin-portal'])
         self.assertEqual(services['admin-edge']['ports'][0]['host_ip'], '127.0.0.1')
         services['admin-edge']['ports'][0]['host_ip'] = '0.0.0.0'

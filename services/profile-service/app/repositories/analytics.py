@@ -2,16 +2,14 @@ from collections import Counter, defaultdict
 from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
 
-from app.core.security import now
+from app.core.security import digest, now
 from app.domain.billing import effective_account_type, singapore_date
 from app.repositories.billing import TrialRepository
 from app.schemas.analytics import EmailGrant
 
 SGT = ZoneInfo('Asia/Singapore')
-PREMIUM = ['premium_request', 'premium_waitlist']
 
 
 class Analytics:
@@ -82,54 +80,46 @@ class Analytics:
             pages=[dict(page=p, users=len(pages[p]), seconds=seconds[p]) for p in pages],
         )
 
-    def requests(self, offset, search):
-        match = {'a.email_verified': True}
-        if search:
-            match['a.email'] = search.strip().casefold()
-        result, = self.interest.aggregate([
-            {'$match': {'kind': {'$in': PREMIUM}}},
-            {'$set': {'direct': {'$eq': ['$kind', 'premium_request']}}},
-            {'$sort': {'direct': -1, 'created_at': -1, '_id': -1}},
-            {'$group': {'_id': '$account_id', 'entry': {'$first': '$$ROOT'}}},
-            {'$lookup': {'from': 'accounts', 'localField': '_id', 'foreignField': 'id', 'as': 'a',
-                         'pipeline': [{'$project': {'email': 1, 'email_verified': 1, 'account_type': 1,
-                                                  'premium_trial_through': 1, 'admin_grant': 1,
-                                                  'billing.subscription_state': 1, 'billing.livemode': 1}}]}},
-            {'$unwind': '$a'}, {'$match': match},
-            {'$sort': {'entry.created_at': -1, 'entry._id': -1}},
-            {'$facet': {'rows': [{'$skip': offset}, {'$limit': 30}], 'count': [{'$count': 'n'}]}},
-        ])
+    def matches(self, submissions, search=''):
+        if search and search not in submissions:
+            return
+        emails = [search] if search else list(submissions)
+        accounts = defaultdict(list)
+        fields = {'id': 1, 'email': 1, 'account_type': 1, 'billing.subscription_state': 1,
+                  'billing.livemode': 1, 'premium_trial_through': 1, 'admin_grant.submitted_at': 1}
+        for account in self.accounts.find({'email_verified': True, 'email': {'$in': emails},
+                                           'deletion': {'$exists': False}}, fields):
+            accounts[account['email']].append(account)
+        for email, group in accounts.items():
+            if len(group) != 1:
+                continue
+            account, = group
+            submission = submissions[email]
+            identifier = digest(f"{account['id']}:{email}:{submission.identifier}:{submission.submitted.isoformat()}")
+            at = submission.submitted
+            yield account, identifier, at.replace(microsecond=at.microsecond // 1000 * 1000)
+
+    def requests(self, offset, search, submissions):
         rows = []
-        for row in result['rows']:
-            account, entry = row['a'], row['entry']
-            identifier = str(entry['_id'])
+        for account, identifier, submitted in self.matches(submissions, search.strip().casefold()):
             status = 'eligible'
+            used = account.get('admin_grant', {}).get('submitted_at')
             if effective_account_type(account, self.live) == 'premium':
                 status = 'premium'
             elif 'billing' in account:
                 status = 'billing'
-            elif account.get('admin_grant', {}).get('request_id') == identifier:
+            elif used and used.replace(tzinfo=timezone.utc) >= submitted:
                 status = 'expired'
-            rows.append(dict(request_id=identifier, email=account['email'], status=status, source=entry['kind'],
-                             through=account.get('premium_trial_through'),
-                             requested_at=entry['created_at'].replace(tzinfo=timezone.utc)))
-        return dict(rows=rows, total=result['count'][0]['n'] if result['count'] else 0)
+            rows.append(dict(request_id=identifier, email=account['email'], status=status, source='google_forms',
+                             through=account.get('premium_trial_through'), requested_at=submitted))
+        rows.sort(key=lambda row: (row['requested_at'], row['request_id']), reverse=True)
+        return dict(rows=rows[offset:offset+30], total=len(rows))
 
-    def grant(self, grant):
-        trials = TrialRepository(self.accounts)
-        if isinstance(grant, EmailGrant):
-            matches = list(trials.lookup(grant.email).limit(2))
-            if len(matches) != 1:
-                return False
-            return trials.grant(matches[0]['id'], grant.through, email=grant.email, actor=grant.actor)
-        entry = self.interest.find_one({'_id': ObjectId(grant.request_id), 'kind': {'$in': PREMIUM}})
-        if not entry:
-            return False
-        for source in PREMIUM:
-            latest = self.interest.find_one({'account_id': entry['account_id'], 'kind': source},
-                                            sort=[('created_at', -1), ('_id', -1)])
-            if latest:
-                if latest['_id'] != entry['_id']:
-                    return False
-                break
-        return trials.grant(entry['account_id'], grant.through, request_id=grant.request_id, actor=grant.actor)
+    def grant(self, grant, submissions):
+        by_email = isinstance(grant, EmailGrant)
+        for account, identifier, submitted in self.matches(submissions, grant.email if by_email else ''):
+            if by_email or identifier == grant.request_id:
+                return TrialRepository(self.accounts).grant(
+                    account['id'], grant.through, request_id=identifier, email=account['email'],
+                    actor=grant.actor, submitted_at=submitted, source='email' if by_email else 'request')
+        return False

@@ -8,6 +8,7 @@ from uuid import uuid4,uuid5,NAMESPACE_URL
 import httpx
 from fastapi import Depends,Request
 from starlette.concurrency import run_in_threadpool as thread
+from elo_shared.admin_records import register_records
 from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.dev_sample import run_sample,sample_mutation
 from elo_shared.plans import account_type
@@ -47,6 +48,9 @@ def create_app(store=None,upstream=None,model=None,clock=None,notifications=None
         if isinstance(instance.state.evidence_confirmations,MemoryStore):
             await thread(purge_store,instance.state.evidence_confirmations,owner)
     app=application('elo Roadmap Adviser API','ROADMAP',store=store,upstream=upstream,model=model,max_context_bytes=ROADMAP_CONTEXT_BYTES,before_purge=before_purge)
+    register_records(app, 'roadmaps', lambda state: state.store.results_collection,
+                     ['schema_version', 'assessment_id', 'editable_tasks.title', 'assignments.title',
+                      'milestones.title', 'created_at'])
     app.state.clock=clock or (lambda:datetime.now(timezone.utc))
     app.state.stamp_tasks=stamp_generation_times
     shared_lifespan=app.router.lifespan_context

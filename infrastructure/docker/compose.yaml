@@ -20,8 +20,11 @@ services:
       context: ../..
       dockerfile: services/profile-service/Dockerfile
     environment:
+      ADMIN_RECORDS_TOKEN: ${ADMIN_RECORDS_TOKEN:-}
       APP_ENV: ${APP_ENV:-production}
       ADMIN_INTERNAL_TOKEN: ${ADMIN_INTERNAL_TOKEN:-}
+      WAITLIST_FORM_ID: ${WAITLIST_FORM_ID:-}
+      WAITLIST_SERVICE_ACCOUNT_JSON: ${WAITLIST_SERVICE_ACCOUNT_JSON:-}
       AUTH_MODE: ${AUTH_MODE:-email}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       LINKEDIN_CLIENT_ID: ${LINKEDIN_CLIENT_ID:-}
@@ -59,6 +62,7 @@ services:
       context: ../..
       dockerfile: services/career-service/Dockerfile
     environment:
+      ADMIN_RECORDS_TOKEN: ${ADMIN_RECORDS_TOKEN:-}
       PROFILE_SERVICE_URL: http://profile-service:8000
       CV_SERVICE_URL: http://cv-service:8000
       ASSESSMENT_SERVICE_URL: http://assessment-service:8000
@@ -109,6 +113,7 @@ services:
       context: ../..
       dockerfile: services/cv-service/Dockerfile
     environment:
+      ADMIN_RECORDS_TOKEN: ${ADMIN_RECORDS_TOKEN:-}
       APP_ENV: ${APP_ENV:-production}
       PROFILE_SERVICE_URL: http://profile-service:8000
       CAREER_SERVICE_URL: http://career-service:8000
@@ -164,6 +169,7 @@ services:
       context: ../..
       dockerfile: services/assessment-service/Dockerfile
     environment:
+      ADMIN_RECORDS_TOKEN: ${ADMIN_RECORDS_TOKEN:-}
       APP_ENV: ${APP_ENV:-production}
       PROFILE_SERVICE_URL: http://profile-service:8000
       CV_SERVICE_URL: http://cv-service:8000
@@ -196,6 +202,7 @@ services:
       context: ../..
       dockerfile: services/roadmap-service/Dockerfile
     environment:
+      ADMIN_RECORDS_TOKEN: ${ADMIN_RECORDS_TOKEN:-}
       APP_ENV: ${APP_ENV:-production}
       PROFILE_SERVICE_URL: http://profile-service:8000
       CV_SERVICE_URL: http://cv-service:8000
@@ -252,6 +259,7 @@ services:
       context: ../..
       dockerfile: services/jobs-service/Dockerfile
     environment:
+      ADMIN_RECORDS_TOKEN: ${ADMIN_RECORDS_TOKEN:-}
       APP_ENV: ${APP_ENV:-production}
       PROFILE_SERVICE_URL: http://profile-service:8000
       MONGODB_URI: mongodb://elo_jobs:${JOBS_DB_PASSWORD:?Set JOBS_DB_PASSWORD}@mongodb:27017/elo_jobs

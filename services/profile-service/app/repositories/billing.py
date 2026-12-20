@@ -27,7 +27,8 @@ class TrialRepository:
         return self.accounts.find({'email': email, 'email_verified': True},
                                   {'_id': 0, 'id': 1, 'provider': 1, 'premium_trial_through': 1})
 
-    def grant(self, account_id: str, through: date, *, request_id=None, email=None, actor=None) -> bool:
+    def grant(self, account_id: str, through: date, *, request_id=None, email=None, actor=None,
+              submitted_at=None, source=None) -> bool:
         at = now()
         if through < singapore_date(at):
             raise ValueError('Choose today or a later date in Singapore.')
@@ -35,9 +36,12 @@ class TrialRepository:
         guard = {}
         if actor:
             changes.update({'admin_grant.actor': actor, 'admin_grant.at': at,
-                            'admin_grant.source': 'email' if email else 'request'})
+                            'admin_grant.source': source})
         if email:
-            guard['email'] = email
+            guard.update({'email': email, 'deletion': {'$exists': False}})
+        if submitted_at:
+            changes['admin_grant.submitted_at'] = submitted_at
+            guard['admin_grant.submitted_at'] = {'$not': {'$gte': submitted_at}}
         if request_id:
             changes['admin_grant.request_id'] = request_id
             guard['admin_grant.request_id'] = {'$ne': request_id}

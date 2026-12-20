@@ -5,12 +5,13 @@ import { resolve } from 'node:path';
 const assets = resolve('../../services/profile-service/admin_portal/static');
 const origin = 'https://admin.elocareers.com';
 
-async function openPortal(page: Page, role = 'owner') {
+async function openPortal(page: Page, role = 'owner', base = origin) {
   const member = { email: 'member@example.test', role: 'viewer', pending: false };
   const grants: unknown[] = [];
+  const user = { name: 'Alex Tan', email: 'alex@example.test', plan: 'free', account_id: 'synthetic', created_at: '2026-12-16T12:00:00Z' };
   const daily = Array.from({ length: 7 }, (_, i) => ({ day: '2026-12-' + (10 + i), active: 10 + i, regular: i + 1 }));
-  await page.route(origin + '/**', route => {
-    const path = new URL(route.request().url()).pathname;
+  await page.route(base + '/**', route => {
+    const path = new URL(route.request().url()).pathname.replace(/^\/admin\//, '/');
     if (path.startsWith('/assets/fonts/')) return route.fulfill({ path: 'public/fonts/' + path.split('/').pop() });
     if (path === '/' || path.startsWith('/assets/')) {
       const file = path === '/' ? 'index.html' : path.slice(8);
@@ -26,8 +27,20 @@ async function openPortal(page: Page, role = 'owner') {
     } });
     if (path === '/api/requests') return route.fulfill({ json: { total: 1, rows: [{
       request_id: 'fixture', email: 'learner@example.test', status: grants.length ? 'premium' : 'eligible',
-      source: 'premium_request', requested_at: '2026-12-16T12:00:00Z',
+      source: 'google_forms', requested_at: '2026-12-16T12:00:00Z',
     }] } });
+    if (path === '/api/users') {
+      expect(route.request().postDataJSON()).toEqual({ search: 'Alex', offset: 0, purpose: 'support' });
+      return route.fulfill({ json: { total: 1, rows: [user] } });
+    }
+    if (path === '/api/records') {
+      const { section, purpose, account_id } = route.request().postDataJSON();
+      expect(purpose).toBe('support');
+      expect(account_id).toBe(user.account_id);
+      const rows = section === 'jobs' ? [{ 'snapshot.title': 'Data analyst', status: 'applied', record_id: 'synthetic-job' }]
+        : section === 'cv' ? [] : [{ 'capability_declarations.name': ['SQL', '<img src=x>'], record_id: 'fixture' }];
+      return route.fulfill({ json: { user, total: rows.length, rows } });
+    }
     if (path === '/api/team') return route.fulfill({ json: [
       { email: 'owner@example.test', role: 'owner', pending: false }, member,
       { email: 'pending@example.test', role: 'viewer', pending: true },
@@ -44,7 +57,7 @@ async function openPortal(page: Page, role = 'owner') {
     }
     return route.abort();
   });
-  await page.goto(origin);
+  await page.goto(base + '/');
   return { grants, member };
 }
 
@@ -71,23 +84,47 @@ test('private dashboard shows account activity and confirms a grant for the sele
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test('managers can grant by email without a request but cannot manage the team', async ({ page }) => {
+test('managers review form matches without a manual grant bypass', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   const { grants } = await openPortal(page, 'manager');
   await expect(page.getByRole('button', { name: 'Team access' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'User records' })).toBeHidden();
   await page.getByRole('button', { name: 'Premium requests' }).click();
-  const email = 'another@example.test';
-  await page.getByLabel('Recipient email').fill(email);
-  await page.getByRole('button', { name: 'Review grant' }).click();
+  await expect(page.getByLabel('Recipient email')).toHaveCount(0);
+  await expect(page.getByText(/Form submitted/)).toBeVisible();
+  await page.getByRole('button', { name: 'Grant Premium' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText(email);
-  expect(grants).toHaveLength(0);
   const through = await dialog.getByLabel('Last day of access').inputValue();
+  expect(grants).toHaveLength(0);
   await dialog.getByRole('button', { name: 'Confirm grant' }).click();
-  await expect(page.getByRole('status')).toContainText(email);
-  expect(grants).toEqual([{ email, through }]);
-  await expect(page.getByLabel('Recipient email')).toBeEmpty();
+  await expect(page.getByRole('status')).toContainText('learner@example.test');
+  expect(grants).toEqual([{ request_id: 'fixture', through }]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('records keep search context, distinguish empty data and clear on permission loss', async ({ page }) => {
+  const base = 'https://elocareers.com/admin';
+  await openPortal(page, 'owner', base);
+  await page.getByRole('button', { name: 'User records' }).click();
+  await page.getByLabel('Reason for access').selectOption('support');
+  await page.getByLabel('Name, email or account ID').fill('Alex');
+  await page.getByRole('button', { name: 'Search' }).click();
+  await page.getByRole('button', { name: 'View records' }).click();
+  await expect(page.getByText('<img src=x>')).toBeVisible();
+  await expect(page.locator('img')).toHaveCount(0);
+  await page.getByLabel('Record type').selectOption('cv');
+  await expect(page.getByText(/No records saved/)).toBeVisible();
+  await page.getByLabel('Record type').selectOption('jobs');
+  await expect(page.getByText('applied')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('records.png'), fullPage: true });
+  await page.setViewportSize({ width: 375, height: 812 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: /Back to results/ }).click();
+  await expect(page.getByLabel('Name, email or account ID')).toHaveValue('Alex');
+  await page.route(base + '/api/records', route => route.fulfill({ status: 403 }));
+  await page.getByRole('button', { name: 'View records' }).click();
+  await expect(page.getByRole('button', { name: 'User records' })).toBeHidden();
+  await expect(page.getByText('alex@example.test')).toHaveCount(0);
 });
 
 test('owners can delegate and remove grants for enrolled admins only', async ({ page }) => {

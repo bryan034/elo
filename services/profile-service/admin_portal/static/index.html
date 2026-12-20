@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>elo Admin</title>
-  <link rel="stylesheet" href="/assets/admin.css">
-  <script src="/assets/admin.js" defer></script>
+  <link rel="stylesheet" href="assets/admin.css">
+  <script src="assets/admin.js" defer></script>
 </head>
 <body>
   <header><div class="wrap row">
@@ -13,12 +13,18 @@
     <nav hidden>
       <button data-tab="overview">Overview</button>
       <button data-tab="requests" hidden>Premium requests</button>
+      <button data-tab="users" hidden>User records</button>
       <button data-tab="team" hidden>Team access</button>
     </nav>
     <button id="logout" hidden>Sign out</button>
   </div></header>
   <main class="wrap">
     <p id="notice" role="status"></p>
+    <form method="post" id="activate" class="panel" hidden>
+      <h1>Activate admin access</h1>
+      <label>Invitation code<input name="invitation" autocomplete="off" required minlength="43" maxlength="43"></label>
+      <button class="primary">Continue</button>
+    </form>
     <form method="post" id="login" class="panel" hidden>
       <h1>Sign in</h1>
       <p id="setup" hidden>Enter this setup key into your authenticator app, then enter its six-digit code.<code></code></p>
@@ -26,6 +32,7 @@
       <label>Password<input name="password" type="password" autocomplete="current-password" minlength="14" maxlength="128" required></label>
       <label>Authenticator code<input name="code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required></label>
       <button class="primary">Sign in</button>
+      <button id="new-member" type="button" hidden>Use an invitation code</button>
     </form>
     <div id="workspace" hidden>
       <div class="row title">
@@ -38,22 +45,20 @@
         </div>
       </div>
       <p id="fresh"></p>
-      <form method="post" id="direct" class="panel row" hidden>
-        <div>
-          <h2>Grant by email</h2>
-          <p>Use a verified Free account email. No prior request is needed.</p>
-        </div>
-        <div class="row">
-          <input type="email" aria-label="Recipient email" placeholder="Recipient email" maxlength="254" required>
-          <button class="primary">Review grant</button>
-        </div>
-      </form>
       <form method="post" id="search" class="row" hidden>
         <input type="search" aria-label="Exact account email" placeholder="Filter requests by email" maxlength="254"><button>Search</button>
+      </form>
+      <form method="post" id="lookup" class="row" hidden>
+        <select required aria-label="Reason for access">
+          <option value="">Reason for access</option><option value="support">User support</option><option value="safety">Safety investigation</option>
+        </select>
+        <input type="search" aria-label="Name, email or account ID" placeholder="Name, email or account ID" minlength="2" maxlength="254" autocomplete="off" required>
+        <button class="primary">Search</button>
       </form>
       <form method="post" id="invite" class="row" hidden>
         <input type="email" placeholder="Email address" aria-label="Invite email" required>
         <select aria-label="Permission"><option value="viewer">View analytics</option><option value="manager">View and grant Premium</option></select>
+        <label class="row"><input type="checkbox">Read user records</label>
         <button class="primary">Send invite</button>
       </form>
       <div id="content" aria-live="polite"></div>

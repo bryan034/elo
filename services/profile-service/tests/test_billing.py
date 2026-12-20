@@ -15,6 +15,7 @@ from pymongo import MongoClient
 from stripe import APIConnectionError, HTTPClient, StripeClient
 
 from app import premium_trial
+from app.clients.waitlist import Submission
 from app.clients.stripe_billing import StripeBilling
 from app.core.billing import stripe_settings
 from app.core.security import now
@@ -492,11 +493,19 @@ def test_private_analytics_and_complimentary_grants(billing, monkeypatch):
     assert report['pages'] == [{'page': 'roadmap', 'seconds': 114, 'users': 1}]
     for kind in ['premium_waitlist', 'premium_request', 'premium_request', 'week_tokens']:
         assert client.post(BASE + '/billing/interest', headers=user, json={'kind': kind}).status_code == 200
+    submitted = {}
+    monkeypatch.setattr('app.api.v1.analytics.waitlist', lambda: submitted)
+    assert client.get(private + 'requests', headers=secret).json() == {'rows': [], 'total': 0}
+    email = accounts.find_one({'id': uid})['email']
+    submitted[email] = Submission('answer', now())
     queue = client.get(private + 'requests', headers=secret).json()
     assert queue['total'] == 1
     row, = queue['rows']
-    assert row['status'] == 'eligible' and row['source'] == 'premium_request'
+    assert row['status'] == 'eligible' and row['source'] == 'google_forms'
     grant = dict(request_id=row['request_id'], actor='f' * 64, through=today.isoformat())
+    saved = submitted.pop(email)
+    assert client.post(private + 'grant', json=grant, headers=secret).status_code == 409
+    submitted[email] = saved
     assert client.post(private + 'grant', json=grant, headers=user).status_code == 404
     assert client.post(private + 'grant', json={**grant, 'through': '9999-12-31'}, headers=secret).status_code == 422
     accounts.update_one({'id': uid}, {'$set': {'billing': {'customer': 'fixture'}}})
@@ -509,7 +518,7 @@ def test_private_analytics_and_complimentary_grants(billing, monkeypatch):
     assert client.get(private + 'requests', headers=secret).json()['rows'][0]['status'] == 'premium'
 
 
-def test_email_grant_requires_one_verified_eligible_account_and_no_request(billing, monkeypatch):
+def test_email_grant_requires_form_and_one_verified_eligible_account_even_without_click(billing, monkeypatch):
     client, _, accounts, mail = billing
     user, uid = register(client, mail)
     secret = {'X-Admin-Token': uuid4().hex}
@@ -518,6 +527,10 @@ def test_email_grant_requires_one_verified_eligible_account_and_no_request(billi
     email = accounts.find_one({'id': uid})['email']
     through = singapore_date(now()).isoformat()
     grant = dict(email=email.upper(), through=through, actor='b' * 64)
+    submitted = {}
+    monkeypatch.setattr('app.api.v1.analytics.waitlist', lambda: submitted)
+    assert client.post(path, json=grant, headers=secret).status_code == 409
+    submitted[email] = Submission('completed', now())
     assert client.post(path, json=grant, headers=user).status_code == 404
     assert client.post(path, json={**grant, 'request_id': 'a' * 24}, headers=secret).status_code == 422
     assert client.post(path, json={**grant, 'through': '9999-12-31'}, headers=secret).status_code == 422
@@ -538,4 +551,47 @@ def test_email_grant_requires_one_verified_eligible_account_and_no_request(billi
     assert record['premium_trial_through'] == through
     assert record['admin_grant']['source'] == 'email'
     assert record['admin_grant']['actor'] == grant['actor']
+    accounts.update_one({'id': uid}, {'$unset': {'premium_trial_through': ''}})
+    assert client.post(path, json=grant, headers=secret).status_code == 409
+    assert client.get('/internal/v1/profile/admin/requests', headers=secret).json()['rows'][0]['status'] == 'expired'
     assert accounts.database.purchase_interest.count_documents({}) == 0
+
+
+def test_admin_record_search_private_fields_and_session_revocation(billing, monkeypatch):
+    from app.core.security import digest
+
+    client, _, accounts, mail = billing
+    user, uid = register(client, mail)
+    secret = {'X-Admin-Token': uuid4().hex}
+    monkeypatch.setenv('ADMIN_INTERNAL_TOKEN', secret['X-Admin-Token'])
+    path = '/internal/v1/profile/admin/'
+    account = accounts.find_one({'id': uid})
+    email = account['email']
+    accounts.update_one({'id': uid}, {'$set': {'name': 'Test [Alex]', 'billing.customer_id': 'private-identifier'}})
+    accounts.database.profile_versions.insert_one({'owner': account['owner'], 'version': 1, 'profile': {
+        'employment': {'role': 'Analyst', 'employer': 'Example', 'notes': 'private-note'}, 'secret': 'no'}})
+    assert client.post(path + 'users', json={'search': email, 'purpose': 'support'}, headers=user).status_code == 404
+    for term in ['[alex]', email.upper(), uid]:
+        result = client.post(path + 'users', json={'search': term, 'purpose': 'support'}, headers=secret).json()
+        assert result['total'] == 1 and result['rows'][0]['account_id'] == uid
+        assert 'password' not in str(result)
+    query = {'account_id': uid, 'section': 'account', 'purpose': 'support'}
+    response = client.post(path + 'records', json=query, headers=secret)
+    assert response.status_code == 200 and 'private-identifier' not in response.text
+    assert 'password' not in response.text and 'identity' not in response.text
+    response = client.post(path + 'records', json={**query, 'section': 'profile'}, headers=secret)
+    assert response.json()['rows'][0]['profile.employment.role'] == 'Analyst'
+    assert 'private-note' not in response.text and 'secret' not in response.text
+    assert response.json()['rows'][0]['profile.employment.employer'] == 'Example'
+    entry = {'id': 'item', 'kind': 'work', 'title': 'Placement', 'fields': {
+        'company': {'value': 'Example', 'evidence': [{'quote': 'private message'}]}}, 'skills': [{'name': 'SQL'}]}
+    accounts.update_one({'id': uid}, {'$set': {'skills_profile.entries': [entry]}})
+    response = client.post(path + 'records', json={**query, 'section': 'skills'}, headers=secret)
+    assert response.json()['rows'] == [{'record_id': 'item', 'kind': 'work', 'title': 'Placement',
+                                        'company': 'Example', 'skills': ['SQL']}]
+    assert client.post(path + 'records', json={**query, 'section': 'auth_sessions'}, headers=secret).status_code == 422
+    assert client.post(path + 'records', json={**query, 'account_id': str(uuid4())}, headers=secret).status_code == 404
+    lookup = {'session_id': digest(user['Authorization'].split()[1])}
+    assert client.post(path + 'identity', json=lookup, headers=secret).json() == {'email': email}
+    assert client.post(BASE + '/auth/logout', headers=user).status_code == 200
+    assert client.post(path + 'identity', json=lookup, headers=secret).status_code == 401

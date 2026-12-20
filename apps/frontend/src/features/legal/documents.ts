@@ -2,7 +2,7 @@ export type LegalDocumentId = 'terms' | 'privacy';
 export type LegalBlock = string | { list: string[]; ordered?: boolean } | { table: { head: string[]; rows: string[][] } };
 export type LegalDocumentText = { title: string; intro: LegalBlock[]; sections: { heading: string; blocks: LegalBlock[] }[] };
 
-export const LEGAL_UPDATED = '17 December 2026';
+export const LEGAL_UPDATED = '20 December 2026';
 export const LEGAL_CONTACT = 'elosupportsg@gmail.com';
 
 export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
@@ -182,8 +182,8 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
           'an anonymous visit identifier that Umami derives from a hash. It is not linked to your account, email or name, and we do not send your account ID to Umami.',
         ] },
         'Analytics never collects session recordings, heatmaps, keystrokes, typed text or form values, your CV, goals or chat messages. It is not used for advertising, profiling or automated decisions, and it is not sold or shared.',
-        'We use analytics to understand how people use elo, find what is confusing or broken, and improve its speed and reliability. Only the Support Team can see it, through a dashboard that is not publicly reachable. Anonymous Umami events are deleted automatically after 12 months. We cannot single them out for early deletion. Separately, elo keeps daily page totals and extra-week button clicks with your account ID for up to 37 days to count returning users and calculate time per user. These totals are removed when you delete your account. If you request Premium, authorised staff see your account email and request date to review access. A waitlist link click is recorded separately from a direct request.',
-        '**Cookies and browser storage.** Umami sets no cookies. elo uses only the cookies it needs to work: a session cookie that keeps you signed in and a theme cookie that remembers light or dark mode. elo also keeps some working state in your browser\'s storage, such as tour progress, study timers and unsent drafts; it stays on your device. We do not use advertising or cross-site tracking cookies.',
+        'We use analytics to understand how people use elo, find what is confusing or broken, and improve its speed and reliability. Only the Support Team can see it, through a restricted dashboard that requires a separate sign-in and an authenticator code. Anonymous Umami events are deleted automatically after 12 months. We cannot single them out for early deletion. Separately, elo keeps daily page totals and extra-week button clicks with your account ID for up to 37 days to count returning users and calculate time per user. These totals are removed when you delete your account. If you submit the Premium waitlist form, elo matches the email you enter in Google Forms to your verified account. Authorised staff see the matching email and submission date to review access. Opening the form is recorded separately and does not submit a request.',
+        '**Cookies and browser storage.** Umami sets no cookies. elo uses only the cookies it needs to work: a session cookie that keeps you signed in and a theme cookie that remembers light or dark mode. Authorised staff also use separate access and session cookies for the admin portal. elo also keeps some working state in your browser\'s storage, such as tour progress, study timers and unsent drafts; it stays on your device. We do not use advertising or cross-site tracking cookies.',
       ] },
       { heading: '5. How we use your information', blocks: [
         { ordered: true, list: [
@@ -225,7 +225,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
             ['Vultr', 'Everything elo stores, including backups and usage analytics', 'Hosts our servers, databases, backups and our own Umami analytics', 'Singapore'],
             ['OpenAI', 'Text each AI feature needs, with detected NRIC and FIN numbers and contact details masked; not used for training or kept', 'AI processing and web research', 'United States'],
             ['OpenRouter', 'The same AI requests, passed on to OpenAI; not used for training', 'Routing AI requests', 'United States'],
-            ['Google', 'Sign-in requests, calendar access you grant, and the email address and messages we send you through Gmail', 'Google sign-in, calendar sync and email', 'Global, including outside Singapore'],
+            ['Google', 'Sign-in requests, calendar access you grant, optional Premium waitlist responses, and the email address and messages we send you through Gmail', 'Google sign-in, calendar sync, waitlist and email', 'Global, including outside Singapore'],
             ['Apple', 'Requests for the iCloud calendar link you provide', 'Calendar sync', 'Global, including outside Singapore'],
             ['LinkedIn', 'Sign-in requests if you choose LinkedIn', 'Account sign-in and display name suggestion', 'Global, including outside Singapore'],
             ['Eligible Network members', 'Your name, headline, experience and optional photo when you enable discovery. Your name and messages when you contact someone.', 'Discovery, connections and messaging', 'Where the member is'],
@@ -234,7 +234,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
         } },
         'Usage analytics stays on elo\'s own server. No analytics or advertising company receives it.',
         'elo does not send your CV or profile to employers. Jobs links you to employers\' own sites, and what you submit there falls under the employer\'s policy. Meetings run on the service the expert chooses, under that service\'s policy.',
-        'Only the Support Team can access your data, and only to support you, review expert applications and reports, or keep elo safe. We may disclose data when the law requires it, or to a company that takes over elo, under this policy.',
+        'Only the Support Team can access your data, and only to support you, review expert applications and reports, or keep elo safe. For support or safety investigations, authorised staff can look up your account and review relevant saved profile details, skills, CV summaries, goals, evaluations, roadmaps and job records. We log these lookups and their purpose for 90 days. We may disclose data when the law requires it, or to a company that takes over elo, under this policy.',
         '**Google data.** elo\'s use and transfer of information received from Google APIs follows the Google API Services User Data Policy, including its Limited Use requirements. We use calendar data only to plan around your busy times and to add the sessions you export. We never use it for advertising or to train AI models.',
       ] },
       { heading: '8. Transfers outside Singapore', blocks: [

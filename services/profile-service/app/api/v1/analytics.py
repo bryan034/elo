@@ -5,12 +5,18 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 
+from app.clients.waitlist import waitlist
+from app.clients.admin_records import saved_records
+from app.repositories.admin_records import profile_records, search_users, selected_user, summary
 from app.core.auth import current_account
 from app.core.security import now
 from app.domain.billing import singapore_date
+from app.schemas.admin import Identity, SessionLookup
+from app.domain.legal import acceptance_required
 from app.domain.privacy import present_privacy
 from app.repositories.analytics import Analytics
 from app.schemas.accounts import Done
+from app.schemas.records import RecordSelection, UserSearch, UserRecords, UserResults
 from app.schemas.analytics import Activity, EmailGrant, Grant, Overview, Requests
 
 router = APIRouter(tags=['Product analytics'])
@@ -34,6 +40,14 @@ def activity(event: Activity, request: Request, account: Annotated[dict, Depends
     return Done(ok=True)
 
 
+@router.post('/internal/v1/profile/admin/identity', dependencies=[Depends(reporting)])
+def identity(data: SessionLookup, request: Request) -> Identity:
+    _, account = request.app.state.accounts.session_identity(data.session_id, request.app.state.auth_settings)
+    if acceptance_required(account):
+        raise HTTPException(403)
+    return Identity(email=account['email'])
+
+
 @router.get('/internal/v1/profile/admin/overview')
 def overview(days: Literal['7', '14', '30'], data=Depends(reporting)) -> Overview:
     return Overview(**data.overview(int(days)))
@@ -42,7 +56,7 @@ def overview(days: Literal['7', '14', '30'], data=Depends(reporting)) -> Overvie
 @router.get('/internal/v1/profile/admin/requests')
 def premium_requests(offset: Annotated[int, Query(ge=0)] = 0, search: Annotated[str, Query(max_length=254)] = '',
                      data=Depends(reporting)) -> Requests:
-    return Requests(**data.requests(offset, search))
+    return Requests(**data.requests(offset, search, waitlist()))
 
 
 @router.post('/internal/v1/profile/admin/grant')
@@ -50,6 +64,21 @@ def grant(request: Grant | EmailGrant, data=Depends(reporting)) -> Done:
     today = singapore_date(now())
     if not today <= request.through < today + timedelta(days=365):
         raise HTTPException(422, 'Choose a date within the next 365 days.')
-    if not data.grant(request):
+    if not data.grant(request, waitlist()):
         raise HTTPException(409, 'This request is no longer eligible. Refresh the list.')
     return Done(ok=True)
+
+
+@router.post('/internal/v1/profile/admin/users')
+def users(query: UserSearch, data=Depends(reporting)) -> UserResults:
+    return search_users(data, query)
+
+
+@router.post('/internal/v1/profile/admin/records')
+def records(query: RecordSelection, data=Depends(reporting)) -> UserRecords:
+    account = selected_user(data, query)
+    if not account:
+        raise HTTPException(404)
+    page = (profile_records(data, account, query) if query.section in {'account', 'profile', 'skills'}
+            else saved_records(query))
+    return UserRecords(user=summary(account, data.live), rows=page.rows, total=page.total)

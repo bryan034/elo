@@ -3,6 +3,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Annotated,Literal
 from zoneinfo import ZoneInfo
 
+from elo_shared.admin_records import register_records
 from elo_shared.runtime import Problem, application, authenticated
 from fastapi import Depends, Path, Query, Response
 from starlette.concurrency import run_in_threadpool as thread
@@ -23,6 +24,9 @@ def start_of_day(value):
 
 def create_app(store=None, upstream=None, clock=None, catalogue=None):
     app = application('elo Jobs API', 'JOBS', store=store, upstream=upstream, model=object())
+    register_records(app, 'jobs', lambda state: state.store.database.job_applications,
+                     ['snapshot.title', 'snapshot.company', 'snapshot.location', 'snapshot.job_type',
+                      'status', 'created_at', 'updated_at'])
     app.state.clock = clock or (lambda: datetime.now(timezone.utc))
 
     catalogue = catalogue if catalogue is not None else LiveJobs(clock=app.state.clock)

@@ -125,6 +125,7 @@ services:
     command: ["uvicorn", "admin_portal.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
     environment:
       MONGODB_URI: mongodb://elo_portal:${PORTAL_DB_PASSWORD:-}@mongodb:27017/elo_portal
+      ADMIN_OWNER_EMAIL: ${ADMIN_OWNER_EMAIL:-}
       ADMIN_INTERNAL_TOKEN: ${ADMIN_INTERNAL_TOKEN:-}
       UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}
       UMAMI_REPORT_USER: ${UMAMI_REPORT_USER:-}

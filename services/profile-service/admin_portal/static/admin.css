@@ -29,15 +29,14 @@ p,small{color:var(--slate);font-size:13px}
 #notice:not(:empty),[role=alert]:not(:empty){padding:10px 0 16px;color:var(--forest);font-weight:600}
 #notice.error,[role=alert]:not(:empty){color:var(--error)}
 #fresh{margin:4px 0 20px}
-#login,dialog{width:min(412px,100%);margin:6% auto;padding:30px}
+#activate,#login,dialog{width:min(412px,100%);margin:6% auto;padding:30px}
 dialog{margin:auto;border:0;border-radius:18px}
 dialog::backdrop{background:rgb(17 24 39/.48)}
 dialog strong,code{display:block;margin:14px 0;overflow-wrap:anywhere}
 label{display:grid;gap:7px;margin:18px 0}
-#login button{width:100%}
-#direct{margin-bottom:20px}
-#direct input,#search input{width:min(280px,100%)}
-#invite,#search{justify-content:start;margin-bottom:20px}
+#login button{width:100%}#new-member{margin-top:12px}
+#lookup input,#search input{width:min(280px,100%)}
+#invite,#search,#lookup{justify-content:start;margin-bottom:20px}
 #content,.stack{display:grid;gap:18px;min-width:0}
 .panel{background:var(--white);border-radius:16px;border:1px solid var(--line);padding:24px;min-width:0}
 .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
@@ -72,7 +71,7 @@ progress{width:45%;margin-right:12px;accent-color:var(--forest);height:10px}
  .metrics div:nth-child(3){border:0;padding:0}
  .panel{padding:18px}
  header>.wrap{padding-top:12px}
- nav{order:3;width:100%;gap:12px}
+ nav{order:3;width:100%;gap:4px;display:grid;grid-template-columns:1fr 1fr}
  nav button{font-size:13px;padding:8px 0}
 }
 @media(max-width:550px){
@@ -83,4 +82,23 @@ progress{width:45%;margin-right:12px;accent-color:var(--forest);height:10px}
  progress{display:none}
  .line .row{justify-content:start}
  input,select{font-size:16px}
+}
+
+#lookup input{flex:1;min-width:0;max-width:460px}
+#invite label{display:flex;margin:0}
+.record{overflow-wrap:anywhere}
+.record .line{display:grid;grid-template-columns:minmax(110px,30%) 1fr;align-items:baseline}
+.record .line span{color:var(--slate)}
+.record .line strong{font-weight:500;white-space:pre-wrap}
+.record h2{margin-bottom:4px}
+.record .tags{display:flex;flex-wrap:wrap;gap:6px}
+.tags b,.plan{font-size:12px;font-weight:600;padding:3px 9px;border-radius:6px;background:var(--snow)}
+.plan{background:var(--mist);color:var(--forest)}
+.record small{font-family:monospace;display:block;margin-top:8px}
+.identity{overflow-wrap:anywhere;max-width:100%}
+#content:empty{display:none}
+@media(max-width:550px){
+ .record .line{grid-template-columns:1fr;gap:2px}
+ #lookup input{flex-basis:100%}
+ #lookup button{width:100%}
 }

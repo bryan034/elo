@@ -325,8 +325,8 @@ class AccountRepository:
             raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
         return self.verification.send(flow, self.bound_account(flow), settings, self.mailer, resend=True)
 
-    def session(self, token, settings=None):
-        session = self.sessions.find_one({'_id': digest(token), 'revoked': False, 'expires_at': {'$gt': now()}})
+    def session_identity(self, session_id, settings):
+        session = self.sessions.find_one({'_id': session_id, 'revoked': False, 'expires_at': {'$gt': now()}})
         if (not session or (settings and session.get('auth_mode') != settings.mode)
             or not self.flows.find_one({'_id': session['flow'], 'active_session': session['_id'], 'status': 'completed'})):
             raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
@@ -337,6 +337,10 @@ class AccountRepository:
             raise HTTPException(401, 'LinkedIn sign-in is disabled.')
         if session.get('credential_hash') != account.get('password_hash'):
             raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
+        return session, account
+
+    def session(self, token, settings=None):
+        session, account = self.session_identity(digest(token), settings)
         account = PremiumInviteRepository(self.accounts).claim(account)
         account = WeekTokenRepository(self.accounts).grant_monthly(account, self.billing_livemode)
         plan = effective_account_type(account, self.billing_livemode)

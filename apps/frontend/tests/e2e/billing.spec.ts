@@ -355,12 +355,33 @@ test('with payments off, links the upgrade popup to the waitlist form and record
   expect(interest).toEqual([{ kind: 'premium_waitlist' }, { kind: 'week_tokens', quantity: 2 }]);
 });
 
-test('a direct complimentary Premium request is distinct from opening the external form', async ({ page }) => {
+test('complimentary requests require the form and do not create a direct request', async ({ page }) => {
   const interest: unknown[] = [];
   await signIn(page, { status: () => ({ ...freeView(), enabled: false, week_price: null }), checkout: () => checkoutUrl, paymentsEnabled: false, interest });
   await page.goto('/profile/billing');
   await page.getByRole('button', { name: 'Upgrade to Premium' }).click();
-  await page.getByRole('button', { name: 'Request complimentary Premium from the elo team' }).click();
-  await expect(page.getByText(/Request sent/)).toBeVisible();
-  expect(interest).toEqual([{ kind: 'premium_request' }]);
+  await expect(page.getByText(/Submit the waitlist form with your elo account email/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Request complimentary Premium from the elo team' })).toHaveCount(0);
+  expect(interest).toEqual([]);
+});
+
+test('Admin appears only after a successful membership check and opens separately', async ({ page }) => {
+  await signIn(page, { status: freeView, checkout: () => checkoutUrl });
+  await page.route('**/api/v1/profile/auth-config', route => route.fulfill({ json: { mode: 'email', admin_enabled: true } }));
+  let granted = false;
+  await page.route('**/api/v1/admin/access', route => {
+    expect(route.request().headers()['x-elo-session']).toBe('synthetic-session');
+    return route.fulfill({ json: { ok: granted } });
+  });
+  await page.goto('/profile/billing');
+  await expect(page.getByRole('navigation', { name: 'More', exact: true })).toBeVisible();
+  const admin = page.getByRole('link', { name: 'Admin', exact: true });
+  await expect(admin).toHaveCount(0);
+  granted = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(admin).toHaveAttribute('href', '/admin/');
+  await expect(admin).toHaveAttribute('target', '_blank');
+  granted = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(admin).toHaveCount(0);
 });

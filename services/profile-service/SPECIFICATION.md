@@ -121,16 +121,11 @@ Stripe routes answer 503, and `auth-config` returns `payments_enabled: false`.
 "quantity": 1..24 | null}` from a signed-in account and inserts one
 `purchase_interest` document per click. It grants nothing.
 
-The admin queue selects one request per verified account, preferring the latest
-direct request to a waitlist link click. Only owners and Premium managers can
-grant by current request ID or by email with an inclusive Singapore end date
-within 365 days. An email grant requires a single verified match and creates no
-interest record. The conditional update checks that email again alongside
-verification, trial, Stripe and manual Premium state. It records the source,
-operator digest and time, retaining the last used request ID to prevent replay.
-Only owners can change an enrolled viewer to a manager or back. Sessions read
-the current role on each request. The portal has separate email invitations, password hashes,
-authenticator codes, revocable sessions, rate limits and 90-day audit records.
+The admin queue reads all pages of submitted Google Forms responses. It matches the latest required Email answer to one verified, non-deleting account. A click or direct interest event never qualifies. The request ID binds the submission, timestamp, address and account. Both request and email grant inputs are checked against fresh responses. The conditional update checks verification, email, billing, account type, trial state, request ID and last used submission time. The end date is inclusive in Singapore, within 365 days.
+
+Workspace Admin uses the browser's matched cookie and tab marker to obtain a signed, eight-hour entry cookie scoped to `/admin`. Profile rechecks the session digest on every request. The portal also checks membership, configured ownership and the signed-in address before serving even static assets. A separate password and one-use authenticator code open a one-hour admin session tied to that elo session. The owner alone can invite, revoke and delegate record and grant permissions independently. Private VPN access keeps its separate host cookie.
+
+User records are read-only. Search returns up to 20 verified users. Each section returns up to 10 records scoped to one account. The portal audits the support or safety purpose of each lookup for 90 days. Profile uses a separate records token for fixed, service-defined projections. Authentication secrets, private conversations, source files and billing identifiers are excluded. An unavailable section must not be interpreted as an empty database.
 
 Activity accepts a closed list of workspace sections, visible seconds and a
 week-offer click flag. Profile checks the current legal version and privacy choice.

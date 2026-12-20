@@ -70,3 +70,7 @@ Roadmap sends best-effort in-app notifications through Notification when `NOTIFI
 ## Account deletion
 
 Private `DELETE /internal/v1/roadmaps/account` (called by Profile) erases the owner's study data and calendar connections, and revokes Google Calendar access; events already in the calendar stay.
+
+## Private admin reports
+
+`POST /internal/v1/roadmaps/admin/records` returns plan revisions and task titles for one account to Profile. It requires a separate records token and has no public gateway route.

@@ -9,6 +9,7 @@ import httpx
 from fastapi import Depends, Query
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool as thread
+from elo_shared.admin_records import register_records
 from elo_shared.content_safety import safety_reply
 from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.dev_sample import SAMPLE, SampleModel, run_sample, sample_mutation
@@ -99,6 +100,9 @@ def evaluation_changed():
 
 def create_app(store=None,upstream=None,model=None,chats=None,practice=None,decisions=None):
     app=application('elo Assessment API','ASSESSMENT',store=store,upstream=upstream,model=model)
+    register_records(app, 'assessments', lambda state: state.store.results_collection,
+                     ['role', 'analysis_status', 'research_coverage', 'job_skill_gaps.name',
+                      'interview_prep_gaps.name', 'created_at'])
     shared_lifespan=app.router.lifespan_context
     @asynccontextmanager
     async def lifespan(instance):

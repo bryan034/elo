@@ -27,12 +27,6 @@ export const WAITLIST_WEEK_PRICE: WeekPrice = { unit_amount: 199, currency: 'sgd
 
 export type PurchaseInterest = { kind: 'week_tokens'; quantity: number } | { kind: 'premium_waitlist' };
 
-export async function requestPremium(token: string) {
-  return profileApi<{ ok: boolean }>('/billing/interest', {
-    method: 'POST', body: JSON.stringify({ kind: 'premium_request' }),
-  }, token);
-}
-
 export async function recordPurchaseInterest(interest: PurchaseInterest, token: string): Promise<void> {
   try {
     await profileApi<unknown>('/billing/interest', { method: 'POST', body: JSON.stringify(interest), keepalive: true }, token);

@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
+from elo_shared.admin_records import register_records
 from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.owner_data import delete_owner_data
 from app.api.v1.dependencies import owner, plan
@@ -191,6 +192,10 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
     app = FastAPI(title='elo Career API', version='0.2.0', lifespan=lifespan,
         description='One automatically saved career workspace per account. Public research starts after the goal is saved, with observed progress and scoped chat. Exploration follows a separate graph.')
     app.add_middleware(BodyLimit)
+    register_records(app, 'career', lambda state: state.goal_store.goals,
+                     ['role', 'company', 'field', 'employment_type',
+                      'location', 'skills.name', 'version', 'created_at', 'updated_at'],
+                     filters={'record_type': 'goal'})
     app.add_middleware(AssessmentInputChanges)
     app.include_router(assessment_input_router)
     app.include_router(discovery_router)
