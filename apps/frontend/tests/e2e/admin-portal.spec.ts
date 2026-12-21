@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const assets = resolve('../../services/profile-service/admin_portal/static');
-const origin = 'https://admin.elocareers.com';
+const base = 'https://elocareers.com/admin';
 
-async function openPortal(page: Page, role = 'owner', base = origin) {
+async function openPortal(page: Page, role = 'owner') {
   const member = { email: 'member@example.test', role: 'viewer', pending: false };
   const grants: unknown[] = [];
   const user = { name: 'Alex Tan', email: 'alex@example.test', plan: 'free', account_id: 'synthetic', created_at: '2026-12-16T12:00:00Z' };
@@ -104,8 +104,7 @@ test('managers review form matches without a manual grant bypass', async ({ page
 });
 
 test('records keep search context, distinguish empty data and clear on permission loss', async ({ page }) => {
-  const base = 'https://elocareers.com/admin';
-  await openPortal(page, 'owner', base);
+  await openPortal(page);
   await page.getByRole('button', { name: 'User records' }).click();
   await page.getByLabel('Reason for access').selectOption('support');
   await page.getByLabel('Name, email or account ID').fill('Alex');
@@ -126,6 +125,18 @@ test('records keep search context, distinguish empty data and clear on permissio
   await page.getByRole('button', { name: 'View records' }).click();
   await expect(page.getByRole('button', { name: 'User records' })).toBeHidden();
   await expect(page.getByText('alex@example.test')).toHaveCount(0);
+});
+
+test('owners can invite a new account with analytics access only', async ({ page }) => {
+  await openPortal(page);
+  await page.route(base + '/api/invite', route => {
+    expect(route.request().postDataJSON()).toEqual({ email: 'new@example.test', role: 'viewer', records: false });
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.getByRole('button', { name: 'Team access' }).click();
+  await page.getByLabel('Invite email').fill('new@example.test');
+  await page.getByRole('button', { name: 'Send invite' }).click();
+  await expect(page.getByText('Invitation sent.')).toBeVisible();
 });
 
 test('owners can delegate and remove grants for enrolled admins only', async ({ page }) => {
@@ -156,7 +167,7 @@ test('a revoked manager loses the open grant form when the server denies it', as
   await openPortal(page, 'manager');
   await page.getByRole('button', { name: 'Premium requests' }).click();
   await page.getByRole('button', { name: 'Grant Premium' }).click();
-  await page.route(origin + '/api/grant', route => route.fulfill({ status: 403 }));
+  await page.route(base + '/api/grant', route => route.fulfill({ status: 403 }));
   await page.getByRole('button', { name: 'Confirm grant' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(page.getByRole('button', { name: 'Premium requests' })).toBeHidden();
@@ -171,7 +182,7 @@ test('owner searches both plans and confirms changes with recoverable errors', a
   const account = { account_id: 'fixture', name: 'Alex Tan', email: 'alex@example.test', revision: 'v1' };
   let premium = true;
   let domain = '';
-  await page.route(origin + '/api/premium', route => {
+  await page.route(base + '/api/premium', route => {
     const { plan, search } = route.request().postDataJSON();
     const match = (plan === 'premium') === premium && account.name.includes(search);
     return route.fulfill({ json: {
@@ -179,7 +190,7 @@ test('owner searches both plans and confirms changes with recoverable errors', a
       domains: domain ? [{ domain, revision: 'v2' }] : [],
     } });
   });
-  await page.route(origin + '/api/premium-change', route => {
+  await page.route(base + '/api/premium-change', route => {
     const body = route.request().postDataJSON();
     changes.push(body);
     if (changes.length === 1) return route.fulfill({ status: 409, json: { detail: 'Refresh and check access.' } });

@@ -10,7 +10,6 @@ from app.core.security import digest, keyed, now
 from app.schemas.accounts import Done
 
 PUBLIC = 'https://elocareers.com'
-COOKIE = '__Host-elo_admin'
 ENTRY = '__Secure-elo_entry'
 SESSION = '__Secure-elo_admin'
 
@@ -21,7 +20,11 @@ def configured_owner():
 
 def allowed(member):
     owner = configured_owner()
-    return member and (not owner or (member['role'] == 'owner') == (member['_id'] == owner))
+    if not owner or not member:
+        return False
+    if member['_id'] == owner:
+        return member.get('role') == 'owner'
+    return member.get('role') in {'viewer', 'manager'}
 
 
 def signing_key():
@@ -63,7 +66,3 @@ def identify(request):
         return bool(request.state.email)
     except (jwt.InvalidTokenError, HTTPException, PyMongoError):
         return False
-
-
-def session_cookie(request):
-    return (SESSION, '/admin') if hasattr(request.state, 'session_id') else (COOKIE, '/')
