@@ -12,8 +12,8 @@ export function JourneyVisual({ animated = false }: { animated?: boolean }) {
    <radialGradient id={`${id}-shadow`}><stop stopColor="#111827" stopOpacity=".16"/><stop offset="1" stopColor="#111827" stopOpacity="0"/></radialGradient>
   </defs>
   <ellipse cx="310" cy="455" rx="240" ry="60" fill={`url(#${id}-shadow)`}/>
-  <g stroke="#111827" strokeOpacity=".09"><path d="m45 335 315-182 200 115M45 390l315-182 200 115M100 422l315-182M155 453l315-182M95 250l310 179M150 218l310 179M205 186l310 179"/></g>
-  <g fill="#111827" fillOpacity=".12"><ellipse cx="115" cy="270" rx="9" ry="5"/><ellipse cx="207" cy="217" rx="9" ry="5"/><ellipse cx="299" cy="164" rx="9" ry="5"/><ellipse cx="299" cy="376" rx="9" ry="5"/><ellipse cx="391" cy="323" rx="9" ry="5"/><ellipse cx="483" cy="270" rx="9" ry="5"/></g>
+  <g stroke="var(--ink)" strokeOpacity=".09"><path d="m45 335 315-182 200 115M45 390l315-182 200 115M100 422l315-182M155 453l315-182M95 250l310 179M150 218l310 179M205 186l310 179"/></g>
+  <g fill="var(--ink)" fillOpacity=".12"><ellipse cx="115" cy="270" rx="9" ry="5"/><ellipse cx="207" cy="217" rx="9" ry="5"/><ellipse cx="299" cy="164" rx="9" ry="5"/><ellipse cx="299" cy="376" rx="9" ry="5"/><ellipse cx="391" cy="323" rx="9" ry="5"/><ellipse cx="483" cy="270" rx="9" ry="5"/></g>
   <path d="m153 352 211-216 57 33-211 216Z" fill={`url(#${id}-edge)`}/>
   <path d="m153 335 211-216 57 33-211 216Z" fill={`url(#${id}-top)`}/>
   <path d="m153 335 57 33v17l-57-33Z" fill="#111827"/>
