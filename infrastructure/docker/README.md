@@ -1,6 +1,6 @@
 # Docker deployment structure
 
-For the dedicated server, follow [first production deployment](../../docs/production.md). The production override uses a separate project and a new MongoDB volume. The development helper stays local. The [private admin portal](../../docs/production.md#private-admin-portal) is an optional production profile with workspace entry at `/admin/` and an optional loopback HTTPS listener.
+For the dedicated server, follow [first production deployment](../../docs/production.md). The production override uses a separate project and a new MongoDB volume. The development helper stays local. The [private admin portal](../../docs/production.md#private-admin-portal) is an optional production profile with workspace entry at `/admin/` only.
 
 The active Compose stack contains the Next.js frontend, NGINX, Profile, saved CV ingestion/review, canonical Career goal/research, Assessment comparisons, Roadmap adviser chat/plans, live Jobs search, and scoped MongoDB users. Dashboard and Review remain source scaffolds. Profile sends account email through the configured SMTP provider. See [application setup](../../docs/setup.md).
 

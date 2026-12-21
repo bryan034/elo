@@ -8,8 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 from pymongo import MongoClient
 
-from admin_portal.access import ORIGIN, invite
-from admin_portal.entry import COOKIE
+from admin_portal.access import invite
+from admin_portal.entry import PUBLIC, SESSION
 from admin_portal.main import app
 from admin_portal.reports import traffic
 from app.core.security import now
@@ -17,11 +17,18 @@ from app.core.security import now
 
 class Mail:
     def send_message(self, _address, _title, message):
-        self.ticket = message.split('#invite=')[-1].split('code: ')[-1].split()[0]
+        self.ticket = self.address = _address
+        self.ticket = message.split('code: ')[-1].split()[0]
 
 
 @pytest.fixture
-def portal():
+def portal(monkeypatch):
+    monkeypatch.setenv('ADMIN_OWNER_EMAIL', 'owner@example.test')
+    monkeypatch.setenv('ADMIN_INTERNAL_TOKEN', uuid4().hex)
+    monkeypatch.setattr('admin_portal.entry.profile', lambda _http, _path, body: SimpleNamespace(
+        email=app.state.identities[body['session_id']]))
+    monkeypatch.setattr(app.state, 'http', None, raising=False)
+    app.state.identities = {}
     uri = os.getenv('MONGODB_TEST_URI')
     if not uri:
         pytest.skip('Requires disposable real MongoDB')
@@ -35,25 +42,39 @@ def portal():
             mongo.drop_database(database)
 
 
+def workspace():
+    async def gateway(scope, receive, send):
+        await app({**scope, 'path': scope['path'].removeprefix('/admin')}, receive, send)
+
+    return TestClient(gateway, base_url=PUBLIC + '/admin/', headers={'Origin': PUBLIC})
+
+
 def enroll(client, mail):
+    from app.core.security import digest
+
+    token = uuid4().hex
+    app.state.identities[digest(token)] = mail.address
+    response = client.post(PUBLIC + '/api/v1/admin/access', json={}, headers={'Authorization': 'Bearer ' + token})
+    assert response.json()['ok']
+    assert client.get('/api/me').status_code == 401
     ticket = {'invitation': mail.ticket}
     info = client.post('/api/enroll', json=ticket).json()
     credentials = dict(email=info['email'], password='synthetic fixture only', code=pyotp.TOTP(info['secret']).now())
     assert client.post('/api/login', json={**credentials, **ticket}).status_code == 200
     assert client.post('/api/enroll', json=ticket).status_code == 404
     assert client.post('/api/login', json=credentials).status_code == 401
-    assert client.cookies.get(COOKIE)
+    assert client.cookies.get(SESSION)
 
 
 def test_enrollment_origin_permissions_and_live_revocation(portal):
     db, mail = portal
-    client = TestClient(app, base_url=ORIGIN, headers={'Origin': ORIGIN})
-    assert client.get('/api/me').status_code == 401
+    client = workspace()
+    assert client.get('/api/me').status_code == 404
     assert client.get('/api/team', headers={'host': 'other.test'}).status_code == 400
-    assert client.post('/api/enroll', headers={'origin': 'https://other.test'}, json={}).status_code == 403
     invite(db, mail, 'owner@example.test', 'owner')
     enroll(client, mail)
-    viewer = TestClient(app, base_url=ORIGIN, headers={'Origin': ORIGIN})
+    assert client.post('/api/enroll', headers={'origin': 'https://other.test'}, json={}).status_code == 403
+    viewer = workspace()
     email = 'viewer@example.test'
     assert client.post('/api/invite', json={'email': email, 'role': 'owner'}).status_code == 422
     assert client.post('/api/invite', json={'email': email, 'role': 'viewer'}).status_code == 200
@@ -63,7 +84,8 @@ def test_enrollment_origin_permissions_and_live_revocation(portal):
     assert viewer.get('/api/requests?offset=0').status_code == 403
     assert viewer.post('/api/grant', json={'request_id': 'a'*24, 'through': '2030-01-01'}).status_code == 403
     assert client.post('/api/revoke', json={'email': email}).status_code == 200
-    assert viewer.get('/api/me').status_code == 401
+    assert viewer.get('/api/me').status_code == 404
+    assert viewer.get('/assets/admin.js').status_code == 404
     assert client.post('/api/logout', json={}).status_code == 200
     assert client.get('/api/me').status_code == 401
 
@@ -99,8 +121,8 @@ def test_only_owner_can_delegate_and_withdraw_grants_in_live_sessions(portal, mo
     from app.core.security import digest
 
     db, mail = portal
-    owner = TestClient(app, base_url=ORIGIN, headers={'Origin': ORIGIN})
-    admin = TestClient(app, base_url=ORIGIN, headers={'Origin': ORIGIN})
+    owner = workspace()
+    admin = workspace()
     email = 'member@example.test'
     permission = {'email': email, 'role': 'manager'}
     grant = {'email': ' Learner@example.test ', 'through': '2030-01-01'}
@@ -112,8 +134,7 @@ def test_only_owner_can_delegate_and_withdraw_grants_in_live_sessions(portal, mo
         return {'ok': True}
 
     monkeypatch.setattr('admin_portal.main.profile', profile)
-    monkeypatch.setattr(app.state, 'http', None, raising=False)
-    assert admin.post('/api/grant', json=grant).status_code == 401
+    assert admin.post('/api/grant', json=grant).status_code == 404
     invite(db, mail, 'owner@example.test', 'owner')
     enroll(owner, mail)
     assert owner.post('/api/invite', json={'email': email, 'role': 'viewer'}).status_code == 200
@@ -149,7 +170,6 @@ def test_workspace_entry_requires_same_live_member_and_separate_totp(portal, mon
     address = 'lead@example.test'
     monkeypatch.setenv('ADMIN_OWNER_EMAIL', address)
     monkeypatch.setenv('ADMIN_INTERNAL_TOKEN', uuid4().hex)
-    monkeypatch.setattr(app.state, 'http', None, raising=False)
     identities = {digest('first'): address, digest('other'): 'other@example.test', digest('second'): address}
 
     def identity(_http, path, body):
@@ -187,6 +207,11 @@ def test_workspace_entry_requires_same_live_member_and_separate_totp(portal, mon
     assert check('second')
     assert request('GET', '/api/me').status_code == 401
     assert check('first')
+    monkeypatch.delenv('ADMIN_OWNER_EMAIL')
+    assert request('GET', '/').status_code == 404
+    assert not check('first')
+    monkeypatch.setenv('ADMIN_OWNER_EMAIL', address)
+    assert check('first')
     db.members.delete_one({'_id': address})
     assert request('GET', '/').status_code == 404
     assert request('GET', '/api/me').status_code == 404
@@ -194,16 +219,15 @@ def test_workspace_entry_requires_same_live_member_and_separate_totp(portal, mon
 
 def test_owner_can_grant_record_permission_without_grant_rights(portal, monkeypatch):
     db, mail = portal
-    owner = TestClient(app, base_url=ORIGIN, headers={'Origin': ORIGIN})
+    owner = workspace()
     invite(db, mail, 'owner@example.test', 'owner')
     enroll(owner, mail)
-    analyst = TestClient(app, base_url=ORIGIN, headers={'Origin': ORIGIN})
+    analyst = workspace()
     email = 'analyst@example.test'
     invite(db, mail, email, 'viewer')
     enroll(analyst, mail)
     search = {'search': 'learner', 'purpose': 'support'}
     permission = {'email': email, 'records': True}
-    monkeypatch.setattr(app.state, 'http', None, raising=False)
     monkeypatch.setattr('admin_portal.main.profile', lambda *_args, **_kwargs: {'rows': [], 'total': 0})
     assert analyst.post('/api/record-permission', json=permission).status_code == 403
     assert analyst.post('/api/users', json=search).status_code == 403
@@ -229,8 +253,8 @@ def test_owner_directory_and_domain_lifecycle(portal, monkeypatch):
     profile = create_app()
     profile.state.accounts = AccountRepository(db, billing_livemode=True)
     http = TestClient(profile)
-    monkeypatch.setattr(app.state, 'http', http, raising=False)
-    client = TestClient(app, base_url=ORIGIN, headers={'Origin': ORIGIN})
+    app.state.http = http
+    client = workspace()
     invite(db, mail, 'owner@example.test', 'owner')
     enroll(client, mail)
 

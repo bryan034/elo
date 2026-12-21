@@ -12,8 +12,7 @@ let tab = 'overview';
 let offset = 0;
 let search = '';
 let revision = 0;
-let invitation = new URLSearchParams(location.hash.slice(1)).get('invite');
-history.replaceState(null, '', location.pathname);
+let invitation = null;
 
 function node(tag, text, className) {
   const item = document.createElement(tag);
@@ -57,7 +56,7 @@ async function api(path, data) {
   const response = await fetch('api/' + path, data ? {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
   } : {});
-  if (response.status === 404 && location.pathname.startsWith('/admin/') && path !== 'enroll') {
+  if (response.status === 404 && path !== 'enroll') {
     revision++;
     document.body.hidden = true;
     location.replace('/');
@@ -511,7 +510,6 @@ handle('#lookup', async () => {
   purpose = $('#lookup select').value;
   await refresh();
 });
-$('#new-member').hidden = !location.pathname.startsWith('/admin/');
 $('#new-member').onclick = () => {
   $('#activate').hidden = false;
   $('#login').hidden = true;

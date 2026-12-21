@@ -13,9 +13,9 @@ from pymongo.errors import PyMongoError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from admin_portal.access import (
-    ORIGIN, analyst, audit, connect, current, enrollment, invite, limited, login, manager, owner,
+    analyst, audit, connect, current, enrollment, invite, limited, login, manager, owner,
 )
-from admin_portal.entry import DEVELOPMENT, WORKSPACES, access, identify, session_cookie
+from admin_portal.entry import DEVELOPMENT, WORKSPACES, SESSION, access, identify
 from admin_portal.reports import profile, traffic
 from app.schemas.admin import Invitation, RecordPermission, Removal, Report
 from app.schemas.analytics import Approval, EmailApproval, Requests
@@ -48,17 +48,14 @@ async def lifespan(application):
 
 
 app = FastAPI(title='elo Admin', lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-hosts = list(WORKSPACES) if DEVELOPMENT else ['admin.elocareers.com', *WORKSPACES]
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
 app.mount('/assets', StaticFiles(directory=STATIC), name='assets')
 
 
 @app.middleware('http')
 async def protect(request, call_next):
-    public = WORKSPACES.get(request.url.hostname)
-    if public and request.url.path != '/api/v1/admin/access' and not await run_in_threadpool(identify, request):
+    if request.url.path != '/api/v1/admin/access' and not await run_in_threadpool(identify, request):
         return Response(status_code=404, headers={'Cache-Control': 'no-store'})
-    if request.method != 'GET' and (request.headers.get('origin') != (public or ORIGIN) or
+    if request.method != 'GET' and (request.headers.get('origin') != WORKSPACES.get(request.url.hostname) or
                                     request.headers.get('content-type') != 'application/json'):
         return Response(status_code=403)
     response = await call_next(request)
@@ -69,6 +66,9 @@ async def protect(request, call_next):
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['X-Robots-Tag'] = 'noindex, nofollow'
     return response
+
+
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(WORKSPACES))
 
 
 @app.exception_handler(RequestValidationError)
@@ -98,10 +98,9 @@ def me(member=Depends(current)):
 
 @app.post('/api/logout')
 def logout(request: Request, response: Response, member=Depends(current)):
-    cookie, path = session_cookie(request)
-    request.app.state.db.members.update_one({'_id': member['_id'], 'session': digest(request.cookies[cookie])},
+    request.app.state.db.members.update_one({'_id': member['_id'], 'session': digest(request.cookies[SESSION])},
                                             {'$unset': {'session': '', 'expires': '', 'elo_session': ''}})
-    response.delete_cookie(cookie, path=path, secure=True, httponly=True, samesite='strict')
+    response.delete_cookie(SESSION, path='/admin', secure=True, httponly=True, samesite='strict')
     return {'ok': True}
 
 

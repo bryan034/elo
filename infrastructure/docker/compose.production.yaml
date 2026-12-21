@@ -136,7 +136,7 @@ services:
       SMTP_FROM: ${SMTP_FROM:?Set SMTP_FROM}
       SMTP_USERNAME: ${SMTP_USERNAME:?Set SMTP_USERNAME}
       SMTP_PASSWORD: ${SMTP_PASSWORD:?Set SMTP_PASSWORD}
-    networks: [admin, backend, database]
+    networks: [backend, database]
     depends_on:
       mongodb-portal-init:
         condition: service_completed_successfully
@@ -146,16 +146,6 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     mem_limit: 384m
-  admin-edge:
-    <<: *running
-    profiles: [admin]
-    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
-    ports: ["127.0.0.1:8443:443"]
-    volumes:
-      - ../gateway/Admin.Caddyfile:/etc/caddy/Caddyfile:ro
-      - admin_certificates:/data
-    networks: [admin]
-    depends_on: [admin-portal]
   mongodb-career-init:
     image: *mongo
   mongodb-planning-init:
@@ -169,9 +159,7 @@ services:
 
 networks:
   ingress: {}
-  admin: {}
 
 volumes:
   certificates: {}
-  admin_certificates: {}
   caddy_config: {}

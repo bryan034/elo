@@ -66,7 +66,8 @@ class ProductionTest(unittest.TestCase):
 
     def test_admin_portal_requires_private_ports_and_reporting_access(self):
         self.assertNotIn('admin-portal', render('production')['services'])
-        model = render('production', COMPOSE_PROFILES='admin', ADMIN_INTERNAL_TOKEN='a' * 64,
+        model = render('production', COMPOSE_PROFILES='admin', ELO_DOMAIN='elocareers.com',
+                       ADMIN_OWNER_EMAIL='owner@example.test', ADMIN_INTERNAL_TOKEN='a' * 64,
                        PORTAL_DB_PASSWORD='synthetic-password-only-PORTAL_DB', UMAMI_WEBSITE_ID='synthetic',
                        UMAMI_REPORT_USER='readonly', UMAMI_REPORT_PASSWORD='fixture')
         self.assertEqual(list(check(model)), [])
@@ -78,8 +79,11 @@ class ProductionTest(unittest.TestCase):
         self.assertEqual({n for n, s in services.items() if 'ADMIN_RECORDS_TOKEN' in s.get('environment', {})},
                          {f'{s}-service' for s in ('cv', 'profile', 'career', 'assessment', 'roadmap', 'jobs')})
         self.assertNotIn('ports', services['admin-portal'])
-        self.assertEqual(services['admin-edge']['ports'][0]['host_ip'], '127.0.0.1')
-        services['admin-edge']['ports'][0]['host_ip'] = '0.0.0.0'
+        self.assertEqual({n for n, s in services.items() if s.get('ports')}, {'edge', 'umami'})
+        services['admin-portal']['ports'] = [{'host_ip': '127.0.0.1'}]
+        self.assertTrue(list(check(model)))
+        del services['admin-portal']['ports']
+        services['admin-portal']['environment']['ADMIN_OWNER_EMAIL'] = ''
         self.assertTrue(list(check(model)))
 
     def test_linkedin_settings_are_profile_only_and_match_the_public_callback(self):
