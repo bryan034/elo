@@ -20,6 +20,7 @@ from admin_portal.reports import profile, traffic
 from app.schemas.admin import Invitation, RecordPermission, Removal, Report
 from app.schemas.analytics import Approval, EmailApproval, Requests
 from app.schemas.accounts import Done
+from app.schemas.premium_access import AccessChange, Directory, DirectoryQuery
 from app.schemas.records import RecordSelection, UserSearch, UserRecords, UserResults
 from app.core.mail import SmtpMailer, mail_settings
 from app.core.security import digest
@@ -186,3 +187,20 @@ def records(query: RecordSelection, request: Request, member=Depends(analyst)) -
     limited(db, 'records:' + digest(member['_id']), 200)
     audit(db, 'view ' + query.section + ' ' + query.purpose, member['_id'], digest(str(query.account_id)))
     return profile(request.app.state.http, 'records', body=query.model_dump(mode='json'))
+
+
+@app.post('/api/premium')
+def premium(query: DirectoryQuery, request: Request, member=Depends(owner)) -> Directory:
+    audit(request.app.state.db, 'view ' + query.plan + ' accounts', member['_id'])
+    return profile(request.app.state.http, 'premium', body=query.model_dump(mode='json'))
+
+
+@app.post('/api/premium-change')
+def premium_change(change: AccessChange, request: Request, member=Depends(owner)) -> Done:
+    body = change.model_dump(mode='json')
+    target = digest(body.get('domain') or body['account_id'])
+    action = change.action + (' domain' if 'domain' in body else ' premium')
+    audit(request.app.state.db, action + ' attempted', member['_id'], target)
+    result = profile(request.app.state.http, 'premium-change', body=body)
+    audit(request.app.state.db, action + ' completed', member['_id'], target)
+    return result

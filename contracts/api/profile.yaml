@@ -2920,6 +2920,126 @@
           }
         }
       }
+    },
+    "/internal/v1/profile/admin/premium": {
+      "post": {
+        "tags": [
+          "Product analytics"
+        ],
+        "summary": "Premium",
+        "operationId": "premium_internal_v1_profile_admin_premium_post",
+        "parameters": [
+          {
+            "name": "x-admin-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "X-Admin-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DirectoryQuery"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Directory"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/profile/admin/premium-change": {
+      "post": {
+        "tags": [
+          "Product analytics"
+        ],
+        "summary": "Premium Change",
+        "operationId": "premium_change_internal_v1_profile_admin_premium_change_post",
+        "parameters": [
+          {
+            "name": "x-admin-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "X-Admin-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/GrantAccess"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RevokeAccess"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AddDomain"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RemoveDomain"
+                  }
+                ],
+                "title": "Change"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6638,6 +6758,249 @@
           "created_at"
         ],
         "title": "UserSummary"
+      },
+      "AddDomain": {
+        "properties": {
+          "domain": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Domain"
+          },
+          "action": {
+            "type": "string",
+            "const": "add",
+            "title": "Action"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "domain",
+          "action"
+        ],
+        "title": "AddDomain"
+      },
+      "Directory": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/DirectoryEntry"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "domains": {
+            "items": {
+              "$ref": "#/components/schemas/DomainRule"
+            },
+            "type": "array",
+            "title": "Domains"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "total",
+          "domains"
+        ],
+        "title": "Directory"
+      },
+      "DirectoryEntry": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "subscription",
+              "manual",
+              "trial",
+              "invitation",
+              "domain",
+              "free"
+            ],
+            "title": "Source"
+          },
+          "through": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Through"
+          },
+          "revision": {
+            "type": "string",
+            "title": "Revision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_id",
+          "name",
+          "email",
+          "source",
+          "through",
+          "revision"
+        ],
+        "title": "DirectoryEntry"
+      },
+      "DirectoryQuery": {
+        "properties": {
+          "plan": {
+            "type": "string",
+            "enum": [
+              "premium",
+              "free"
+            ],
+            "title": "Plan"
+          },
+          "search": {
+            "type": "string",
+            "maxLength": 254,
+            "pattern": "^[^\\x00]*$",
+            "title": "Search",
+            "default": ""
+          },
+          "offset": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Offset",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "plan"
+        ],
+        "title": "DirectoryQuery"
+      },
+      "DomainRule": {
+        "properties": {
+          "domain": {
+            "type": "string",
+            "title": "Domain"
+          },
+          "revision": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Revision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "domain",
+          "revision"
+        ],
+        "title": "DomainRule"
+      },
+      "GrantAccess": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Revision"
+          },
+          "action": {
+            "type": "string",
+            "const": "grant",
+            "title": "Action"
+          },
+          "through": {
+            "type": "string",
+            "format": "date",
+            "title": "Through"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id",
+          "revision",
+          "action",
+          "through"
+        ],
+        "title": "GrantAccess"
+      },
+      "RemoveDomain": {
+        "properties": {
+          "domain": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Domain"
+          },
+          "action": {
+            "type": "string",
+            "const": "remove",
+            "title": "Action"
+          },
+          "revision": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "domain",
+          "action",
+          "revision"
+        ],
+        "title": "RemoveDomain"
+      },
+      "RevokeAccess": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Revision"
+          },
+          "action": {
+            "type": "string",
+            "const": "revoke",
+            "title": "Action"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id",
+          "revision",
+          "action"
+        ],
+        "title": "RevokeAccess"
       }
     },
     "securitySchemes": {

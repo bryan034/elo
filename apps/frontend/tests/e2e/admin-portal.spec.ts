@@ -88,6 +88,7 @@ test('managers review form matches without a manual grant bypass', async ({ page
   await page.setViewportSize({ width: 375, height: 812 });
   const { grants } = await openPortal(page, 'manager');
   await expect(page.getByRole('button', { name: 'Team access' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Premium access' })).toBeHidden();
   await expect(page.getByRole('button', { name: 'User records' })).toBeHidden();
   await page.getByRole('button', { name: 'Premium requests' }).click();
   await expect(page.getByLabel('Recipient email')).toHaveCount(0);
@@ -147,6 +148,7 @@ test('analytics viewers have no grant or team controls', async ({ page }) => {
   await expect(page.getByText('1m 13s')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Premium requests' })).toBeHidden();
   await expect(page.getByRole('button', { name: 'Team access' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Premium access' })).toBeHidden();
   await expect(page.getByLabel('Recipient email')).toBeHidden();
 });
 
@@ -160,4 +162,72 @@ test('a revoked manager loses the open grant form when the server denies it', as
   await expect(page.getByRole('button', { name: 'Premium requests' })).toBeHidden();
   await expect(page.getByRole('status')).toContainText('Premium permission required');
   await expect(page.getByText('1m 13s')).toBeVisible();
+});
+
+test('owner searches both plans and confirms changes with recoverable errors', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openPortal(page);
+  const changes: Record<string, string>[] = [];
+  const account = { account_id: 'fixture', name: 'Alex Tan', email: 'alex@example.test', revision: 'v1' };
+  let premium = true;
+  let domain = '';
+  await page.route(origin + '/api/premium', route => {
+    const { plan, search } = route.request().postDataJSON();
+    const match = (plan === 'premium') === premium && account.name.includes(search);
+    return route.fulfill({ json: {
+      rows: match ? [{ ...account, source: premium ? 'manual' : 'free' }] : [], total: Number(match),
+      domains: domain ? [{ domain, revision: 'v2' }] : [],
+    } });
+  });
+  await page.route(origin + '/api/premium-change', route => {
+    const body = route.request().postDataJSON();
+    changes.push(body);
+    if (changes.length === 1) return route.fulfill({ status: 409, json: { detail: 'Refresh and check access.' } });
+    if (body.domain) domain = body.action === 'add' ? body.domain : '';
+    else premium = body.action === 'grant';
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.getByRole('button', { name: 'Premium access' }).click();
+  const search = page.getByLabel('Username or email');
+  await search.fill('Nobody');
+  await search.press('Enter');
+  await expect(page.getByText('No matching accounts.')).toBeVisible();
+  await search.fill('Alex');
+  await search.press('Enter');
+  const dialog = page.getByRole('dialog');
+  const revoke = page.getByRole('button', { name: 'Revoke Premium' });
+  await revoke.click();
+  await expect(dialog).toContainText(account.email);
+  await dialog.getByText('Cancel').click();
+  expect(changes).toHaveLength(0);
+  await revoke.click();
+  await dialog.getByText('Confirm revocation').click();
+  await expect(dialog.getByRole('alert')).toContainText('Refresh and check');
+  await dialog.getByText('Cancel').click();
+  await page.getByText('Refresh', { exact: true }).click();
+  await revoke.click();
+  await dialog.getByText('Confirm revocation').click();
+  await expect(page.getByRole('status')).toContainText('Premium revoked');
+  await page.getByLabel('Account plan').selectOption('free');
+  await page.getByRole('button', { name: 'Grant Premium' }).click();
+  const through = await dialog.locator('input').inputValue();
+  await dialog.getByText('Confirm grant').click();
+  await expect(page.getByRole('status')).toContainText('Premium granted');
+  await page.getByLabel('Email domain').fill('*.example.test');
+  await page.getByText('Add domain', { exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('Enter an exact domain');
+  await page.getByLabel('Email domain').fill('@Example.test');
+  await page.getByText('Add domain', { exact: true }).click();
+  await expect(dialog).toContainText('example.test');
+  await dialog.getByText('Confirm domain').click();
+  await page.getByRole('button', { name: 'Remove domain' }).click();
+  await dialog.getByText('Confirm removal').click();
+  await expect(page.getByRole('status')).toContainText('Domain removed');
+  expect(changes.slice(1)).toEqual([
+    { action: 'revoke', account_id: 'fixture', revision: 'v1' },
+    { action: 'grant', account_id: 'fixture', revision: 'v1', through },
+    { action: 'add', domain: 'example.test' },
+    { action: 'remove', domain: 'example.test', revision: 'v2' },
+  ]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

@@ -13,6 +13,7 @@
     <nav hidden>
       <button data-tab="overview">Overview</button>
       <button data-tab="requests" hidden>Premium requests</button>
+      <button data-tab="premium" hidden>Premium access</button>
       <button data-tab="users" hidden>User records</button>
       <button data-tab="team" hidden>Team access</button>
     </nav>
@@ -48,6 +49,11 @@
       <form method="post" id="search" class="row" hidden>
         <input type="search" aria-label="Exact account email" placeholder="Filter requests by email" maxlength="254"><button>Search</button>
       </form>
+      <form method="post" id="directory" class="row" hidden>
+        <select aria-label="Account plan"><option value="premium">Premium accounts</option><option value="free">Free accounts</option></select>
+        <input type="search" aria-label="Username or email" placeholder="Username or email" maxlength="254" autocomplete="off">
+        <button class="primary">Search</button>
+      </form>
       <form method="post" id="lookup" class="row" hidden>
         <select required aria-label="Reason for access">
           <option value="">Reason for access</option><option value="support">User support</option><option value="safety">Safety investigation</option>
@@ -62,6 +68,10 @@
         <button class="primary">Send invite</button>
       </form>
       <div id="content" aria-live="polite"></div>
+      <form method="post" id="domain" class="row" hidden>
+        <input aria-label="Email domain" placeholder="example.edu.sg" maxlength="254" autocomplete="off" required>
+        <button class="primary">Add domain</button>
+      </form>
     </div>
   </main>
   <dialog aria-labelledby="confirm-title">

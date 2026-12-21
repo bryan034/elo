@@ -6,7 +6,8 @@ from pymongo.errors import DuplicateKeyError
 
 from app.core.security import digest, now
 from app.domain.billing import effective_account_type, singapore_date
-from app.repositories.billing import TrialRepository
+from app.repositories.billing import TrialRepository, domain_access, domain_rules
+from app.repositories.premium_access import premium_filter
 from app.schemas.analytics import EmailGrant
 
 SGT = ZoneInfo('Asia/Singapore')
@@ -46,8 +47,8 @@ class Analytics:
         paid = {'billing.subscription_state': 'active'}
         if self.live is not None:
             paid['billing.livemode'] = self.live
-        verified = {'email_verified': True}
-        premium = {'$or': [paid, {'account_type': 'premium'}, {'premium_trial_through': {'$gte': today.isoformat()}}]}
+        verified = {'email_verified': True, 'deletion': {'$exists': False}}
+        premium = {'$or': premium_filter(paid, today, domain_rules(self.accounts))}
         dates = [start.date() + timedelta(days=i) for i in range(-6, days)]
         visits = defaultdict(set)
         users, clicks = set(), Counter()
@@ -85,7 +86,8 @@ class Analytics:
             return
         emails = [search] if search else list(submissions)
         accounts = defaultdict(list)
-        fields = {'id': 1, 'email': 1, 'account_type': 1, 'billing.subscription_state': 1,
+        rules = domain_rules(self.accounts)
+        fields = {'excluded_domain': 1, 'id': 1, 'email': 1, 'account_type': 1, 'billing.subscription_state': 1,
                   'billing.livemode': 1, 'premium_trial_through': 1, 'admin_grant.submitted_at': 1}
         for account in self.accounts.find({'email_verified': True, 'email': {'$in': emails},
                                            'deletion': {'$exists': False}}, fields):
@@ -94,6 +96,7 @@ class Analytics:
             if len(group) != 1:
                 continue
             account, = group
+            account['domain_premium'] = domain_access(account, rules)
             submission = submissions[email]
             identifier = digest(f"{account['id']}:{email}:{submission.identifier}:{submission.submitted.isoformat()}")
             at = submission.submitted
@@ -119,6 +122,8 @@ class Analytics:
         by_email = isinstance(grant, EmailGrant)
         for account, identifier, submitted in self.matches(submissions, grant.email if by_email else ''):
             if by_email or identifier == grant.request_id:
+                if account['domain_premium']:
+                    return False
                 return TrialRepository(self.accounts).grant(
                     account['id'], grant.through, request_id=identifier, email=account['email'],
                     actor=grant.actor, submitted_at=submitted, source='email' if by_email else 'request')

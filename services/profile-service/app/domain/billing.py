@@ -37,7 +37,7 @@ def effective_account_type(account: dict, livemode: bool | None, at: datetime | 
     override = dev_account_type_override(account)
     if override is not None:
         return override
-    if trial_active(account, at or now()):
+    if account.get('domain_premium') or trial_active(account, at or now()):
         return 'premium'
     billing = account.get('billing', {})
     if billing.get('subscription_state') == 'active' and (livemode is None or billing.get('livemode') is livemode):

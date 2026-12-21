@@ -10,6 +10,12 @@ The Profile container's [operator command](../../docs/production.md#complimentar
 
 Profile computes access on each session and billing read. An active trial blocks both types of checkout and the monthly Free week grant. Expiry requires no scheduled job and leaves manual entitlements, billing state, saved work and bought weeks intact.
 
+## Owner-managed Premium
+
+The portal owner can search verified, non-deleting accounts by display name or email, in pages of 20 per plan. The owner may grant a Free account up to 365 days inclusive in Singapore without a form. Revocation ends manual and dated grants and excludes the account from the current invitation and domain rule. Active Stripe subscriptions are read-only. Account changes require the revision shown during confirmation and a conditional update against the current grant and billing fields. The portal audits searches without their terms and records changes with hashed actor and target identifiers.
+
+Profile stores exact normalized domains and unique rule revisions in `premium_domains`. Session and billing reads resolve a matching rule dynamically, including for newly verified accounts. Removing a rule requires its revision and preserves independent entitlements. Re-adding a removed domain creates a fresh rule.
+
 ## Invited Premium
 
 The operator command stores normalized emails in `premium_invites`, each with a welcome version: `uat` (`--uat`) or `thanks`. The next session check of a verified account with that email sets `premium_trial_through` to `9999-12-31` and `premium_welcome` to `pending`, once per account, unless its Stripe subscription is active, incomplete or awaiting payment. The session reports that version as `premium_welcome` until the owner dismisses it. `uninvite` deletes the invite and ends the access it granted.

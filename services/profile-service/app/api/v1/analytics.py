@@ -15,7 +15,9 @@ from app.schemas.admin import Identity, SessionLookup
 from app.domain.legal import acceptance_required
 from app.domain.privacy import present_privacy
 from app.repositories.analytics import Analytics
+from app.repositories.premium_access import change_access, directory
 from app.schemas.accounts import Done
+from app.schemas.premium_access import AccessChange, Directory, DirectoryQuery
 from app.schemas.records import RecordSelection, UserSearch, UserRecords, UserResults
 from app.schemas.analytics import Activity, EmailGrant, Grant, Overview, Requests
 
@@ -82,3 +84,14 @@ def records(query: RecordSelection, data=Depends(reporting)) -> UserRecords:
     page = (profile_records(data, account, query) if query.section in {'account', 'profile', 'skills'}
             else saved_records(query))
     return UserRecords(user=summary(account, data.live), rows=page.rows, total=page.total)
+
+
+@router.post('/internal/v1/profile/admin/premium')
+def premium(query: DirectoryQuery, data=Depends(reporting)) -> Directory:
+    return directory(data, query)
+
+
+@router.post('/internal/v1/profile/admin/premium-change')
+def premium_change(change: AccessChange, data=Depends(reporting)) -> Done:
+    change_access(data.accounts, change)
+    return Done(ok=True)

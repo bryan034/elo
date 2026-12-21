@@ -10,7 +10,7 @@ The optional [admin deployment](../../docs/production.md#private-admin-portal) r
 - `POST /api/v1/profile/activity` accepts consented workspace usage.
 - `POST /api/v1/admin/access` checks the browser session for workspace entry. The gateway strips `/admin` from portal pages and API requests. The private hostname serves the same portal at its root.
 - Portal `POST /api/users` and `POST /api/records` require record permission. Owners manage it with `POST /api/record-permission` and grant permissions with `POST /api/role`. Only managers and owners can use `GET /api/requests` and `POST /api/grant` for submitted waitlist matches.
-- Private Profile operations under `/internal/v1/profile/admin/` include `GET overview`, `GET requests` and `POST identity`, `users`, `records` and `grant`. See [the specification](SPECIFICATION.md#payments-switch-and-purchase-interest) and [Admin contract](../../contracts/api/admin.yaml).
+- Private Profile operations under `/internal/v1/profile/admin/` include `GET overview`, `GET requests` and `POST identity`, `users`, `records`, `grant`, `premium` and `premium-change`. The owner can list verified accounts, grant or revoke complimentary access and manage exact email domains through the matching portal endpoints `POST /api/premium` and `POST /api/premium-change`. See [the specification](SPECIFICATION.md#payments-switch-and-purchase-interest) and [Admin contract](../../contracts/api/admin.yaml).
 
 ## Premium billing
 
