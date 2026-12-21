@@ -16,7 +16,7 @@ dc --profile admin up -d --build
 dc --profile admin exec admin-portal python -m admin_portal.access
 ```
 
-Sign in at `http://127.0.0.1:8080` (use your configured gateway port), complete onboarding and refresh the workspace. Open **More → Admin**, enter the emailed invitation code within 30 minutes and set up a password and authenticator. Use **Team access** to view local admins and invite testers. Memberships persist in the development MongoDB volume. Use the same loopback hostname throughout sign-in and testing.
+Sign in at `http://127.0.0.1:8080` (use your configured gateway port), complete onboarding and refresh the workspace. Open **More → Admin**, within 30 minutes of the invitation. Create an admin password using the elo signup rules, scan the QR code or enter the setup key, and verify the authenticator code. Use **Forgot password?** with the test inbox and linked authenticator to check recovery. Test **Lost or changing authenticator?** with the current admin password and emailed code, then link a new authenticator. Use **Team access** to view local admins and invite testers. Memberships persist in the development MongoDB volume. Use the same loopback hostname throughout sign-in and testing.
 
 ## Storage and service boundaries
 

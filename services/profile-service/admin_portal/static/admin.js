@@ -12,7 +12,6 @@ let tab = 'overview';
 let offset = 0;
 let search = '';
 let revision = 0;
-let invitation = null;
 
 function node(tag, text, className) {
   const item = document.createElement(tag);
@@ -56,7 +55,7 @@ async function api(path, data) {
   const response = await fetch('api/' + path, data ? {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
   } : {});
-  if (response.status === 404 && path !== 'enroll') {
+  if (response.status === 404) {
     revision++;
     document.body.hidden = true;
     location.replace('/');
@@ -75,7 +74,9 @@ async function api(path, data) {
     return;
   }
   if (response.status === 401 && path !== 'login') {
+    if (path === 'me' && $('#workspace').hidden) return null;
     signedOut();
+    location.replace(location.pathname);
     throw new Error('Sign in to continue.');
   }
   if (response.status === 403 && (path === 'grant' || path.startsWith('requests?'))) {
@@ -470,21 +471,42 @@ function show(next) {
   refresh();
 }
 
+function newPassword(title, action) {
+  $('#login h1').textContent = title;
+  $('#login .primary').textContent = action;
+  $('#password-label').textContent = 'New admin password';
+  $('#login input[name=password]').autocomplete = 'new-password';
+  $('#rules').hidden = false;
+  $('#login input[name=password]').setAttribute('aria-describedby', 'rules');
+  $('#forgot').hidden = $('#replace').hidden = true;
+}
+
+function showSetup({ secret, qr }) {
+  $('#setup').hidden = false;
+  $('#setup code').textContent = secret;
+  const canvas = $('#setup canvas');
+  const scale = Math.max(2, Math.floor(250 / qr.length));
+  canvas.width = canvas.height = qr.length * scale;
+  const context = canvas.getContext('2d');
+  qr.forEach((row, y) => row.forEach((dark, x) => {
+    if (dark) context.fillRect(x * scale, y * scale, scale, scale);
+  }));
+}
+
 async function start() {
-  if (invitation) {
-    const setup = await api('enroll', { invitation });
+  const member = await api('me');
+  if (!member) {
+    const info = await api('enroll', {});
+    $('#login input[name=email]').value = info.email;
+    if (info.secret) {
+      newPassword('Set up admin access', 'Finish setup');
+      showSetup(info);
+    }
     signedOut();
-    $('#setup').hidden = false;
-    $('code').textContent = setup.secret;
-    $('#login h1').textContent = 'Set up your account';
-    $('#login button').textContent = 'Activate account';
-    $('#login input[type=email]').value = setup.email;
-    $('#login input[type=email]').readOnly = true;
-    $('#login input[type=password]').autocomplete = 'new-password';
-    $('#login input[type=password]').placeholder = 'At least 14 characters';
     return;
   }
-  const { role, records } = await api('me');
+  const { role, records } = member;
+  $('#login input[name=email]').value = member.email;
   $('#login').hidden = true;
   for (const selector of ['#workspace', 'nav', '#logout']) $(selector).hidden = false;
   $('[data-tab=requests]').hidden = !['owner', 'manager'].includes(role);
@@ -495,7 +517,23 @@ async function start() {
 }
 
 handle('#login', async () => {
-  await api('login', { ...Object.fromEntries(new FormData($('#login'))), invitation });
+  const form = $('#login');
+  const credentials = Object.fromEntries(new FormData(form));
+  if (form.dataset.step === 'verify-email') {
+    const info = await api('authenticator-setup', { password: credentials.password, email_code: credentials.reset_code });
+    form.dataset.step = 'verify-app';
+    $('#recovery').hidden = $('#recovery input').disabled = true;
+    $('#recovery input').value = '';
+    $('#app-code').hidden = $('#app-code input').disabled = false;
+    $('#login .primary').textContent = 'Replace authenticator and sign in';
+    $('#setup h2').textContent = 'Link your new app';
+    $('#setup p').textContent = 'Scan this QR code and enter the new app’s code within 10 minutes. This will remove your old authenticator.';
+    showSetup(info);
+    $('#app-code input').focus();
+    return;
+  }
+  if (form.dataset.step === 'verify-app') credentials.replace_authenticator = true;
+  await api('login', credentials);
   location.replace(location.pathname);
 });
 handle('#invite', async () => {
@@ -510,17 +548,35 @@ handle('#lookup', async () => {
   purpose = $('#lookup select').value;
   await refresh();
 });
-$('#new-member').onclick = () => {
-  $('#activate').hidden = false;
-  $('#login').hidden = true;
-  $('#activate input').focus();
-};
-handle('#activate', async () => {
-  invitation = $('#activate input').value.trim();
-  await start();
-  $('#activate').hidden = true;
-  $('#new-member').hidden = true;
-});
+async function recover(replace) {
+  $('#forgot').disabled = $('#replace').disabled = true;
+  notify();
+  try {
+    await api(replace ? 'authenticator-reset' : 'password-reset', {});
+    $('#login input[name=password]').value = '';
+    $('#login input[name=code]').value = '';
+    if (replace) {
+      $('#login').dataset.step = 'verify-email';
+      $('#login h1').textContent = 'Replace authenticator';
+      $('#recovery p').textContent = 'Enter your admin password and the code we emailed you within 10 minutes. You won’t need the old app.';
+      $('#login .primary').textContent = 'Verify and continue';
+      $('#app-code').hidden = $('#app-code input').disabled = true;
+      $('#forgot').hidden = $('#replace').hidden = true;
+    } else {
+      newPassword('Reset password', 'Reset password and sign in');
+    }
+    $('#recovery').hidden = $('#back').hidden = false;
+    $('#recovery input').disabled = false;
+    $('#recovery input').focus();
+  } catch (error) {
+    notify(error.message, true);
+  } finally {
+    $('#forgot').disabled = $('#replace').disabled = false;
+  }
+}
+$('#forgot').onclick = () => recover(false);
+$('#replace').onclick = () => recover(true);
+$('#back').onclick = () => location.replace(location.pathname);
 handle('#directory', async () => {
   offset = 0;
   search = $('#directory input').value.trim();
@@ -555,6 +611,5 @@ window.addEventListener('focus', () => {
 setInterval(() => { if (!$('#workspace').hidden && !$('dialog').open && !document.hidden) refresh(); }, 300000);
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 start().catch(error => {
-  signedOut();
-  if (error.message !== 'Sign in to continue.') notify(error.message, true);
+  notify(error.message, true);
 });

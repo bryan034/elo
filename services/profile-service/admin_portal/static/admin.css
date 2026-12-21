@@ -29,12 +29,16 @@ p,small{color:var(--slate);font-size:13px}
 #notice:not(:empty),[role=alert]:not(:empty){padding:10px 0 16px;color:var(--forest);font-weight:600}
 #notice.error,[role=alert]:not(:empty){color:var(--error)}
 #fresh{margin:4px 0 20px}
-#activate,#login,dialog{width:min(412px,100%);margin:6% auto;padding:30px}
+#login,dialog{width:min(412px,100%);margin:6% auto;padding:30px}
 dialog{margin:auto;border:0;border-radius:18px}
 dialog::backdrop{background:rgb(17 24 39/.48)}
 dialog strong,code{display:block;margin:14px 0;overflow-wrap:anywhere}
 label{display:grid;gap:7px;margin:18px 0}
-#login button{width:100%}#new-member{margin-top:12px}
+#login button{width:100%}#login button+button{margin-top:12px}
+#login input{min-width:0;width:100%}
+#login input[readonly]{background:var(--snow);color:var(--slate)}
+#setup canvas{display:block;max-width:100%;height:auto;margin:8px auto}
+#setup summary{color:var(--forest);cursor:pointer}
 #lookup input,#search input{width:min(280px,100%)}
 #invite,#search,#lookup,#directory,#domain{justify-content:start;margin-bottom:20px}
 #content,.stack{display:grid;gap:18px;min-width:0}

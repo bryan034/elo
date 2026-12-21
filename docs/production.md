@@ -226,13 +226,13 @@ elo_prod --profile admin up -d --build
 elo_prod restart gateway
 ```
 
-4. Enrolled owners keep their authenticator. For a new owner, send a 30-minute invitation code to the configured address from the production shell.
+4. Enrolled owners keep their authenticator. For a new owner, invite the configured address for 30 minutes from the production shell.
 
 ```sh
 elo_prod --profile admin exec admin-portal python -m admin_portal.access
 ```
 
-5. Sign in to elo with that verified address, complete setup and open **Admin** from the workspace or mobile **More** menu. Select **Use an invitation code**, add the setup key to an authenticator and choose a separate password of at least 14 characters. Each subsequent admin sign-in requires the password and a fresh code. One admin session per member can remain active for up to an hour.
+5. Sign in to elo with that verified address, complete setup and open **Admin** from the workspace or mobile **More** menu. Within 30 minutes of the invitation, choose a separate admin password (8–128 characters including an uppercase letter and a special character). Scan the QR code or enter the setup key in your authenticator app, then enter its six-digit code. Each subsequent admin sign-in requires the password and a fresh code. One admin session per member can remain active for up to an hour. **Forgot password?** sends a ten-minute code to the verified elo address. Enter it in the same elo session with a new password and a fresh authenticator code. To change a lost or replaced device, select **Lost or changing authenticator?** on admin sign-in. Enter the current admin password and emailed code, then scan and verify the new app. This removes the old authenticator and ends the previous admin session.
 6. Only the owner can invite colleagues through **Team access**. Enter their verified elo address and choose **Send invite**. Analytics is the default. Grant Premium or user record access separately as needed. Invitees follow step 5. An expired invitation no longer grants entry.
 7. Verify that a non-member sees no Admin link and gets 404 for `/admin/` and `/admin/api/me`. Check the approved account's second sign-in and permissions, then verify denial after revocation. Both pages share an origin, so treat customer-site script changes as security-sensitive.
 

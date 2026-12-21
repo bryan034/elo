@@ -9,31 +9,13 @@
       "post": {
         "summary": "Enrollment",
         "operationId": "enrollment_api_enroll_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Ticket"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Enrollment"
                 }
               }
             }
@@ -597,6 +579,80 @@
           }
         }
       }
+    },
+    "/api/password-reset": {
+      "post": {
+        "summary": "Request Reset",
+        "operationId": "request_reset_api_password_reset_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/authenticator-reset": {
+      "post": {
+        "summary": "Request Authenticator",
+        "operationId": "request_authenticator_api_authenticator_reset_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/authenticator-setup": {
+      "post": {
+        "summary": "Replace Authenticator",
+        "operationId": "replace_authenticator_api_authenticator_setup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthenticatorProof"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Enrollment"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -632,7 +688,7 @@
           "password": {
             "type": "string",
             "maxLength": 128,
-            "minLength": 14,
+            "minLength": 8,
             "format": "password",
             "title": "Password",
             "writeOnly": true
@@ -642,18 +698,22 @@
             "pattern": "^[0-9]{6}$",
             "title": "Code"
           },
-          "invitation": {
+          "reset_code": {
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 43,
-                "minLength": 43
+                "pattern": "^[0-9]{6}$"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Invitation"
+            "title": "Reset Code"
+          },
+          "replace_authenticator": {
+            "type": "boolean",
+            "title": "Replace Authenticator",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -1006,21 +1066,6 @@
           "total"
         ],
         "title": "Requests"
-      },
-      "Ticket": {
-        "properties": {
-          "invitation": {
-            "type": "string",
-            "maxLength": 43,
-            "minLength": 43,
-            "title": "Invitation"
-          }
-        },
-        "type": "object",
-        "required": [
-          "invitation"
-        ],
-        "title": "Ticket"
       },
       "Traffic": {
         "properties": {
@@ -1548,6 +1593,71 @@
           "action"
         ],
         "title": "RevokeAccess"
+      },
+      "Enrollment": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret"
+          },
+          "qr": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "type": "boolean"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qr"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "Enrollment"
+      },
+      "AuthenticatorProof": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
+          },
+          "email_code": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Email Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "password",
+          "email_code"
+        ],
+        "title": "AuthenticatorProof"
       }
     }
   }
