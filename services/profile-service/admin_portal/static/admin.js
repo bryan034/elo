@@ -12,7 +12,6 @@ let tab = 'overview';
 let offset = 0;
 let search = '';
 let revision = 0;
-let invitation = null;
 
 function node(tag, text, className) {
   const item = document.createElement(tag);
@@ -56,7 +55,7 @@ async function api(path, data) {
   const response = await fetch('api/' + path, data ? {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
   } : {});
-  if (response.status === 404 && path !== 'enroll') {
+  if (response.status === 404) {
     revision++;
     document.body.hidden = true;
     location.replace('/');
@@ -75,7 +74,9 @@ async function api(path, data) {
     return;
   }
   if (response.status === 401 && path !== 'login') {
+    if (path === 'me' && $('#workspace').hidden) return null;
     signedOut();
+    location.replace(location.pathname);
     throw new Error('Sign in to continue.');
   }
   if (response.status === 403 && (path === 'grant' || path.startsWith('requests?'))) {
@@ -470,21 +471,39 @@ function show(next) {
   refresh();
 }
 
+function newPassword(title, action) {
+  $('#login h1').textContent = title;
+  $('#login .primary').textContent = action;
+  $('#password-label').textContent = 'New admin password';
+  $('#login input[name=password]').autocomplete = 'new-password';
+  $('#rules').hidden = false;
+  $('#forgot').hidden = true;
+}
+
+function showSetup({ secret, qr }) {
+  newPassword('Set up admin access', 'Finish setup');
+  $('#setup').hidden = false;
+  $('#setup code').textContent = secret;
+  const canvas = $('#setup canvas');
+  const scale = Math.max(2, Math.floor(250 / qr.length));
+  canvas.width = canvas.height = qr.length * scale;
+  const context = canvas.getContext('2d');
+  qr.forEach((row, y) => row.forEach((dark, x) => {
+    if (dark) context.fillRect(x * scale, y * scale, scale, scale);
+  }));
+}
+
 async function start() {
-  if (invitation) {
-    const setup = await api('enroll', { invitation });
+  const member = await api('me');
+  if (!member) {
+    const info = await api('enroll', {});
+    $('#login input[name=email]').value = info.email;
+    if (info.secret) showSetup(info);
     signedOut();
-    $('#setup').hidden = false;
-    $('code').textContent = setup.secret;
-    $('#login h1').textContent = 'Set up your account';
-    $('#login button').textContent = 'Activate account';
-    $('#login input[type=email]').value = setup.email;
-    $('#login input[type=email]').readOnly = true;
-    $('#login input[type=password]').autocomplete = 'new-password';
-    $('#login input[type=password]').placeholder = 'At least 14 characters';
     return;
   }
-  const { role, records } = await api('me');
+  const { role, records } = member;
+  $('#login input[name=email]').value = member.email;
   $('#login').hidden = true;
   for (const selector of ['#workspace', 'nav', '#logout']) $(selector).hidden = false;
   $('[data-tab=requests]').hidden = !['owner', 'manager'].includes(role);
@@ -495,7 +514,7 @@ async function start() {
 }
 
 handle('#login', async () => {
-  await api('login', { ...Object.fromEntries(new FormData($('#login'))), invitation });
+  await api('login', Object.fromEntries(new FormData($('#login'))));
   location.replace(location.pathname);
 });
 handle('#invite', async () => {
@@ -510,17 +529,24 @@ handle('#lookup', async () => {
   purpose = $('#lookup select').value;
   await refresh();
 });
-$('#new-member').onclick = () => {
-  $('#activate').hidden = false;
-  $('#login').hidden = true;
-  $('#activate input').focus();
+$('#forgot').onclick = async () => {
+  $('#forgot').disabled = true;
+  notify();
+  try {
+    await api('password-reset', {});
+    $('#login input[name=password]').value = '';
+    $('#login input[name=code]').value = '';
+    newPassword('Reset password', 'Reset password and sign in');
+    $('#recovery').hidden = $('#back').hidden = false;
+    $('#recovery input').disabled = false;
+    $('#recovery input').focus();
+  } catch (error) {
+    notify(error.message, true);
+  } finally {
+    $('#forgot').disabled = false;
+  }
 };
-handle('#activate', async () => {
-  invitation = $('#activate input').value.trim();
-  await start();
-  $('#activate').hidden = true;
-  $('#new-member').hidden = true;
-});
+$('#back').onclick = () => location.replace(location.pathname);
 handle('#directory', async () => {
   offset = 0;
   search = $('#directory input').value.trim();
@@ -555,6 +581,5 @@ window.addEventListener('focus', () => {
 setInterval(() => { if (!$('#workspace').hidden && !$('dialog').open && !document.hidden) refresh(); }, 300000);
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 start().catch(error => {
-  signedOut();
-  if (error.message !== 'Sign in to continue.') notify(error.message, true);
+  notify(error.message, true);
 });

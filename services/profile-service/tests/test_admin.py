@@ -17,8 +17,13 @@ from app.core.security import now
 
 class Mail:
     def send_message(self, _address, _title, message):
-        self.ticket = self.address = _address
-        self.ticket = message.split('code: ')[-1].split()[0]
+        self.address = _address
+        assert 'invitation code' not in message.lower()
+
+    def send_code(self, address, code, *, subject, purpose):
+        assert address == self.address
+        assert 'Admin' in subject and 'Admin' in purpose
+        self.code = code
 
 
 @pytest.fixture
@@ -57,11 +62,12 @@ def enroll(client, mail):
     response = client.post(PUBLIC + '/api/v1/admin/access', json={}, headers={'Authorization': 'Bearer ' + token})
     assert response.json()['ok']
     assert client.get('/api/me').status_code == 401
-    ticket = {'invitation': mail.ticket}
-    info = client.post('/api/enroll', json=ticket).json()
-    credentials = dict(email=info['email'], password='synthetic fixture only', code=pyotp.TOTP(info['secret']).now())
-    assert client.post('/api/login', json={**credentials, **ticket}).status_code == 200
-    assert client.post('/api/enroll', json=ticket).status_code == 404
+    info = client.post('/api/enroll', json={}).json()
+    assert info['email'] == mail.address
+    assert info['qr'] and len(info['qr']) == len(info['qr'][0])
+    credentials = dict(email=info['email'], password='Fixture!', code=pyotp.TOTP(info['secret']).now())
+    assert client.post('/api/login', json=credentials).status_code == 200
+    assert client.post('/api/enroll', json={}).json() == {'email': mail.address}
     assert client.post('/api/login', json=credentials).status_code == 401
     assert client.cookies.get(SESSION)
 
@@ -191,14 +197,17 @@ def test_workspace_entry_requires_same_live_member_and_separate_totp(portal, mon
     assert browser.post('/api/v1/admin/access', json={}, headers={'Origin': 'https://other.test'}).status_code == 403
     assert not check('first')
     invite(db, mail, address, 'owner')
-    ticket = mail.ticket
     assert check('first')
     assert request('GET', '/').status_code == 200
     assert request('GET', '/api/me').status_code == 401
     invite(db, mail, 'other@example.test', 'manager', True)
-    assert request('POST', '/api/enroll', json={'invitation': mail.ticket}).status_code == 404
-    info = request('POST', '/api/enroll', json={'invitation': ticket}).json()
-    data = dict(email=address, invitation=ticket, password='synthetic fixture only', code=pyotp.TOTP(info['secret']).now())
+    info = request('POST', '/api/enroll', json={}).json()
+    assert info['email'] == address
+    assert info['secret'] != db.members.find_one({'_id': mail.address})['secret']
+    data = dict(email=address, password='Fixture!', code=pyotp.TOTP(info['secret']).now())
+    for password in ('Short!', 'lowercase!', 'NoSpecial'):
+        assert request('POST', '/api/login', json={**data, 'password': password}).status_code == 422
+    assert request('POST', '/api/password-reset', json={}).status_code == 404
     assert request('POST', '/api/login', json={**data, 'code': str((int(data['code']) + 1) % 1000000).zfill(6)}).status_code == 401
     assert request('POST', '/api/login', json=data).status_code == 200
     assert request('GET', '/api/me').json()['role'] == 'owner'
@@ -349,3 +358,49 @@ def test_grant_expiry_stale_changes_and_invitation_revocation(portal):
     change_access(db.accounts, RevokeAccess(**target('premium'), action='revoke'))
     assert 'premium_trial_through' not in invites.claim(db.accounts.find_one())
     assert directory(data, DirectoryQuery(plan='free')).total == 1
+
+
+def test_admin_password_reset_requires_mail_current_session_and_fresh_authenticator(portal, monkeypatch):
+    from datetime import timedelta
+    from app.core.passwords import password_matches
+    from app.core.security import digest
+
+    db, mail = portal
+    address = 'owner@example.test'
+    invite(db, mail, address, 'owner')
+    client = workspace()
+    enroll(client, mail)
+    original = db.members.find_one()
+    other = workspace()
+    app.state.identities[digest('second')] = address
+    other.post(PUBLIC + '/api/v1/admin/access', json={}, headers={'Authorization': 'Bearer second'})
+    assert other.post('/api/password-reset', json={}).status_code == 200
+    at = now() + timedelta(seconds=30)
+    monkeypatch.setattr('admin_portal.access.now', lambda: at)
+    totp = pyotp.TOTP(original['secret'])
+    data = dict(email=address, password='NewPass!', reset_code=mail.code, code=totp.at(at))
+    assert client.post('/api/login', json=data).status_code == 401
+    assert other.post('/api/login', json={**data, 'password': 'noCapitalOrSymbol'}).status_code == 422
+
+    def wrong(code):
+        return str((int(code) + 1) % 1000000).zfill(6)
+
+    for field in ['reset_code', 'code']:
+        assert other.post('/api/login', json={**data, field: wrong(data[field])}).status_code == 401
+    assert db.members.find_one()['password'] == original['password']
+    assert other.post('/api/login', json=data).status_code == 200
+    assert client.get('/api/me').status_code == 401
+    assert other.get('/api/me').json()['role'] == 'owner'
+    updated = db.members.find_one()
+    assert updated['secret'] == original['secret']
+    assert password_matches(updated['password'], data['password'])
+    assert 'reset_hash' not in updated
+    monkeypatch.setattr('admin_portal.access.time', lambda: at.timestamp())
+    at += timedelta(minutes=5)
+    data['code'] = totp.at(at)
+    assert other.post('/api/login', json=data).status_code == 401
+    del data['reset_code']
+    assert other.post('/api/login', json=data).status_code == 200
+    assert other.post('/api/password-reset', json={}).status_code == 200
+    at += timedelta(minutes=11)
+    assert other.post('/api/login', json={**data, 'reset_code': mail.code, 'code': totp.at(at)}).status_code == 401

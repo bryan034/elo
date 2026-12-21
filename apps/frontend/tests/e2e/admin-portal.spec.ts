@@ -18,7 +18,16 @@ async function openPortal(page: Page, role = 'owner') {
       return route.fulfill({ body: readFileSync(resolve(assets, file)), contentType:
         file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'application/javascript' : 'text/html' });
     }
-    if (path === '/api/me') return route.fulfill({ json: { role } });
+    if (path === '/api/me') return role === 'pending' || role === 'returning'
+      ? route.fulfill({ status: 401 }) : route.fulfill({ json: { role } });
+    if (path === '/api/enroll') return route.fulfill({ json: {
+      email: member.email, ...(role === 'pending' ? { secret: 'SYNTHETICKEY', qr: [[true, false], [false, true]] } : {}),
+    } });
+    if (path === '/api/password-reset') return route.fulfill({ json: { ok: true } });
+    if (path === '/api/login') {
+      role = 'viewer';
+      return route.fulfill({ json: { role } });
+    }
     if (path === '/api/overview') return route.fulfill({ json: {
       metrics: { accounts: 152, premium: 26, subscriptions: 10, active: 62, signups: 14, daily, regular: 19,
         end: '2026-12-16T12:00:00Z', first_day: '2026-12-01', clicks: 24, clickers: 16, week_interest: 5,
@@ -241,4 +250,39 @@ test('owner searches both plans and confirms changes with recoverable errors', a
     { action: 'remove', domain: 'example.test', revision: 'v2' },
   ]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+
+test('first admin visit opens setup with QR and manual key', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openPortal(page, 'pending');
+  await expect(page.getByRole('heading', { name: 'Set up admin access' })).toBeVisible();
+  await expect(page.getByLabel('Email', { exact: true })).toHaveValue('member@example.test');
+  await expect(page.getByRole('img', { name: 'Authenticator setup QR code' })).toBeVisible();
+  await page.getByText('Can’t scan?', { exact: false }).click();
+  await expect(page.getByText('SYNTHETICKEY')).toBeVisible();
+  await expect(page.getByText('Forgot password?')).toBeHidden();
+  await expect(page.getByText(/invitation code/i)).toHaveCount(0);
+  await page.getByLabel('New admin password').fill('Fixture!');
+  await page.getByLabel('Authenticator code').fill('123456');
+  const login = page.waitForRequest(base + '/api/login');
+  await page.getByRole('button', { name: 'Finish setup' }).click();
+  expect((await login).postDataJSON()).toEqual({ email: 'member@example.test', password: 'Fixture!', code: '123456' });
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
+});
+
+test('returning admins can reset their password with email and authenticator codes', async ({ page }) => {
+  await openPortal(page, 'returning');
+  await expect(page.getByText(/invitation code/i)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Forgot password?' }).click();
+  await expect(page.getByRole('img', { name: 'Authenticator setup QR code' })).toBeHidden();
+  await page.getByLabel('Email code').fill('012345');
+  await page.getByLabel('New admin password').fill('NewPass!');
+  await page.getByLabel('Authenticator code').fill('654321');
+  const login = page.waitForRequest(base + '/api/login');
+  await page.getByRole('button', { name: 'Reset password and sign in' }).click();
+  expect((await login).postDataJSON()).toEqual({
+    email: 'member@example.test', password: 'NewPass!', code: '654321', reset_code: '012345',
+  });
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
 });

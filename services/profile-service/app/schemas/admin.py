@@ -29,13 +29,15 @@ class Identity(BaseModel):
 class Credentials(BaseModel):
     model_config = ConfigDict(extra='forbid')
     email: str = Field(max_length=254)
-    password: SecretStr = Field(min_length=14, max_length=128)
+    password: SecretStr = Field(min_length=8, max_length=128)
     code: str = Field(pattern=r'^[0-9]{6}$')
-    invitation: str | None = Field(default=None, min_length=43, max_length=43)
+    reset_code: str | None = Field(default=None, pattern=r'^[0-9]{6}$')
 
 
-class Ticket(BaseModel):
-    invitation: str = Field(min_length=43, max_length=43)
+class Enrollment(BaseModel):
+    email: str
+    secret: str | None = None
+    qr: list[list[bool]] | None = None
 
 
 class Traffic(BaseModel):

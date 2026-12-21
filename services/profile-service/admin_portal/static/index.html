@@ -21,19 +21,27 @@
   </div></header>
   <main class="wrap">
     <p id="notice" role="status"></p>
-    <form method="post" id="activate" class="panel" hidden>
-      <h1>Activate admin access</h1>
-      <label>Invitation code<input name="invitation" autocomplete="off" required minlength="43" maxlength="43"></label>
-      <button class="primary">Continue</button>
-    </form>
     <form method="post" id="login" class="panel" hidden>
       <h1>Sign in</h1>
-      <p id="setup" hidden>Enter this setup key into your authenticator app, then enter its six-digit code.<code></code></p>
-      <label>Email<input name="email" type="email" autocomplete="username" required></label>
-      <label>Password<input name="password" type="password" autocomplete="current-password" minlength="14" maxlength="128" required></label>
+      <label>Email<input name="email" type="email" autocomplete="username" readonly required></label>
+      <div id="recovery" hidden>
+        <p>Enter the code we emailed you within 10 minutes. Your authenticator stays linked.</p>
+        <label>Email code<input name="reset_code" inputmode="numeric" pattern="[0-9]{6}" required disabled></label>
+      </div>
+      <label><span id="password-label">Password</span>
+        <input name="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required>
+        <small id="rules" hidden>Use at least 8 characters, with 1 capital letter and 1 special character.</small>
+      </label>
+      <div id="setup" hidden>
+        <h2>Link your authenticator</h2>
+        <p>Scan this QR code in your authenticator app, then enter the six-digit code it generates.</p>
+        <canvas role="img" aria-label="Authenticator setup QR code"></canvas>
+        <details><summary>Can’t scan? Enter a setup key</summary><code></code></details>
+      </div>
       <label>Authenticator code<input name="code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required></label>
       <button class="primary">Sign in</button>
-      <button id="new-member" type="button">Use an invitation code</button>
+      <button id="forgot" type="button">Forgot password?</button>
+      <button id="back" type="button" hidden>Back to sign in</button>
     </form>
     <div id="workspace" hidden>
       <div class="row title">
