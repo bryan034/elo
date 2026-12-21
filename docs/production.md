@@ -207,7 +207,7 @@ elo_prod exec -T profile-service python -m app.premium_trial uninvite < /path/to
 
 - Before launch, arrange encrypted off-host database backups, protect the keys separately and restore a sample into an isolated environment. Include all service databases, original uploads, indexes and matching credentials. Record the backup interval, retention, recovery owner and acceptable data loss. A host snapshot alone does not verify database recovery.
 - Monitor HTTPS, certificate expiry, auth and payment failures, webhook retries, provider cost, disk and memory. Keep logs private. Check backup restore and restart recovery after updates. Review the Vultr bill on the agreed date.
-- For updates, keep the last working release and a verified backup. Re-run the check, build and start commands, then `elo_prod restart gateway` so NGINX resolves recreated services and the trusted edge again. Reload changed Caddy configuration with `elo_prod exec edge caddy reload --config /etc/caddy/Caddyfile`. Repeat the public checks.
+- For updates, keep the last working release and a verified backup. Re-run the check, build and start commands, then `elo_prod restart gateway` so NGINX resolves recreated services and the trusted edge again. From the repository root, run `elo_prod exec -T edge caddy reload --config - --adapter caddyfile < infrastructure/gateway/Caddyfile` to apply the checked-out configuration without releasing ports 80 and 443. Repeat the public checks.
 - If launch fails, close public web access, retain the database and certificate volumes, revert to the last compatible release, rebuild and verify. Review schema compatibility before rolling back. Never use `down -v` on production.
 
 ## Private admin portal
