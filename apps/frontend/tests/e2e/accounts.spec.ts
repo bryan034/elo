@@ -7,6 +7,36 @@ async function acceptLegalDocuments(page: Page) {
  }
 }
 
+test('dark entry actions change colour on hover and keep readable labels', async ({ page, baseURL }) => {
+ await page.context().addCookies([{ name: 'elo-theme', value: 'dark', url: baseURL! }]);
+ await page.route('**/api/v1/profile/school-categories', route => route.fulfill({ json: [] }));
+ await page.route('**/api/v1/profile/auth-config', route => route.fulfill({ json: { ...versions, mode: 'email', email_password_enabled: true } }));
+ await page.goto('/');
+ for (const name of ['Create account', 'Sign in']) {
+  const action = page.getByRole('link', { name, exact: true });
+  const colours = () => action.evaluate(element => {
+   const { color, backgroundColor } = getComputedStyle(element);
+   function luminance(rgb: string) {
+    const [r, g, b] = rgb.match(/\d+/g)!.map(channel => {
+     const value = Number(channel) / 255;
+     return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+   }
+   const text = luminance(color);
+   const fill = luminance(backgroundColor);
+   return { fill, contrast: (Math.max(text, fill) + 0.05) / (Math.min(text, fill) + 0.05) };
+  });
+  const resting = await colours();
+  expect(resting.contrast).toBeGreaterThanOrEqual(4.5);
+  await action.hover();
+  await action.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
+  const hovered = await colours();
+  expect(hovered.fill).not.toBe(resting.fill);
+  expect(hovered.contrast).toBeGreaterThanOrEqual(4.5);
+ }
+});
+
 test('P09–P16 Google entry, OTP verification, initial setup, reload and logout', async ({ page }) => {
  let privateReads=0; let attempts=0; let completed=0; let nonce=''; let accessToken=''; let ended=false;
  const account={id:'synthetic-google',name:'Synthetic Google Account',provider:'google',email:'synthetic@example.test',email_verified:true,legal_acceptance_required:true};
