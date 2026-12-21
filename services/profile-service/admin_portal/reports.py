@@ -8,6 +8,7 @@ from app.schemas.admin import Identity, Traffic
 
 from app.schemas.analytics import Overview, Requests
 from app.schemas.accounts import Done
+from app.schemas.premium_access import Directory
 from app.schemas.records import UserRecords, UserResults
 
 
@@ -19,6 +20,10 @@ def profile(client, path, *, params=None, body=None):
             raise HTTPException(503, 'Records unavailable. Check the account and service access, then retry.')
         if result.status_code == 503 and path in {'requests', 'grant'}:
             raise HTTPException(503, 'Waitlist unavailable. Check Profile and Google Forms access, then refresh.')
+        if path == 'premium-change' and result.status_code == 409:
+            if body['action'] == 'add':
+                raise HTTPException(409, 'This domain already has Premium access.')
+            raise HTTPException(409, 'Access changed. Refresh and check before retrying.')
         if result.status_code == 409:
             if body and 'email' in body:
                 raise HTTPException(409, 'No eligible submitted waitlist form for this account.')
@@ -27,7 +32,7 @@ def profile(client, path, *, params=None, body=None):
             raise HTTPException(422, 'Check the date and request details.')
         result.raise_for_status()
         return {'identity': Identity, 'overview': Overview, 'requests': Requests, 'grant': Done,
-                'users': UserResults, 'records': UserRecords}[path].model_validate_json(result.content)
+                'premium': Directory, 'premium-change': Done, 'users': UserResults, 'records': UserRecords}[path].model_validate_json(result.content)
     except (httpx.HTTPError, ValidationError) as exc:
         raise HTTPException(503, 'Profile is unavailable. Refresh before retrying.') from exc
 

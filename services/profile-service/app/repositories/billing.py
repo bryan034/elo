@@ -14,6 +14,25 @@ MAX_WEEK_RECEIPTS = 200
 OPEN_ENDED = date(9999, 12, 31).isoformat()
 
 
+def domain_rules(accounts):
+    return {row['_id']: row['revision'] for row in accounts.database.premium_domains.find().sort('_id', 1)}
+
+
+def domain_access(account, rules):
+    revision = rules.get(account.get('email', '').rsplit('@', 1)[-1])
+    return bool(revision and revision != account.get('excluded_domain'))
+
+
+def with_domain(accounts, account):
+    if not account or not account.get('email_verified'):
+        return account
+    domain = account['email'].rsplit('@', 1)[-1]
+    rule = accounts.database.premium_domains.find_one({'_id': domain})
+    if rule and domain_access(account, {domain: rule['revision']}):
+        return {**account, 'domain_premium': True}
+    return account
+
+
 def no_active_trial(at):
     return {'$or': [{'premium_trial_through': {'$exists': False}},
                     {'premium_trial_through': {'$lt': singapore_date(at).isoformat()}}]}
@@ -84,10 +103,11 @@ class PremiumInviteRepository:
         if 'premium_welcome' in account:
             return account
         invite = self.invites.find_one({'_id': account.get('email')})
-        if not invite:
+        if not invite or account.get('excluded_invite') == invite['created_at']:
             return account
         return self.accounts.find_one_and_update(
             {'id': account['id'], 'email_verified': True, 'premium_welcome': {'$exists': False},
+             'excluded_invite': {'$ne': invite['created_at']},
              'billing.subscription_state': {'$nin': ['active', 'incomplete', 'payment_required']}},
             {'$set': {'premium_trial_through': OPEN_ENDED, 'premium_welcome': 'pending',
                       'premium_welcome_version': invite['welcome']}},
@@ -106,7 +126,7 @@ class BillingRepository:
                                    partialFilterExpression={'billing.customer_id': {'$type': 'string'}})
 
     def by_owner(self, owner: str):
-        return self.accounts.find_one({'owner': owner, 'email_verified': True})
+        return with_domain(self.accounts, self.accounts.find_one({'owner': owner, 'email_verified': True}))
 
     def by_customer(self, customer: str, livemode: bool):
         return self.accounts.find_one({'billing.customer_id': customer, 'billing.livemode': livemode,

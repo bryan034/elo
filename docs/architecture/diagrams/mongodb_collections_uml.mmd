@@ -10,6 +10,9 @@ class users["elo_profile.accounts (logical users)"] {
     +Boolean email_verified?
     +String account_type? [manual grant]
     +AdminGrant admin_grant?
+    +String premium_revision?
+    +String excluded_domain? [rule revision]
+    +Date excluded_invite? [invitation creation time]
     +String premium_trial_through? [inclusive Singapore date; 9999-12-31 when invited]
     +String premium_welcome? [pending or seen, invited accounts]
     +String premium_welcome_version? [uat or thanks]
@@ -197,6 +200,10 @@ class profile_versions["elo_profile.profile_versions"] {
     +Object profile [full snapshot]
     +String mutation_id?
 }
+class premium_domains["elo_profile.premium_domains"] {
+    +String _id [exact email domain]
+    +String revision
+}
 class premium_invites["elo_profile.premium_invites"] {
     +String _id [invited email]
     +String welcome [uat or thanks]
@@ -247,6 +254,7 @@ class deletion_feedback["elo_profile.deletion_feedback"] {
     +Date token_expires_at?
 }
 users "1" --> "0..*" purchase_interest : id matches account_id
+premium_domains "1" --> "0..*" users : exact verified email domain
 premium_invites "1" --> "0..*" users : id matches email
 users "1" --> "0..*" auth_sessions : id matches account_id
 users "1" --> "0..*" profile_versions : owner and version

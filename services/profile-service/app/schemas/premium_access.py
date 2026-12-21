@@ -1,0 +1,74 @@
+from datetime import date
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.core.mail import normalize_email
+
+
+class DirectoryQuery(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    plan: Literal['premium', 'free']
+    search: str = Field(default='', max_length=254, pattern=r'^[^\x00]*$')
+    offset: int = Field(default=0, ge=0, le=1000000)
+
+
+class DomainRule(BaseModel):
+    domain: str
+    revision: UUID
+
+
+class DirectoryEntry(BaseModel):
+    account_id: UUID
+    name: str
+    email: str
+    source: Literal['subscription', 'manual', 'trial', 'invitation', 'domain', 'free']
+    through: date | None
+    revision: str
+
+
+class Directory(BaseModel):
+    rows: list[DirectoryEntry]
+    total: int
+    domains: list[DomainRule]
+
+
+class AccessTarget(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    account_id: UUID
+    revision: str = Field(pattern='^[a-f0-9]{64}$')
+
+
+class GrantAccess(AccessTarget):
+    action: Literal['grant']
+    through: date
+
+
+class RevokeAccess(AccessTarget):
+    action: Literal['revoke']
+
+
+class DomainTarget(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    domain: str = Field(max_length=254)
+
+    @field_validator('domain')
+    @classmethod
+    def normalize(cls, value):
+        domain = value.strip().removeprefix('@')
+        if '@' in domain or '.' not in domain:
+            raise ValueError('Enter an email domain.')
+        return normalize_email('x@' + domain).split('@')[1]
+
+
+class AddDomain(DomainTarget):
+    action: Literal['add']
+
+
+class RemoveDomain(DomainTarget):
+    action: Literal['remove']
+    revision: UUID
+
+
+AccessChange = GrantAccess | RevokeAccess | AddDomain | RemoveDomain

@@ -125,6 +125,8 @@ def test_only_owner_can_delegate_and_withdraw_grants_in_live_sessions(portal, mo
     assert owner.post('/api/role', json={'email': 'owner@example.test', 'role': 'viewer'}).status_code == 409
     assert owner.post('/api/role', json=permission).status_code == 200
     assert admin.get('/api/me').json()['role'] == 'manager'
+    assert admin.post('/api/premium', json={'plan': 'free'}).status_code == 403
+    assert admin.post('/api/premium-change', json={'action': 'add', 'domain': 'example.test'}).status_code == 403
     assert admin.post('/api/role', json=permission).status_code == 403
     assert admin.post('/api/invite', json=permission).status_code == 403
     for extra in [{'actor': 'f' * 64}, {'request_id': 'a' * 24}, {'email': 'bad address'}]:
@@ -211,3 +213,114 @@ def test_owner_can_grant_record_permission_without_grant_rights(portal, monkeypa
     assert owner.post('/api/record-permission', json={**permission, 'records': False}).status_code == 200
     assert analyst.post('/api/users', json=search).status_code == 403
     assert db.audit.count_documents({'action': 'search users support'}) == 1
+
+
+def test_owner_directory_and_domain_lifecycle(portal, monkeypatch):
+    from datetime import timedelta
+    from app.core.security import digest
+    from app.main import create_app
+    from app.repositories.accounts import AccountRepository
+    from app.domain.billing import effective_account_type
+    from app.repositories.billing import BillingRepository
+
+    db, mail = portal
+    monkeypatch.setenv('ADMIN_INTERNAL_TOKEN', 'a' * 32)
+    profile = create_app()
+    profile.state.accounts = AccountRepository(db, billing_livemode=True)
+    http = TestClient(profile)
+    monkeypatch.setattr(app.state, 'http', http, raising=False)
+    client = TestClient(app, base_url=ORIGIN, headers={'Origin': ORIGIN})
+    invite(db, mail, 'owner@example.test', 'owner')
+    enroll(client, mail)
+
+    def account(email, **extra):
+        db.accounts.insert_one({'id': str(uuid4()), 'identity': email, 'owner': email, 'email': email, 'name': 'Alex Tan',
+                                'email_verified': True, 'created_at': now(), **extra})
+
+    def listing(plan, search=''):
+        response = client.post('/api/premium', json=dict(plan=plan, search=search))
+        assert response.status_code == 200
+        return response.json()
+
+    def change(action, **body):
+        return client.post('/api/premium-change', json=dict(action=action, **body)).status_code
+
+    account('alex@school.test')
+    account('sub@dept.school.test')
+    account('pending@school.test', email_verified=False)
+    account('deleted@school.test', deletion={})
+    account('paid@school.test', billing={'subscription_state': 'active', 'livemode': True})
+    assert http.post('/internal/v1/profile/admin/premium', json={'plan': 'free'}).status_code == 404
+    assert listing('free', 'TaN')['total'] == 2
+    assert listing('free', '.*')['total'] == 0
+    for invalid in ['*.school.test', 'a@school.test', 'test', 'a..test']:
+        assert change('add', domain=invalid) == 422
+    assert change('add', domain=' @School.test ') == 200
+    assert change('add', domain='school.test') == 409
+    account('new@school.test')
+    assert listing('premium')['total'] == 3
+    assert listing('free')['total'] == 1
+    paid, = listing('premium', 'paid@')['rows']
+    assert change('revoke', account_id=paid['account_id'], revision=paid['revision']) == 409
+    result = listing('premium', 'alex@')
+    rule, = result['domains']
+    row, = result['rows']
+    assert row['source'] == 'domain'
+    billing = BillingRepository(db.accounts)
+    assert effective_account_type(billing.by_owner(row['email']), True) == 'premium'
+    session_id = digest('fixture')
+    db.auth_flows.insert_one(dict(_id='flow', active_session=session_id, status='completed'))
+    db.auth_sessions.insert_one(dict(_id=session_id, flow='flow', revoked=False, account_id=row['account_id'],
+                                     expires_at=now() + timedelta(hours=1)))
+    assert profile.state.accounts.session('fixture')['account_type'] == 'premium'
+    target = dict(account_id=row['account_id'], revision=row['revision'])
+    assert change('revoke', **target) == 200
+    assert change('revoke', **target) == 409
+    assert effective_account_type(billing.by_owner(row['email']), True) == 'free'
+    assert profile.state.accounts.session('fixture')['account_type'] == 'free'
+    assert listing('free', 'alex@')['total'] == 1
+    assert change('remove', **rule) == 200
+    assert listing('premium')['total'] == 1
+    assert change('add', domain=rule['domain']) == 200
+    assert change('remove', **rule) == 409
+    assert listing('premium')['total'] == 3
+    assert db.audit.count_documents({'action': 'add domain completed'}) == 2
+
+
+def test_grant_expiry_stale_changes_and_invitation_revocation(portal):
+    from datetime import timedelta
+    from fastapi import HTTPException
+
+    from app.domain.billing import singapore_date
+    from app.repositories.billing import PremiumInviteRepository
+    from app.repositories.premium_access import change_access, directory
+    from app.schemas.premium_access import DirectoryQuery, GrantAccess, RevokeAccess
+
+    db, _ = portal
+    data = SimpleNamespace(accounts=db.accounts, live=True)
+    email = 'member@example.test'
+    account = dict(id=str(uuid4()), email=email, email_verified=True, created_at=now())
+    db.accounts.insert_one(account)
+
+    def target(plan):
+        row, = directory(data, DirectoryQuery(plan=plan)).rows
+        return dict(account_id=row.account_id, revision=row.revision)
+
+    today = singapore_date(now())
+    free = target('free')
+    for days in (-1, 365):
+        with pytest.raises(HTTPException) as error:
+            change_access(db.accounts, GrantAccess(**free, action='grant', through=today + timedelta(days=days)))
+        assert error.value.status_code == 422
+    grant = GrantAccess(**free, action='grant', through=today)
+    change_access(db.accounts, grant)
+    change_access(db.accounts, RevokeAccess(**target('premium'), action='revoke'))
+    with pytest.raises(HTTPException) as error:
+        change_access(db.accounts, grant)
+    assert error.value.status_code == 409
+    invites = PremiumInviteRepository(db.accounts)
+    invites.add([email], 'uat')
+    invites.claim(db.accounts.find_one())
+    change_access(db.accounts, RevokeAccess(**target('premium'), action='revoke'))
+    assert 'premium_trial_through' not in invites.claim(db.accounts.find_one())
+    assert directory(data, DirectoryQuery(plan='free')).total == 1

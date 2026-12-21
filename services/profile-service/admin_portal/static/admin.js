@@ -7,7 +7,7 @@ const timestamp = value => new Date(value).toLocaleString('en-SG', { ...singapor
 const today = () => new Date().toLocaleDateString('sv-SE', singapore);
 const addDays = count => new Date(Date.parse(today()) + count * 86400000).toISOString().slice(0, 10);
 const names = { cv: 'Skills Profile', 'career-goal': 'Career goal', 'chats-socials': 'Network' };
-const titles = { overview: 'Overview', requests: 'Premium requests', users: 'User records', team: 'Team access' };
+const titles = { premium: 'Premium access', overview: 'Overview', requests: 'Premium requests', users: 'User records', team: 'Team access' };
 let tab = 'overview';
 let offset = 0;
 let search = '';
@@ -44,6 +44,8 @@ function signedOut() {
   $('dialog').close();
   $('#content').replaceChildren();
   $('#lookup').reset();
+  $('#directory').reset();
+  $('#domain').reset();
   $('#search').reset();
   selected = null;
   search = '';
@@ -60,6 +62,12 @@ async function api(path, data) {
     document.body.hidden = true;
     location.replace('/');
     throw new Error('Admin access ended.');
+  }
+  if (response.status === 403 && path.startsWith('premium')) {
+    $('dialog').close();
+    $('[data-tab=premium]').hidden = true;
+    show('overview');
+    throw new Error('Only the owner can manage Premium access.');
   }
   if (response.status === 403 && ['users', 'records'].includes(path)) {
     $('[data-tab=users]').hidden = true;
@@ -196,7 +204,10 @@ function confirmation(email, title, explanation, label, action, grant = false) {
     const message = await action(date.value);
     $('dialog').close();
     await refresh();
-    if (!$('#workspace').hidden && !$('#notice').textContent) notify(message);
+    if (!$('#workspace').hidden) {
+      const error = $('#notice').textContent;
+      notify(error ? message + ' Refresh failed. ' + error : message, Boolean(error));
+    }
   });
   $('dialog').showModal();
 }
@@ -218,6 +229,44 @@ function confirmRole(email, role) {
       await api('role', { email, role });
       return enable ? 'Premium grants enabled.' : 'Premium permission removed.';
     });
+}
+
+function changePremium(target, action, data) {
+  const details = {
+    grant: ['Grant Premium?', 'Access starts immediately and ends after the selected Singapore date. There is no charge.', 'Confirm grant', 'Premium granted'],
+    revoke: ['Revoke Premium?', 'This removes all complimentary Premium access, including any current domain grant. The account and purchased weeks stay intact.', 'Confirm revocation', 'Premium revoked'],
+    add: ['Grant Premium to this domain?', 'All current and future verified accounts on this exact domain get Premium until you remove it. Subdomains are excluded. Existing subscriptions continue billing.', 'Confirm domain', 'Domain added'],
+    remove: ['Remove this domain?', 'Accounts relying on this domain will lose Premium. Separate grants and subscriptions continue.', 'Confirm removal', 'Domain removed'],
+  };
+  const [title, explanation, label, success] = details[action];
+  confirmation(target, title, explanation, label, async through => {
+    const change = { action, ...data };
+    if (action === 'grant') change.through = through;
+    await api('premium-change', change);
+    if (action === 'add') $('#domain').reset();
+    return success + ' · ' + target + (change.through ? ' through ' + through + ' SGT' : '');
+  }, action === 'grant');
+}
+
+function premium({ rows, total, domains }) {
+  const free = $('#directory select').value === 'free';
+  const panel = group('panel', node('h2', number(total) + (free ? ' Free' : ' Premium') + (total === 1 ? ' account' : ' accounts')));
+  if (!rows.length) panel.append(node('p', 'No matching accounts.', 'empty'));
+  for (const item of rows) {
+    const source = { subscription: 'Stripe subscription', manual: 'Manual grant', invitation: 'Invitation',
+      domain: 'Email domain', trial: 'Through ' + item.through + ' SGT', free: 'Free' }[item.source];
+    const details = group('identity', node('strong', item.name || item.email), node('small', item.email + ' · ' + source));
+    const action = item.source === 'subscription' ? node('span', 'Managed in Stripe', 'plan')
+      : button(free ? 'Grant Premium' : 'Revoke Premium', () => changePremium(item.email, free ? 'grant' : 'revoke',
+        { account_id: item.account_id, revision: item.revision }), free);
+    panel.append(group('row line', details, action));
+  }
+  const rules = group('panel', node('h2', 'Email domains'),
+    node('p', 'Grant Premium to current and future verified accounts on an exact domain.'));
+  for (const rule of domains) {
+    rules.append(group('row line', node('strong', rule.domain), button('Remove domain', () => changePremium(rule.domain, 'remove', rule))));
+  }
+  return [panel, pagination(total, offset, 20, next => { offset = next; refresh(); }), rules];
 }
 
 function requests({ rows, total }) {
@@ -372,6 +421,20 @@ async function refresh() {
       if (id === revision) await userRecords(id);
       return;
     }
+    if (tab === 'premium') {
+      const plan = $('#directory select').value;
+      $('#content').replaceChildren(node('p', 'Loading accounts…'));
+      $('#domain').hidden = true;
+      const result = await api('premium', { plan, search, offset });
+      if (id !== revision) return;
+      if (!result.rows.length && offset) {
+        offset = 0;
+        return refresh();
+      }
+      $('#content').replaceChildren(...premium(result));
+      $('#domain').hidden = false;
+      return;
+    }
     if (tab === 'requests') $('#content').replaceChildren(node('p', 'Checking Google Forms…'));
     const result = await api(tab + query[tab]);
     if (id === revision) $('#content').replaceChildren(...({ overview, requests, team }[tab](result)));
@@ -395,10 +458,14 @@ function show(next) {
   selected = null;
   offset = 0;
   search = '';
+  $('#directory').reset();
+  $('#domain').reset();
   $('#search').reset();
   $('#lookup').reset();
   $('#lookup').hidden = tab !== 'users';
   $('#search').hidden = tab !== 'requests';
+  $('#directory').hidden = tab !== 'premium';
+  $('#domain').hidden = true;
   $('#invite').hidden = tab !== 'team';
   $('#content').replaceChildren();
   refresh();
@@ -423,6 +490,7 @@ async function start() {
   for (const selector of ['#workspace', 'nav', '#logout']) $(selector).hidden = false;
   $('[data-tab=requests]').hidden = !['owner', 'manager'].includes(role);
   $('[data-tab=users]').hidden = role !== 'owner' && !records;
+  $('[data-tab=premium]').hidden = role !== 'owner';
   $('[data-tab=team]').hidden = role !== 'owner';
   show('overview');
 }
@@ -454,6 +522,19 @@ handle('#activate', async () => {
   await start();
   $('#activate').hidden = true;
   $('#new-member').hidden = true;
+});
+handle('#directory', async () => {
+  offset = 0;
+  search = $('#directory input').value.trim();
+  await refresh();
+});
+$('#directory select').onchange = () => $('#directory').requestSubmit();
+handle('#domain', async () => {
+  const domain = $('#domain input').value.trim().toLowerCase().replace(/^@/, '');
+  if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)) {
+    throw new Error('Enter an exact domain such as example.edu.sg.');
+  }
+  changePremium(domain, 'add', { domain });
 });
 handle('#search', async () => {
   offset = 0;

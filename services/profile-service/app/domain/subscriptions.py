@@ -12,7 +12,7 @@ from app.domain.billing import (
     MAX_PENDING_WEEK_CHECKOUTS, CheckoutAttempt, PendingWeekCheckout, dev_account_type_override,
     effective_account_type, premium_acc_access, trial_active, week_token_balance,
 )
-from app.repositories.billing import BillingRepository, WeekTokenRepository
+from app.repositories.billing import BillingRepository, WeekTokenRepository, with_domain
 from app.schemas.billing import BillingView
 
 logger = logging.getLogger(__name__)
@@ -40,7 +40,8 @@ class BillingService:
         if account is None:
             return None
         state = self.stripe.subscription_state(customer, account['id'])
-        return self.repository.save_subscription(account, state) or self.repository.by_customer(customer, livemode)
+        updated = self.repository.save_subscription(account, state) or self.repository.by_customer(customer, livemode)
+        return with_domain(self.repository.accounts, updated)
 
     def credit_week_checkout(self, account, checkout: PendingWeekCheckout):
         outcome = self.stripe.week_checkout(checkout, account['billing']['customer_id'], account['id'])
@@ -105,7 +106,7 @@ class BillingService:
         override = dev_account_type_override(account)
         if account_type(account) == 'premium' and override == 'free':
             raise HTTPException(409, 'You already have Premium. Choose Switch to Premium in the development banner to restore access.')
-        if account_type(account) == 'premium' or override == 'premium' or trial_active(account, now()):
+        if account_type(account) == 'premium' or override == 'premium' or account.get('domain_premium') or trial_active(account, now()):
             raise HTTPException(409, 'You already have Premium.')
 
     def checkout_url(self, account, session_id: str, url: str) -> str:

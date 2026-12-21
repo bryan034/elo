@@ -5,11 +5,12 @@ from elo_shared.admin_records import RecordPage, projected_page
 from elo_shared.skills_profile import FIELDS
 
 from app.domain.billing import effective_account_type
+from app.repositories.billing import domain_access, domain_rules, with_domain
 from app.schemas.records import UserResults, UserSummary
 
 VISIBLE = {'email_verified': True, 'deletion': {'$exists': False}}
-SUMMARY = {'id': 1, 'name': 1, 'email': 1, 'created_at': 1, 'account_type': 1, 'premium_trial_through': 1,
-           'billing.subscription_state': 1, 'billing.livemode': 1}
+SUMMARY = {'excluded_domain': 1, 'email_verified': 1, 'id': 1, 'name': 1, 'email': 1, 'created_at': 1,
+           'account_type': 1, 'premium_trial_through': 1, 'billing.subscription_state': 1, 'billing.livemode': 1}
 ACCOUNT = ['provider', 'email_verified_at', 'premium_trial_through', 'admin_grant.at',
            'billing.subscription_state', 'week_tokens.balance', 'capability_declarations.name',
            'declarations_version', 'skills_profile.status', 'skills_profile.saved_at', 'updated_at',
@@ -35,11 +36,14 @@ def search_users(data, query):
     term = re.compile(re.escape(query.search), re.IGNORECASE)
     match = {**VISIBLE, '$or': [{'name': term}, {'email': term}, {'id': query.search}]}
     cursor = data.accounts.find(match, SUMMARY).sort([('email', 1), ('id', 1)]).skip(query.offset).limit(20)
-    return UserResults(rows=[summary(row, data.live) for row in cursor], total=data.accounts.count_documents(match))
+    rules = domain_rules(data.accounts)
+    rows = [summary({**row, 'domain_premium': domain_access(row, rules)}, data.live) for row in cursor]
+    return UserResults(rows=rows, total=data.accounts.count_documents(match))
 
 
 def selected_user(data, query):
-    return data.accounts.find_one({**VISIBLE, 'id': str(query.account_id)}, {**SUMMARY, 'owner': 1})
+    account = data.accounts.find_one({**VISIBLE, 'id': str(query.account_id)}, {**SUMMARY, 'owner': 1})
+    return with_domain(data.accounts, account)
 
 
 def profile_records(data, account, query):
