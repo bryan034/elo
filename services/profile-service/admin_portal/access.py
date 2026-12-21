@@ -9,7 +9,7 @@ from app.schemas.admin import Credentials, Ticket
 from pymongo import MongoClient, ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
-from admin_portal.entry import PUBLIC, allowed, configured_owner, session_cookie
+from admin_portal.entry import DEVELOPMENT, PUBLIC, allowed, configured_owner, session_cookie
 from app.core.mail import mail_settings, normalize_email, SmtpMailer
 from app.core.passwords import hasher, password_matches
 from app.core.security import digest, now
@@ -130,4 +130,4 @@ def owner(member=Depends(current)):
 
 if __name__ == '__main__':
     with connect() as client:
-        invite(client.elo_portal, SmtpMailer(mail_settings('production')), configured_owner() or input('Owner email: '), 'owner')
+        invite(client.elo_portal, SmtpMailer(mail_settings('development' if DEVELOPMENT else 'production')), configured_owner() or input('Owner email: '), 'owner')

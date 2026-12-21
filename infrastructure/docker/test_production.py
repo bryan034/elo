@@ -50,6 +50,20 @@ class ProductionTest(unittest.TestCase):
         self.assertEqual(dev['services']['frontend']['build']['target'], 'development')
         self.assertNotIn('edge', dev['services'])
 
+    def test_development_admin_uses_the_workspace_gateway(self):
+        self.assertNotIn('admin-portal', render('dev')['services'])
+        services = render('dev', COMPOSE_PROFILES='admin', GATEWAY_PORT='8181',
+                          ADMIN_OWNER_EMAIL='owner@example.test', PORTAL_DB_PASSWORD='synthetic',
+                          ADMIN_INTERNAL_TOKEN='a' * 64)['services']
+        portal = services['admin-portal']
+        self.assertNotIn('ports', portal)
+        self.assertEqual(portal['environment']['APP_ENV'], 'development')
+        self.assertEqual(portal['environment']['GATEWAY_PORT'], '8181')
+        self.assertEqual(portal['environment']['ADMIN_INTERNAL_TOKEN'],
+                         services['profile-service']['environment']['ADMIN_INTERNAL_TOKEN'])
+        self.assertIn('mongodb-portal-init', portal['depends_on'])
+        self.assertIn('/etc/nginx/dev/admin.map', [v['target'] for v in services['gateway']['volumes']])
+
     def test_admin_portal_requires_private_ports_and_reporting_access(self):
         self.assertNotIn('admin-portal', render('production')['services'])
         model = render('production', COMPOSE_PROFILES='admin', ADMIN_INTERNAL_TOKEN='a' * 64,

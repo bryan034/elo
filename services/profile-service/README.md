@@ -5,7 +5,7 @@ assessments and roadmaps can use their saved information. P01–P16 are availabl
 
 ## Private admin portal
 
-The optional [admin deployment](../../docs/production.md#private-admin-portal) runs `admin_portal.main` separately from Profile with its own database and sessions.
+The [local admin profile](../../infrastructure/docker/README.md#local-admin-testing) supports workspace testing. The optional [admin deployment](../../docs/production.md#private-admin-portal) runs `admin_portal.main` separately from Profile with its own database and sessions.
 
 - `POST /api/v1/profile/activity` accepts consented workspace usage.
 - `POST /api/v1/admin/access` checks the browser session for workspace entry. The gateway strips `/admin` from portal pages and API requests. The private hostname serves the same portal at its root.

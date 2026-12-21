@@ -15,7 +15,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from admin_portal.access import (
     ORIGIN, analyst, audit, connect, current, enrollment, invite, limited, login, manager, owner,
 )
-from admin_portal.entry import PUBLIC, access, identify, session_cookie
+from admin_portal.entry import DEVELOPMENT, WORKSPACES, access, identify, session_cookie
 from admin_portal.reports import profile, traffic
 from app.schemas.admin import Invitation, RecordPermission, Removal, Report
 from app.schemas.analytics import Approval, EmailApproval, Requests
@@ -32,6 +32,8 @@ STATIC = Path(__file__).parent / 'static'
 async def lifespan(application):
     if len(os.getenv('ADMIN_INTERNAL_TOKEN', '')) < 32:
         raise RuntimeError('Configure the private Profile reporting token.')
+    if DEVELOPMENT and not os.getenv('ADMIN_OWNER_EMAIL', '').strip():
+        raise RuntimeError('Configure ADMIN_OWNER_EMAIL for local workspace access.')
     with connect() as client, httpx.Client(timeout=6, trust_env=False) as http:
         db = client.elo_portal
         db.audit.create_index('expires', expireAfterSeconds=0)
@@ -41,21 +43,22 @@ async def lifespan(application):
         db.members.create_index('invite', sparse=True)
         application.state.db = db
         application.state.http = http
-        application.state.mailer = SmtpMailer(mail_settings('production'))
+        application.state.mailer = SmtpMailer(mail_settings('development' if DEVELOPMENT else 'production'))
         yield
 
 
 app = FastAPI(title='elo Admin', lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=['admin.elocareers.com', 'elocareers.com'])
+hosts = list(WORKSPACES) if DEVELOPMENT else ['admin.elocareers.com', *WORKSPACES]
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
 app.mount('/assets', StaticFiles(directory=STATIC), name='assets')
 
 
 @app.middleware('http')
 async def protect(request, call_next):
-    public = request.url.hostname == 'elocareers.com'
+    public = WORKSPACES.get(request.url.hostname)
     if public and request.url.path != '/api/v1/admin/access' and not await run_in_threadpool(identify, request):
         return Response(status_code=404, headers={'Cache-Control': 'no-store'})
-    if request.method != 'GET' and (request.headers.get('origin') != (PUBLIC if public else ORIGIN) or
+    if request.method != 'GET' and (request.headers.get('origin') != (public or ORIGIN) or
                                     request.headers.get('content-type') != 'application/json'):
         return Response(status_code=403)
     response = await call_next(request)

@@ -9,7 +9,14 @@ from admin_portal.reports import profile
 from app.core.security import digest, keyed, now
 from app.schemas.accounts import Done
 
-PUBLIC = 'https://elocareers.com'
+DEVELOPMENT = os.getenv('APP_ENV') == 'development'
+if DEVELOPMENT:
+    port = int(os.getenv('GATEWAY_PORT', '8080'))
+    suffix = '' if port == 80 else f':{port}'
+    WORKSPACES = {host: f'http://{host}{suffix}' for host in ('127.0.0.1', 'localhost')}
+else:
+    WORKSPACES = {'elocareers.com': 'https://elocareers.com'}
+PUBLIC = next(iter(WORKSPACES.values()))
 COOKIE = '__Host-elo_admin'
 ENTRY = '__Secure-elo_entry'
 SESSION = '__Secure-elo_admin'
@@ -39,7 +46,7 @@ def resolve_member(request, session_id):
 
 def access(request: Request, response: Response) -> Done:
     authorization = request.headers.get('authorization', '')
-    if request.url.hostname != 'elocareers.com' or not authorization.startswith('Bearer '):
+    if request.url.hostname not in WORKSPACES or not authorization.startswith('Bearer '):
         raise HTTPException(404)
     session_id = digest(authorization[7:])
     try:
