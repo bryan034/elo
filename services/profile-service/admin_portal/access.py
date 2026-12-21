@@ -9,7 +9,7 @@ from app.schemas.admin import Credentials, Ticket
 from pymongo import MongoClient, ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
-from admin_portal.entry import PUBLIC, SESSION, allowed, configured_owner
+from admin_portal.entry import DEVELOPMENT, PUBLIC, SESSION, allowed, configured_owner
 from app.core.mail import mail_settings, normalize_email, SmtpMailer
 from app.core.passwords import hasher, password_matches
 from app.core.security import digest, now
@@ -129,4 +129,4 @@ if __name__ == '__main__':
     if not configured_owner():
         raise SystemExit('Set ADMIN_OWNER_EMAIL before inviting the owner.')
     with connect() as client:
-        invite(client.elo_portal, SmtpMailer(mail_settings('production')), configured_owner(), 'owner')
+        invite(client.elo_portal, SmtpMailer(mail_settings('development' if DEVELOPMENT else 'production')), configured_owner(), 'owner')

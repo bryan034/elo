@@ -4,6 +4,20 @@ For the dedicated server, follow [first production deployment](../../docs/produc
 
 The active Compose stack contains the Next.js frontend, NGINX, Profile, saved CV ingestion/review, canonical Career goal/research, Assessment comparisons, Roadmap adviser chat/plans, live Jobs search, and scoped MongoDB users. Dashboard and Review remain source scaffolds. Profile sends account email through the configured SMTP provider. See [application setup](../../docs/setup.md).
 
+## Local admin testing
+
+In the private development settings, set `ADMIN_OWNER_EMAIL` to the email of your local elo account. Generate separate local values for `ADMIN_INTERNAL_TOKEN` and `PORTAL_DB_PASSWORD` with `openssl rand -hex 32` twice. Keep the database password stable. Configure SMTP for a test inbox. For cross-service records, also set a distinct `ADMIN_RECORDS_TOKEN`.
+
+From the repository root, start the optional profile and send the initial owner invitation once per local owner.
+
+```sh
+source infrastructure/docker/dev-shell.sh
+dc --profile admin up -d --build
+dc --profile admin exec admin-portal python -m admin_portal.access
+```
+
+Sign in at `http://127.0.0.1:8080` (use your configured gateway port), complete onboarding and refresh the workspace. Open **More → Admin**, enter the emailed invitation code within 30 minutes and set up a password and authenticator. Use **Team access** to view local admins and invite testers. Memberships persist in the development MongoDB volume. Use the same loopback hostname throughout sign-in and testing.
+
 ## Storage and service boundaries
 
 - `web` connects the gateway and frontend; `backend` carries API dependencies and permitted outbound provider traffic; the isolated `database` network keeps MongoDB private.

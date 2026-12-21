@@ -1,4 +1,51 @@
 services:
+  gateway:
+    volumes:
+      - ../gateway/dev-admin.map:/etc/nginx/dev/admin.map:ro
+  mongodb-portal-init:
+    profiles: [admin]
+    image: mongo:8.2
+    environment:
+      MONGO_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD}
+      PORTAL_DB_PASSWORD: ${PORTAL_DB_PASSWORD:-}
+    volumes: ["../mongodb/init-portal.js:/setup/init-portal.js:ro"]
+    command: ["mongosh", "--nodb", "--quiet", "/setup/init-portal.js"]
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks: [database]
+    restart: "no"
+  admin-portal:
+    profiles: [admin]
+    build:
+      context: ../..
+      dockerfile: services/profile-service/Dockerfile
+    command: ["uvicorn", "admin_portal.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    environment:
+      MONGODB_URI: mongodb://elo_portal:${PORTAL_DB_PASSWORD:-}@mongodb:27017/elo_portal
+      APP_ENV: development
+      GATEWAY_PORT: ${GATEWAY_PORT:-8080}
+      ADMIN_OWNER_EMAIL: ${ADMIN_OWNER_EMAIL:-}
+      ADMIN_INTERNAL_TOKEN: ${ADMIN_INTERNAL_TOKEN:-}
+      UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}
+      UMAMI_REPORT_USER: ${UMAMI_REPORT_USER:-}
+      UMAMI_REPORT_PASSWORD: ${UMAMI_REPORT_PASSWORD:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    networks: [backend, database]
+    depends_on:
+      mongodb-portal-init:
+        condition: service_completed_successfully
+      profile-service:
+        condition: service_started
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 384m
   frontend:
     build:
       target: development

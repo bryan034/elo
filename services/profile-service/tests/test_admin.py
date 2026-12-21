@@ -188,6 +188,7 @@ def test_workspace_entry_requires_same_live_member_and_separate_totp(portal, mon
 
     for path in ['/', '/assets/admin.js', '/api/me']:
         assert request('GET', path).status_code == 404
+    assert browser.post('/api/v1/admin/access', json={}, headers={'Origin': 'https://other.test'}).status_code == 403
     assert not check('first')
     invite(db, mail, address, 'owner')
     ticket = mail.ticket
