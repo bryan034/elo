@@ -597,6 +597,62 @@
           }
         }
       }
+    },
+    "/api/authenticator-reset": {
+      "post": {
+        "summary": "Request Authenticator",
+        "operationId": "request_authenticator_api_authenticator_reset_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/authenticator-setup": {
+      "post": {
+        "summary": "Replace Authenticator",
+        "operationId": "replace_authenticator_api_authenticator_setup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthenticatorProof"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Enrollment"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -653,6 +709,11 @@
               }
             ],
             "title": "Reset Code"
+          },
+          "replace_authenticator": {
+            "type": "boolean",
+            "title": "Replace Authenticator",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -1573,6 +1634,30 @@
           "email"
         ],
         "title": "Enrollment"
+      },
+      "AuthenticatorProof": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
+          },
+          "email_code": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Email Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "password",
+          "email_code"
+        ],
+        "title": "AuthenticatorProof"
       }
     }
   }

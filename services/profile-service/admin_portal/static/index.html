@@ -29,7 +29,7 @@
         <label>Email code<input name="reset_code" inputmode="numeric" pattern="[0-9]{6}" required disabled></label>
       </div>
       <label><span id="password-label">Password</span>
-        <input name="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required>
+        <input name="password" aria-labelledby="password-label" type="password" autocomplete="current-password" minlength="8" maxlength="128" required>
         <small id="rules" hidden>Use at least 8 characters, with 1 capital letter and 1 special character.</small>
       </label>
       <div id="setup" hidden>
@@ -38,9 +38,10 @@
         <canvas role="img" aria-label="Authenticator setup QR code"></canvas>
         <details><summary>Can’t scan? Enter a setup key</summary><code></code></details>
       </div>
-      <label>Authenticator code<input name="code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required></label>
+      <label id="app-code">Authenticator code<input name="code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required></label>
       <button class="primary">Sign in</button>
       <button id="forgot" type="button">Forgot password?</button>
+      <button id="replace" type="button">Lost or changing authenticator?</button>
       <button id="back" type="button" hidden>Back to sign in</button>
     </form>
     <div id="workspace" hidden>

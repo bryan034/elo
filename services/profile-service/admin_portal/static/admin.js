@@ -477,11 +477,11 @@ function newPassword(title, action) {
   $('#password-label').textContent = 'New admin password';
   $('#login input[name=password]').autocomplete = 'new-password';
   $('#rules').hidden = false;
-  $('#forgot').hidden = true;
+  $('#login input[name=password]').setAttribute('aria-describedby', 'rules');
+  $('#forgot').hidden = $('#replace').hidden = true;
 }
 
 function showSetup({ secret, qr }) {
-  newPassword('Set up admin access', 'Finish setup');
   $('#setup').hidden = false;
   $('#setup code').textContent = secret;
   const canvas = $('#setup canvas');
@@ -498,7 +498,10 @@ async function start() {
   if (!member) {
     const info = await api('enroll', {});
     $('#login input[name=email]').value = info.email;
-    if (info.secret) showSetup(info);
+    if (info.secret) {
+      newPassword('Set up admin access', 'Finish setup');
+      showSetup(info);
+    }
     signedOut();
     return;
   }
@@ -514,7 +517,23 @@ async function start() {
 }
 
 handle('#login', async () => {
-  await api('login', Object.fromEntries(new FormData($('#login'))));
+  const form = $('#login');
+  const credentials = Object.fromEntries(new FormData(form));
+  if (form.dataset.step === 'verify-email') {
+    const info = await api('authenticator-setup', { password: credentials.password, email_code: credentials.reset_code });
+    form.dataset.step = 'verify-app';
+    $('#recovery').hidden = $('#recovery input').disabled = true;
+    $('#recovery input').value = '';
+    $('#app-code').hidden = $('#app-code input').disabled = false;
+    $('#login .primary').textContent = 'Replace authenticator and sign in';
+    $('#setup h2').textContent = 'Link your new app';
+    $('#setup p').textContent = 'Scan this QR code and enter the new app’s code within 10 minutes. This will remove your old authenticator.';
+    showSetup(info);
+    $('#app-code input').focus();
+    return;
+  }
+  if (form.dataset.step === 'verify-app') credentials.replace_authenticator = true;
+  await api('login', credentials);
   location.replace(location.pathname);
 });
 handle('#invite', async () => {
@@ -529,23 +548,34 @@ handle('#lookup', async () => {
   purpose = $('#lookup select').value;
   await refresh();
 });
-$('#forgot').onclick = async () => {
-  $('#forgot').disabled = true;
+async function recover(replace) {
+  $('#forgot').disabled = $('#replace').disabled = true;
   notify();
   try {
-    await api('password-reset', {});
+    await api(replace ? 'authenticator-reset' : 'password-reset', {});
     $('#login input[name=password]').value = '';
     $('#login input[name=code]').value = '';
-    newPassword('Reset password', 'Reset password and sign in');
+    if (replace) {
+      $('#login').dataset.step = 'verify-email';
+      $('#login h1').textContent = 'Replace authenticator';
+      $('#recovery p').textContent = 'Enter your admin password and the code we emailed you within 10 minutes. You won’t need the old app.';
+      $('#login .primary').textContent = 'Verify and continue';
+      $('#app-code').hidden = $('#app-code input').disabled = true;
+      $('#forgot').hidden = $('#replace').hidden = true;
+    } else {
+      newPassword('Reset password', 'Reset password and sign in');
+    }
     $('#recovery').hidden = $('#back').hidden = false;
     $('#recovery input').disabled = false;
     $('#recovery input').focus();
   } catch (error) {
     notify(error.message, true);
   } finally {
-    $('#forgot').disabled = false;
+    $('#forgot').disabled = $('#replace').disabled = false;
   }
-};
+}
+$('#forgot').onclick = () => recover(false);
+$('#replace').onclick = () => recover(true);
 $('#back').onclick = () => location.replace(location.pathname);
 handle('#directory', async () => {
   offset = 0;

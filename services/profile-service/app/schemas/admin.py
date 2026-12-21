@@ -32,6 +32,13 @@ class Credentials(BaseModel):
     password: SecretStr = Field(min_length=8, max_length=128)
     code: str = Field(pattern=r'^[0-9]{6}$')
     reset_code: str | None = Field(default=None, pattern=r'^[0-9]{6}$')
+    replace_authenticator: bool = Field(default=False, strict=True)
+
+
+class AuthenticatorProof(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    password: SecretStr = Field(min_length=8, max_length=128)
+    email_code: str = Field(pattern=r'^[0-9]{6}$')
 
 
 class Enrollment(BaseModel):

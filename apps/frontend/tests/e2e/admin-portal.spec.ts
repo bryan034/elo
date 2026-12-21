@@ -286,3 +286,27 @@ test('returning admins can reset their password with email and authenticator cod
   });
   await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
 });
+
+test('lost authenticator recovery verifies email before linking a replacement', async ({ page }) => {
+  await openPortal(page, 'returning');
+  await page.route(base + '/api/authenticator-reset', route => route.fulfill({ json: { ok: true } }));
+  await page.route(base + '/api/authenticator-setup', route => {
+    expect(route.request().postDataJSON()).toEqual({ password: 'Fixture!', email_code: '012345' });
+    return route.fulfill({ json: { secret: 'NEWKEY', qr: [[true, false], [false, true]] } });
+  });
+  await page.getByRole('button', { name: 'Lost or changing authenticator?' }).click();
+  await page.getByLabel('Email code').fill('012345');
+  await page.getByLabel('Password', { exact: true }).fill('Fixture!');
+  await expect(page.getByLabel('Authenticator code')).toBeHidden();
+  await expect(page.getByRole('img', { name: 'Authenticator setup QR code' })).toBeHidden();
+  await page.getByRole('button', { name: 'Verify and continue' }).click();
+  await expect(page.getByRole('img', { name: 'Authenticator setup QR code' })).toBeVisible();
+  await expect(page.getByLabel('Email code')).toBeHidden();
+  await page.getByLabel('Authenticator code').fill('654321');
+  const login = page.waitForRequest(base + '/api/login');
+  await page.getByRole('button', { name: 'Replace authenticator and sign in' }).click();
+  expect((await login).postDataJSON()).toEqual({
+    email: 'member@example.test', password: 'Fixture!', code: '654321', replace_authenticator: true,
+  });
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
+});

@@ -13,7 +13,7 @@ from pymongo.errors import PyMongoError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from admin_portal.access import (
-    analyst, audit, connect, current, enrollment, invite, limited, login, manager, owner, request_reset,
+    analyst, audit, connect, current, enrollment, invite, limited, login, manager, owner, replace_authenticator, request_authenticator, request_reset,
 )
 from admin_portal.entry import DEVELOPMENT, WORKSPACES, SESSION, access, identify
 from admin_portal.reports import profile, traffic
@@ -88,6 +88,8 @@ def index():
 app.post('/api/v1/admin/access')(access)
 app.post('/api/enroll', response_model_exclude_none=True)(enrollment)
 app.post('/api/password-reset')(request_reset)
+app.post('/api/authenticator-reset')(request_authenticator)
+app.post('/api/authenticator-setup')(replace_authenticator)
 app.post('/api/login')(login)
 
 

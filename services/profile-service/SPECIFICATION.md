@@ -133,6 +133,8 @@ Workspace Admin uses the browser's matched cookie and tab marker to obtain a sig
 
 **Forgot password?** sends a six-digit code to the verified member address. The code expires after ten minutes and is bound to the requesting elo session. A successful reset requires a fresh authenticator code, replaces the active admin session and preserves the linked authenticator. Successful sign-in clears pending reset codes.
 
+**Lost or changing authenticator?** sends a separate ten-minute code to the same verified address. The admin password and this single-use code authorize a new QR code and manual key for ten minutes in the requesting elo session. Verifying the new app replaces the old secret and active admin session together. Abandoned setup leaves the original authenticator linked. A new recovery request or successful login cancels unfinished replacement.
+
 The owner alone can invite, revoke and delegate record and grant permissions independently. Without a configured owner, all entry is denied. The workspace rechecks access on focus and every minute while the Admin link is visible.
 
 User records are read-only. Search returns up to 20 verified users. Each section returns up to 10 records scoped to one account. The portal audits the support or safety purpose of each lookup for 90 days. Profile uses a separate records token for fixed, service-defined projections. Authentication secrets, private conversations, source files and billing identifiers are excluded. An unavailable section must not be interpreted as an empty database.

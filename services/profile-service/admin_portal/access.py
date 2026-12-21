@@ -14,7 +14,7 @@ from app.core.mail import mail_settings, normalize_email, SmtpMailer
 from app.core.passwords import PASSWORD_RULES, hasher, meets_password_rules, password_matches
 from app.core.security import digest, keyed, now
 from app.schemas.accounts import Done
-from app.schemas.admin import Credentials, Enrollment
+from app.schemas.admin import AuthenticatorProof, Credentials, Enrollment
 
 SESSION_SECONDS = 3600
 
@@ -66,16 +66,20 @@ def enrollment(request: Request) -> Enrollment:
     if member['until'] <= now():
         raise HTTPException(404)
     limited(db, 'enroll:' + digest(address), 20)
+    return setup_key(address, member['secret'])
+
+
+def setup_key(address, secret):
     qr = qrcode.QRCode()
-    qr.add_data(pyotp.TOTP(member['secret']).provisioning_uri(name=address, issuer_name='elo Admin'))
-    return Enrollment(email=address, secret=member['secret'], qr=qr.get_matrix())
+    qr.add_data(pyotp.TOTP(secret).provisioning_uri(name=address, issuer_name='elo Admin'))
+    return Enrollment(email=address, secret=secret, qr=qr.get_matrix())
 
 
-def reset_hash(request, code):
-    return keyed(os.environ['ADMIN_INTERNAL_TOKEN'], 'admin-reset', request.state.session_id, code)
+def reset_hash(request, purpose, code):
+    return keyed(os.environ['ADMIN_INTERNAL_TOKEN'], 'admin-reset', purpose, request.state.session_id, code)
 
 
-def request_reset(request: Request) -> Done:
+def send_reset(request, purpose):
     db = request.app.state.db
     address = request.state.email
     limited(db, 'reset:' + digest(address), 3)
@@ -83,14 +87,41 @@ def request_reset(request: Request) -> Done:
     if not allowed(member):
         raise HTTPException(404)
     code = f'{randbelow(1000000):06d}'
-    request.app.state.mailer.send_code(address, code, subject='Reset your elo Admin password',
-                                       purpose='Admin password reset')
-    reset = {'reset_hash': reset_hash(request, code), 'reset_until': now() + timedelta(minutes=10)}
-    result = db.members.update_one({'_id': address, 'password': member['password']}, {'$set': reset})
+    request.app.state.mailer.send_code(address, code, subject=f'Reset your elo Admin {purpose}',
+                                       purpose=f'Admin {purpose} reset')
+    reset = {'reset_hash': reset_hash(request, purpose, code), 'reset_until': now() + timedelta(minutes=10)}
+    result = db.members.update_one({'_id': address, 'password': member['password'], 'secret': member['secret']},
+                                   {'$set': reset, '$unset': {'replacement': ''}})
     if not result.matched_count:
         raise HTTPException(409, 'Admin access changed. Reload and try again.')
-    audit(db, 'request password reset', address)
+    audit(db, f'request {purpose} reset', address)
     return Done(ok=True)
+
+
+def request_reset(request: Request) -> Done:
+    return send_reset(request, 'password')
+
+
+def request_authenticator(request: Request) -> Done:
+    return send_reset(request, 'authenticator')
+
+
+def replace_authenticator(data: AuthenticatorProof, request: Request) -> Enrollment:
+    db = request.app.state.db
+    address = request.state.email
+    limited(db, 'replace:' + digest(address), 5)
+    member = db.members.find_one({'_id': address})
+    if not allowed(member) or not password_matches(member.get('password'), data.password.get_secret_value()):
+        raise HTTPException(400, 'Check your admin password and email code.')
+    proof = reset_hash(request, 'authenticator', data.email_code)
+    secret = pyotp.random_base32()
+    replacement = {'secret': secret, 'session': request.state.session_id, 'until': now() + timedelta(minutes=10)}
+    result = db.members.update_one(
+        {'_id': address, 'password': member['password'], 'reset_hash': proof, 'reset_until': {'$gt': now()}},
+        {'$set': {'replacement': replacement}, '$unset': {'reset_hash': '', 'reset_until': ''}})
+    if not result.modified_count:
+        raise HTTPException(400, 'Check your admin password and email code.')
+    return setup_key(address, secret)
 
 
 def login(data: Credentials, request: Request, response: Response):
@@ -109,11 +140,24 @@ def login(data: Credentials, request: Request, response: Response):
     changes['elo_session'] = request.state.session_id
     password = data.password.get_secret_value()
     pending = member is not None and 'password' not in member
-    if pending or data.reset_code:
+    secret = member and member['secret']
+    action = 'login'
+    if data.replace_authenticator:
+        replacement = (member or {}).get('replacement')
+        if not replacement or data.reset_code or pending:
+            raise HTTPException(400, 'Request a new authenticator reset.')
+        secret = replacement['secret']
+        guard = {'_id': address, 'password': member['password'], 'replacement.secret': secret,
+                 'replacement.session': request.state.session_id, 'replacement.until': {'$gt': at}}
+        valid = password_matches(member['password'], password)
+        changes['secret'] = secret
+        action = 'replace authenticator'
+    elif pending or data.reset_code:
         if not meets_password_rules(password):
             raise HTTPException(422, PASSWORD_RULES)
         if data.reset_code:
-            proof = reset_hash(request, data.reset_code)
+            action = 'reset password'
+            proof = reset_hash(request, 'password', data.reset_code)
             valid = member and not pending and compare_digest(member.get('reset_hash', ''), proof)
             guard.update(reset_hash=proof, reset_until={'$gt': at}, password={'$exists': True})
         else:
@@ -122,13 +166,13 @@ def login(data: Credentials, request: Request, response: Response):
     else:
         guard['password'] = (member or {}).get('password')
         valid = password_matches(guard['password'], password)
-    if valid and pyotp.TOTP(member['secret']).verify(data.code, for_time=at):
+    if valid and pyotp.TOTP(secret).verify(data.code, for_time=at):
         if pending or data.reset_code:
             changes['password'] = hasher.hash(password)
         guard['secret'] = member['secret']
-        clear = {'invite': '', 'until': '', 'reset_hash': '', 'reset_until': ''}
+        clear = {'invite': '', 'until': '', 'reset_hash': '', 'reset_until': '', 'replacement': ''}
         if db.members.update_one(guard, {'$set': changes, '$unset': clear}).modified_count:
-            audit(db, 'reset password' if data.reset_code else 'login', address)
+            audit(db, action, address)
             response.set_cookie(SESSION, key, path='/admin', max_age=SESSION_SECONDS, secure=True, httponly=True, samesite='strict')
             return {'role': member['role']}
     audit(db, 'denied', address)

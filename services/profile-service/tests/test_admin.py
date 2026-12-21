@@ -404,3 +404,74 @@ def test_admin_password_reset_requires_mail_current_session_and_fresh_authentica
     assert other.post('/api/password-reset', json={}).status_code == 200
     at += timedelta(minutes=11)
     assert other.post('/api/login', json={**data, 'reset_code': mail.code, 'code': totp.at(at)}).status_code == 401
+
+
+def test_lost_authenticator_requires_separate_email_proof_and_verified_replacement(portal, monkeypatch):
+    from datetime import timedelta
+    from app.core.security import digest
+
+    db, mail = portal
+    address = 'owner@example.test'
+    invite(db, mail, address, 'owner')
+    original = workspace()
+    enroll(original, mail)
+    old = db.members.find_one()
+    client = workspace()
+    app.state.identities[digest('replacement')] = address
+    client.post(PUBLIC + '/api/v1/admin/access', json={}, headers={'Authorization': 'Bearer replacement'})
+    password = 'Fixture!'
+    setup = '/api/authenticator-setup'
+    assert client.post('/api/password-reset', json={}).status_code == 200
+    assert client.post(setup, json=dict(password=password, email_code=mail.code)).status_code == 400
+    assert client.post('/api/authenticator-reset', json={}).status_code == 200
+    proof = dict(password=password, email_code=mail.code)
+    assert original.post(setup, json=proof).status_code == 400
+    assert client.post(setup, json={**proof, 'password': 'WrongPass!'}).status_code == 400
+    info = client.post(setup, json=proof).json()
+    assert info['qr'] and info['secret'] != old['secret']
+    assert client.post(setup, json=proof).status_code == 400
+    at = now() + timedelta(minutes=5)
+    monkeypatch.setattr('admin_portal.access.now', lambda: at)
+    monkeypatch.setattr('admin_portal.access.time', lambda: at.timestamp())
+    fresh = pyotp.TOTP(info['secret'])
+    credentials = dict(email=address, password=password, code=fresh.at(at), replace_authenticator=True)
+    wrong = str((int(credentials['code']) + 1) % 1000000).zfill(6)
+    assert client.post('/api/login', json={**credentials, 'code': wrong}).status_code == 401
+    assert original.post('/api/login', json=credentials).status_code == 401
+    assert db.members.find_one()['secret'] == old['secret']
+    assert original.get('/api/me').status_code == 200
+    assert client.post('/api/login', json=credentials).status_code == 200
+    assert original.get('/api/me').status_code == 401
+    assert client.post('/api/login', json=credentials).status_code == 400
+    updated = db.members.find_one()
+    assert updated['secret'] == info['secret'] and 'replacement' not in updated
+    assert updated['password'] == old['password']
+    at += timedelta(seconds=30)
+    old_code = pyotp.TOTP(old['secret']).at(at)
+    if old_code == fresh.at(at):
+        at += timedelta(seconds=30)
+        old_code = pyotp.TOTP(old['secret']).at(at)
+    assert client.post('/api/login', json=dict(email=address, password=password, code=old_code)).status_code == 401
+    assert client.post('/api/login', json=dict(email=address, password=password, code=fresh.at(at))).status_code == 200
+
+
+def test_expired_replacement_does_not_remove_current_authenticator(portal, monkeypatch):
+    from datetime import timedelta
+
+    db, mail = portal
+    client = workspace()
+    invite(db, mail, 'owner@example.test', 'owner')
+    enroll(client, mail)
+    original = db.members.find_one()
+    assert client.post('/api/authenticator-reset', json={}).status_code == 200
+    proof = dict(password='Fixture!', email_code=mail.code)
+    info = client.post('/api/authenticator-setup', json=proof).json()
+    at = now() + timedelta(minutes=11)
+    monkeypatch.setattr('admin_portal.access.now', lambda: at)
+    data = dict(email=mail.address, password='Fixture!', code=pyotp.TOTP(info['secret']).at(at),
+                replace_authenticator=True)
+    assert client.post('/api/login', json=data).status_code == 401
+    assert db.members.find_one()['secret'] == original['secret']
+    assert client.post('/api/authenticator-reset', json={}).status_code == 200
+    at += timedelta(minutes=11)
+    assert client.post('/api/authenticator-setup', json={**proof, 'email_code': mail.code}).status_code == 400
