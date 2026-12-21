@@ -368,6 +368,7 @@ test('complimentary requests require the form and do not create a direct request
 test('Admin appears only after a successful membership check and opens separately', async ({ page }) => {
   await signIn(page, { status: freeView, checkout: () => checkoutUrl });
   await page.route('**/api/v1/profile/auth-config', route => route.fulfill({ json: { mode: 'email', admin_enabled: true } }));
+  await page.clock.install();
   let granted = false;
   await page.route('**/api/v1/admin/access', route => {
     expect(route.request().headers()['x-elo-session']).toBe('synthetic-session');
@@ -381,6 +382,12 @@ test('Admin appears only after a successful membership check and opens separatel
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(admin).toHaveAttribute('href', '/admin/');
   await expect(admin).toHaveAttribute('target', '_blank');
+  granted = false;
+  await page.clock.fastForward(61_000);
+  await expect(admin).toHaveCount(0);
+  granted = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(admin).toBeVisible();
   granted = false;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(admin).toHaveCount(0);

@@ -149,17 +149,28 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
  useEffect(() => {
   setAdminSession(undefined);
   if (!adminEnabled || !notifications || !token) return;
-  const controller = new AbortController();
+  let previous: AbortController | undefined;
+  let refresh: number | undefined;
   const check = () => {
+   window.clearTimeout(refresh);
+   previous?.abort();
+   const controller = new AbortController();
+   previous = controller;
    void checkAdminAccess(token, controller.signal).then(allowed => {
-    if (!controller.signal.aborted) setAdminSession(allowed ? token : undefined);
+    if (controller.signal.aborted) return;
+    setAdminSession(allowed ? token : undefined);
+    if (allowed) refresh = window.setTimeout(check, 60_000);
    }).catch(() => { if (!controller.signal.aborted) setAdminSession(undefined); });
   };
   check();
   window.addEventListener('focus', check);
-  return () => { controller.abort(); window.removeEventListener('focus', check); };
+  return () => {
+   window.clearTimeout(refresh);
+   previous?.abort();
+   window.removeEventListener('focus', check);
+  };
  }, [adminEnabled, notifications, token]);
- const adminLink = notifications && adminSession === token && <a href="/admin/" target="_blank" rel="noopener noreferrer"><Icon name="lock"/>Admin</a>;
+ const adminLink = adminEnabled && notifications && token && adminSession === token && <a href="/admin/" target="_blank" rel="noopener noreferrer"><Icon name="lock"/>Admin</a>;
  const [unread, setUnread] = useUnreadCount(token, notifications, notifOpen);
  const closeNotifications = () => { setNotifOpen(false); notifOpener.current?.focus(); };
  const toggleNotifications = (event: MouseEvent<HTMLButtonElement>) => {

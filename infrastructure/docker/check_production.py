@@ -13,7 +13,7 @@ def check(model):
     for name, service in services.items():
         env = service.get('environment', {})
         ports = service.get('ports', [])
-        if name in ('umami', 'admin-edge'):
+        if name == 'umami':
             ports = [port for port in ports if port.get('host_ip') != '127.0.0.1']
         if name != 'edge' and ports:
             yield f'Remove public ports from {name}.'
@@ -27,15 +27,13 @@ def check(model):
             or domain.endswith(('.test', '.example', '.localhost', '.invalid'))):
         yield 'Set ELO_DOMAIN to a public DNS name without a scheme, port or path.'
     profile = services['profile-service']['environment']
-    if domain == 'admin.elocareers.com':
-        yield 'Reserve admin.elocareers.com for the private admin edge.'
     if 'admin-portal' in services:
         portal = services['admin-portal']['environment']
         token = portal.get('ADMIN_INTERNAL_TOKEN', '')
         if len(token) < 32 or token != profile.get('ADMIN_INTERNAL_TOKEN') or token == profile['OTP_HASH_SECRET']:
             yield 'Generate a dedicated reporting token shared by Profile and the admin portal.'
         owner = portal.get('ADMIN_OWNER_EMAIL', '').strip()
-        if owner and (domain != 'elocareers.com' or not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', owner)):
+        if (domain != 'elocareers.com' or not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', owner)):
             yield 'Workspace admin requires elocareers.com and a valid owner address.'
         records = profile.get('ADMIN_RECORDS_TOKEN', '')
         if records and (len(records) < 32 or records in (token, profile['OTP_HASH_SECRET'])):

@@ -212,16 +212,29 @@ elo_prod exec -T profile-service python -m app.premium_trial uninvite < /path/to
 
 ## Private admin portal
 
-The optional `admin` Compose profile runs the portal in a separate process with its own database. Choose the workspace entry below for access outside the VPN. The original VPN listener on **127.0.0.1:8443** remains available for private installations. Never publish the loopback listener or a database port.
+The optional `admin` Compose profile runs the portal in a separate process with its own database. The workspace gateway is its only entry point. Never publish a portal or database port.
 
 ### Workspace entry at elocareers.com/admin/
 
-1. Keep the existing public HTTPS hostname and DNS. Set `ADMIN_OWNER_EMAIL` in the private deployment settings to the sole owner's verified elo address. A blank value disables workspace entry. Review existing membership on the private portal first. Existing enrolled members keep their permissions and can use workspace entry when enabled. Other owner identities cannot sign in while this setting is active. Use a controlled server recovery channel.
-2. Set the reporting, database, SMTP and Umami values in provisioning step 2. Generate a separate `ADMIN_RECORDS_TOKEN` with `openssl rand -hex 32` for cross-service records. Never reuse a signing or grant credential. Set up Google Forms below. Deploy all services together with the first three commands in step 3. Skip private DNS and certificate setup when using only the workspace.
-3. If the owner is already enrolled, keep their existing authenticator. For a new owner run the command in step 5 once. This sends a 30-minute invitation code to the configured owner. They must sign in to elo with that verified address, complete setup, and open **Admin** from the workspace or mobile **More** menu. Use **Use an invitation code** to enrol with a separate password and authenticator. Subsequent admin sign-ins require both. The workspace cookie alone cannot open records.
-4. From **Team access**, invite approved colleagues using their verified elo addresses. Choose **View and grant Premium** plus **Read user records** for analysts who need both rights. These include analytics. For existing members, enable the permissions individually. Neither permission allows team management. No invitation or privilege is created merely by registering a customer account.
-5. Verify in a separate browser that a non-member sees no Admin link and gets 404 for `/admin/` and `/admin/api/me`. Test the approved account outside the VPN. Confirm the second sign-in, the expected tabs and denial after revocation. Access is rechecked against the current elo session and admin membership on every request. Both pages share a browser origin, so treat any customer-site script change as security-sensitive.
-6. To turn off workspace access, clear `ADMIN_OWNER_EMAIL` and recreate the portal. Review any legacy owners before reverting to private-only mode. Keep the existing encrypted settings and volumes.
+1. Set `ADMIN_OWNER_EMAIL` in private deployment settings to the sole owner's verified elo address. Without it, deployment validation fails and the portal denies entry. Existing enrolled members retain their permissions. Review them in **Team access** after deployment.
+2. Generate independent values for `ADMIN_INTERNAL_TOKEN`, `ADMIN_RECORDS_TOKEN` and `PORTAL_DB_PASSWORD` with `openssl rand -hex 32`. Keep the database password stable on upgrades. Configure encrypted SMTP for invitations and set `UMAMI_REPORT_USER` and `UMAMI_REPORT_PASSWORD` for a read-only user limited to `UMAMI_WEBSITE_ID`. Configure Google Forms below for waitlist approvals.
+3. On upgrades, stop and remove any previous dedicated portal listener and forwarding rules before retiring its access controls. Check for orphan containers. Keep the portal database. Use the production helper and include the admin profile in subsequent releases.
+
+```sh
+elo_prod --profile admin config --format json | python3 infrastructure/docker/check_production.py
+elo_prod --profile admin up -d --build
+elo_prod restart gateway
+```
+
+4. Enrolled owners keep their authenticator. For a new owner, send a 30-minute invitation code to the configured address from the production shell.
+
+```sh
+elo_prod --profile admin exec admin-portal python -m admin_portal.access
+```
+
+5. Sign in to elo with that verified address, complete setup and open **Admin** from the workspace or mobile **More** menu. Select **Use an invitation code**, add the setup key to an authenticator and choose a separate password of at least 14 characters. Each subsequent admin sign-in requires the password and a fresh code. One admin session per member can remain active for up to an hour.
+6. Only the owner can invite colleagues through **Team access**. Enter their verified elo address and choose **Send invite**. Analytics is the default. Grant Premium or user record access separately as needed. Invitees follow step 5. An expired invitation no longer grants entry.
+7. Verify that a non-member sees no Admin link and gets 404 for `/admin/` and `/admin/api/me`. Check the approved account's second sign-in and permissions, then verify denial after revocation. Both pages share an origin, so treat customer-site script changes as security-sensitive.
 
 ### Premium waitlist
 
@@ -229,66 +242,12 @@ Enable the [Google Forms API](https://developers.google.com/workspace/forms/api/
 
 The form needs exactly one required text question titled **Email**. Use the verified elo address. This is a typed answer, not proof of Google account ownership. Profile reads the latest submission per normalised address on refresh and again at grant time. It does not persist form contents. Missing permission, an ambiguous field or a failed read blocks grants. Verify using a controlled test account, including an unmatched submission and a link click without submission.
 
-### Provisioning for private network access
-
-1. Keep the hostname out of public DNS, including wildcard records. Provide a private DNS entry and a private TCP forward from port 443 on the VPN to the server's loopback port 8443. Restrict the forward to authorised team devices. A VPN with split DNS and a TCP proxy such as [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve) can supply this. Do not publish the listener, configure public forwarding or bypass the workspace membership check. Check for port conflicts with the existing public edge. The forwarding service must preserve TLS through to Caddy.
-2. Set separate values for `ADMIN_INTERNAL_TOKEN` and `PORTAL_DB_PASSWORD` in the server's private deployment settings. Generate each with `openssl rand -hex 32`. Keep the Mongo password stable on later deployments. Configure `UMAMI_REPORT_USER` and `UMAMI_REPORT_PASSWORD` for a dedicated read-only user with access to the site identified by `UMAMI_WEBSITE_ID`. Use the existing encrypted SMTP settings for invitations. No administrator credentials belong in the customer frontend.
-3. Use the production helper from this guide. Include the admin profile in subsequent releases. Ensure the Profile, gateway and frontend changes ship together. Rebuild the frontend if the Umami site ID changed. Existing private settings do not inherit new values from the template.
-
-```sh
-elo_prod --profile admin config --format json | python3 infrastructure/docker/check_production.py
-elo_prod --profile admin up -d --build
-elo_prod restart gateway
-elo_prod --profile admin exec -T admin-edge cat /data/caddy/pki/authorities/local/root.crt > elo-admin-root.crt
-```
-
-4. Use the public root certificate from the authenticated server session to establish trust on managed devices. Verify its fingerprint over a trusted channel before installation. Protect the Caddy certificate volume and never export the signing key. For cross-browser access without installing a private root, use the [DNS certificate procedure](#private-admin-certificate) below. Hostname-specific Keychain trust may work in Safari while Chrome and Firefox reject the issuer. Never bypass certificate warnings. Test from an unapproved network first. The private name should fail to resolve or connect. On an approved device the site should present a valid certificate and require sign-in.
-5. Run the following owner invitation command interactively from the production shell. Enter the owner's email at the prompt. The command sends one email. Only server operators can provision owners. Never give a team member server access to use the portal.
-
-```sh
-elo_prod --profile admin exec admin-portal python -m admin_portal.access
-```
-
-6. Open the one-time link within 30 minutes, add the setup key to an authenticator app, choose a unique password of at least 14 characters and enter the current code. Only one admin session per member is active, for up to one hour. A code can be used once per 30-second interval. After enrolment use the base hostname. Check account totals, Umami availability and the source timestamp before approving requests.
-
 ### Operating the portal
 
-- **Team access** lets the owner invite, change roles and revoke members. Revocation takes effect on the next request. Revoke and re-invite to replace lost credentials. Remove VPN access separately where applicable.
+- **Team access** lets the owner invite, change roles and revoke members. Revocation takes effect on the next request. Revoke and re-invite to replace lost credentials.
 - **User records** requires explicit permission or ownership. Choose support or safety and search for a verified account by name, email or account ID. Only inspect relevant fields for a specific case. Views record the operator digest, account digest, purpose, section and timestamp. Searches do not log the query. Do not browse identifiable records for general product analysis. Use Overview instead.
 - **Premium access** is owner-only. Filter verified accounts by plan and search by display name or email. Confirm the recipient and Singapore end date for a Free account, or revoke complimentary access from a Premium account. Active subscriptions stay under Stripe billing. Refresh after an error before retrying.
 - **Email domains** in Premium access covers current and future verified addresses on an exact domain. Check the spelling carefully, especially for public email providers. Removing a rule preserves independent access. Revoking one account excludes it from the current rule. Adding the domain again after removal starts a new rule for everyone.
 - **Premium requests** shows only submitted form matches. Choose **Grant Premium**, check the recipient and the inclusive Singapore end date, then confirm. Grants last at most 365 days. Active trials, Premium accounts, linked billing, duplicate matches, deleted responses and previously used submissions are blocked. The recipient sees Premium on session refresh. The owner can revoke a grant in Premium access.
 - **Overview** loads current counts on demand and refreshes every five minutes while visible. Profile owns daily usage for 37 days, enough for 30 days of seven-day windows. The oldest windows can be incomplete during rollout. Time measures visible tabs and can include idle time or multiple windows. Anonymous Umami visitors cannot be used to backfill unique accounts. A reporting outage is shown separately.
-- To disable the portal, remove VPN access and stop `admin-edge` and `admin-portal`. Clear the reporting token and recreate Profile to disable the private operations and account activity collection. Keep the database and certificate volumes intact.
-
-
-### Private admin certificate
-
-Use a publicly trusted certificate for the exact admin name. DNS validation publishes a TXT record and the hostname appears in certificate transparency logs. Keep the private DNS address and VPN restrictions in place. The admin edge still uses internal TLS on installations without a certificate snippet.
-
-Run Certbot on the server. Follow its prompt to publish the TXT value at `_acme-challenge.admin.elocareers.com` and check it against the authoritative nameservers before continuing. Remove only the completed challenge value afterwards.
-
-```sh
-sudo certbot certonly --manual --preferred-challenges dns --cert-name admin.elocareers.com -d admin.elocareers.com
-```
-
-Install the chain and key into the private admin volume from the server shell. Keep both the key and the Caddy volume out of Git. Validate the configuration before restarting only the admin edge.
-
-```sh
-install_admin_certificate() {
-  local source=/etc/letsencrypt/live/admin.elocareers.com
-  local dest=/data/admin-tls
-  local file
-  elo_prod --profile admin exec -T admin-edge mkdir -p -m 700 "$dest" || return 1
-  for file in fullchain.pem privkey.pem; do
-    sudo cat "$source/$file" | elo_prod --profile admin exec -T admin-edge sh -c 'umask 077; cat > "$1"' sh "$dest/$file" || return 1
-  done
-  printf '%s\n' 'tls /data/admin-tls/fullchain.pem /data/admin-tls/privkey.pem' |
-    elo_prod --profile admin exec -T admin-edge sh -c 'cat > /data/admin-tls/certificate.caddy' || return 1
-  elo_prod --profile admin exec -T admin-edge caddy validate --config /etc/caddy/Caddyfile &&
-    elo_prod --profile admin restart admin-edge
-}
-install_admin_certificate
-```
-
-From an approved device, check `curl -fsS https://admin.elocareers.com/ -o /dev/null` and the certificate expiry in the browser. Manual DNS issuance does **not** renew automatically. Schedule renewal at least 30 days before expiry. Repeat issuance with the new challenge, reinstall the files, restart and verify.
+- To disable the portal, stop `admin-portal` and omit the admin profile from subsequent releases. Clear the reporting token and recreate Profile to disable the private operations and account activity collection. Keep the database intact.
