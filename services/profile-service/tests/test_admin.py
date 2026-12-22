@@ -107,11 +107,31 @@ def test_umami_scoped_report_and_outage(monkeypatch):
         if request.url.path == '/api/auth/login':
             return httpx.Response(200, json={'token': 'fixture'})
         assert request.headers['Authorization'] == 'Bearer fixture'
+        assert request.url.params['startAt'] == str(int(metrics.start.timestamp() * 1000))
+        assert request.url.params['endAt'] == str(int(metrics.end.timestamp() * 1000))
+        if request.url.path == f'/api/websites/{website}/performance/stats':
+            return httpx.Response(200, json={'count': 7, 'lcp': {'p75': 2111}, 'inp': {'p75': 162}, 'ttfb': {'p75': 230}})
+        if request.url.path == f'/api/websites/{website}/errors/stats':
+            return httpx.Response(200, json={'occurrences': 5, 'visits': 3, 'series': []})
         assert request.url.path == '/api/websites/' + website + '/stats'
         return httpx.Response(200, json=dict(pageviews=28, visits=7, visitors=5, bounces=1, totaltime=200))
 
     with httpx.Client(transport=httpx.MockTransport(umami)) as client:
-        assert traffic(client, metrics).visits == 7
+        report = traffic(client, metrics)
+        assert report.visits == 7
+        assert report.performance.lcp.p75 == 2111
+        assert report.errors.model_dump() == {'occurrences': 5, 'visits': 3}
+
+    def partial(request):
+        if request.url.path.endswith('/performance/stats'):
+            return httpx.Response(200, json={'count': -1})
+        if request.url.path.endswith('/errors/stats'):
+            return httpx.Response(503)
+        return umami(request)
+
+    with httpx.Client(transport=httpx.MockTransport(partial)) as client:
+        report = traffic(client, metrics)
+        assert report.visits == 7 and report.performance is None and report.errors is None
     with httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(503))) as client:
         assert traffic(client, metrics) is None
 
@@ -285,6 +305,9 @@ def test_owner_directory_and_domain_lifecycle(portal, monkeypatch):
     account('deleted@school.test', deletion={})
     account('paid@school.test', billing={'subscription_state': 'active', 'livemode': True})
     assert http.post('/internal/v1/profile/admin/premium', json={'plan': 'free'}).status_code == 404
+    assert listing('all')['total'] == 3
+    assert [row['source'] for row in listing('all', 'TaN')['rows']] == ['free', 'subscription', 'free']
+    assert listing('all', '.*')['total'] == 0
     assert listing('free', 'TaN')['total'] == 2
     assert listing('free', '.*')['total'] == 0
     for invalid in ['*.school.test', 'a@school.test', 'test', 'a..test']:
@@ -475,3 +498,22 @@ def test_expired_replacement_does_not_remove_current_authenticator(portal, monke
     assert client.post('/api/authenticator-reset', json={}).status_code == 200
     at += timedelta(minutes=11)
     assert client.post('/api/authenticator-setup', json={**proof, 'email_code': mail.code}).status_code == 400
+
+
+def test_overview_compares_equal_singapore_windows_and_counts_distinct_days(portal, monkeypatch):
+    from datetime import datetime, timezone
+
+    from app.repositories.analytics import Analytics
+
+    db, _ = portal
+    at = datetime(2026, 12, 16, 3, tzinfo=timezone.utc)
+    monkeypatch.setattr('app.repositories.analytics.now', lambda: at)
+    for day, hour in [(2, 15), (2, 16), (9, 3), (9, 4), (9, 16), (16, 3), (16, 4)]:
+        db.accounts.insert_one({'email_verified': True, 'created_at': at.replace(day=day, hour=hour)})
+    for user, day in [('once', 9), ('once', 10), ('twice', 10), ('twice', 16)]:
+        db.daily_activity.insert_one({'account_id': user, 'day': f'2026-12-{day:02}', 'pages': {}, 'clicks': 0})
+    data = Analytics(SimpleNamespace(accounts=db.accounts, billing_livemode=None))
+    report = data.overview(7)
+    assert report['signups'] == report['previous_signups'] == 2
+    assert report['active'] == 2 and report['repeat_users'] == 1
+    assert data.overview(14)['repeat_users'] == 2

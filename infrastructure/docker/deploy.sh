@@ -12,7 +12,8 @@ elo_prod config --format json | python3 infrastructure/docker/check_production.p
 elo_prod --parallel 2 build
 elo_prod up -d --wait --wait-timeout 180 mongodb
 elo_prod up -d --wait --wait-timeout 180 --no-build --remove-orphans
-elo_prod restart gateway edge
+elo_prod restart gateway
+elo_prod exec -T edge caddy reload --config - --adapter caddyfile < infrastructure/gateway/Caddyfile
 elo_prod up -d --wait --wait-timeout 180 --no-build
 elo_prod exec -T gateway wget -q -O /dev/null http://127.0.0.1/api/v1/profile/auth-config
 

@@ -843,6 +843,18 @@
             "type": "integer",
             "title": "Signups"
           },
+          "previous_signups": {
+            "type": "integer",
+            "title": "Previous Signups"
+          },
+          "repeat_users": {
+            "type": "integer",
+            "title": "Repeat Users"
+          },
+          "waitlist_clickers": {
+            "type": "integer",
+            "title": "Waitlist Clickers"
+          },
           "regular": {
             "type": "integer",
             "title": "Regular"
@@ -906,6 +918,9 @@
           "premium",
           "subscriptions",
           "signups",
+          "previous_signups",
+          "repeat_users",
+          "waitlist_clickers",
           "regular",
           "active",
           "clickers",
@@ -1093,6 +1108,26 @@
             "type": "integer",
             "minimum": 0.0,
             "title": "Totaltime"
+          },
+          "performance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Performance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrowserErrors"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -1461,6 +1496,7 @@
           "plan": {
             "type": "string",
             "enum": [
+              "all",
               "premium",
               "free"
             ],
@@ -1658,6 +1694,66 @@
           "email_code"
         ],
         "title": "AuthenticatorProof"
+      },
+      "BrowserErrors": {
+        "properties": {
+          "occurrences": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Occurrences"
+          },
+          "visits": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Visits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "occurrences",
+          "visits"
+        ],
+        "title": "BrowserErrors"
+      },
+      "Performance": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count"
+          },
+          "lcp": {
+            "$ref": "#/components/schemas/Timing"
+          },
+          "inp": {
+            "$ref": "#/components/schemas/Timing"
+          },
+          "ttfb": {
+            "$ref": "#/components/schemas/Timing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "lcp",
+          "inp",
+          "ttfb"
+        ],
+        "title": "Performance"
+      },
+      "Timing": {
+        "properties": {
+          "p75": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "P75"
+          }
+        },
+        "type": "object",
+        "required": [
+          "p75"
+        ],
+        "title": "Timing"
       }
     }
   }

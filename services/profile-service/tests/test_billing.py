@@ -488,11 +488,14 @@ def test_private_analytics_and_complimentary_grants(billing, monkeypatch):
     assert not client.post(BASE + '/activity', json=event, headers=user).json()['ok']
     report = client.get(private + 'overview?days=7', headers=secret).json()
     assert report['accounts'] == 1 and report['regular'] == 1 and report['active'] == 1
+    assert report['repeat_users'] == 1 and report['previous_signups'] == 0 and report['signups'] == 1
     assert report['clickers'] == 1 and report['clicks'] == 2
     assert report['daily'][-1]['regular'] == 1
     assert report['pages'] == [{'page': 'roadmap', 'seconds': 114, 'users': 1}]
-    for kind in ['premium_waitlist', 'premium_request', 'premium_request', 'week_tokens']:
+    for kind in ['premium_waitlist', 'premium_waitlist', 'premium_request', 'premium_request', 'week_tokens']:
         assert client.post(BASE + '/billing/interest', headers=user, json={'kind': kind}).status_code == 200
+    report = client.get(private + 'overview?days=7', headers=secret).json()
+    assert report['waitlist_clickers'] == 1 and report['week_interest'] == 1
     submitted = {}
     monkeypatch.setattr('app.api.v1.analytics.waitlist', lambda: submitted)
     assert client.get(private + 'requests', headers=secret).json() == {'rows': [], 'total': 0}

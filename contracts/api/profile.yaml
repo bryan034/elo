@@ -4985,6 +4985,18 @@
             "type": "integer",
             "title": "Signups"
           },
+          "previous_signups": {
+            "type": "integer",
+            "title": "Previous Signups"
+          },
+          "repeat_users": {
+            "type": "integer",
+            "title": "Repeat Users"
+          },
+          "waitlist_clickers": {
+            "type": "integer",
+            "title": "Waitlist Clickers"
+          },
           "regular": {
             "type": "integer",
             "title": "Regular"
@@ -5048,6 +5060,9 @@
           "premium",
           "subscriptions",
           "signups",
+          "previous_signups",
+          "repeat_users",
+          "waitlist_clickers",
           "regular",
           "active",
           "clickers",
@@ -6869,6 +6884,7 @@
           "plan": {
             "type": "string",
             "enum": [
+              "all",
               "premium",
               "free"
             ],

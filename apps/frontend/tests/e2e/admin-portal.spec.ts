@@ -9,9 +9,10 @@ async function openPortal(page: Page, role = 'owner') {
   const member = { email: 'member@example.test', role: 'viewer', pending: false };
   const grants: unknown[] = [];
   const user = { name: 'Alex Tan', email: 'alex@example.test', plan: 'free', account_id: 'synthetic', created_at: '2026-12-16T12:00:00Z' };
-  const daily = Array.from({ length: 7 }, (_, i) => ({ day: '2026-12-' + (10 + i), active: 10 + i, regular: i + 1 }));
+  const daily = Array.from({ length: 7 }, (_, i) => ({ day: '2026-12-' + (10 + i), active: [15, 22, 18, 30, 16, 27, 16][i], regular: [3, 9, 8, 17, 6, 12, 7][i] }));
   await page.route(base + '/**', route => {
     const path = new URL(route.request().url()).pathname.replace(/^\/admin\//, '/');
+    if (path === '/assets/elo-logo.svg') return route.fulfill({ path: 'public/brand/elo-logo.svg' });
     if (path.startsWith('/assets/fonts/')) return route.fulfill({ path: 'public/fonts/' + path.split('/').pop() });
     if (path === '/' || path.startsWith('/assets/')) {
       const file = path === '/' ? 'index.html' : path.slice(8);
@@ -29,10 +30,13 @@ async function openPortal(page: Page, role = 'owner') {
       return route.fulfill({ json: { role } });
     }
     if (path === '/api/overview') return route.fulfill({ json: {
-      metrics: { accounts: 152, premium: 26, subscriptions: 10, active: 62, signups: 14, daily, regular: 19,
+      metrics: { accounts: 152, premium: 26, subscriptions: 10, active: 62, signups: 14, previous_signups: 9, repeat_users: 29, waitlist_clickers: 12, daily, regular: 19,
         end: '2026-12-16T12:00:00Z', first_day: '2026-12-01', clicks: 24, clickers: 16, week_interest: 5,
-        pages: [{ page: 'roadmap', users: 2, seconds: 146 }, { page: 'jobs', users: 7, seconds: 336 }] },
-      traffic: { visitors: 82, visits: 143, pageviews: 245, bounces: 4 },
+        pages: [{ page: 'dashboard', users: 61, seconds: 3250 }, { page: 'career-goal', users: 41, seconds: 6622 },
+          { page: 'cv', users: 35, seconds: 2234 }, { page: 'roadmap', users: 32, seconds: 2336 }, { page: 'jobs', users: 7, seconds: 336 }] },
+      traffic: { visitors: 82, visits: 143, pageviews: 245, bounces: 4, totaltime: 411,
+        performance: { count: 108, lcp: { p75: 2111 }, inp: { p75: 162 }, ttfb: { p75: 230 } },
+        errors: { occurrences: 5, visits: 3 } },
     } });
     if (path === '/api/requests') return route.fulfill({ json: { total: 1, rows: [{
       request_id: 'fixture', email: 'learner@example.test', status: grants.length ? 'premium' : 'eligible',
@@ -74,6 +78,21 @@ test('private dashboard shows account activity and confirms a grant for the sele
   const { grants } = await openPortal(page);
   await expect(page.getByText('1m 13s')).toBeVisible();
   await expect(page.getByText('Anonymous visitors', { exact: true })).toBeVisible();
+  await expect(page.getByText('46.8%')).toBeVisible();
+  await expect(page.getByText('2.11 s')).toBeVisible();
+  await expect(page.getByText('162 ms')).toBeVisible();
+  await expect(page.getByText('9 in prior period')).toBeVisible();
+  await page.getByRole('button', { name: /13 Dec, active accounts/ }).focus();
+  await expect(page.getByText('30 active', { exact: true })).toBeVisible();
+  await expect(page.getByText('17 regular', { exact: true })).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByText('6 regular', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /14 Dec, active accounts/ }).blur();
+  await page.evaluate(() => document.fonts.ready);
+  expect(await page.evaluate(() => document.fonts.check('14px Inter'))).toBe(true);
+  expect(await page.evaluate(() => performance.getEntriesByType('resource')
+    .filter(entry => entry.name.includes('/fonts/')).map(entry => new URL(entry.name).pathname)))
+    .toContain('/admin/assets/fonts/inter-400.ttf');
   await page.screenshot({ path: test.info().outputPath('overview.png'), fullPage: true });
   await page.getByRole('button', { name: 'Premium requests' }).click();
   await page.getByRole('button', { name: 'Grant Premium' }).click();
@@ -90,6 +109,7 @@ test('private dashboard shows account activity and confirms a grant for the sele
   await expect(page.getByRole('button', { name: 'Grant Premium' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Overview' }).click();
   await expect(page.getByText('1m 13s')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('mobile.png'), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
@@ -193,7 +213,7 @@ test('owner searches both plans and confirms changes with recoverable errors', a
   let domain = '';
   await page.route(base + '/api/premium', route => {
     const { plan, search } = route.request().postDataJSON();
-    const match = (plan === 'premium') === premium && account.name.includes(search);
+    const match = (plan === 'all' || (plan === 'premium') === premium) && account.name.includes(search);
     return route.fulfill({ json: {
       rows: match ? [{ ...account, source: premium ? 'manual' : 'free' }] : [], total: Number(match),
       domains: domain ? [{ domain, revision: 'v2' }] : [],
@@ -208,13 +228,16 @@ test('owner searches both plans and confirms changes with recoverable errors', a
     return route.fulfill({ json: { ok: true } });
   });
   await page.getByRole('button', { name: 'Premium access' }).click();
-  const search = page.getByLabel('Username or email');
+  const search = page.getByLabel('Find an account');
+  await expect(page.getByLabel('Account plan')).toHaveValue('all');
   await search.fill('Nobody');
   await search.press('Enter');
   await expect(page.getByText('No matching accounts.')).toBeVisible();
   await search.fill('Alex');
   await search.press('Enter');
   const dialog = page.getByRole('dialog');
+  await expect(page.getByText(account.email)).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('accounts-mobile.png'), fullPage: true });
   const revoke = page.getByRole('button', { name: 'Revoke Premium' });
   await revoke.click();
   await expect(dialog).toContainText(account.email);
@@ -309,4 +332,71 @@ test('lost authenticator recovery verifies email before linking a replacement', 
     email: 'member@example.test', password: 'Fixture!', code: '654321', replace_authenticator: true,
   });
   await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
+});
+
+test('owner finds Free and subscribed accounts together and chooses an inclusive grant length', async ({ page }) => {
+  await openPortal(page);
+  const account = { account_id: 'free', email: 'alex@example.test', name: 'Alex Tan', revision: 'v1', source: 'free' };
+  const paid = { account_id: 'paid', email: 'alexandra@example.test', name: 'Alexandra Lim', revision: 'v2', source: 'subscription' };
+  let through = '';
+  await page.route(base + '/api/premium', route => {
+    const { plan, search, offset } = route.request().postDataJSON();
+    expect(plan).toBe('all');
+    expect(offset).toBe(0);
+    const rows = search === 'alex' ? [through ? { ...account, source: 'trial', through } : account, paid] : [];
+    return route.fulfill({ json: { rows, total: rows.length, domains: [] } });
+  });
+  await page.route(base + '/api/premium-change', route => {
+    const body = route.request().postDataJSON();
+    through = body.through;
+    expect(body).toEqual({ account_id: 'free', revision: 'v1', action: 'grant', through });
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.getByRole('button', { name: 'Find an account or grant Premium' }).click();
+  const input = page.getByLabel('Find an account');
+  await expect(input).toBeFocused();
+  await input.fill('alex');
+  await page.getByRole('button', { name: 'Search accounts' }).click();
+  await expect(page.getByText('Managed in Stripe')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Revoke Premium' })).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('accounts.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Grant Premium' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText(account.email);
+  const date = dialog.getByLabel('Last day of access');
+  await expect(dialog.getByRole('button', { name: '30 days' })).toHaveAttribute('aria-pressed', 'true');
+  await dialog.getByRole('button', { name: '7 days' }).click();
+  const first = await date.getAttribute('min');
+  const end = await date.inputValue();
+  expect(Date.parse(end) - Date.parse(first!)).toBe(6 * 86400000);
+  await expect(dialog.locator('#end-date')).toHaveText(/^[1-9]\d? [A-Za-z]+ \d{4}$/);
+  expect(through).toBe('');
+  await page.screenshot({ path: test.info().outputPath('grant.png') });
+  await dialog.getByRole('button', { name: 'Confirm grant' }).click();
+  await expect(page.getByRole('status')).toContainText('Premium granted');
+  expect(through).toBe(end);
+  await expect(page.getByRole('button', { name: 'Revoke Premium' })).toBeVisible();
+  await expect(input).toHaveValue('alex');
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(input).toHaveValue('');
+});
+
+test('a longer reporting window separates no activity from unavailable data without padded numbers', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await openPortal(page, 'viewer');
+  await expect(page.getByText('1m 4s')).toBeVisible();
+  await page.route(base + '/api/overview?days=30', route => route.fulfill({ json: {
+    metrics: { accounts: 201, premium: 1, subscriptions: 0, active: 0, signups: 0, previous_signups: 0,
+      repeat_users: 0, regular: 0, clickers: 0, clicks: 0, week_interest: 0, waitlist_clickers: 0, first_day: null,
+      daily: Array.from({ length: 30 }, (_, i) => ({ day: new Date(Date.UTC(2026, 11, i + 1)).toISOString().slice(0, 10), active: 0, regular: 0 })),
+      pages: [], end: '2026-12-30T00:00:00Z' },
+    traffic: null,
+  } }));
+  await page.getByLabel('Reporting period').selectOption('30');
+  await expect(page.getByText('No activity recorded in this period.')).toBeVisible();
+  await expect(page.getByText(/Browser timings unavailable/)).toBeVisible();
+  await expect(page.getByText(/Total Premium/)).toContainText('<1%');
+  await expect(page.getByText(/1 Dec – 30 Dec/)).toBeVisible();
+  await expect(page.locator('#content')).not.toContainText(/NaN|Infinity|\b0\d/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

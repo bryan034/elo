@@ -24,6 +24,23 @@ def render(override, **settings):
 
 
 class ProductionTest(unittest.TestCase):
+    def test_deploy_reloads_edge_without_rebinding_public_ports(self):
+        result = subprocess.run(
+            ['bash', '-c', """
+                docker() {
+                    echo "$*"
+                    case "$*" in
+                        *"edge caddy reload"*) cat ;;
+                    esac
+                }
+                python3() { cat >/dev/null; }
+                source ./deploy.sh
+            """], cwd=DOCKER, capture_output=True, text=True, check=True)
+        restarts = [line.split(' restart ')[1] for line in result.stdout.splitlines() if ' restart ' in line]
+        self.assertEqual(restarts, ['gateway'])
+        self.assertIn('exec -T edge caddy reload --config - --adapter caddyfile', result.stdout)
+        self.assertIn((DOCKER.parent / 'gateway/Caddyfile').read_text(), result.stdout)
+
     def test_isolated_stack_with_only_http_and_https_exposed(self):
         model = render('production')
         self.assertEqual(list(check(model)), [])

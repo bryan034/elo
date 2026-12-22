@@ -147,6 +147,12 @@ Regular users are active on three or more distinct days within seven days.
 The daily chart includes the intersection of those regular accounts with
 that day's active accounts. The current regular count also includes regular users who did not visit today.
 
+Overview covers 7, 14 or 30 Singapore calendar days including today so far. Account and plan totals reflect current verified accounts excluding deletions. Signup counts use creation time for those accounts and compare with the same window shifted back by the selected number of days. Repeat visitors are active on at least two distinct days within the selection. Section reach divides unique section visitors by active accounts. Visible time includes idle tabs in the foreground. Waitlist interest counts distinct accounts clicking the Premium waitlist link, independent of submitted requests.
+
+The portal reads Umami traffic, performance and browser error summaries for the same interval. It exposes only aggregate counts and 75th-percentile timings. Unavailable timing or error reports leave other metrics intact. A zero timing from Umami means there is no usable sample for that measure.
+
+The owner directory accepts `all`, `free` and `premium` plans and case-insensitive partial name or email matches. It returns up to 20 verified accounts per page, ordered by email and account ID. Each row supplies its own access source and revision. The owner confirms a complimentary grant, revocation or exact domain change separately. A stale revision requires a fresh search. Subscription management remains in Stripe.
+
 ## Manual capabilities — C07
 
 - The logical `users` authority is the existing `accounts` record. Its server-owned

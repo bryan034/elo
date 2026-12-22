@@ -48,8 +48,9 @@ def directory(data, query):
     paid = {'billing.subscription_state': 'active'}
     if data.live is not None:
         paid['billing.livemode'] = data.live
-    conditions = premium_filter(paid, singapore_date(at), rules)
-    match = {**VISIBLE, '$or' if query.plan == 'premium' else '$nor': conditions}
+    match = VISIBLE.copy()
+    if query.plan != 'all':
+        match['$or' if query.plan == 'premium' else '$nor'] = premium_filter(paid, singapore_date(at), rules)
     if query.search:
         term = re.compile(re.escape(query.search), re.IGNORECASE)
         match['$and'] = [{'$or': [{'name': term}, {'email': term}]}]
