@@ -9,7 +9,7 @@ from app.core.mail import normalize_email
 
 class DirectoryQuery(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
-    plan: Literal['premium', 'free']
+    plan: Literal['all', 'premium', 'free']
     search: str = Field(default='', max_length=254, pattern=r'^[^\x00]*$')
     offset: int = Field(default=0, ge=0, le=1000000)
 

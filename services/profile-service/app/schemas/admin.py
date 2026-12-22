@@ -47,12 +47,30 @@ class Enrollment(BaseModel):
     qr: list[list[bool]] | None = None
 
 
+class Timing(BaseModel):
+    p75: float = Field(ge=0, allow_inf_nan=False)
+
+
+class Performance(BaseModel):
+    count: int = Field(ge=0)
+    lcp: Timing
+    inp: Timing
+    ttfb: Timing
+
+
+class BrowserErrors(BaseModel):
+    occurrences: int = Field(ge=0)
+    visits: int = Field(ge=0)
+
+
 class Traffic(BaseModel):
     visitors: int = Field(ge=0)
     visits: int = Field(ge=0)
     pageviews: int = Field(ge=0)
     bounces: int = Field(ge=0)
     totaltime: int = Field(ge=0)
+    performance: Performance | None = None
+    errors: BrowserErrors | None = None
 
 
 class Report(BaseModel):

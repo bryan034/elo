@@ -4,7 +4,7 @@ from uuid import UUID
 import httpx
 from fastapi import HTTPException
 from pydantic import ValidationError
-from app.schemas.admin import Identity, Traffic
+from app.schemas.admin import BrowserErrors, Identity, Performance, Traffic
 
 from app.schemas.analytics import Overview, Requests
 from app.schemas.accounts import Done
@@ -45,10 +45,23 @@ def traffic(client, overview):
             return None
         auth = client.post('http://umami:3000/api/auth/login', json={'username': username, 'password': password})
         token = auth.raise_for_status().json()['token']
-        report = client.get(f'http://umami:3000/api/websites/{website}/stats',
-                            headers={'Authorization': f'Bearer {token}'},
-                            params={'startAt': int(overview.start.timestamp() * 1000),
-                                    'endAt': int(overview.end.timestamp() * 1000)})
-        return Traffic.model_validate_json(report.raise_for_status().content)
+        params = {'startAt': int(overview.start.timestamp() * 1000), 'endAt': int(overview.end.timestamp() * 1000)}
+
+        def stats(path, schema):
+            report = client.get(f'http://umami:3000/api/websites/{website}/{path}',
+                                headers={'Authorization': f'Bearer {token}'}, params=params, timeout=3)
+            return schema.model_validate_json(report.raise_for_status().content)
+
+        def optional_stats(path, schema):
+            try:
+                return stats(path, schema)
+            except (ValidationError, httpx.HTTPError):
+                return None
+
+        result = stats('stats', Traffic)
+        return result.model_copy(update={
+            'performance': optional_stats('performance/stats', Performance),
+            'errors': optional_stats('errors/stats', BrowserErrors),
+        })
     except (ValueError, KeyError, TypeError, httpx.HTTPError):
         return None

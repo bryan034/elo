@@ -8,6 +8,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 COPY packages/elo-shared /shared
 COPY services/profile-service/app ./app
 COPY services/profile-service/admin_portal ./admin_portal
+COPY apps/frontend/public/brand/elo-logo.svg ./admin_portal/static/elo-logo.svg
 COPY apps/frontend/public/fonts ./admin_portal/static/fonts
 RUN --mount=type=cache,target=/root/.cache/pip \
     chmod -R a+rX /shared ./app ./admin_portal && pip install --no-deps /shared . && pip check && useradd --uid 10001 --create-home service

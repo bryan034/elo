@@ -71,6 +71,9 @@ class Overview(BaseModel):
     premium: int
     subscriptions: int
     signups: int
+    previous_signups: int
+    repeat_users: int
+    waitlist_clickers: int
     regular: int
     active: int
     clickers: int

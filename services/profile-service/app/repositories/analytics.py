@@ -51,14 +51,14 @@ class Analytics:
         premium = {'$or': premium_filter(paid, today, domain_rules(self.accounts))}
         dates = [start.date() + timedelta(days=i) for i in range(-6, days)]
         visits = defaultdict(set)
-        users, clicks = set(), Counter()
+        users, clicks = Counter(), Counter()
         pages, seconds = defaultdict(set), Counter()
         for row in self.activity.find({'day': {'$gte': dates[0].isoformat(), '$lte': today.isoformat()}}):
             user = row['account_id']
             visits[row['day']].add(user)
             if row['day'] < start.date().isoformat():
                 continue
-            users.add(user)
+            users[user] += 1
             if row['clicks']:
                 clicks[user] += row['clicks']
             for page, duration in row['pages'].items():
@@ -75,9 +75,17 @@ class Analytics:
             start=start, end=at, first_day=earliest and earliest['day'], daily=daily, regular=len(regular),
             accounts=self.accounts.count_documents(verified), premium=self.accounts.count_documents({**verified, **premium}),
             subscriptions=self.accounts.count_documents({**verified, **paid}),
-            signups=self.accounts.count_documents({**verified, 'created_at': {'$gte': start}}),
+            signups=self.accounts.count_documents({**verified, 'created_at': {'$gte': start, '$lte': at}}),
+            previous_signups=self.accounts.count_documents({**verified, 'created_at': {
+                '$gte': start - timedelta(days=days), '$lte': at - timedelta(days=days)}}),
+            repeat_users=sum(count >= 2 for count in users.values()),
+            waitlist_clickers=next(self.interest.aggregate([
+                {'$match': {'kind': 'premium_waitlist', 'created_at': {'$gte': start, '$lte': at}}},
+                {'$group': {'_id': '$account_id'}},
+                {'$count': 'total'},
+            ]), {'total': 0})['total'],
             active=len(users), clickers=len(clicks), clicks=clicks.total(),
-            week_interest=self.interest.count_documents({'kind': 'week_tokens', 'created_at': {'$gte': start}}),
+            week_interest=self.interest.count_documents({'kind': 'week_tokens', 'created_at': {'$gte': start, '$lte': at}}),
             pages=[dict(page=p, users=len(pages[p]), seconds=seconds[p]) for p in pages],
         )
 
