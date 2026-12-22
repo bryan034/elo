@@ -23,7 +23,7 @@ class DirectoryEntry(BaseModel):
     account_id: UUID
     name: str
     email: str
-    source: Literal['subscription', 'manual', 'trial', 'invitation', 'domain', 'free']
+    source: Literal['subscription', 'manual', 'trial', 'invitation', 'perpetual', 'domain', 'free']
     through: date | None
     revision: str
 
@@ -42,7 +42,7 @@ class AccessTarget(BaseModel):
 
 class GrantAccess(AccessTarget):
     action: Literal['grant']
-    through: date
+    through: date | None
 
 
 class RevokeAccess(AccessTarget):

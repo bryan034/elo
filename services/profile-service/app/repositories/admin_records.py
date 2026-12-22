@@ -1,6 +1,7 @@
 import re
 from datetime import timezone
 
+from bson import ObjectId
 from elo_shared.admin_records import RecordPage, projected_page
 from elo_shared.skills_profile import FIELDS
 
@@ -26,10 +27,10 @@ PROFILE = ['version', 'profile.onboarding_completed_at', 'profile.occupational_s
            'profile.availability_periods.weekly_hours']
 
 
-def summary(account, live):
+def summary(account, live, last_active=None, active_days=0):
     return UserSummary(account_id=account['id'], name=account.get('name') or '', email=account['email'],
                        created_at=account['created_at'].replace(tzinfo=timezone.utc),
-                       plan=effective_account_type(account, live))
+                       plan=effective_account_type(account, live), last_active=last_active, active_days=active_days)
 
 
 def search_users(data, query):
@@ -51,8 +52,12 @@ def profile_records(data, account, query):
         return projected_page(data.accounts, {**VISIBLE, 'id': account['id']}, ACCOUNT, query.offset)
     if query.section == 'skills':
         return skills_entries(data.accounts, account['id'], query.offset)
-    return projected_page(data.accounts.database.profile_versions, {'owner': account['owner']},
+    page = projected_page(data.accounts.database.profile_versions, {'owner': account['owner']},
                           PROFILE, query.offset, 'version')
+    for row in page.rows:
+        if ObjectId.is_valid(row['record_id']):
+            row['created_at'] = ObjectId(row['record_id']).generation_time.isoformat()
+    return page
 
 
 def skills_entries(accounts, account_id, offset):

@@ -43,17 +43,18 @@ async function openPortal(page: Page, role = 'owner') {
       source: 'google_forms', requested_at: '2026-12-16T12:00:00Z',
     }] } });
     if (path === '/api/users') {
-      expect(route.request().postDataJSON()).toEqual({ search: 'Alex', offset: 0, purpose: 'support' });
+      expect(route.request().postDataJSON()).toEqual({ search: 'Alex', offset: 0 });
       return route.fulfill({ json: { total: 1, rows: [user] } });
     }
     if (path === '/api/records') {
       const { section, purpose, account_id } = route.request().postDataJSON();
-      expect(purpose).toBe('support');
+      expect(purpose).toBeUndefined();
       expect(account_id).toBe(user.account_id);
       const rows = section === 'jobs' ? [{ 'snapshot.title': 'Data analyst', status: 'applied', record_id: 'synthetic-job' }]
-        : section === 'cv' ? [] : [{ 'capability_declarations.name': ['SQL', '<img src=x>'], record_id: 'fixture' }];
+        : section !== 'account' ? [] : [{ 'capability_declarations.name': ['SQL', '<img src=x>'], record_id: 'fixture' }];
       return route.fulfill({ json: { user, total: rows.length, rows } });
     }
+    if (path === '/api/premium') return route.fulfill({ json: { rows: [], total: 0, domains: [] } });
     if (path === '/api/team') return route.fulfill({ json: [
       { email: 'owner@example.test', role: 'owner', pending: false }, member,
       { email: 'pending@example.test', role: 'viewer', pending: true },
@@ -102,7 +103,7 @@ test('private dashboard shows account activity and confirms a grant for the sele
   expect(grants).toHaveLength(0);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.getByRole('button', { name: 'Grant Premium' }).click();
-  const through = await dialog.locator('input').inputValue();
+  const through = await dialog.getByLabel('Last day of access').inputValue();
   await dialog.getByRole('button', { name: 'Confirm grant' }).click();
   await expect(page.getByText('Premium', { exact: true })).toBeVisible();
   expect(grants).toEqual([{ request_id: 'fixture', through }]);
@@ -135,12 +136,16 @@ test('managers review form matches without a manual grant bypass', async ({ page
 test('records keep search context, distinguish empty data and clear on permission loss', async ({ page }) => {
   await openPortal(page);
   await page.getByRole('button', { name: 'User records' }).click();
-  await page.getByLabel('Reason for access').selectOption('support');
+  await expect(page.getByLabel('Reason for access')).toHaveCount(0);
   await page.getByLabel('Name, email or account ID').fill('Alex');
   await page.getByRole('button', { name: 'Search' }).click();
   await page.getByRole('button', { name: 'View records' }).click();
   await expect(page.getByText('<img src=x>')).toBeVisible();
   await expect(page.locator('img')).toHaveCount(0);
+  await expect(page.getByText('applied')).toBeVisible();
+  await page.getByLabel('Search records').fill('SQL');
+  await expect(page.getByText('applied')).toBeHidden();
+  await page.getByRole('button', { name: 'Clear filters' }).click();
   await page.getByLabel('Record type').selectOption('cv');
   await expect(page.getByText(/No records saved/)).toBeVisible();
   await page.getByLabel('Record type').selectOption('jobs');
@@ -253,7 +258,7 @@ test('owner searches both plans and confirms changes with recoverable errors', a
   await expect(page.getByRole('status')).toContainText('Premium revoked');
   await page.getByLabel('Account plan').selectOption('free');
   await page.getByRole('button', { name: 'Grant Premium' }).click();
-  const through = await dialog.locator('input').inputValue();
+  const through = await dialog.getByLabel('Last day of access').inputValue();
   await dialog.getByText('Confirm grant').click();
   await expect(page.getByRole('status')).toContainText('Premium granted');
   await page.getByLabel('Email domain').fill('*.example.test');
@@ -399,4 +404,62 @@ test('a longer reporting window separates no activity from unavailable data with
   await expect(page.getByText(/1 Dec – 30 Dec/)).toBeVisible();
   await expect(page.locator('#content')).not.toContainText(/NaN|Infinity|\b0\d/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('account profiles display records immediately and allow a grant with no expiry', async ({ page }) => {
+  await openPortal(page);
+  const account = { account_id: 'synthetic', name: 'Alex Tan', email: 'alex@example.test', revision: 'v1' };
+  let granted = false;
+  await page.route(base + '/api/premium', route => route.fulfill({ json: {
+    rows: [{ ...account, source: granted ? 'perpetual' : 'free' }], total: 1, domains: [],
+  } }));
+  await page.route(base + '/api/premium-change', route => {
+    expect(route.request().postDataJSON()).toEqual({
+      account_id: account.account_id, revision: 'v1', action: 'grant', through: null,
+    });
+    granted = true;
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.getByRole('button', { name: 'Premium access' }).click();
+  await page.getByRole('button', { name: account.name }).click();
+  await expect(page.getByText('SQL', { exact: true })).toBeVisible();
+  await expect(page.getByText('applied')).toBeVisible();
+  await page.getByRole('combobox', { name: 'Updated' }).selectOption('7');
+  await expect(page.getByText('No matching records')).toBeVisible();
+  await page.getByRole('button', { name: 'Grant Premium' }).click();
+  await page.getByLabel('No expiry').check();
+  await expect(page.getByLabel('Last day of access')).toBeHidden();
+  await page.getByRole('button', { name: 'Confirm grant' }).click();
+  await expect(page.getByRole('status')).toContainText('No expiry');
+  await page.getByRole('button', { name: 'Change grant' }).click();
+  await expect(page.getByLabel('No expiry')).toBeChecked();
+});
+
+test('owners can drill into a chart day and switch to daily visitors', async ({ page }) => {
+  await openPortal(page);
+  await page.route(base + '/api/users', route => {
+    const { day, cohort } = route.request().postDataJSON();
+    if (cohort === 'day') expect(day).toBe('2026-12-13');
+    const rows = cohort === 'daily' ? [] : [{
+      account_id: 'synthetic', name: 'Alex Tan', email: 'alex@example.test', plan: 'free',
+      active_days: 4, last_active: '2026-12-13',
+    }];
+    return route.fulfill({ json: { rows, total: rows.length, counts: { day: 1, week: 1, month: 1, daily: 0 } } });
+  });
+  await page.getByRole('button', { name: /13 Dec, active accounts/ }).focus();
+  await page.getByRole('button', { name: 'View active accounts' }).click();
+  await expect(page.getByText('Alex Tan')).toBeVisible();
+  await page.getByLabel('Activity window').selectOption('daily');
+  await expect(page.getByText('No recorded activity for this window.')).toBeVisible();
+});
+
+test('a waitlist grant can continue until revoked', async ({ page }) => {
+  const { grants } = await openPortal(page, 'manager');
+  await expect(page.getByRole('button', { name: 'Activity', exact: true })).toBeHidden();
+  await page.getByRole('button', { name: 'Premium requests' }).click();
+  await page.getByRole('button', { name: 'Grant Premium' }).click();
+  await page.getByLabel('No expiry').check();
+  await page.getByRole('button', { name: 'Confirm grant' }).click();
+  await expect(page.getByRole('status')).toContainText('No expiry');
+  expect(grants).toEqual([{ request_id: 'fixture', through: null }]);
 });
