@@ -302,6 +302,12 @@ export function CalendarPreview() {
    {view !== 'Month' && weekItems.length > 0 && <p className="cal-progress"><span className="cal-bar" aria-hidden="true"><b style={{ width: `${Math.round(minutesOf(weekItems.filter(isDone)) / minutesOf(weekItems) * 100)}%` }} /></span>{shortLength(minutesOf(weekItems.filter(isDone)))} of {shortLength(minutesOf(weekItems))} this week</p>}
    <div className="cal-views" role="group" aria-label="Calendar view">{views.map(name => <button key={name} type="button" className={view === name ? 'on' : ''} aria-pressed={view === name} onClick={() => changeView(name)}>{name}</button>)}</div>
   </header>
+  {view === 'Day' && <div className="phone-calendar-days" role="group" aria-label="Days this week">
+   {week.map(date => <button key={date} type="button" aria-label={fullDate(date)} aria-pressed={date === focus}
+    aria-current={date === today ? 'date' : undefined} onClick={() => pick(date)}>
+    <span>{weekdayName(date).slice(0, 1)}</span>{dayOfMonth(date)}
+   </button>)}
+  </div>}
   {failure && <div className="cal-failure" role="alert"><p>{failure === roadmap ? 'Your roadmap sessions could not be loaded, so some dates may be missing.' : 'Your job dates could not be loaded, so some dates may be missing.'}</p><button type="button" className="btn ghost sm" onClick={failure.retry}>Retry loading</button></div>}
   <div className="cal-layout">
    <div className="cal-main">

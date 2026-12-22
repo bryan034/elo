@@ -139,11 +139,13 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
   <header className="ws-hero ws-goal ws-skills-hero">
    <div>
     <p className="ws-eyebrow">CV and skill evidence</p>
+    {activeCv && <a href="#your-cvs" className="phone-active-cv">Active CV · {activeCv.display_name ?? activeCv.file_name}</a>}
     {title}
     {goalRole && <p className="ws-skills-hero-meta">Working towards <Link href="/career-goal">{goalRole}</Link></p>}
     {skills.length > 0 && <p className="ws-skills-hero-meta"><b>{skills.length} {skills.length === 1 ? 'skill' : 'skills'}</b> from <b>{experiences} {experiences === 1 ? 'experience' : 'experiences'}</b></p>}
     {profile && profile.status !== 'empty' && <p className="ws-skills-hero-meta">{profile.status === 'saved' ? 'Saved profile' : 'Draft saved'}</p>}
     {onJumpToUpload && <div className="ws-actions">
+     {activeCv?.status === 'ready' && <button type="button" className="ws-btn ghost primary phone-review" disabled={pending} onClick={() => review(activeCv.id)}>Review CV</button>}
      <button type="button" className="ws-btn ghost" onClick={onJumpToUpload}>Upload new CV <span aria-hidden="true">↓</span></button>
     </div>}
    </div>

@@ -7,6 +7,7 @@ import '../styles/elo-theme.css';
 import '../styles/access.css';
 import '../styles/pip-chat.css';
 import '../styles/processing.css';
+import '../styles/phone-workspace.css';
 import { ProfileProvider } from '@/features/profile/profile-provider';
 import { parseThemePreference, themeBootScript, themeCookie } from '@/lib/theme';
 import { motionCookie, parseMotion } from '@/lib/motion';

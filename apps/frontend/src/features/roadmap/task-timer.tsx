@@ -81,6 +81,9 @@ export function TaskTimer({ sessionId, minutes }: { sessionId: string; minutes: 
   {saved
    ? <span className={`tm-timer ${tone}${running ? '' : ' paused'}`}>
     <button type="button" className="tm-timer-main" aria-label={running ? 'Pause timer' : 'Resume timer'} onClick={toggle}>
+     <svg className="phone-countdown" viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="50" cy="50" r="46" pathLength="1" strokeDasharray={`${Math.max(0, secondsLeft) / Math.max(1, minutes * 60)} 1`} />
+     </svg>
      <span aria-hidden="true" className="tm-timer-icon">{running ? '❚❚' : '▶'}</span>
      <span className="tm-timer-time">{formatCountdown(secondsLeft)}</span>
     </button>

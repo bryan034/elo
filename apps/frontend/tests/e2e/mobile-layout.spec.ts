@@ -88,6 +88,8 @@ test('phone Home puts the next session and today’s tasks before milestones', a
  const pip = page.getByRole('button', { name: 'Open Pip' });
  await expect(start).toHaveAttribute('href', '/roadmap?view=day&date=2030-01-09&task=session-1');
  await expect(tasks.getByRole('checkbox').first()).toBeChecked();
+ await expect(page.getByText('Practise SQL joins', { exact: true })).toHaveCount(1);
+ await expect(tasks.getByRole('checkbox')).toHaveCount(3);
  for (const [width, height] of [[360, 800], [375, 667], [390, 844], [430, 932]]) {
   await page.setViewportSize({ width, height });
   await expect(start).toBeInViewport({ ratio: 1 });
@@ -282,6 +284,20 @@ for (const path of ['/dashboard', '/career-goal', '/cv', '/roadmap', '/calendar'
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
  });
 }
+
+test('phone calendar changes days and keeps the selection on resize', async ({ page }) => {
+ await signIn(page);
+ await page.goto('/calendar');
+ const days = page.getByRole('group', { name: 'Days this week' });
+ await expect(days.getByRole('button')).toHaveCount(7);
+ const next = days.getByRole('button').nth(1);
+ await next.click();
+ await expect(next).toHaveAttribute('aria-pressed', 'true');
+ await page.setViewportSize({ width: 601, height: 844 });
+ await expect(days).toBeHidden();
+ await page.setViewportSize({ width: 600, height: 844 });
+ await expect(next).toHaveAttribute('aria-pressed', 'true');
+});
 
 test('More opens a sheet with the remaining pages and returns focus when closed', async ({ page }, testInfo) => {
  await signIn(page);
