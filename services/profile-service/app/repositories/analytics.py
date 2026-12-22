@@ -1,14 +1,17 @@
 from collections import Counter, defaultdict
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from fastapi import HTTPException
 from pymongo.errors import DuplicateKeyError
 
 from app.core.security import digest, now
 from app.domain.billing import effective_account_type, singapore_date
+from app.repositories.admin_records import SUMMARY, VISIBLE, summary
 from app.repositories.billing import TrialRepository, domain_access, domain_rules
 from app.repositories.premium_access import premium_filter
 from app.schemas.analytics import EmailGrant
+from app.schemas.records import UserResults
 
 SGT = ZoneInfo('Asia/Singapore')
 
@@ -39,6 +42,44 @@ class Analytics:
             self.activity.update_one(key, update, upsert=True)
         except DuplicateKeyError:
             self.activity.update_one(key, update)
+
+    def account_activity(self, identifier):
+        today = singapore_date(now())
+        start = (today - timedelta(days=29)).isoformat()
+        week = (today - timedelta(days=6)).isoformat()
+        days = self.activity.distinct('day', {'account_id': identifier, 'day': {'$gte': start, '$lte': today.isoformat()}})
+        return max(days, default=None), sum(day >= week for day in days)
+
+    def active_users(self, query):
+        today = singapore_date(now())
+        if not today - timedelta(days=29) <= query.day <= today:
+            raise HTTPException(422, 'Select a day in the last 30 days.')
+        start = (today - timedelta(days=29)).isoformat()
+        week = (today - timedelta(days=6)).isoformat()
+        selected = query.day.isoformat()
+        last = {}
+        days = Counter()
+        on_day = set()
+        for row in self.activity.find({'day': {'$gte': start, '$lte': today.isoformat()}}, {'account_id': 1, 'day': 1}):
+            identifier, day = row['account_id'], row['day']
+            last[identifier] = max(day, last.get(identifier, ''))
+            if day == selected:
+                on_day.add(identifier)
+            if day >= week:
+                days[identifier] += 1
+        groups = {'day': on_day, 'week': set(days), 'month': set(last),
+                  'regular': {key for key, count in days.items() if count >= 3},
+                  'daily': {key for key, count in days.items() if count == 7}}
+        visible = set(self.accounts.distinct('id', {**VISIBLE, 'id': {'$in': list(last)}}))
+        counts = {key: len(group & visible) for key, group in groups.items()}
+        match = {**VISIBLE, 'id': {'$in': list(groups[query.cohort])}}
+        rules = domain_rules(self.accounts)
+        rows = []
+        for account in self.accounts.find(match, SUMMARY).sort([('email', 1), ('id', 1)]).skip(query.offset).limit(20):
+            account['domain_premium'] = domain_access(account, rules)
+            identifier = account['id']
+            rows.append(summary(account, self.live, last[identifier], days[identifier]))
+        return UserResults(rows=rows, total=counts[query.cohort], counts=counts)
 
     def overview(self, days):
         at = now()
@@ -133,6 +174,6 @@ class Analytics:
                 if account['domain_premium']:
                     return False
                 return TrialRepository(self.accounts).grant(
-                    account['id'], grant.through, request_id=identifier, email=account['email'],
+                    account['id'], grant.through or date.max, request_id=identifier, email=account['email'],
                     actor=grant.actor, submitted_at=submitted, source='email' if by_email else 'request')
         return False

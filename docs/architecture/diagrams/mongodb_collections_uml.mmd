@@ -13,7 +13,7 @@ class users["elo_profile.accounts (logical users)"] {
     +String premium_revision?
     +String excluded_domain? [rule revision]
     +Date excluded_invite? [invitation creation time]
-    +String premium_trial_through? [inclusive Singapore date; 9999-12-31 when invited]
+    +String premium_trial_through? [inclusive Singapore date; 9999-12-31 for invitations and open-ended grants]
     +String premium_welcome? [pending or seen, invited accounts]
     +String premium_welcome_version? [uat or thanks]
     +StripeBilling billing?

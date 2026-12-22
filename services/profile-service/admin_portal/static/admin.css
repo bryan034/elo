@@ -191,3 +191,11 @@ progress{width:40%;max-width:92px;margin-right:10px;accent-color:var(--forest);h
   td:last-child{white-space:nowrap}
   dialog{margin:auto 0 0;max-width:none;border-radius:20px 20px 0 0;padding:24px 18px max(24px,env(safe-area-inset-bottom))}
 }
+
+.profile-link{color:var(--forest);font-weight:600;white-space:normal;overflow-wrap:anywhere;text-align:left;padding:0;border:0;border-radius:4px;min-height:30px}
+.profile-link:hover{text-decoration:underline}
+.record summary{font-size:18px;cursor:pointer;color:var(--forest);font-weight:600;overflow-wrap:anywhere}
+#permanent{display:flex;align-items:center}
+.activity>button{margin-top:14px;align-self:start}
+#content>.filters{margin-bottom:0}
+@media(max-width:760px){nav button{min-width:58px}}

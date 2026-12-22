@@ -12,7 +12,7 @@ Profile computes access on each session and billing read. An active trial blocks
 
 ## Owner-managed Premium
 
-The portal owner can search verified, non-deleting accounts by display name or email, in pages of 20 per plan. The owner may grant a Free account up to 365 days inclusive in Singapore without a form. Revocation ends manual and dated grants and excludes the account from the current invitation and domain rule. Active Stripe subscriptions are read-only. Account changes require the revision shown during confirmation and a conditional update against the current grant and billing fields. The portal audits searches without their terms and records changes with hashed actor and target identifiers.
+The portal owner can search verified, non-deleting accounts by display name or email, in pages of 20 per plan. The owner can grant or change complimentary access without a form. A required `through` value accepts an inclusive Singapore date within 365 days or explicit null for no expiry. Open-ended grants use the existing 9999-12-31 storage value. Invitation grants also carry a welcome marker. Revocation ends manual, open-ended and dated grants and excludes the account from the current invitation and domain rule. Active Stripe subscriptions are read-only. Account changes require the revision shown during confirmation and a conditional update against the current grant and billing fields. The portal audits searches without their terms and records changes with hashed actor and target identifiers.
 
 Profile stores exact normalized domains and unique rule revisions in `premium_domains`. Session and billing reads resolve a matching rule dynamically, including for newly verified accounts. Removing a rule requires its revision and preserves independent entitlements. Re-adding a removed domain creates a fresh rule.
 
@@ -127,7 +127,7 @@ Stripe routes answer 503, and `auth-config` returns `payments_enabled: false`.
 "quantity": 1..24 | null}` from a signed-in account and inserts one
 `purchase_interest` document per click. It grants nothing.
 
-The admin queue reads all pages of submitted Google Forms responses. It matches the latest required Email answer to one verified, non-deleting account. A click or direct interest event never qualifies. The request ID binds the submission, timestamp, address and account. Both request and email grant inputs are checked against fresh responses. The conditional update checks verification, email, billing, account type, trial state, request ID and last used submission time. The end date is inclusive in Singapore, within 365 days.
+The admin queue reads all pages of submitted Google Forms responses. It matches the latest required Email answer to one verified, non-deleting account. A click or direct interest event never qualifies. The request ID binds the submission, timestamp, address and account. Both request and email grant inputs are checked against fresh responses. The conditional update checks verification, email, billing, account type, trial state, request ID and last used submission time. Waitlist grants use the same date or no-expiry choice as direct grants.
 
 Workspace Admin uses the browser's matched cookie and tab marker to obtain a signed, eight-hour entry cookie scoped to `/admin`. Profile rechecks the session digest on every request. The portal also checks membership, configured ownership and the signed-in address before serving even static assets. Pending members have 30 minutes to open Admin with the matching verified elo account. First entry shows a locally generated TOTP QR code and manual key. A valid authenticator code completes setup atomically and removes access to the key. New and reset passwords use the elo signup rules. Existing passwords remain valid. A separate password and one-use authenticator code open a one-hour admin session tied to that elo session.
 
@@ -137,7 +137,9 @@ Workspace Admin uses the browser's matched cookie and tab marker to obtain a sig
 
 The owner alone can invite, revoke and delegate record and grant permissions independently. Without a configured owner, all entry is denied. The workspace rechecks access on focus and every minute while the Admin link is visible.
 
-User records are read-only. Search returns up to 20 verified users. Each section returns up to 10 records scoped to one account. The portal audits the support or safety purpose of each lookup for 90 days. Profile uses a separate records token for fixed, service-defined projections. Authentication secrets, private conversations, source files and billing identifiers are excluded. An unavailable section must not be interpreted as an empty database.
+User records are read-only. Search returns up to 20 verified users. Each section returns up to 10 records scoped to one account. Opening a profile loads all eight sections and supports filtering loaded records by keyword, type and Singapore date. Undated records appear under Any time. The portal audits lookups and section views for 90 days. The default audit context is profile. Older clients can still supply support or safety. Profile uses a separate records token for fixed, service-defined projections. Authentication secrets, private conversations, source files and billing identifiers are excluded. An unavailable section must not be interpreted as an empty database.
+
+Record readers can list verified accounts active on a selected Singapore day within the last 30 days, in the last 7 or 30 days, or on at least 3 or all 7 of the last 7 days including today. Counts use recorded activity only.
 
 Activity accepts a closed list of workspace sections, visible seconds and a
 week-offer click flag. Profile checks the current legal version and privacy choice.

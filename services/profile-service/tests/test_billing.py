@@ -491,6 +491,12 @@ def test_private_analytics_and_complimentary_grants(billing, monkeypatch):
     assert report['repeat_users'] == 1 and report['previous_signups'] == 0 and report['signups'] == 1
     assert report['clickers'] == 1 and report['clicks'] == 2
     assert report['daily'][-1]['regular'] == 1
+    activity = {'day': today.isoformat(), 'cohort': 'regular'}
+    result = client.post(private + 'users', json=activity, headers=secret).json()
+    assert result['counts'] == {'day': 1, 'week': 1, 'month': 1, 'regular': 1, 'daily': 0}
+    assert result['rows'][0]['account_id'] == uid and result['rows'][0]['active_days'] == 3
+    assert client.post(private + 'users', json={**activity, 'cohort': 'daily'}, headers=secret).json()['total'] == 0
+    assert client.post(private + 'users', json=activity, headers=user).status_code == 404
     assert report['pages'] == [{'page': 'roadmap', 'seconds': 114, 'users': 1}]
     for kind in ['premium_waitlist', 'premium_waitlist', 'premium_request', 'premium_request', 'week_tokens']:
         assert client.post(BASE + '/billing/interest', headers=user, json={'kind': kind}).status_code == 200
@@ -519,6 +525,12 @@ def test_private_analytics_and_complimentary_grants(billing, monkeypatch):
     assert session_plan(client, user) == 'premium'
     assert client.get(private + 'overview?days=7', headers=secret).json()['premium'] == 1
     assert client.get(private + 'requests', headers=secret).json()['rows'][0]['status'] == 'premium'
+    accounts.update_one({'id': uid}, {'$unset': {'premium_trial_through': ''}})
+    submitted[email] = Submission('new answer', now() + timedelta(seconds=1))
+    request_id = client.get(private + 'requests', headers=secret).json()['rows'][0]['request_id']
+    permanent = {**grant, 'request_id': request_id, 'through': None}
+    assert client.post(private + 'grant', json=permanent, headers=secret).status_code == 200
+    assert accounts.find_one({'id': uid})['premium_trial_through'] == '9999-12-31'
 
 
 def test_email_grant_requires_form_and_one_verified_eligible_account_even_without_click(billing, monkeypatch):

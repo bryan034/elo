@@ -31,7 +31,9 @@ def entry(account, rules, at):
     elif account.get('account_type') == 'premium':
         source = 'manual'
     elif trial_active(account, at):
-        source = 'invitation' if through == OPEN_ENDED else 'trial'
+        source = 'trial'
+        if through == OPEN_ENDED:
+            source = 'invitation' if 'premium_welcome' in account else 'perpetual'
     elif domain_access(account, rules):
         source = 'domain'
     else:
@@ -53,7 +55,7 @@ def directory(data, query):
         match['$or' if query.plan == 'premium' else '$nor'] = premium_filter(paid, singapore_date(at), rules)
     if query.search:
         term = re.compile(re.escape(query.search), re.IGNORECASE)
-        match['$and'] = [{'$or': [{'name': term}, {'email': term}]}]
+        match['$and'] = [{'$or': [{'name': term}, {'email': term}, {'id': query.search}]}]
     rows = data.accounts.find(match, FIELDS).sort([('email', 1), ('id', 1)]).skip(query.offset).limit(20)
     return Directory(rows=[entry(row, rules, at) for row in rows], total=data.accounts.count_documents(match),
                      domains=[DomainRule(domain=key, revision=value) for key, value in rules.items()])
@@ -87,11 +89,11 @@ def change_access(accounts, change):
     update = {'$set': changes}
     if change.action == 'grant':
         today = singapore_date(at)
-        if not today <= change.through < today + timedelta(days=365):
+        if change.through is not None and not today <= change.through < today + timedelta(days=365):
             raise HTTPException(422, 'Choose a date within the next 365 days.')
-        if current.source != 'free':
+        if current.source not in {'free', 'trial', 'perpetual'}:
             raise HTTPException(409, STALE)
-        changes['premium_trial_through'] = change.through.isoformat()
+        changes['premium_trial_through'] = change.through.isoformat() if change.through else OPEN_ENDED
     else:
         if current.source == 'free':
             raise HTTPException(409, STALE)

@@ -21,7 +21,7 @@ from app.schemas.admin import Invitation, RecordPermission, Removal, Report
 from app.schemas.analytics import Approval, EmailApproval, Requests
 from app.schemas.accounts import Done
 from app.schemas.premium_access import AccessChange, Directory, DirectoryQuery
-from app.schemas.records import RecordSelection, UserSearch, UserRecords, UserResults
+from app.schemas.records import ActivitySearch, RecordSelection, UserSearch, UserRecords, UserResults
 from app.core.mail import SmtpMailer, mail_settings
 from app.core.security import digest
 
@@ -178,10 +178,11 @@ def revoke(data: Removal, request: Request, member=Depends(owner)):
 
 
 @app.post('/api/users')
-def users(query: UserSearch, request: Request, member=Depends(analyst)) -> UserResults:
+def users(query: UserSearch | ActivitySearch, request: Request, member=Depends(analyst)) -> UserResults:
     db = request.app.state.db
     limited(db, 'lookup:' + digest(member['_id']), 100)
-    audit(db, 'search users ' + query.purpose, member['_id'])
+    action = 'activity ' + query.cohort if isinstance(query, ActivitySearch) else 'search users ' + query.purpose
+    audit(db, action, member['_id'])
     return profile(request.app.state.http, 'users', body=query.model_dump(mode='json'))
 
 
