@@ -29,7 +29,7 @@ error and warning colours keep their semantic meaning. Desktop navigation uses a
 a compact sticky top bar (elo mark, the page title once the page heading scrolls away, and a profile link) and a bottom tab bar of
 the main sections plus More, which opens a bottom sheet with the remaining pages, Pip chats, Settings, the profile and Sign out.
 Pip docks above the tab bar. At 600px and below, dialogs and side chats become bottom sheets. Session time fields, timer buttons, session navigation and notes toolbar buttons have at least 44 × 44px touch targets at these widths.
-After setup, Home at that width leads with today's sessions and places Pip inside the first card so the checklist stays clear.
+At 600px and below, the bottom tabs float above the safe area. Home puts the next session and Pip together, followed by the remaining checklist and weekly progress. Career Goal keeps Refine goal visible and groups replacement and deletion under Manage goal. Skills Profile links the active CV to the saved CVs. Roadmap has Today, Week and a Plan menu for the remaining views. Calendar’s day view includes a seven-day picker.
 Phone pages use 16px gutters,
 44px touch targets, 16px form inputs and sentence-case labels, and hide decorative previews. Keyboard focus and reduced-motion support are preserved.
 

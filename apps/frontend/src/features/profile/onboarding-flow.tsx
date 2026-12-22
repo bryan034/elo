@@ -203,7 +203,7 @@ export function OnboardingFlow({ preview = false }: { preview?: boolean }) {
           {preview && <p className="onboarding-preview-note">Development preview · Answers are not saved</p>}
           <div className="onboarding-step-tag"><span className="onboarding-dot"/>{labels[step]}</div>
           <h1 id="setup-question" ref={heading} tabIndex={-1}>{titles[step]}</h1>
-          <p className="onboarding-description">{descriptions[step]}</p>
+          <p className="onboarding-description" data-step={step}>{descriptions[step]}</p>
           <fieldset disabled={busy || conflict || changing} className="onboarding-fields" aria-label={labels[step]}>
             {step === 'name' && <form onSubmit={confirmName}>
               <label htmlFor="setup-email">Verified email</label><input id="setup-email" type="email" value={account?.email || ''} readOnly/>

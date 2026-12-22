@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { usePhoneLayout } from '@/components/ui/use-phone-layout';
 import { MonthView, TodayView, WeekView } from './calendar-views';
 import { useNowMinute, useTaskEditor, type RoadmapActions, type ViewContext, type ViewName } from './day-list';
 import { Backlog, backlogItems } from './backlog';
@@ -59,11 +60,12 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, pau
   setPlace(current => ({ view: 'week-overview', date: current.date }));
  }, [blockId, landedBlock, firstLanding, weekLanding]);
  const nowMinute = useNowMinute(plan.config.time_zone);
+ const phone = usePhoneLayout();
  const tabBar = useRef<HTMLElement>(null);
  useEffect(() => {
   const bar = tabBar.current; const active = bar?.querySelector<HTMLElement>('[aria-current=page]');
   if (bar && active) bar.scrollLeft = active.offsetLeft - (bar.clientWidth - active.offsetWidth) / 2;
- }, [place.view]);
+ }, [place.view, phone]);
  const lockedWeek = useMemo(() => weekLock(planner.overview, premium), [planner.overview, premium]);
  const sessions = useMemo(() => planSessions(planner, plan, false, today, lockedWeek), [planner, plan, today, lockedWeek]);
  const backlogCount = useMemo(() => backlogItems(sessions).length, [sessions]);
@@ -98,6 +100,18 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, pau
  const { list, index } = currentMilestone(plan);
  const unplannableWeek = viewedWeek && !planner.week_blocks?.some(block => block.week_start === viewedWeek) && detailLocked(planner, premium, viewedWeek) ? planner.outline_active?.weeks?.find(week => week.week_start === viewedWeek)?.week_start : undefined;
  const summaryLock = planner.week_summary ? lockedWeek(planner.week_summary.week_start) : null;
+ const viewButton = ([name, label]: [ViewName, string]) => <button
+    key={name}
+    popoverTarget={phone && name !== 'day' && name !== 'week' ? 'plan-views' : undefined}
+    popoverTargetAction="hide"
+    type="button"
+    className="rv-tab"
+    aria-label={name === 'backlog' ? `${label}, ${backlogCount} ${backlogCount === 1 ? 'item' : 'items'}` : undefined}
+    aria-current={tabOf(place.view) === name ? 'page' : undefined}
+    onClick={() => leave(name, name === 'day' ? today : name === 'week' || name === 'month' ? (place.view === 'day' || place.view === 'week' || place.view === 'month' ? place.date : today) : undefined)}
+   >
+    {label}{name === 'backlog' && <span className="rv-backlog-count" aria-hidden="true">{backlogCount}</span>}
+   </button>;
  return <div className="rv">
   <header className="rv-head">
    <div><h1>Roadmap</h1>
@@ -118,16 +132,14 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, pau
   </header>
   {notices}
   <nav ref={tabBar} className="rv-tabs" aria-label="Roadmap views">
-   {tabs.map(([name, label]) => <button
-    key={name}
-    type="button"
-    className="rv-tab"
-    aria-label={name === 'backlog' ? `${label}, ${backlogCount} ${backlogCount === 1 ? 'item' : 'items'}` : undefined}
-    aria-current={tabOf(place.view) === name ? 'page' : undefined}
-    onClick={() => leave(name, name === 'day' ? today : name === 'week' || name === 'month' ? (place.view === 'day' || place.view === 'week' || place.view === 'month' ? place.date : today) : undefined)}
-   >
-    {label}{name === 'backlog' && <span className="rv-backlog-count" aria-hidden="true">{backlogCount}</span>}
-   </button>)}
+   {phone ? <>
+    {tabs.slice(0, 2).map(viewButton)}
+    <button type="button" className="rv-tab" popoverTarget="plan-views"
+     data-selected={place.view !== 'day' && place.view !== 'week'}>Plan <span aria-hidden="true">⌄</span></button>
+    <div id="plan-views" className="phone-actions" popover="auto">
+     {tabs.slice(2).map(viewButton)}
+    </div>
+   </> : tabs.map(viewButton)}
   </nav>
   {place.view === 'day' && <TodayView context={context} day={place.date} editor={editor} />}
   {place.view === 'week' && <>{unplannableWeek && <LockedWeek buyWeek={openBuy} weekStart={unplannableWeek} nextTokenAt={planner.week_allowance?.next_token_at} showPreview={lockedWeek(unplannableWeek) === null} />}<WeekView context={context} day={place.date} editor={editor} brief={viewedWeek ? weekBrief(planner, viewedWeek) : undefined} planWeek={failedWeek && failedWeek === viewedWeek && planWeek ? { label: 'Plan week 1', run: () => planWeek(failedWeek) } : null} /></>}
