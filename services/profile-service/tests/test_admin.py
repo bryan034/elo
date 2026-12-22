@@ -261,7 +261,8 @@ def test_owner_can_grant_record_permission_without_grant_rights(portal, monkeypa
     assert analyst.post('/api/record-permission', json=permission).status_code == 403
     assert analyst.post('/api/users', json=search).status_code == 403
     assert owner.post('/api/record-permission', json=permission).status_code == 200
-    assert analyst.post('/api/users', json={'search': 'learner'}).status_code == 422
+    assert analyst.post('/api/users', json={'search': 'learner'}).status_code == 200
+    assert db.audit.count_documents({'action': 'search users profile'}) == 1
     assert analyst.post('/api/users', json=search).status_code == 200
     assert analyst.get('/api/requests?offset=0').status_code == 403
     assert owner.post('/api/record-permission', json={**permission, 'records': False}).status_code == 200
@@ -375,6 +376,11 @@ def test_grant_expiry_stale_changes_and_invitation_revocation(portal):
     with pytest.raises(HTTPException) as error:
         change_access(db.accounts, grant)
     assert error.value.status_code == 409
+    change_access(db.accounts, GrantAccess(**target('free'), action='grant', through=None))
+    assert directory(data, DirectoryQuery(plan='premium')).rows[0].source == 'perpetual'
+    change_access(db.accounts, GrantAccess(**target('premium'), action='grant', through=today))
+    assert directory(data, DirectoryQuery(plan='premium')).rows[0].through == today
+    change_access(db.accounts, RevokeAccess(**target('premium'), action='revoke'))
     invites = PremiumInviteRepository(db.accounts)
     invites.add([email], 'uat')
     invites.claim(db.accounts.find_one())

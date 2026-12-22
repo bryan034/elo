@@ -18,7 +18,7 @@ from app.repositories.analytics import Analytics
 from app.repositories.premium_access import change_access, directory
 from app.schemas.accounts import Done
 from app.schemas.premium_access import AccessChange, Directory, DirectoryQuery
-from app.schemas.records import RecordSelection, UserSearch, UserRecords, UserResults
+from app.schemas.records import ActivitySearch, RecordSelection, UserSearch, UserRecords, UserResults
 from app.schemas.analytics import Activity, EmailGrant, Grant, Overview, Requests
 
 router = APIRouter(tags=['Product analytics'])
@@ -64,7 +64,7 @@ def premium_requests(offset: Annotated[int, Query(ge=0)] = 0, search: Annotated[
 @router.post('/internal/v1/profile/admin/grant')
 def grant(request: Grant | EmailGrant, data=Depends(reporting)) -> Done:
     today = singapore_date(now())
-    if not today <= request.through < today + timedelta(days=365):
+    if request.through is not None and not today <= request.through < today + timedelta(days=365):
         raise HTTPException(422, 'Choose a date within the next 365 days.')
     if not data.grant(request, waitlist()):
         raise HTTPException(409, 'This request is no longer eligible. Refresh the list.')
@@ -72,7 +72,9 @@ def grant(request: Grant | EmailGrant, data=Depends(reporting)) -> Done:
 
 
 @router.post('/internal/v1/profile/admin/users')
-def users(query: UserSearch, data=Depends(reporting)) -> UserResults:
+def users(query: UserSearch | ActivitySearch, data=Depends(reporting)) -> UserResults:
+    if isinstance(query, ActivitySearch):
+        return data.active_users(query)
     return search_users(data, query)
 
 
@@ -83,7 +85,9 @@ def records(query: RecordSelection, data=Depends(reporting)) -> UserRecords:
         raise HTTPException(404)
     page = (profile_records(data, account, query) if query.section in {'account', 'profile', 'skills'}
             else saved_records(query))
-    return UserRecords(user=summary(account, data.live), rows=page.rows, total=page.total)
+    activity = data.account_activity(account['id']) if query.section == 'account' else (None, 0)
+    user = summary(account, data.live, *activity)
+    return UserRecords(user=user, rows=page.rows, total=page.total)
 
 
 @router.post('/internal/v1/profile/admin/premium')

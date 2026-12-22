@@ -14,6 +14,9 @@
       <button data-tab="overview">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 16v-5m7 5V4m7 12V8"/></svg>Overview
       </button>
+      <button data-tab="activity" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>Activity
+      </button>
       <button data-tab="premium" aria-label="Accounts &amp; Premium access" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 20a7 6 0 0 1 14 0m0-16a4 4 0 0 1 0 8m2 3q4 1 4 5"/></svg><span class="wide">Accounts &amp; Premium</span><span class="short">Accounts</span>
       </button>
@@ -74,11 +77,19 @@
         <label>Account plan<select><option value="all">All plans</option><option value="free">Free only</option><option value="premium">Premium only</option></select></label>
         <button class="primary">Search accounts</button>
       </form>
+      <form id="activity" class="panel filters" hidden>
+        <label>Activity window<select>
+          <option value="day">Active on selected day</option>
+          <option value="week">Active in the last 7 days</option>
+          <option value="month">Active in the last 30 days</option>
+          <option value="regular">Regular · 3+ of the last 7 days</option>
+          <option value="daily">Every day in the last 7 days</option>
+        </select></label>
+        <label>Day (Singapore time)<input type="date" required></label>
+        <button class="primary">Show accounts</button>
+      </form>
       <form method="post" id="lookup" class="panel filters" hidden>
         <label>Name, email or account ID<input type="search" placeholder="Enter at least 2 characters" minlength="2" maxlength="254" autocomplete="off" required></label>
-        <label>Reason for access<select required>
-          <option value="">Choose a reason</option><option value="support">User support</option><option value="safety">Safety investigation</option>
-        </select></label>
         <button class="primary">Search records</button>
       </form>
       <form method="post" id="invite" class="panel filters" hidden>
@@ -109,7 +120,8 @@
         <button type="button" value="30">30 days</button>
         <button type="button" value="90">90 days</button>
       </div>
-      <label>Last day of access (Singapore time)
+      <label class="check" id="permanent"><input type="checkbox"> No expiry (in perpetuity)</label>
+      <label id="dated">Last day of access (Singapore time)
         <span class="grant-date">
           <input type="date" required aria-describedby="duration">
           <span id="end-date" aria-hidden="true"></span>

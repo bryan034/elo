@@ -2839,7 +2839,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UserSearch"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/UserSearch"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ActivitySearch"
+                  }
+                ],
+                "title": "Query"
               }
             }
           }
@@ -4444,9 +4452,16 @@
             "title": "Email"
           },
           "through": {
-            "type": "string",
-            "format": "date",
-            "title": "Through"
+            "title": "Through",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "actor": {
             "type": "string",
@@ -4671,9 +4686,16 @@
             "title": "Request Id"
           },
           "through": {
-            "type": "string",
-            "format": "date",
-            "title": "Through"
+            "title": "Through",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "actor": {
             "type": "string",
@@ -6592,9 +6614,11 @@
             "type": "string",
             "enum": [
               "support",
-              "safety"
+              "safety",
+              "profile"
             ],
-            "title": "Purpose"
+            "title": "Purpose",
+            "default": "profile"
           },
           "section": {
             "type": "string",
@@ -6615,7 +6639,6 @@
         "type": "object",
         "required": [
           "account_id",
-          "purpose",
           "section"
         ],
         "title": "RecordSelection"
@@ -6693,6 +6716,20 @@
           "total": {
             "type": "integer",
             "title": "Total"
+          },
+          "counts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counts"
           }
         },
         "type": "object",
@@ -6708,9 +6745,11 @@
             "type": "string",
             "enum": [
               "support",
-              "safety"
+              "safety",
+              "profile"
             ],
-            "title": "Purpose"
+            "title": "Purpose",
+            "default": "profile"
           },
           "search": {
             "type": "string",
@@ -6730,7 +6769,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "purpose",
           "search"
         ],
         "title": "UserSearch"
@@ -6762,6 +6800,23 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "last_active": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Active"
+          },
+          "active_days": {
+            "type": "integer",
+            "title": "Active Days",
+            "default": 0
           }
         },
         "type": "object",
@@ -6846,6 +6901,7 @@
               "manual",
               "trial",
               "invitation",
+              "perpetual",
               "domain",
               "free"
             ],
@@ -6949,9 +7005,16 @@
             "title": "Action"
           },
           "through": {
-            "type": "string",
-            "format": "date",
-            "title": "Through"
+            "title": "Through",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -7017,6 +7080,40 @@
           "action"
         ],
         "title": "RevokeAccess"
+      },
+      "ActivitySearch": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "cohort": {
+            "type": "string",
+            "enum": [
+              "day",
+              "week",
+              "month",
+              "regular",
+              "daily"
+            ],
+            "title": "Cohort"
+          },
+          "offset": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Offset",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "day",
+          "cohort"
+        ],
+        "title": "ActivitySearch"
       }
     },
     "securitySchemes": {

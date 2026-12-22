@@ -18,13 +18,13 @@ class Activity(BaseModel):
 class Approval(BaseModel):
     model_config = ConfigDict(extra='forbid')
     request_id: str = Field(pattern='^[0-9a-f]{64}$')
-    through: date
+    through: date | None
 
 
 class EmailApproval(BaseModel):
     model_config = ConfigDict(extra='forbid')
     email: str = Field(max_length=254)
-    through: date
+    through: date | None
 
     @field_validator('email')
     @classmethod
