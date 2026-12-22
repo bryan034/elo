@@ -386,6 +386,7 @@ for (const locked of [true, false]) {
   await page.evaluate(() => document.fonts.ready);
   for (const width of [320, 375, 390, 430, 600, 768, 820, 821, 900, 1024, 1180, 1280, 1440, 1920]) {
    await page.setViewportSize({ width, height: 1000 });
+   await expect(page.locator('.phone-today')).toHaveCount(width <= 600 ? 1 : 0);
    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Page overflow at ${width}px`).toBe(true);
    const label = page.locator('.ws-tl-head .meta').first();
    expect(await label.evaluate(el => el.clientHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight))), `Session count wraps at ${width}px`).toBe(true);

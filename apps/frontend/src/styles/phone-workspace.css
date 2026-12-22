@@ -65,7 +65,7 @@
   .ws-page .ws-goal .ws-btn { min-height: 44px; }
   .ws-page .ws-goal .ws-btn.ghost.primary { background: var(--on-fill); color: var(--hero); }
   .ws-page .ws-connect, .ws-page .ws-saved, .ws-page .goal-guide, .ws-page .skill-guide,
-  .ws-page .ws-skills-hero :is(.ws-eyebrow,.ws-skills-hero-meta), #your-skills > .ws-section-eyebrow { display: none; }
+  .ws-page .ws-skills-hero :is(.ws-eyebrow,.ws-skills-hero-meta:not(:has(a))), #your-skills > .ws-section-eyebrow { display: none; }
   .ws-page .phone-active-cv { display: block; color: inherit; font-size: 14px; overflow-wrap: anywhere; }
   .ws-page .ws-actions .phone-review { display: inline-flex; }
   .ws-page .phone-levels { display: block; color: var(--slate); font-size: 14px; }
