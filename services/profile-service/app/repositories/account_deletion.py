@@ -62,6 +62,7 @@ class AccountDeletionRepository:
         database.capability_mutations.delete_many({'user_id': identifier})
         database.daily_activity.delete_many({'account_id': identifier})
         database.purchase_interest.delete_many({'account_id': identifier})
+        database.premium_domains.delete_one({'_id': account.get('email')})
         database.premium_invites.delete_many({'_id': account.get('email')})
         for name in ('auth_flows', 'auth_sessions', 'password_resets'):
             database[name].delete_many({'account_id': identifier})

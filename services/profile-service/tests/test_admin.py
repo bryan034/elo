@@ -173,6 +173,7 @@ def test_only_owner_can_delegate_and_withdraw_grants_in_live_sessions(portal, mo
     assert owner.post('/api/role', json=permission).status_code == 200
     assert admin.get('/api/me').json()['role'] == 'manager'
     assert admin.post('/api/premium', json={'plan': 'free'}).status_code == 403
+    assert admin.post('/api/premium-change', json={'action': 'add_email', 'email': email}).status_code == 403
     assert admin.post('/api/premium-change', json={'action': 'add', 'domain': 'example.test'}).status_code == 403
     assert admin.post('/api/role', json=permission).status_code == 403
     assert admin.post('/api/invite', json=permission).status_code == 403
@@ -270,13 +271,10 @@ def test_owner_can_grant_record_permission_without_grant_rights(portal, monkeypa
     assert db.audit.count_documents({'action': 'search users support'}) == 1
 
 
-def test_owner_directory_and_domain_lifecycle(portal, monkeypatch):
-    from datetime import timedelta
-    from app.core.security import digest
+@pytest.fixture
+def owner_directory(portal, monkeypatch):
     from app.main import create_app
     from app.repositories.accounts import AccountRepository
-    from app.domain.billing import effective_account_type
-    from app.repositories.billing import BillingRepository
 
     db, mail = portal
     monkeypatch.setenv('ADMIN_INTERNAL_TOKEN', 'a' * 32)
@@ -300,12 +298,48 @@ def test_owner_directory_and_domain_lifecycle(portal, monkeypatch):
     def change(action, **body):
         return client.post('/api/premium-change', json=dict(action=action, **body)).status_code
 
+    return db, profile, account, listing, change
+
+
+def test_owner_grants_exact_email_before_or_after_signup(owner_directory):
+    _, _, account, listing, change = owner_directory
+    assert change('add_email', email='school.test') == 422
+    assert change('add_email', email='pending@school.test') == 200
+    pending, = listing('all')['emails']
+    assert change('remove_email', **pending) == 200
+    account('pending@school.test')
+    assert listing('free', 'pending@')['total'] == 1
+    assert change('add_email', email=' Alex@School.TEST ') == 200
+    rule, = listing('all')['emails']
+    assert rule['email'] == 'alex@school.test'
+    assert change('add_email', email=rule['email']) == 409
+    account('alex@school.test')
+    account('alex+other@school.test')
+    row, = listing('premium')['rows']
+    assert row['source'] == 'email'
+    assert row['email'] == rule['email']
+    assert change('remove_email', **rule) == 200
+    assert listing('free')['total'] == 3
+    assert change('add_email', email=rule['email']) == 200
+    assert change('remove_email', **rule) == 409
+    assert change('revoke', account_id=row['account_id'], revision=row['revision']) == 409
+    assert change('remove_email', **listing('all')['emails'][0]) == 200
+    assert listing('free')['total'] == 3
+
+
+def test_owner_directory_and_domain_lifecycle(owner_directory):
+    from datetime import timedelta
+    from app.core.security import digest
+    from app.domain.billing import effective_account_type
+    from app.repositories.billing import BillingRepository
+
+    db, profile, account, listing, change = owner_directory
     account('alex@school.test')
     account('sub@dept.school.test')
     account('pending@school.test', email_verified=False)
     account('deleted@school.test', deletion={})
     account('paid@school.test', billing={'subscription_state': 'active', 'livemode': True})
-    assert http.post('/internal/v1/profile/admin/premium', json={'plan': 'free'}).status_code == 404
+    assert TestClient(profile).post('/internal/v1/profile/admin/premium', json={'plan': 'free'}).status_code == 404
     assert listing('all')['total'] == 3
     assert [row['source'] for row in listing('all', 'TaN')['rows']] == ['free', 'subscription', 'free']
     assert listing('all', '.*')['total'] == 0
@@ -320,10 +354,12 @@ def test_owner_directory_and_domain_lifecycle(portal, monkeypatch):
     assert listing('free')['total'] == 1
     paid, = listing('premium', 'paid@')['rows']
     assert change('revoke', account_id=paid['account_id'], revision=paid['revision']) == 409
+    assert listing('premium', 'alex@')['rows'][0]['source'] == 'domain'
+    assert change('add_email', email='alex@school.test') == 200
     result = listing('premium', 'alex@')
     rule, = result['domains']
     row, = result['rows']
-    assert row['source'] == 'domain'
+    assert row['source'] == 'email'
     billing = BillingRepository(db.accounts)
     assert effective_account_type(billing.by_owner(row['email']), True) == 'premium'
     session_id = digest('fixture')
@@ -342,6 +378,7 @@ def test_owner_directory_and_domain_lifecycle(portal, monkeypatch):
     assert change('add', domain=rule['domain']) == 200
     assert change('remove', **rule) == 409
     assert listing('premium')['total'] == 3
+    assert listing('premium', 'alex@')['rows'][0]['source'] == 'domain'
     assert db.audit.count_documents({'action': 'add domain completed'}) == 2
 
 

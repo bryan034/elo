@@ -118,8 +118,10 @@ progress{width:40%;max-width:92px;margin-right:10px;accent-color:var(--forest);h
 .filters input,.filters select{width:100%}
 .filters .check{display:flex;align-items:center;min-height:44px}
 .check input{width:18px;min-height:18px;accent-color:var(--forest)}
+#email-grants{margin-bottom:24px}
+#email-list strong{overflow-wrap:anywhere}
 #domains{margin-top:24px}
-#domain{margin:20px 0 0;max-width:560px}
+#email-grant,#domain{margin:20px 0 0;max-width:560px}
 .results h2{display:inline-block;margin-right:16px}
 .results>button{color:var(--forest);border:0}
 .account{display:grid;grid-template-columns:1.4fr 1fr 160px;align-items:center;gap:16px}

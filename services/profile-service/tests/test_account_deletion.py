@@ -45,12 +45,12 @@ def setup(monkeypatch):
     mongo.close()
 
 
-def register(client, database):
+def register(client, database, email=None):
     attempt = {'flow_id': token_urlsafe(32), 'attempt_id': token_urlsafe(32)}
     assert client.post(BASE + '/auth/attempts', json={**attempt, 'generation': 1, 'intent': 'register'}).status_code == 200
     token = token_urlsafe(32)
     pending = client.post(BASE + '/auth/complete', json={**attempt, 'session_token': token,
-        'email': uuid4().hex + '@example.test', 'password': 'Synthetic passphrase 2026!', 'legal': {
+        'email': email or uuid4().hex + '@example.test', 'password': 'Synthetic passphrase 2026!', 'legal': {
         'terms_version': TERMS_VERSION, 'privacy_version': PRIVACY_VERSION, 'marketing_emails': False}})
     verified = client.post(BASE + '/auth/verify-email', json={**attempt, 'session_token': token,
         'challenge_id': pending.json()['challenge_id'], 'code': client.app.state.accounts.mailer.code})
@@ -61,6 +61,19 @@ def register(client, database):
 
 def delete(client, headers, body=None):
     return client.request('DELETE', BASE + '/account', headers=headers, json=body or {'confirmation': 'DELETE'})
+
+
+def test_email_grant_applies_on_verification_and_is_erased_on_deletion(setup):
+    from app.repositories.premium_access import change_access
+    from app.schemas.premium_access import AddEmail
+
+    client, database, _, _ = setup
+    email = 'future@example.test'
+    change_access(database.accounts, AddEmail(action='add_email', email=email))
+    headers, _ = register(client, database, email)
+    assert client.get(BASE + '/auth/session', headers=headers).json()['account_type'] == 'premium'
+    assert delete(client, headers).status_code == 200
+    assert database.premium_domains.find_one({'_id': email}) is None
 
 
 def test_deleting_erases_the_account_and_records_one_piece_of_feedback(setup):
@@ -119,7 +132,7 @@ def test_deletion_needs_a_session_and_the_confirmation_word(setup):
 @pytest.mark.parametrize('collection,operation', [
     ('profile_versions', 'delete_many'), ('profile_mutations', 'delete_many'),
     ('capability_mutations', 'delete_many'), ('daily_activity', 'delete_many'),
-    ('purchase_interest', 'delete_many'), ('premium_invites', 'delete_many'),
+    ('purchase_interest', 'delete_many'), ('premium_invites', 'delete_many'), ('premium_domains', 'delete_one'),
     ('auth_flows', 'delete_many'), ('auth_sessions', 'delete_many'), ('password_resets', 'delete_many'),
     ('deletion_feedback', 'update_one'), ('accounts', 'delete_one'),
 ])

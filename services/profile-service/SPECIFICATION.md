@@ -12,9 +12,9 @@ Profile computes access on each session and billing read. An active trial blocks
 
 ## Owner-managed Premium
 
-The portal owner can search verified, non-deleting accounts by display name or email, in pages of 20 per plan. The owner can grant or change complimentary access without a form. A required `through` value accepts an inclusive Singapore date within 365 days or explicit null for no expiry. Open-ended grants use the existing 9999-12-31 storage value. Invitation grants also carry a welcome marker. Revocation ends manual, open-ended and dated grants and excludes the account from the current invitation and domain rule. Active Stripe subscriptions are read-only. Account changes require the revision shown during confirmation and a conditional update against the current grant and billing fields. The portal audits searches without their terms and records changes with hashed actor and target identifiers.
+The portal owner can search verified, non-deleting accounts by display name or email, in pages of 20 per plan. The owner can grant or change complimentary access without a form. A required `through` value accepts an inclusive Singapore date within 365 days or explicit null for no expiry. Open-ended grants use the existing 9999-12-31 storage value. Invitation grants also carry a welcome marker. Revocation ends manual, open-ended and dated grants and excludes the account from the current invitation, email and domain rules. Active Stripe subscriptions are read-only. Account changes require the revision shown during confirmation and a conditional update against the current grant and billing fields. The portal audits searches without their terms and records changes with hashed actor and target identifiers.
 
-Profile stores exact normalized domains and unique rule revisions in `premium_domains`. Session and billing reads resolve a matching rule dynamically, including for newly verified accounts. Removing a rule requires its revision and preserves independent entitlements. Re-adding a removed domain creates a fresh rule.
+Profile stores exact normalized email addresses and domains and unique rule revisions in `premium_domains`. Session and billing reads resolve a matching rule dynamically, including for newly verified accounts. Removing a rule requires its revision and preserves independent entitlements. The owner uses `add_email` with an email and `remove_email` with the email and revision. The directory returns these rules in `emails` even before registration. Email rules have no expiry and send no messages. Matching uses the same normalization as signup and preserves plus tags. Account deletion erases the exact address rule. Re-adding a removed address or domain creates a fresh rule.
 
 ## Invited Premium
 
@@ -153,7 +153,7 @@ Overview covers 7, 14 or 30 Singapore calendar days including today so far. Acco
 
 The portal reads Umami traffic, performance and browser error summaries for the same interval. It exposes only aggregate counts and 75th-percentile timings. Unavailable timing or error reports leave other metrics intact. A zero timing from Umami means there is no usable sample for that measure.
 
-The owner directory accepts `all`, `free` and `premium` plans and case-insensitive partial name or email matches. It returns up to 20 verified accounts per page, ordered by email and account ID. Each row supplies its own access source and revision. The owner confirms a complimentary grant, revocation or exact domain change separately. A stale revision requires a fresh search. Subscription management remains in Stripe.
+The owner directory accepts `all`, `free` and `premium` plans and case-insensitive partial name or email matches. It returns up to 20 verified accounts per page, ordered by email and account ID. Each row supplies its own access source and revision. The owner confirms a complimentary grant, revocation or exact email or domain change separately. A stale revision requires a fresh search. Subscription management remains in Stripe.
 
 ## Manual capabilities — C07
 

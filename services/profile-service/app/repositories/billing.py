@@ -14,22 +14,32 @@ MAX_WEEK_RECEIPTS = 200
 OPEN_ENDED = date(9999, 12, 31).isoformat()
 
 
-def domain_rules(accounts):
+def premium_rules(accounts):
     return {row['_id']: row['revision'] for row in accounts.database.premium_domains.find().sort('_id', 1)}
 
 
-def domain_access(account, rules):
-    revision = rules.get(account.get('email', '').rsplit('@', 1)[-1])
-    return bool(revision and revision != account.get('excluded_domain'))
+def rule_source(account, rules):
+    email = account.get('email', '')
+    if rules.get(email) and rules[email] != account.get('excluded_email'):
+        return 'email'
+    domain = email.rsplit('@', 1)[-1]
+    if rules.get(domain) and rules[domain] != account.get('excluded_domain'):
+        return 'domain'
+    return None
 
 
-def with_domain(accounts, account):
+def rule_access(account, rules):
+    return rule_source(account, rules) is not None
+
+
+def with_premium_rules(accounts, account):
     if not account or not account.get('email_verified'):
         return account
-    domain = account['email'].rsplit('@', 1)[-1]
-    rule = accounts.database.premium_domains.find_one({'_id': domain})
-    if rule and domain_access(account, {domain: rule['revision']}):
-        return {**account, 'domain_premium': True}
+    email = account['email']
+    targets = [email, email.rsplit('@', 1)[-1]]
+    rules = accounts.database.premium_domains.find({'_id': {'$in': targets}})
+    if rule_access(account, {row['_id']: row['revision'] for row in rules}):
+        return {**account, 'rule_premium': True}
     return account
 
 
@@ -126,7 +136,7 @@ class BillingRepository:
                                    partialFilterExpression={'billing.customer_id': {'$type': 'string'}})
 
     def by_owner(self, owner: str):
-        return with_domain(self.accounts, self.accounts.find_one({'owner': owner, 'email_verified': True}))
+        return with_premium_rules(self.accounts, self.accounts.find_one({'owner': owner, 'email_verified': True}))
 
     def by_customer(self, customer: str, livemode: bool):
         return self.accounts.find_one({'billing.customer_id': customer, 'billing.livemode': livemode,

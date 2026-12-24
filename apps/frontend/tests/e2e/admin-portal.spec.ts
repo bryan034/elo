@@ -216,11 +216,13 @@ test('owner searches both plans and confirms changes with recoverable errors', a
   const account = { account_id: 'fixture', name: 'Alex Tan', email: 'alex@example.test', revision: 'v1' };
   let premium = true;
   let domain = '';
+  let email = '';
   await page.route(base + '/api/premium', route => {
     const { plan, search } = route.request().postDataJSON();
     const match = (plan === 'all' || (plan === 'premium') === premium) && account.name.includes(search);
     return route.fulfill({ json: {
       rows: match ? [{ ...account, source: premium ? 'manual' : 'free' }] : [], total: Number(match),
+      emails: email ? [{ email, revision: 'v3' }] : [],
       domains: domain ? [{ domain, revision: 'v2' }] : [],
     } });
   });
@@ -228,7 +230,8 @@ test('owner searches both plans and confirms changes with recoverable errors', a
     const body = route.request().postDataJSON();
     changes.push(body);
     if (changes.length === 1) return route.fulfill({ status: 409, json: { detail: 'Refresh and check access.' } });
-    if (body.domain) domain = body.action === 'add' ? body.domain : '';
+    if (body.email) email = body.action === 'add_email' ? body.email : '';
+    else if (body.domain) domain = body.action === 'add' ? body.domain : '';
     else premium = body.action === 'grant';
     return route.fulfill({ json: { ok: true } });
   });
@@ -271,11 +274,21 @@ test('owner searches both plans and confirms changes with recoverable errors', a
   await page.getByRole('button', { name: 'Remove domain' }).click();
   await dialog.getByText('Confirm removal').click();
   await expect(page.getByRole('status')).toContainText('Domain removed');
+  await page.getByLabel('Exact email address').fill('Future+One@Example.test');
+  await page.getByRole('button', { name: 'Add email' }).click();
+  await expect(dialog).toContainText('future+one@example.test');
+  await dialog.getByText('Confirm email').click();
+  await expect(page.getByLabel('Exact email address')).toHaveValue('');
+  await page.getByRole('button', { name: 'Remove email' }).click();
+  await dialog.getByText('Confirm removal').click();
+  await expect(page.getByRole('status')).toContainText('Email grant removed');
   expect(changes.slice(1)).toEqual([
     { action: 'revoke', account_id: 'fixture', revision: 'v1' },
     { action: 'grant', account_id: 'fixture', revision: 'v1', through },
     { action: 'add', domain: 'example.test' },
     { action: 'remove', domain: 'example.test', revision: 'v2' },
+    { action: 'add_email', email: 'future+one@example.test' },
+    { action: 'remove_email', email: 'future+one@example.test', revision: 'v3' },
   ]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

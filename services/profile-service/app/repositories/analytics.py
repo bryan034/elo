@@ -8,7 +8,7 @@ from pymongo.errors import DuplicateKeyError
 from app.core.security import digest, now
 from app.domain.billing import effective_account_type, singapore_date
 from app.repositories.admin_records import SUMMARY, VISIBLE, summary
-from app.repositories.billing import TrialRepository, domain_access, domain_rules
+from app.repositories.billing import TrialRepository, rule_access, premium_rules
 from app.repositories.premium_access import premium_filter
 from app.schemas.analytics import EmailGrant
 from app.schemas.records import UserResults
@@ -73,10 +73,10 @@ class Analytics:
         visible = set(self.accounts.distinct('id', {**VISIBLE, 'id': {'$in': list(last)}}))
         counts = {key: len(group & visible) for key, group in groups.items()}
         match = {**VISIBLE, 'id': {'$in': list(groups[query.cohort])}}
-        rules = domain_rules(self.accounts)
+        rules = premium_rules(self.accounts)
         rows = []
         for account in self.accounts.find(match, SUMMARY).sort([('email', 1), ('id', 1)]).skip(query.offset).limit(20):
-            account['domain_premium'] = domain_access(account, rules)
+            account['rule_premium'] = rule_access(account, rules)
             identifier = account['id']
             rows.append(summary(account, self.live, last[identifier], days[identifier]))
         return UserResults(rows=rows, total=counts[query.cohort], counts=counts)
@@ -89,7 +89,7 @@ class Analytics:
         if self.live is not None:
             paid['billing.livemode'] = self.live
         verified = {'email_verified': True, 'deletion': {'$exists': False}}
-        premium = {'$or': premium_filter(paid, today, domain_rules(self.accounts))}
+        premium = {'$or': premium_filter(paid, today, premium_rules(self.accounts))}
         dates = [start.date() + timedelta(days=i) for i in range(-6, days)]
         visits = defaultdict(set)
         users, clicks = Counter(), Counter()
@@ -135,8 +135,8 @@ class Analytics:
             return
         emails = [search] if search else list(submissions)
         accounts = defaultdict(list)
-        rules = domain_rules(self.accounts)
-        fields = {'excluded_domain': 1, 'id': 1, 'email': 1, 'account_type': 1, 'billing.subscription_state': 1,
+        rules = premium_rules(self.accounts)
+        fields = {'excluded_domain': 1, 'excluded_email': 1, 'id': 1, 'email': 1, 'account_type': 1, 'billing.subscription_state': 1,
                   'billing.livemode': 1, 'premium_trial_through': 1, 'admin_grant.submitted_at': 1}
         for account in self.accounts.find({'email_verified': True, 'email': {'$in': emails},
                                            'deletion': {'$exists': False}}, fields):
@@ -145,7 +145,7 @@ class Analytics:
             if len(group) != 1:
                 continue
             account, = group
-            account['domain_premium'] = domain_access(account, rules)
+            account['rule_premium'] = rule_access(account, rules)
             submission = submissions[email]
             identifier = digest(f"{account['id']}:{email}:{submission.identifier}:{submission.submitted.isoformat()}")
             at = submission.submitted
@@ -171,7 +171,7 @@ class Analytics:
         by_email = isinstance(grant, EmailGrant)
         for account, identifier, submitted in self.matches(submissions, grant.email if by_email else ''):
             if by_email or identifier == grant.request_id:
-                if account['domain_premium']:
+                if account['rule_premium']:
                     return False
                 return TrialRepository(self.accounts).grant(
                     account['id'], grant.through or date.max, request_id=identifier, email=account['email'],

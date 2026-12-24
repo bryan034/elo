@@ -98,6 +98,15 @@
         <label class="check"><input type="checkbox">Read user records</label>
         <button class="primary">Send invite</button>
       </form>
+      <section id="email-grants" class="panel" hidden>
+        <h2>Premium by email</h2>
+        <p>Give Premium to a verified address, even before signup. Access starts once the address is verified and has no expiry. No email is sent.</p>
+        <form method="post" id="email-grant" class="filters">
+          <label>Exact email address<input type="email" placeholder="name@example.com" maxlength="254" autocomplete="off" required></label>
+          <button>Add email</button>
+        </form>
+        <div id="email-list"></div>
+      </section>
       <div id="content" aria-live="polite"></div>
       <section id="domains" class="panel" hidden>
         <h2>Premium for an organisation</h2>
