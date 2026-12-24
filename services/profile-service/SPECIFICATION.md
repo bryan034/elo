@@ -527,6 +527,55 @@ owns the application, employer review and publication decision.
   otherwise. The development onboarding replay never PATCHes a profile, posts
   completion or clears the canonical completion marker. No reset endpoint exists.
 
+## Synthetic product feedback
+
+The [development demo](FEEDBACK.md) requires all five values at startup.
+`APP_ENV=development`, `AUTH_MODE=local_test`, `ELO_SYNTHETIC_TEST_FIXTURES=1`,
+`STRIPE_PAYMENTS_ENABLED=false` and `PRODUCT_FEEDBACK_ENABLED=1` enable
+`auth-config.product_feedback_enabled`. Missing or different values disable intake.
+The Settings card also requires a verified tester with current legal acceptance.
+The POST uses the session account ID and server UTC. Extra fields, blank text
+and more than 2,000 trimmed characters are invalid.
+
+`product_feedback` holds one report per unique owner and mutation ID. The
+receipt is a random UUID. A digest bound to it distinguishes edited retries,
+including edits hidden by masking. A provisional record has no prose and
+expires after ten minutes. Publication requires an owner recheck and a
+conditional update. A retry of identical input returns the stored receipt.
+Different input with the same ID returns 409.
+
+The private review app has a separate local credential and a collection-only
+MongoDB role. It rejects unrelated requests, asks about unknown symptoms
+and escalates suspected privacy, payment or access incidents locally. These
+paths call no tools or models. For supported symptoms, all the requested
+reads must pass the same area and symptom checks before a batch executes.
+Help is limited to the relevant catalogue entry. Only investigation of a
+returning notification or missing study block permits local issue searches.
+
+An optional one-shot Decisions process can veto a bundled fixture. No browser
+request can submit a screening or choose a provider. Only the trusted launcher
+can supply a successful check to the private demo process. It binds that check
+to the exact bundled area and text. The local investigation and review rules
+still apply. A rejected or unavailable check creates no report.
+
+The private review app runs a read-only investigation. A report moves from
+new to running to proposed or failed. A new run replaces the proposal and
+increments the revision. A running investigation can be reclaimed after
+45 seconds. Approval checks the displayed revision, proposal, action and
+target, repeats the evidence reads and revalidates policy. Proposals from
+before the scope check require a new run. Approval and
+rejection compete for one atomic decision. Approved issue events project the
+local board. Creating an issue reserves the one supported creation topic
+with a partial unique index. Rejection has no issue effect. An uncertain
+write requires readback before success.
+
+After the existing cross-service purge succeeds, deletion fences new
+submissions, removes the tester's reports with their decisions and traces,
+and invalidates dependent reviews through their receipt references. A late
+worker cannot upsert anything. The one-use `deletion_feedback` mechanism
+is independent. No reporter messages, tracker operations or automatic model
+calls are made.
+
 ## Graduation year and larger employer directory
 
 - `education.graduation_year` is a nullable strict integer, 1900 through the current

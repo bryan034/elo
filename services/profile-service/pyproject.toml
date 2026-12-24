@@ -20,7 +20,7 @@ testpaths = ["tests"]
 addopts = "--import-mode=importlib"
 
 [tool.setuptools.package-data]
-app = ["data/*.json", "data/*.txt", "data/*.md"]
+app = ["data/*.json", "data/*.txt", "data/*.md", "feedback/static/*"]
 
 [tool.vulture]
 paths = ["app", "scripts"]

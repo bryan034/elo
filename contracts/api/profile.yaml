@@ -1343,6 +1343,73 @@
         }
       }
     },
+    "/api/v1/profile/product-feedback": {
+      "post": {
+        "tags": [
+          "Synthetic product feedback"
+        ],
+        "summary": "Product Feedback",
+        "operationId": "product_feedback_api_v1_profile_product_feedback_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductFeedback"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackReceipt"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A verified local test session is required."
+          },
+          "403": {
+            "description": "Same-origin request and current legal acceptance required."
+          },
+          "404": {
+            "description": "Synthetic feedback is disabled."
+          },
+          "409": {
+            "description": "Mutation ID already used for a different report."
+          },
+          "413": {
+            "description": "Request exceeds 24 KiB."
+          },
+          "429": {
+            "description": "Too many requests. Retry later."
+          },
+          "503": {
+            "description": "Storage unavailable. Retry with the same mutation ID."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/profile/billing": {
       "get": {
         "tags": [
@@ -2592,6 +2659,11 @@
           "development_tools_enabled": {
             "type": "boolean",
             "title": "Development Tools Enabled",
+            "default": false
+          },
+          "product_feedback_enabled": {
+            "type": "boolean",
+            "title": "Product Feedback Enabled",
             "default": false
           },
           "payments_enabled": {
@@ -3877,6 +3949,26 @@
         ],
         "title": "ExpertEmailVerify"
       },
+      "FeedbackReceipt": {
+        "properties": {
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          },
+          "status": {
+            "type": "string",
+            "const": "received",
+            "title": "Status",
+            "default": "received"
+          }
+        },
+        "type": "object",
+        "required": [
+          "receipt_id"
+        ],
+        "title": "FeedbackReceipt"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -4465,6 +4557,61 @@
         "type": "object",
         "minProperties": 1,
         "title": "PrivacySettingsWrite"
+      },
+      "ProductFeedback": {
+        "properties": {
+          "mutation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Mutation Id"
+          },
+          "area": {
+            "type": "string",
+            "enum": [
+              "notifications",
+              "sign_in",
+              "cv",
+              "calendar",
+              "roadmap",
+              "jobs",
+              "settings",
+              "privacy",
+              "billing",
+              "other"
+            ],
+            "title": "Area"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "problem",
+                  "idea",
+                  "question"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mutation_id",
+          "area",
+          "text"
+        ],
+        "title": "ProductFeedback"
       },
       "ProfileEntry": {
         "properties": {

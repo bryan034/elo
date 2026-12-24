@@ -545,11 +545,36 @@ class ChatAction {
 }
 
 class users["elo_profile.accounts"] {
+    +Boolean feedback_erasing?
     +StripeBilling billing?
     +WeekTokens week_tokens?
     +CapabilityDeclaration[] capability_declarations
     +Integer declarations_version
 }
+
+class product_feedback["elo_profile.product_feedback (synthetic demo)"] {
+    +FeedbackReview review?
+    +FeedbackDecision decision?
+    +UUID[] refs
+}
+class FeedbackReview {
+    +String id?
+    +Integer schema?
+    +String snapshot?
+    +Object proposal?
+    +Object evidence?
+    +Object[] trace
+    +String error?
+}
+class FeedbackDecision {
+    +Object command
+    +String outcome
+    +Date at
+    +String issue?
+    +String created_topic?
+}
+product_feedback *-- FeedbackReview
+product_feedback *-- FeedbackDecision
 
 class CvConfirmation {
     +String goal_id

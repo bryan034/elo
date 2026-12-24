@@ -30,6 +30,7 @@ def auth_config(request: Request):
             "linkedin_enabled": settings.linkedin is not None,
             "google_enabled": bool(settings.google_client_id), "email_verification_required": True,
             "development_tools_enabled": settings.environment == "development",
+            "product_feedback_enabled": request.app.state.feedback is not None,
             "payments_enabled": request.app.state.payments_enabled,
             "terms_version": TERMS_VERSION, "privacy_version": PRIVACY_VERSION}
 

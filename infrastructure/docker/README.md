@@ -1,5 +1,11 @@
 # Docker deployment structure
 
+For [synthetic feedback review](../../services/profile-service/FEEDBACK.md),
+use the standalone launcher. It selects `compose.feedback-demo.yaml` with a
+checkout-specific project, private volumes and explicit synthetic inputs.
+The reviewer has separate credentials and two internal networks for its
+loopback listener and MongoDB. Keep it separate from the regular stacks below.
+
 For the dedicated server, follow [first production deployment](../../docs/production.md). The production override uses a separate project and a new MongoDB volume. The development helper stays local.
 
 The active Compose stack contains the Next.js frontend, NGINX, Profile, saved CV ingestion/review, canonical Career goal/research, Assessment comparisons, Roadmap adviser chat/plans, live Jobs search, and scoped MongoDB users. Dashboard and Review remain source scaffolds. Profile sends account email through the configured SMTP provider. See [application setup](../../docs/setup.md).

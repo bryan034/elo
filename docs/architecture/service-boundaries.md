@@ -13,6 +13,18 @@
 | Dashboard | D01-D06 | No persistent domain records; aggregate responses |
 | Review | A01 orchestration; S01-S06 | Planned only: review state, pace analysis, schedules and approval preferences; no ASGI application, Compose service or gateway route |
 
+## Synthetic feedback
+
+Profile owns the [opt-in feedback demo](../../services/profile-service/FEEDBACK.md).
+Only signed-in tester intake goes through the gateway. A separately started
+Profile console reads and updates the same isolated `product_feedback`
+collection using its own operator authentication and collection-only MongoDB
+role. Its internal networks reach only the fixed loopback listener and MongoDB.
+It projects issues from approved reports and reads a small source catalogue.
+Removing an owner invalidates dependent investigations. Separate, optional
+provider commands use only bundled examples with no access to the demo network
+or database. Decisions can veto a fixture before its local investigation.
+
 ## Shared skill display categories
 
 `elo_shared.skill_groups` is the one classifier for skill display categories. CV, Profile and Career return its result as `skill_groups` on read responses; the frontend only displays it. Categories are never stored, hashed or used to compare skills, so changing them invalidates nothing. Use `canonical_skill_id` for identity.

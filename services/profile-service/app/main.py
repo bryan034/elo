@@ -17,6 +17,9 @@ from app.api.v1.billing import router as billing_router
 from app.api.v1.expert_email import router as expert_email_router
 from app.api.v1.week_tokens import router as week_token_router
 from app.api.v1.account_deletion import router as account_deletion_router
+from app.api.v1.product_feedback import router as feedback_router
+from app.feedback.intake import enabled as feedback_enabled
+from app.repositories.product_feedback import FeedbackRepository
 from app.clients.assessment import notify_inputs_changed
 from app.clients.stripe_billing import BillingProviderError, StripeBilling
 from app.core.billing import payments_enabled, stripe_settings
@@ -60,6 +63,8 @@ def create_app(repository=None, accounts=None, mailer=None, capabilities=None):
             app.state.accounts = accounts
             app.state.capabilities = capabilities or (CapabilityRepository(accounts.accounts.database) if accounts is not None else None)
         try:
+            app.state.feedback = (FeedbackRepository(app.state.accounts.accounts.database)
+                                  if feedback_enabled() and app.state.accounts is not None else None)
             app.state.billing = (BillingService(BillingRepository(app.state.accounts.accounts), StripeBilling(stripe))
                                  if stripe else None)
             yield
@@ -71,6 +76,7 @@ def create_app(repository=None, accounts=None, mailer=None, capabilities=None):
     app.include_router(router)
     app.include_router(account_router)
     app.include_router(account_deletion_router)
+    app.include_router(feedback_router)
     app.include_router(billing_router)
     app.include_router(week_token_router)
     app.include_router(expert_email_router)
@@ -116,6 +122,8 @@ def create_app(repository=None, accounts=None, mailer=None, capabilities=None):
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError):
+        if request.url.path == '/api/v1/profile/product-feedback':
+            return JSONResponse(status_code=422, content={'detail': 'Check the area and enter 1 to 2,000 characters.'})
         return JSONResponse(status_code=422, content={"detail": [
             {"loc": list(error["loc"]), "msg": error["msg"], "type": error["type"]}
             for error in exc.errors()

@@ -60,6 +60,15 @@ node "Docker Compose — elo-profile (local) or elo-production" {
   artifact "umami_data\nPersistent PostgreSQL files" as UmamiData
 }
 
+note right of Profile
+  The separate feedback demo runs Profile intake
+  and a private console against synthetic MongoDB.
+  The console reaches only the loopback listener
+  and its own product_feedback collection.
+  Optional provider checks run outside the demo network.
+  No console in this stack.
+end note
+
 Browser --> Gateway : Local HTTP
 Browser --> Edge : Production HTTPS
 Edge --> Gateway : HTTP over ingress

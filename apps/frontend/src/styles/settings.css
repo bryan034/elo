@@ -8,6 +8,17 @@
 .settings-card-copy p{margin:0;font-size:13px;line-height:1.6;color:var(--slate)}
 .settings-tour{display:flex;align-items:center;flex-wrap:wrap;gap:16px;padding:18px 22px;border:1px solid var(--mint-line);border-radius:20px;background:var(--mint-mist)}
 .settings-tour .settings-card-copy{flex:1;min-width:200px}
+.product-feedback fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:12px 16px;min-width:0;border:0;padding:0;margin:0}
+.product-feedback label{display:grid;gap:6px;min-width:0;font-size:13px;font-weight:500}
+.product-feedback label:has(textarea){grid-column:1/-1}
+.product-feedback :is(select,textarea){min-width:0;width:100%;padding:10px 12px;font:inherit;font-weight:400;font-size:16px;color:var(--ink);background:var(--snow);border:1px solid var(--field-line);border-radius:10px}
+.product-feedback textarea{resize:vertical;line-height:1.5}
+.product-feedback :is(select,textarea):focus-visible{outline:2px solid var(--forest);outline-offset:3px}
+.product-feedback .btn{justify-self:end;min-height:44px}
+.product-feedback form p:not(:empty){margin:12px 0 0;overflow-wrap:anywhere}
+.product-feedback [role=status]{color:var(--forest)}
+.product-feedback:has([aria-invalid=true]) #feedback-count{color:var(--build-ink)}
+@media(max-width:480px){.product-feedback fieldset{grid-template-columns:minmax(0,1fr)}.product-feedback .btn{width:100%;justify-content:center}}
 .plan-banner{flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:18px;padding:26px 28px;border-radius:20px}
 .plan-banner>div{display:grid;gap:8px;min-width:0}
 .plan-banner .profile-plan-action{margin:0;min-width:240px}
