@@ -163,22 +163,11 @@ h1{ font-size: clamp(34px, 3.6vw, 52px); letter-spacing: -.05em; }
 .access-card{ position: relative; padding: clamp(24px, 3vw, 44px); border-radius: 14px; min-height: 0; }
 .access-card-pip{ --pip-size: 132px; --pip-inset: 20px; position: absolute; width: var(--pip-size); height: var(--pip-size); top: calc(var(--pip-inset) - var(--pip-size) * .0415); right: calc(var(--pip-inset) - var(--pip-size) * .1174); pointer-events: none; }
 .access-card-pip ~ :is(.k, h2, .muted){ padding-right: 100px; }
-.access-welcome{ position: relative; justify-self: center; align-self: center; width: min(100%, max(320px, (100dvh - 140px) * 10 / 9)); }
-.access-welcome-pip{ position: absolute; left: 16.17%; top: 31.85%; width: 31.67%; height: auto; }
-.access-welcome-bubble{ position: absolute; left: 2%; bottom: 69%; display: grid; gap: 3px; padding: 12px 18px; background: var(--white); border: 1px solid var(--mint-line); border-radius: 18px; font-size: 14px; color: var(--slate); }
-.access-welcome-bubble strong{ font-size: 18px; color: var(--ink); }
-.access-welcome-bubble::after{ content: ""; position: absolute; left: 52%; bottom: -8px; width: 14px; height: 14px; background: var(--white); border: solid var(--mint-line); border-width: 0 1px 1px 0; transform: rotate(45deg); }
 .access-card h2{ font-size: 32px; margin-top: 12px; }
 .access-card .k{ font-size: 13px; }
 .access-form input, .access-form select{ border-radius: 7px; border-color: var(--line); }
 .access-form .btn{ height: 48px; }
 .access-page :focus-visible{ outline-color: var(--ink); }
-.access-entry .access-main{ padding-top: 16px; padding-bottom: 32px; gap: 10px; grid-template-columns: 1.05fr 1fr; }
-.access-entry .access-intro{ position: relative; z-index: 1; }
-.access-entry .access-intro > p{ max-width: 380px; }
-.entry-content .access-actions{ display: flex; align-items: center; flex-wrap: wrap; margin-top: 32px; gap: 24px; }
-.entry-content .access-actions > .btn{ height: 48px; padding: 0 24px; }
-.entry-content .access-actions > .ghost{ background: var(--mint); color: var(--ink); border: 0; text-decoration: none; padding: 0 24px; }
 .journey-visual{ width: 100%; }
 .journey-visual svg{ display: block; width: 100%; height: auto; overflow: visible; }
 
@@ -200,17 +189,14 @@ h1{ font-size: clamp(34px, 3.6vw, 52px); letter-spacing: -.05em; }
   .app{ grid-template-columns: minmax(0, 1fr); }
   .access-main{ grid-template-columns: 1fr; max-width: 600px; padding-top: 40px; gap: 36px; }
   .access-intro h1{ font-size: 48px; }
-  .access-entry .access-main{ grid-template-columns: 1fr 1fr; max-width: none; }
-  .access-entry .access-intro h1{ font-size: clamp(40px, 5.8vw, 58px); }
-  .access-entry .access-intro > p{ font-size: 14px; }
 }
 @media (max-width: 600px) {
   .access-header{ min-height: 76px; padding: 18px 24px; }
   .access-header .brand-logo{ width: 100px; height: 35px; }
   .access-main{ padding: 36px 24px; }
-  .access-page:not(.access-entry) .access-main{ padding: 8px var(--page-gutter) 32px; gap: 20px; }
+  .access-page .access-main{ padding: 8px var(--page-gutter) 32px; gap: 20px; }
   .access-intro h1{ margin: 0; font-size: 28px; line-height: 1.15; letter-spacing: -.035em; }
-  .access-page:not(.access-entry) .access-intro > p{ display: none; }
+  .access-page .access-intro > p{ display: none; }
   .access-card{ padding: var(--phone-card-pad); border-radius: var(--phone-radius); }
   .access-card h2{ font-size: 24px; margin: 8px 0; }
   .access-card-pip{ --pip-size: 76px; --pip-inset: 12px; }
@@ -220,13 +206,6 @@ h1{ font-size: clamp(34px, 3.6vw, 52px); letter-spacing: -.05em; }
   .access-form input, .access-form select{ font-size: 16px; }
   .access-form .btn{ justify-content: center; }
   .access-header .btn{ height: 44px; }
-  .access-welcome{ width: 90%; max-width: 400px; margin: 24px auto 0; }
-  .access-welcome-bubble{ padding: 8px 12px; font-size: 12px; }
-  .access-welcome-bubble strong{ font-size: 14px; }
-  .access-entry .access-main{ display: flex; flex-direction: column; align-items: stretch; padding: 48px 24px 0; gap: 0; }
-  .access-entry .access-intro h1{ font-size: clamp(36px, 9.5vw, 44px); margin-bottom: 16px; }
-  .entry-content .access-actions{ flex-direction: column; align-items: stretch; gap: 12px; margin-bottom: 0; }
-  .entry-content .access-actions > .btn{ justify-content: center; font-size: 15px; }
   .onboarding-header{ height: 64px; padding: 0 var(--page-gutter); }
   .onboarding-exit{ width: 44px; height: 44px; }
   .onboarding main.onboarding-main{ justify-content: flex-start; padding: 24px var(--page-gutter); }
@@ -780,7 +759,6 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 :root[data-theme="dark"] :is(.career-briefing .goal-header h1, .career-briefing .briefing-assessment h2, .career-briefing .briefing-assessment .btn.ghost, .rv-preview-bar .rv-btn:not(.accept)){ color: var(--on-fill); }
 :root[data-theme="dark"] .career-briefing .goal-header .goal-header-btn:hover{ color: var(--ink); }
 :root[data-theme="dark"] .road-bend.travelled .road-bed{ stroke: var(--mint-line); }
-:root[data-theme="dark"] .entry-content .access-actions > .ghost{ background: var(--ready-bg); border: 1px solid var(--forest); color: var(--ink); }
 :root[data-theme="dark"] .start-preview{ background: var(--fill); color: var(--on-fill); }
 :root[data-theme="dark"] .start-preview .start-sample :is(small, .is-done span){ color: var(--slate); }
 :root[data-theme="dark"] :is(.ws-skills-hero .ws-skills-hero-meta, .ws-skills-hero .ws-skills-coverage-label){ color: var(--slate); }

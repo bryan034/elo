@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
-import { EntryPage } from '@/features/auth/access-screen';
+import { EntryPage, questions } from '@/features/landing/entry-page';
+import '@/features/landing/landing.css';
 import { publicMetadata, OG_IMAGE_PATH, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from '@/lib/site';
 
 export const metadata = publicMetadata('/', SITE_TITLE, SITE_DESCRIPTION);
@@ -22,6 +23,12 @@ const structuredData = {
    areaServed: 'SG',
    description: SITE_DESCRIPTION,
    image: `${SITE_URL}${OG_IMAGE_PATH}`,
+  },
+  {
+   '@type': 'FAQPage',
+   mainEntity: questions.map(([name, text]) => ({
+    '@type': 'Question', name, acceptedAnswer: { '@type': 'Answer', text },
+   })),
   },
  ],
 };

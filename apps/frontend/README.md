@@ -11,7 +11,7 @@ the Inter OFL licence; no runtime font request is needed. The browser tab icon u
 
 | URL | Status |
 |---|---|
-| `/` | Public account entry, with distinct sign-in and create-account actions |
+| `/` | Public career planner introduction, sample skills comparison, weekly study plan, FAQ and account links. New visitors need no Profile API calls. Returning sessions resume onboarding or the saved start page. |
 | `/dashboard` | Protected **Home**: welcome hero with the roadmap timeline, today's to-do list, this week's progress and backlog, roadmap and next checkpoint, and a cited tip or practice question; see the [dashboard README](src/features/dashboard/README.md) |
 | `/career-goal` | Saved career briefing with the skills the role needs by category, marked from a saved comparison when one exists, collapsible role/research context, guided refinement and CV handoff; accounts with no goal see the route chooser |
 | `/career-goal?new=1` | Route chooser for replacing the goal; the previous goal stays saved until a new one replaces it |

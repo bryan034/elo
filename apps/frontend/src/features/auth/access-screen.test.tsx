@@ -3,7 +3,8 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { ApiError } from '@/lib/api/profile';
 import { requestPasswordCode } from '@/lib/api/account';
 import { authorizeLinkedIn, SignInCancelled } from '@/lib/auth/linkedin-sign-in';
-import { AccessScreen, EntryPage } from './access-screen';
+import { AccessScreen } from './access-screen';
+import { EntryPage } from '@/features/landing/entry-page';
 import { PasswordRecovery } from './password-recovery';
 
 const access = vi.hoisted(()=>({

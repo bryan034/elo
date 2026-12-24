@@ -9,6 +9,8 @@ import { featureFlags } from '@/lib/feature-flags';
 import { TourProvider } from '@/features/tour/tour-provider';
 import { AnalyticsLoader } from '@/features/analytics/analytics-loader';
 import { NOINDEX_ROBOTS } from '@/lib/site';
+import '@/styles/pip-chat.css';
+import '@/styles/processing.css';
 
 export const metadata: Metadata = {
  robots: NOINDEX_ROBOTS,
