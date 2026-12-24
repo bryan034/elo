@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { cookies, headers } from 'next/headers';
 import { SecurityNonceProvider } from '@/components/security-nonce';
@@ -11,7 +12,18 @@ import '../styles/phone-workspace.css';
 import { ProfileProvider } from '@/features/profile/profile-provider';
 import { parseThemePreference, themeBootScript, themeCookie } from '@/lib/theme';
 import { motionCookie, parseMotion } from '@/lib/motion';
-export const metadata = { title: 'elo · Your career copilot', description: 'Build your background and work towards your next career move.', icons: { icon: { url: '/brand/elo-app-icon.svg', type: 'image/svg+xml', sizes: 'any' } } };
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from '@/lib/site';
+
+export const metadata: Metadata = {
+ metadataBase: new URL(SITE_URL),
+ title: {
+  default: `${SITE_NAME} · ${SITE_TITLE}`,
+  template: `%s · ${SITE_NAME}`,
+ },
+ description: SITE_DESCRIPTION,
+ applicationName: SITE_NAME,
+ icons: { icon: { url: '/brand/elo-app-icon.svg', type: 'image/svg+xml', sizes: 'any' } },
+};
 export default async function RootLayout({ children }: { children: ReactNode }) {
  const nonce = (await headers()).get('x-nonce') || '';
  const jar = await cookies();

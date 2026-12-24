@@ -30,6 +30,7 @@ export function AccessFrame({ children, entry = false, cardClass = '' }: { child
    <section className="access-intro"><h1>A clearer path<br/>to your next<br/>career move.</h1><p>Bring your experience and ambitions together. Find a direction that feels like you.</p>{entry && <div className="entry-content">{children}</div>}</section>
    {entry ? <div className="access-welcome"><JourneyVisual/><WavingPip className="access-welcome-pip"/><p className="access-welcome-bubble"><strong>Hi, I’m Pip!</strong>Ready to find your next move?</p></div> : <section className={`access-card card${cardClass}`}>{children}</section>}
   </main>
+  {entry && <footer className="access-footer"><nav aria-label="Legal"><Link href="/terms">Terms of Service</Link><Link href="/privacy">Privacy Policy</Link></nav></footer>}
  </div>;
 }
 function WavingPip({ className }: { className: string }) {
@@ -48,7 +49,7 @@ export function EntryPage() {
  const session = useProfile(); const router = useRouter(); const pathname=usePathname();
  useEffect(() => { if (pathname==='/' && session.account && session.profile && !session.loading) router.replace(session.profile.onboarding_complete ? startPage() : '/onboarding'); }, [session.account, session.profile, session.loading, pathname, router]);
  if (session.account && !session.loadError) return null;
- return <AccessFrame entry><AccessStatus/>{session.loading ? <p role="status">Checking account access…</p> : session.account ? <><p role="status">{session.loadError}</p><button className="btn ghost" onClick={session.reload}>Retry profile</button><button className="btn ghost" onClick={session.signOut}>Sign out</button></> : <div className="access-actions"><Link href="/register" className="btn pri">Create account</Link><Link href="/login" className="btn ghost">Sign in</Link></div>}</AccessFrame>;
+ return <AccessFrame entry><AccessStatus/>{session.account ? <><p role="status">{session.loadError}</p><button className="btn ghost" onClick={session.reload}>Retry profile</button><button className="btn ghost" onClick={session.signOut}>Sign out</button></> : <div className="access-actions"><Link href="/register" className="btn pri">Create account</Link><Link href="/login" className="btn ghost">Sign in</Link></div>}</AccessFrame>;
 }
 export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
  const { mode, googleEnabled, linkedinEnabled, beginLinkedIn, legalVersions, verification, account, profile, loading, configError, loadError, beginAccess, completeAccess, cancelAccess, reload, signOut } = useProfile();

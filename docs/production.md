@@ -123,10 +123,14 @@ Confirm the four database initialisers exit with code 0, long-running containers
 ```sh
 curl -I http://app.example.org/
 curl -fsSI https://app.example.org/
+curl -fsSI 'https://www.app.example.org/terms?source=check'
+curl -fsS https://app.example.org/sitemap.xml
 curl -fsS https://app.example.org/api/v1/profile/auth-config
 curl -sS -o /dev/null -w '%{http_code}\n' https://app.example.org/internal/v1/profile
 curl -sS -o /dev/null -w '%{http_code}\n' https://app.example.org/api/v1/profile/billing
 ```
+
+After deploying the Caddy configuration, point the corresponding `www` hostname at the same server and allow time for DNS propagation and certificate issuance. Check that the `www` request returns 301 with the full path and query on the primary HTTPS hostname. The public sitemap uses the production origin `https://elocareers.com`.
 
 Expect HTTPS redirection, a valid TLS response, the intended auth mode with `development_tools_enabled=false`, then 404 and 401. Test a new account, OTP, Google sign-in, LinkedIn sign-in if configured, reload, sign-out, password reset and a synthetic CV → goal → evaluation → roadmap journey. Check actual model access, costs, memory, disk, latency and restart recovery under expected concurrency. Review user-facing privacy, retention, support, refund and cancellation information before collecting real data.
 

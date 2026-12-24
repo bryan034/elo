@@ -2,7 +2,7 @@
 
 NGINX routes pages to Next.js and public API paths to the owning services. It translates browser cookies and tab markers into API credentials and blocks private routes. Development publishes NGINX on loopback.
 
-The [production override](../../docs/production.md) publishes only Caddy. Its dedicated ingress network connects to NGINX. Caddy terminates HTTPS, sets host-only HSTS for one day, returns private, non-cacheable API responses, blocks development routes and replaces incoming forwarding headers. NGINX trusts only the edge container for the client address used by per-IP limits. Restart the gateway after replacing the edge or application containers to refresh resolved addresses.
+The [production override](../../docs/production.md) publishes only Caddy. Its dedicated ingress network connects to NGINX. Caddy terminates HTTPS, redirects `www.<ELO_DOMAIN>` permanently to `https://<ELO_DOMAIN>`, sets host-only HSTS for one day, returns private, non-cacheable API responses, blocks development routes and replaces incoming forwarding headers. NGINX trusts only the edge container for the client address used by per-IP limits. Restart the gateway after replacing the edge or application containers to refresh resolved addresses.
 
 The active config forwards `/_next/hmr` and `/_next/webpack-hmr` WebSocket upgrades to Next.js for
 the opt-in [Docker development setup](../docker/README.md#hot-reload-during-development).
