@@ -41,6 +41,9 @@ test('public pages emit SEO metadata, canonicals, OpenGraph tags, JSON-LD, and c
  expect(html).toContain('name="twitter:card" content="summary_large_image"');
  expect(html).toContain(`type="application/ld+json" nonce="${nonce}"`);
  expect(html).toContain('"@type":"WebApplication"');
+ expect(html).toContain('"@type":"FAQPage"');
+ expect(html).toContain('<h1>What should I learn for my next job?</h1>');
+ expect(html).toContain('Match each sale to a customer');
  expect(html).toContain('href="/register"');
  expect(html).toContain('href="/login"');
  expect(html).toContain('href="/terms"');
@@ -60,6 +63,68 @@ test('public pages emit SEO metadata, canonicals, OpenGraph tags, JSON-LD, and c
   expect(body).toContain(`property="og:title" content="${title}"`);
   expect(body).toContain(`<title>${title}</title>`);
   expect(body).toContain(`rel="canonical" href="https://elocareers.com${path}"`);
+ }
+});
+
+test('visitors can explore the plan and FAQ without account requests or analytics', async ({ page }) => {
+ const requests: string[] = [];
+ const errors: Error[] = [];
+ page.on('pageerror', error => errors.push(error));
+ page.on('request', request => {
+  const path = new URL(request.url()).pathname;
+  if (path.startsWith('/api/') || path.startsWith('/analytics/')) requests.push(path);
+ });
+ await page.goto('/');
+ await page.getByRole('link', { name: 'Example plan' }).click();
+ await expect(page.getByRole('heading', { name: 'A first week in data analysis' })).toBeInViewport();
+ await page.getByRole('link', { name: 'FAQ' }).click();
+ const question = page.getByText('Do I need a CV?', { exact: true });
+ await question.focus();
+ await page.keyboard.press('Enter');
+ await expect(page.getByText(/No. You can describe your skills/)).toBeVisible();
+ await page.getByRole('link', { name: 'Back to top' }).click();
+ await expect(page.getByRole('link', { name: 'Create account' })).toBeInViewport();
+ expect(requests).toEqual([]);
+ expect(errors).toEqual([]);
+});
+
+test.describe('returning visitors', () => {
+ test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+   localStorage.setItem('elo.access-epoch', '1');
+   localStorage.setItem('elo.start-page', '/calendar');
+   sessionStorage.setItem('elo.session', JSON.stringify({ marker: 'synthetic-session', epoch: '1' }));
+  });
+ });
+
+ test('keeps recovery controls if a profile retry loses the account configuration', async ({ page }) => {
+  let configReads = 0;
+  await page.route('**/api/**', route => {
+   const path = new URL(route.request().url()).pathname;
+   if (path.endsWith('/auth-config') && ++configReads === 1) return route.fulfill({ json: { mode: 'email' } });
+   if (path.endsWith('/school-categories')) return route.fulfill({ json: [] });
+   if (path.endsWith('/auth/session')) return route.fulfill({ json: { id: 'synthetic', name: 'Synthetic', provider: 'email' } });
+   return route.fulfill({ status: 503, json: { detail: 'Unavailable' } });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Retry profile' }).click();
+  await expect(page.getByRole('button', { name: 'Retry connection' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+ });
+
+ for (const [complete, target] of [[true, '/calendar'], [false, '/onboarding']] as const) {
+  test(`home restores a returning user to ${target}`, async ({ page }) => {
+   await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/auth-config')) return route.fulfill({ json: { mode: 'email' } });
+    if (path.endsWith('/school-categories')) return route.fulfill({ json: [] });
+    if (path.endsWith('/auth/session')) return route.fulfill({ json: { id: 'synthetic', name: 'Synthetic', provider: 'email' } });
+    if (path === '/api/v1/profile') return route.fulfill({ json: { version: 1, onboarding_complete: complete, education: {} } });
+    return route.fulfill({ status: 503, json: {} });
+   });
+   await page.goto('/');
+   await expect(page).toHaveURL(target);
+  });
  }
 });
 

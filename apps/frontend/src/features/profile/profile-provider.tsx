@@ -1,5 +1,6 @@
 "use client";
 import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
 import { ApiError, profileApi, startLinkedIn, type LinkedInCallback, type LinkedInStart } from '@/lib/api/profile';
 import type { Category, Profile } from './types';
 import { clearApplyVisits } from '@/features/jobs/visit-storage';
@@ -49,6 +50,11 @@ function nextEpoch() {
  localStorage.setItem(EPOCH, value); return value;
 }
 export function ProfileProvider({ children }: { children: ReactNode }) {
+ const home = usePathname() === '/';
+ const [needsAccount, setNeedsAccount] = useState(!home);
+ useEffect(() => {
+  if (!home || sessionStorage.getItem(SESSION) || sessionStorage.getItem(PENDING)) setNeedsAccount(true);
+ }, [home]);
  const [mode, setMode] = useState<Mode | null>(null);
  const [linkedinEnabled, setLinkedinEnabled] = useState(false);
  const [googleEnabled, setGoogleEnabled] = useState(false);
@@ -211,6 +217,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
    const stored = JSON.parse(sessionStorage.getItem(SESSION) || 'null');
    if (stored && (typeof stored.marker !== 'string' || Object.hasOwn(stored, 'token'))) sessionStorage.removeItem(SESSION);
   } catch { sessionStorage.removeItem(SESSION); }
+  if (!needsAccount) return;
   const controller = new AbortController(); const id = ++operation.current;
   setDevelopmentToolsEnabled(false); setProductFeedbackEnabled(false); setLoading(true); setConfigError(''); setLoadError(''); setProfile(null);
   async function load() {
@@ -256,7 +263,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
    finally { if (!controller.signal.aborted) setLoading(false); }
   }
   void load(); return () => controller.abort();
- }, [retry, clear]);
+ }, [retry, clear, needsAccount]);
  const beginAccess = useCallback(async (intent: 'login' | 'register') => {
   cancelAccess(); clear();
   const epoch = nextEpoch();

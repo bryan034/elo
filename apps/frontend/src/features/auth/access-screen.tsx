@@ -2,7 +2,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { BrandLogo } from '@/components/ui/brand-logo';
-import { JourneyVisual } from '@/components/ui/journey-visual';
+import { AccessStatus } from './access-status';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useProfile } from '@/features/profile/profile-provider';
@@ -22,15 +22,14 @@ export function accessErrorText(cause: unknown, fallback: string): string {
 }
 type Provider = 'Google' | 'LinkedIn';
 let pendingEmail: { email: string; provider?: Provider; destination: string; expires: number } | null = null;
-export function AccessFrame({ children, entry = false, cardClass = '' }: { children: ReactNode; entry?: boolean; cardClass?: string }) {
- return <div className={`access-page${entry ? ' access-entry' : ''}`}>
+export function AccessFrame({ children, cardClass = '' }: { children: ReactNode; cardClass?: string }) {
+ return <div className="access-page">
   <a href="#access-content" className="skip-link">Skip to content</a>
   <header className="access-header"><Link href="/" className="brand" aria-label="Elo home"><BrandLogo/></Link><HeaderAction/></header>
   <main id="access-content" className="access-main" tabIndex={-1}>
-   <section className="access-intro"><h1>A clearer path<br/>to your next<br/>career move.</h1><p>Bring your experience and ambitions together. Find a direction that feels like you.</p>{entry && <div className="entry-content">{children}</div>}</section>
-   {entry ? <div className="access-welcome"><JourneyVisual/><WavingPip className="access-welcome-pip"/><p className="access-welcome-bubble"><strong>Hi, I’m Pip!</strong>Ready to find your next move?</p></div> : <section className={`access-card card${cardClass}`}>{children}</section>}
+   <section className="access-intro"><h1>A clearer path<br/>to your next<br/>career move.</h1><p>Bring your experience and ambitions together. Find a direction that feels like you.</p></section>
+   <section className={`access-card card${cardClass}`}>{children}</section>
   </main>
-  {entry && <footer className="access-footer"><nav aria-label="Legal"><Link href="/terms">Terms of Service</Link><Link href="/privacy">Privacy Policy</Link></nav></footer>}
  </div>;
 }
 function WavingPip({ className }: { className: string }) {
@@ -38,18 +37,7 @@ function WavingPip({ className }: { className: string }) {
 }
 function HeaderAction() {
  const pathname = usePathname();
- if (pathname === '/') return null;
  return pathname === '/login' ? <Link href="/register" className="btn ghost">Create account</Link> : <Link href="/login" className="btn ghost">Sign in</Link>;
-}
-function AccessStatus() {
- const { logoutError, retryLogout, configError, reload } = useProfile();
- return <>{configError && <div role="alert"><p className="error">Account access unavailable: {configError}</p><button className="btn ghost" onClick={reload}>Retry connection</button></div>}{logoutError && <div role="alert"><p className="error">{logoutError}</p><button className="btn ghost" onClick={retryLogout}>Retry sign-out</button></div>}</>;
-}
-export function EntryPage() {
- const session = useProfile(); const router = useRouter(); const pathname=usePathname();
- useEffect(() => { if (pathname==='/' && session.account && session.profile && !session.loading) router.replace(session.profile.onboarding_complete ? startPage() : '/onboarding'); }, [session.account, session.profile, session.loading, pathname, router]);
- if (session.account && !session.loadError) return null;
- return <AccessFrame entry><AccessStatus/>{session.account ? <><p role="status">{session.loadError}</p><button className="btn ghost" onClick={session.reload}>Retry profile</button><button className="btn ghost" onClick={session.signOut}>Sign out</button></> : <div className="access-actions"><Link href="/register" className="btn pri">Create account</Link><Link href="/login" className="btn ghost">Sign in</Link></div>}</AccessFrame>;
 }
 export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
  const { mode, googleEnabled, linkedinEnabled, beginLinkedIn, legalVersions, verification, account, profile, loading, configError, loadError, beginAccess, completeAccess, cancelAccess, reload, signOut } = useProfile();
