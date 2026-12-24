@@ -1,7 +1,6 @@
 """Entrypoints for the isolated Compose project only."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import json
-import os
 from pathlib import Path
 import sys
 from uuid import uuid4
@@ -19,11 +18,18 @@ def require_demo():
         raise RuntimeError('The isolated feedback demo requires every synthetic gate.')
 
 
-def configure_profile():
+@contextmanager
+def profile_app(mailer):
+    from app.main import create_app
+    from app.repositories.accounts import AccountRepository
+    from app.repositories.profile import ProfileRepository
+
     require_demo()
-    password = (PRIVATE / 'database').read_text().strip()
-    os.environ['MONGODB_URI'] = f'mongodb://feedback:{password}@mongodb:27017/elo_profile'
-    os.environ['MONGODB_DATABASE'] = 'elo_profile'
+    with MongoClient('mongodb://mongodb:27017/elo_profile', username='feedback',
+                     password=(PRIVATE / 'database').read_text().strip(), directConnection=True,
+                     serverSelectionTimeoutMS=5000) as client:
+        database = client.elo_profile
+        yield create_app(ProfileRepository(database), AccountRepository(database, mailer))
 
 
 def check_reviewer(privileges):
@@ -75,12 +81,11 @@ class SyntheticMailer:
 
 def prepare_login():
     from fastapi.testclient import TestClient
-    from app.main import create_app
     from app.domain.legal import TERMS_VERSION, PRIVACY_VERSION
 
     mailer = SyntheticMailer()
     base = '/api/v1/profile'
-    with TestClient(create_app(mailer=mailer)) as client:
+    with profile_app(mailer) as app, TestClient(app) as client:
         registered = any(item['email'] == EMAIL for item in client.get(base + '/auth/local-accounts').json())
         attempt = {'flow_id': uuid4().hex, 'attempt_id': uuid4().hex}
         client.post(base + '/auth/attempts', json={**attempt, 'intent': 'login' if registered else 'register',
@@ -106,7 +111,6 @@ def prepare_login():
 if __name__ == '__main__':
     require_demo()
     if sys.argv[1] == 'prepare':
-        configure_profile()
         prepare_login()
     elif sys.argv[1] == 'decisions-review':
         from app.repositories.product_feedback import FeedbackRepository
@@ -125,12 +129,11 @@ if __name__ == '__main__':
         import uvicorn
         if sys.argv[1] == 'console':
             from app.feedback.console import create_console
-            target = create_console()
+            application = nullcontext(create_console())
         elif sys.argv[1] == 'profile':
-            configure_profile()
-            from app.main import create_app
-            target = create_app()
+            application = profile_app(SyntheticMailer())
         else:
             sys.exit('Unknown demo command.')
-        uvicorn.run(target, host='0.0.0.0', port=8787 if sys.argv[1] == 'console' else 8000,
-                    access_log=False, proxy_headers=False)
+        with application as target:
+            uvicorn.run(target, host='0.0.0.0', port=8787 if sys.argv[1] == 'console' else 8000,
+                        access_log=False, proxy_headers=False)
