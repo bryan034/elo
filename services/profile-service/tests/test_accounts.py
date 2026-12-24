@@ -1,7 +1,7 @@
 """Real-Mongo account/session regressions (also run in profile-integration CI)."""
 import os
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta
+from datetime import timedelta
 from secrets import token_urlsafe
 from unittest.mock import patch
 from uuid import uuid4
@@ -283,6 +283,8 @@ def test_registration_without_current_consent_creates_nothing(setup, mode, conse
         fields = {'credential': 'verified'} if mode == 'google' else {}
         response, _ = complete(client, attempt, legal=consent, **fields)
     assert response.status_code == 422, response.text
+    if consent and (consent.get('terms_version') != TERMS_VERSION or consent.get('privacy_version') != PRIVACY_VERSION):
+        assert 'Reload' in response.json()['detail']
     assert repo.accounts.count_documents({}) == repo.sessions.count_documents({}) == 0
     assert repo.flows.count_documents({'registration_candidate': {'$exists': True}}) == 0
     assert repo.mailer.messages == []
@@ -301,7 +303,7 @@ CURRENT = {'terms_version': TERMS_VERSION, 'privacy_version': PRIVACY_VERSION}
 def test_an_older_acceptance_is_replaced_only_by_accepting_both_current_versions(setup, stored):
     client, repo = setup
     account, headers, _, _ = register(client)
-    accepted_at = datetime(2026, 12, 18, 4, 0)
+    accepted_at = (now() - timedelta(days=1)).replace(tzinfo=None, microsecond=0)
     before = {**stored, 'accepted_at': accepted_at} if stored else None
     repo.accounts.update_one({'id': account['id']},
                              {'$set': {'legal': before}} if before else {'$unset': {'legal': ''}})

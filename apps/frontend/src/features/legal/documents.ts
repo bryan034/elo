@@ -13,7 +13,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
   terms: {
     title: 'Terms of Service',
     intro: [
-      'These terms are a contract between you and elo’s Support Team ("elo", "we", "us"). You agree to them by opening them and ticking the box, either when you create your account or when elo asks you to accept a new version. If you accepted our beta terms, these terms replace them once you accept these. Our Privacy Policy explains how we handle your personal data.',
+      'These terms are a contract between you and elo’s Support Team ("elo", "we", "us"). Please read these terms before you tick the box to agree. We ask you to do this when you register or first sign in and when the terms change. If you accepted our beta terms, this version replaces them when you accept it. Our Privacy Policy explains how we handle your personal data.',
     ],
     sections: [
       { heading: '1. elo is free', blocks: [
@@ -119,7 +119,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
         'You agree to cover our reasonable losses and costs, including legal costs, from claims by others that arise from your content, your breach of these terms, your misuse of elo, or your dealings with experts or other users.',
       ] },
       { heading: '15. Changes to these terms', blocks: [
-        'We will give at least 5 days\' notice of material changes by email or in elo. You will need to open and accept the new version to keep using elo, and it applies to you only once you accept it. If you do not agree, you can stop using elo and delete your account in Settings.',
+        'We will give at least 5 days\' notice of material changes by email or in elo. You will need to open and accept the new version to keep using elo, and it applies to you only once you accept it. If you do not agree, you can sign out or delete your account on the acceptance screen.',
       ] },
       { heading: '16. Disputes and governing law', blocks: [
         'Singapore law governs these terms. Please contact us first, and we will try to resolve the issue within 30 days. If we cannot, the courts of Singapore have jurisdiction, including the Small Claims Tribunals where they apply.',
@@ -210,9 +210,9 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
           '**Meet legal duties:** keep records the law requires and respond to lawful requests.',
         ] },
         'We do not sell your personal data. We do not use your CVs, chats or other content to train AI models, and our AI providers are not permitted to train on it.',
-        '**Consent.** When you create an account, or when elo asks you to accept a new version, you open this policy and tick a box to consent to the uses listed above. If you are under 18, you also confirm that a parent or guardian agrees. Optional features, such as calendar sync and expert chats, ask again when you turn them on. Marketing email is a separate, unticked choice and is never required.',
+        '**Consent.** Please read this policy before you tick the box to consent to the uses listed above. We ask for your consent when you register or first sign in and when the policy changes. If you are under 18, you also confirm that a parent or guardian agrees. Optional features, such as calendar sync and expert chats, ask again when you turn them on. Marketing email is a separate, unticked choice and is never required.',
         'Usage analytics is covered by the consent you give when you create an account, and you can withdraw it at any time by switching analytics off in Settings. The PDPA also allows some uses without consent: we rely on its business improvement exception for analytics only as a fallback, and on its legitimate interests exception only to keep elo secure and to prevent fraud and abuse.',
-        '**Withdrawing consent.** The way to withdraw consent to elo using your personal data is to delete your account: use Delete account in Settings, which deletes your data straight away, or email our Data Protection Officer from your account\'s email address and we will delete it within 20 working days. Your copy in our backup is replaced within 30 days. elo cannot run without this data, so we cannot keep your account once you withdraw. Usage analytics and marketing email are separate choices: you can switch each off at any time in Settings without deleting your account.',
+        '**Withdrawing consent.** To withdraw consent for the data we need to run your account, choose Delete account in Settings or on the acceptance screen. You can also email our Data Protection Officer from the email address on your account. We will complete email requests within 20 working days. Section 9 explains what we delete and what stays. You can switch off usage analytics and marketing emails separately in Settings at any time without deleting your account.',
       ] },
       { heading: '6. How elo uses AI', blocks: [
         'elo uses AI models (large language models) to:',
@@ -272,7 +272,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
             ['Inactive accounts', 'Deleted after 2 years without sign-in, after 30 days\' email warning'],
           ],
         } },
-        'Deleting a CV or goal also deletes the evaluations and roadmaps made from it. elo warns you before this happens. When you delete your account in Settings, we delete your data in every part of elo straight away; the copy in our backup is replaced within 30 days. If you ask us by email instead, we finish within 20 working days and confirm by email. We keep only records the law requires, and a short record of the deletion: a random account ID, how old the account was, whether it had Premium, when it was deleted and any feedback you choose to leave. That record does not include your name or email.',
+        'Deleting a CV or goal also deletes the evaluations and roadmaps made from it. elo warns you before this happens. When you delete your account in the app, we delete your account and its data straight away, with the exceptions listed here. If you ask us by email instead, we finish within 20 working days and confirm by email. The backup copy is replaced within 30 days. Deleting your account does not remove responses from Google Forms. Email us to have those removed. We also keep records required by law and a short record of the deletion. It includes a random account ID, how old the account was, whether it had Premium, when it was deleted and any feedback you choose to leave. That record does not include your name or email.',
       ] },
       { heading: '10. How we protect it', blocks: [
         { list: [
@@ -292,7 +292,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
           '**Withdraw consent:** see section 5.',
           '**Marketing:** opt in or out at any time in Settings, or with the unsubscribe link.',
           '**Analytics:** switch it off at any time in Settings. Collection stops from then on; account-linked usage totals expire after 37 days and anonymous Umami events after 12 months.',
-          '**Deletion:** delete CVs, goals, saved jobs and calendar connections in the app. To delete your account, use Delete account in Settings: it permanently deletes your account and its data straight away. You can also email elosupportsg@gmail.com from your account\'s email address, and we finish within 20 working days.',
+          '**Deletion:** delete CVs, goals, saved jobs and calendar connections in the app. Choose Delete account in Settings or on the acceptance screen to delete your account permanently. Section 9 explains the exceptions. You can also email elosupportsg@gmail.com from your account\'s email address, and we finish within 20 working days.',
           '**Copy of your data:** ask us for a copy of the data you gave us.',
           '**Complaints:** contact our Data Protection Officer first. You may also complain to Singapore\'s Personal Data Protection Commission (PDPC).',
         ] },
@@ -313,7 +313,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
       ] },
       { heading: '14. Changes to this policy', blocks: [
         'We will post changes here with a new date. For material changes, we will email you or tell you in elo at least 5 days before they take effect. Before we introduce paid features, we will email you at least 5 days before.',
-        'To keep using elo after a material change, you will need to open and accept the new privacy policy and terms; elo will ask you when you next sign in. We will not use your data under the new versions until you accept them. If you do not want to, you can delete your account in Settings, and otherwise the 2-year inactive-account rule applies.',
+        'To keep using elo after a material change, you will need to open and accept the new privacy policy and terms. We may ask you while you are signed in or when you next sign in. We will not use your data under the new versions until you accept them. If you do not agree, you can sign out or delete your account on the acceptance screen. If you keep your account, the 2-year inactive-account rule still applies.',
       ] },
       { heading: '15. Contact us', blocks: [
         'Data Protection Officer: Bryan. Email: elosupportsg@gmail.com.',
