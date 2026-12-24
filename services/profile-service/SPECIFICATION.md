@@ -490,7 +490,8 @@ The browser integration suite sends OTPs to aliases of a dedicated Gmail account
 ## Legal acceptance and marketing consent
 
 `app/domain/legal.py` holds the current terms and privacy versions, published by
-`auth-config`. Completing a `register` attempt requires `legal` with both current
+`auth-config`. The web app submits the versions of the text it shows, so an open
+tab with older text cannot accept a newer version. Completing a `register` attempt requires `legal` with both current
 versions and `marketing_emails`; anything else is 422 and creates no account.
 Google and LinkedIn registrations may omit `legal`: the account is created with no
 acceptance recorded, so `legal_acceptance_required` is true and the web app shows the
