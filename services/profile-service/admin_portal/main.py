@@ -203,7 +203,7 @@ def premium(query: DirectoryQuery, request: Request, member=Depends(owner)) -> D
 @app.post('/api/premium-change')
 def premium_change(change: AccessChange, request: Request, member=Depends(owner)) -> Done:
     body = change.model_dump(mode='json')
-    target = digest(body.get('domain') or body['account_id'])
+    target = digest(body.get('domain') or body.get('email') or body['account_id'])
     action = change.action + (' domain' if 'domain' in body else ' premium')
     audit(request.app.state.db, action + ' attempted', member['_id'], target)
     result = profile(request.app.state.http, 'premium-change', body=body)

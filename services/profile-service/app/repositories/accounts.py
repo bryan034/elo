@@ -14,7 +14,7 @@ from app.core.passwords import PASSWORD_RULES, hasher, meets_password_rules, pas
 from app.core.devices import device_label
 from app.core.security import digest, keyed, now
 from app.repositories.account_deletion import AccountDeletionRepository
-from app.repositories.billing import PremiumInviteRepository, WeekTokenRepository, with_domain
+from app.repositories.billing import PremiumInviteRepository, WeekTokenRepository, with_premium_rules
 from app.repositories.expert_email import ExpertEmailRepository
 from app.repositories.verification import VerificationRepository
 from app.repositories.password_reset import PasswordResetRepository
@@ -341,7 +341,7 @@ class AccountRepository:
 
     def session(self, token, settings=None):
         session, account = self.session_identity(digest(token), settings)
-        account = with_domain(self.accounts, PremiumInviteRepository(self.accounts).claim(account))
+        account = with_premium_rules(self.accounts, PremiumInviteRepository(self.accounts).claim(account))
         account = WeekTokenRepository(self.accounts).grant_monthly(account, self.billing_livemode)
         plan = effective_account_type(account, self.billing_livemode)
         return {**account, 'account_type': plan,

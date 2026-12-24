@@ -19,11 +19,16 @@ class DomainRule(BaseModel):
     revision: UUID
 
 
+class EmailRule(BaseModel):
+    email: str
+    revision: UUID
+
+
 class DirectoryEntry(BaseModel):
     account_id: UUID
     name: str
     email: str
-    source: Literal['subscription', 'manual', 'trial', 'invitation', 'perpetual', 'domain', 'free']
+    source: Literal['subscription', 'manual', 'trial', 'invitation', 'perpetual', 'domain', 'email', 'free']
     through: date | None
     revision: str
 
@@ -32,6 +37,7 @@ class Directory(BaseModel):
     rows: list[DirectoryEntry]
     total: int
     domains: list[DomainRule]
+    emails: list[EmailRule]
 
 
 class AccessTarget(BaseModel):
@@ -71,4 +77,23 @@ class RemoveDomain(DomainTarget):
     revision: UUID
 
 
-AccessChange = GrantAccess | RevokeAccess | AddDomain | RemoveDomain
+class EmailTarget(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    email: str = Field(max_length=254)
+
+    @field_validator('email')
+    @classmethod
+    def normalize(cls, value):
+        return normalize_email(value)
+
+
+class AddEmail(EmailTarget):
+    action: Literal['add_email']
+
+
+class RemoveEmail(EmailTarget):
+    action: Literal['remove_email']
+    revision: UUID
+
+
+AccessChange = GrantAccess | RevokeAccess | AddDomain | RemoveDomain | AddEmail | RemoveEmail

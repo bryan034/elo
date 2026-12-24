@@ -8,8 +8,8 @@ from pymongo.errors import DuplicateKeyError
 from app.core.security import digest, now
 from app.domain.billing import singapore_date, trial_active
 from app.repositories.admin_records import SUMMARY, VISIBLE
-from app.repositories.billing import OPEN_ENDED, domain_access, domain_rules
-from app.schemas.premium_access import Directory, DirectoryEntry, DomainRule
+from app.repositories.billing import OPEN_ENDED, premium_rules, rule_source
+from app.schemas.premium_access import Directory, DirectoryEntry, DomainRule, EmailRule
 
 FIELDS = {**SUMMARY, 'premium_revision': 1, 'premium_welcome': 1}
 STALE = 'Access has changed. Refresh the list and check the account before retrying.'
@@ -17,8 +17,11 @@ STALE = 'Access has changed. Refresh the list and check the account before retry
 
 def premium_filter(paid, today, rules):
     conditions = [paid, {'account_type': 'premium'}, {'premium_trial_through': {'$gte': today.isoformat()}}]
-    for domain, revision in rules.items():
-        conditions.append({'email': re.compile('@' + re.escape(domain) + '$'), 'excluded_domain': {'$ne': revision}})
+    for target, revision in rules.items():
+        if '@' in target:
+            conditions.append({'email': target, 'excluded_email': {'$ne': revision}})
+            continue
+        conditions.append({'email': re.compile('@' + re.escape(target) + '$'), 'excluded_domain': {'$ne': revision}})
     return conditions
 
 
@@ -34,11 +37,10 @@ def entry(account, rules, at):
         source = 'trial'
         if through == OPEN_ENDED:
             source = 'invitation' if 'premium_welcome' in account else 'perpetual'
-    elif domain_access(account, rules):
-        source = 'domain'
     else:
-        source = 'free'
+        source = rule_source(account, rules) or 'free'
     revision = digest(str((account['id'], account['email'], source, through, account.get('premium_revision'),
+                           account.get('excluded_email'), rules.get(account['email']),
                            account.get('excluded_domain'), domain, billing.get('subscription_state'))))
     return DirectoryEntry(account_id=account['id'], name=account.get('name') or '', email=account['email'],
                           source=source, through=through if source == 'trial' else None, revision=revision)
@@ -46,7 +48,7 @@ def entry(account, rules, at):
 
 def directory(data, query):
     at = now()
-    rules = domain_rules(data.accounts)
+    rules = premium_rules(data.accounts)
     paid = {'billing.subscription_state': 'active'}
     if data.live is not None:
         paid['billing.livemode'] = data.live
@@ -58,32 +60,33 @@ def directory(data, query):
         match['$and'] = [{'$or': [{'name': term}, {'email': term}, {'id': query.search}]}]
     rows = data.accounts.find(match, FIELDS).sort([('email', 1), ('id', 1)]).skip(query.offset).limit(20)
     return Directory(rows=[entry(row, rules, at) for row in rows], total=data.accounts.count_documents(match),
-                     domains=[DomainRule(domain=key, revision=value) for key, value in rules.items()])
+                     domains=[DomainRule(domain=key, revision=value) for key, value in rules.items() if '@' not in key],
+                     emails=[EmailRule(email=key, revision=value) for key, value in rules.items() if '@' in key])
 
 
 def change_access(accounts, change):
-    domains = accounts.database.premium_domains
-    if change.action == 'add':
-        try:
-            domains.insert_one({'_id': change.domain, 'revision': uuid4().hex})
-        except DuplicateKeyError as exc:
-            raise HTTPException(409, 'This domain already has Premium access.') from exc
-        return
-    if change.action == 'remove':
-        if not domains.delete_one({'_id': change.domain, 'revision': change.revision.hex}).deleted_count:
-            raise HTTPException(409, 'The domain list changed. Refresh and check the domain.')
+    if change.action in {'add', 'remove', 'add_email', 'remove_email'}:
+        collection = accounts.database.premium_domains
+        target = change.email if change.action.endswith('_email') else change.domain
+        if change.action in {'add', 'add_email'}:
+            try:
+                collection.insert_one({'_id': target, 'revision': uuid4().hex})
+            except DuplicateKeyError as exc:
+                raise HTTPException(409, 'This Premium rule already exists.') from exc
+        elif not collection.delete_one({'_id': target, 'revision': change.revision.hex}).deleted_count:
+            raise HTTPException(409, 'Premium rules changed. Refresh and check the list.')
         return
     at = now()
     match = {**VISIBLE, 'id': str(change.account_id)}
     account = accounts.find_one(match, FIELDS)
-    rules = domain_rules(accounts)
+    rules = premium_rules(accounts)
     current = entry(account, rules, at) if account else None
     if not current or current.revision != change.revision:
         raise HTTPException(409, STALE)
     if current.source == 'subscription':
         raise HTTPException(409, 'Active subscriptions are managed in Stripe.')
     guard = {**match, **{key: account.get(key) for key in (
-        'email', 'account_type', 'premium_trial_through', 'premium_revision', 'excluded_domain', 'premium_welcome')},
+        'email', 'account_type', 'premium_trial_through', 'premium_revision', 'excluded_domain', 'excluded_email', 'premium_welcome')},
         'billing.subscription_state': account.get('billing', {}).get('subscription_state')}
     changes = {'premium_revision': uuid4().hex}
     update = {'$set': changes}
@@ -101,8 +104,12 @@ def change_access(accounts, change):
         invite = accounts.database.premium_invites.find_one({'_id': account['email']})
         if invite:
             changes['excluded_invite'] = invite['created_at']
-        if domain_access(account, rules):
-            changes['excluded_domain'] = rules[account['email'].rsplit('@', 1)[-1]]
+        email = account['email']
+        domain = email.rsplit('@', 1)[-1]
+        if email in rules:
+            changes['excluded_email'] = rules[email]
+        if domain in rules:
+            changes['excluded_domain'] = rules[domain]
         update['$unset'] = {'premium_trial_through': '', 'premium_welcome': '', 'premium_welcome_version': ''}
     if not accounts.update_one(guard, update).modified_count:
         raise HTTPException(409, STALE)

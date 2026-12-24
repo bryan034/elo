@@ -3018,6 +3018,12 @@
                   },
                   {
                     "$ref": "#/components/schemas/RemoveDomain"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AddEmail"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RemoveEmail"
                   }
                 ],
                 "title": "Change"
@@ -6869,13 +6875,21 @@
             },
             "type": "array",
             "title": "Domains"
+          },
+          "emails": {
+            "items": {
+              "$ref": "#/components/schemas/EmailRule"
+            },
+            "type": "array",
+            "title": "Emails"
           }
         },
         "type": "object",
         "required": [
           "rows",
           "total",
-          "domains"
+          "domains",
+          "emails"
         ],
         "title": "Directory"
       },
@@ -6903,6 +6917,7 @@
               "invitation",
               "perpetual",
               "domain",
+              "email",
               "free"
             ],
             "title": "Source"
@@ -7114,6 +7129,73 @@
           "cohort"
         ],
         "title": "ActivitySearch"
+      },
+      "AddEmail": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "action": {
+            "type": "string",
+            "const": "add_email",
+            "title": "Action"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "action"
+        ],
+        "title": "AddEmail"
+      },
+      "EmailRule": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "revision": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Revision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "revision"
+        ],
+        "title": "EmailRule"
+      },
+      "RemoveEmail": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "action": {
+            "type": "string",
+            "const": "remove_email",
+            "title": "Action"
+          },
+          "revision": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "action",
+          "revision"
+        ],
+        "title": "RemoveEmail"
       }
     },
     "securitySchemes": {
