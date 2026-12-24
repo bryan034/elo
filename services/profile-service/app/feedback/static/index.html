@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Feedback review · elo</title>
+  <link rel="stylesheet" href="/assets/review.css">
+  <script defer src="/assets/review.js"></script>
+</head>
+<body>
+<header>
+  <div class="row wrap">
+    <img src="/assets/elo-logo.svg" width="83" height="29" alt="elo">
+    <h1>Feedback review</h1>
+    <span class="mode">Offline simulation</span>
+    <span id="snapshot"></span>
+    <button id="lock" hidden>Lock</button>
+  </div>
+</header>
+<main class="wrap">
+  <div id="status" role="status" aria-live="polite"></div>
+  <p id="error" role="alert" hidden></p>
+  <form id="unlock" class="panel">
+    <h2>Operator access</h2>
+    <p>Run <code>feedback_demo.py open</code> in your terminal. Your one-time code expires in 90 seconds.</p>
+    <label>Unlock code<input id="code" type="password" autocomplete="off" required maxlength="80"></label>
+    <button class="primary">Unlock inbox</button>
+    <small>Local review only. Use synthetic reports.</small>
+  </form>
+  <div id="workspace" hidden>
+    <div class="row toolbar">
+      <h2>Inbox</h2>
+      <button id="refresh">Refresh</button>
+      <button id="add" class="primary">Add fixture</button>
+    </div>
+    <div class="layout">
+      <aside aria-label="Inbox">
+        <div class="filters">
+          <label>Area<select id="area"></select></label>
+          <label>Status<select id="state"></select></label>
+        </div>
+        <div id="reports"></div>
+      </aside>
+      <article id="report" aria-label="Report detail" tabindex="-1"></article>
+    </div>
+    <section class="board">
+      <h2>Local issues</h2>
+      <p>Fixture cases and approved work stay here. Nothing is sent to a tracker or reporter.</p>
+      <div id="issues"></div>
+    </section>
+  </div>
+  <dialog id="fixture" aria-labelledby="add-title">
+    <form id="compose">
+      <h2 id="add-title">Add a synthetic fixture</h2>
+    <p>Use fictional data only. Describe the screen, steps and symptom. Leave out personal details and codes.
+      Typed reports stay local. The reviewer cannot open other Elo services or perform tasks.</p>
+      <label>Example<select id="preset"></select></label>
+      <label>Area<select id="surface"></select></label>
+      <label>Feedback<textarea id="text" rows="5" required></textarea></label>
+      <small id="counter"></small>
+      <p id="fixture-error" role="alert" hidden></p>
+      <div class="row"><button type="button" id="cancel">Cancel</button><button class="primary" id="save">Add to inbox</button></div>
+    </form>
+  </dialog>
+</main>
+</body>
+</html>

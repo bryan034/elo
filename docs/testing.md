@@ -6,6 +6,19 @@ The profile slice has component, browser and API tests plus real MongoDB integra
 Career has preview/AI/contract/workflow tests; CV has parser, saved-operation, interpretation, owner/mutation, conversation and handoff tests. Only the unimplemented Review service may pass with an empty suite. Implemented services must collect tests.
 See [application setup](setup.md) and the affected service README for setup and service details.
 
+## Synthetic feedback
+
+Follow the [Profile demo guide](../services/profile-service/FEEDBACK.md) for
+the isolated Settings journey and the separate console smoke test.
+`test_feedback_agent.py` scores the offline simulator on labeled synthetic
+inputs. `test_feedback_scope.py` covers mixed tasks, credential masking and
+tool permissions. `test_feedback_live.py` and `test_feedback_decisions.py` use
+mocked HTTP. `test_feedback_mongo.py` requires a disposable MongoDB isolated
+from all demo volumes. The launcher smoke test checks restricted instructions
+and a sourced explanation without calling either paid provider.
+The targeted Playwright specs are `tests/e2e/product-feedback.spec.ts` and
+`tests/e2e/account-deletion.spec.ts`. They use browser fixtures.
+
 ## Suite maintenance
 
 Assessment and Roadmap contracts compare the complete generated OpenAPI document.

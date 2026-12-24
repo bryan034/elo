@@ -21,7 +21,7 @@ addopts = "--import-mode=importlib"
 
 [tool.setuptools.package-data]
 admin_portal = ["static/*"]
-app = ["data/*.json", "data/*.txt", "data/*.md"]
+app = ["data/*.json", "data/*.txt", "data/*.md", "feedback/static/*"]
 
 [tool.vulture]
 paths = ["app", "scripts", "admin_portal"]

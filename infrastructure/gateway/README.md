@@ -58,6 +58,14 @@ exit. It verifies the Caddy response headers and development route restrictions 
 `/api/v1/profile/account` (account deletion) waits up to 120 seconds for every service.
 `/api/v1/profile/account-feedback` accepts 16 KiB without a session and shares the account access limit.
 
+`/api/v1/profile/product-feedback` accepts at most 24 KiB from the browser
+session path. The exact URL requires a tab marker and matching session cookie.
+The gateway denies alternate spellings before the general Profile prefix,
+disables access logging for this route and returns `no-store`. Each IP gets
+six requests per minute with a burst of four and HTTP 429 beyond it.
+Profile enforces the [synthetic demo gates](../../services/profile-service/FEEDBACK.md).
+No operator routes go through this gateway.
+
 The gateway limits account access to three requests per second per IP. Password recovery allows three requests per minute. Career imports and CV uploads each allow two requests per minute in their own buckets. The gateway allows a short burst in each bucket and returns HTTP 429 when a request exceeds it.
 
 The [optional workspace admin portal](../../docs/production.md#workspace-entry-at-elocareerscomadmin) accepts a matched browser session at `POST /api/v1/admin/access` (1 KiB). On `elocareers.com` and [development loopback hosts](../docker/README.md#local-admin-testing) the gateway strips `/admin` from portal paths (4 KiB) and clears upstream Authorization. The portal validates the signed entry cookie and live membership before serving any page, asset or operation. The private service routes stay blocked.

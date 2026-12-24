@@ -51,6 +51,16 @@ accounts receive one week token each Singapore month after the month they joined
 
 See the [billing lifecycle](SPECIFICATION.md#premium-subscriptions).
 
+## Synthetic product feedback
+
+| Endpoint | What it does |
+|---|---|
+| `POST /api/v1/profile/product-feedback` | Accept a signed-in local tester's Settings report and return an opaque receipt. Disabled by default. |
+
+The [isolated feedback demo](FEEDBACK.md) starts a separate, loopback-only
+review console. Reviews and approved actions stay local. The deletion receipt
+below has its own collection and purpose.
+
 ## Account deletion
 
 | Endpoint | What it does |
@@ -144,7 +154,7 @@ supply inputs; they do not generate a roadmap.
 
 | Endpoint | What it does |
 |---|---|
-| `GET /api/v1/profile/auth-config` | Read safe email/Google/LinkedIn capabilities, the server-selected mode and the current terms and privacy versions. |
+| `GET /api/v1/profile/auth-config` | Read safe email/Google/LinkedIn capabilities, the server-selected mode, synthetic feedback availability and the current terms and privacy versions. |
 | `GET /api/v1/profile/auth/local-accounts` | Choose an existing development account (disabled in Google mode). |
 | `POST /api/v1/profile/auth/attempts` | Start a registration or sign-in attempt. |
 | `POST /api/v1/profile/auth/complete` | Register with email/password (or configured Google or LinkedIn), or sign in; new accounts require email verification. Email registration needs `legal` with the current terms and privacy versions and the marketing-email choice (422 otherwise); Google and LinkedIn registration may omit it and accept after sign-in. |

@@ -1,6 +1,7 @@
 """Erase an account from Profile and keep only the anonymous record of why it left."""
 from datetime import timedelta, timezone
 from app.core.security import digest, keyed, now
+from app.repositories.product_feedback import erase_feedback
 
 FEEDBACK_HOURS = 24
 
@@ -57,6 +58,9 @@ class AccountDeletionRepository:
 
     def erase(self, account: dict):
         database, identifier = self.database, account['id']
+        if account['provider'] == 'local_test':
+            database.accounts.update_one({'id': identifier}, {'$set': {'feedback_erasing': True}})
+            erase_feedback(database, identifier)
         for name in ('profile_versions', 'profile_mutations'):
             database[name].delete_many({'owner': account['owner']})
         database.capability_mutations.delete_many({'user_id': identifier})

@@ -244,6 +244,24 @@ class purchase_interest["elo_profile.purchase_interest"] {
     +Integer quantity?
     +Date created_at
 }
+class product_feedback["elo_profile.product_feedback (synthetic demo)"] {
+    +UUID _id [receipt]
+    +String owner
+    +UUID mutation_id
+    +String signature
+    +String area
+    +String kind?
+    +String text [masked]
+    +String source
+    +Date created_at
+    +String state
+    +Integer revision
+    +UUID[] refs
+    +Object review?
+    +Object decision?
+}
+users "0..1" --> "0..*" product_feedback : id matches Settings owner
+note for product_feedback "Unique owner and mutation ID. Fixture owners are synthetic. A provisional intake has no text and a ten-minute TTL. Erasing an owner also invalidates dependent reviews. Approved decisions project the local issue list."
 class deletion_feedback["elo_profile.deletion_feedback"] {
     +String _id [deleted account id]
     +String user_id
