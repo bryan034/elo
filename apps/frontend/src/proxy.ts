@@ -27,5 +27,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
- matcher: ['/((?!api/|_next/static/|_next/image|_next/webpack-hmr|_next/hmr|brand/|fonts/|favicon.ico).*)'],
+ matcher: ['/((?!api/|_next/static/|_next/image|_next/webpack-hmr|_next/hmr|brand/|fonts/|favicon\\.ico|robots\\.txt|sitemap\\.xml).*)'],
 };

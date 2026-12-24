@@ -1,3 +1,11 @@
+www.{$ELO_DOMAIN} {
+  header {
+    Strict-Transport-Security "max-age=86400"
+    -Server
+  }
+  redir https://{$ELO_DOMAIN}{uri} permanent
+}
+
 {$ELO_DOMAIN} {
   header {
     Strict-Transport-Security "max-age=86400"

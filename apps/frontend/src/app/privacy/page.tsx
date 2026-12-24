@@ -1,3 +1,7 @@
 import { LegalPage } from '@/features/legal/legal-page';
-export const metadata = { title: 'Privacy Policy · elo' };
+import { publicMetadata } from '@/lib/site';
+
+export const metadata = publicMetadata('/privacy', 'Privacy Policy',
+ 'Read about the personal data elo collects, how it is used and your privacy choices.');
+
 export default function Page() { return <LegalPage doc="privacy"/>; }
