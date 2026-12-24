@@ -9,7 +9,6 @@ export const formatLevel = (level: number | null | undefined) => typeof level ==
 export const levelRange = (plan: ClosingPlan) => `Baseline ${formatLevel(plan.baseline.level)} → target ${formatLevel(plan.target.level)}`;
 
 export type TaskOrigin = { plan: ClosingPlan; step: ClosingStep; number: number; total: number };
-/** The closing-plan step a roadmap task works on, from the task's `plan_ref` and `step_id`. */
 export function taskOrigin(roadmap: PlannedRoadmap, taskId: string): TaskOrigin | null {
  const task = roadmap.editable_tasks?.find(item => item.id === taskId);
  if (!task?.plan_ref || !task.step_id) return null;
@@ -30,7 +29,6 @@ function currentLevel(plan: ClosingPlan, levels: SkillLevel[] | null | undefined
  return typeof match?.level === 'number' ? match.level : null;
 }
 
-/** Closing plans for the given gaps, matched by `plan.ref === gap.requirement_ref`, in gap order. */
 export function plansForGaps(roadmap: PlannedRoadmap, gaps: PlanGap[]): ClosingPlan[] {
  const plans: ClosingPlan[] = [];
  for (const gap of gaps) {

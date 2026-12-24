@@ -153,6 +153,34 @@ test('handles disabled billing, a cancelled checkout and an unexpected redirect'
   await expect(checkout).toBeEnabled();
 });
 
+test('Free Roadmap waits for a token choice for a deferred first week', async ({ page }) => {
+  const plan = roadmap({ assignments: [] });
+  const state = workspace({ version: 14, planner: planner({
+    active: plan, active_review: review(plan),
+    first_week: { outline_id: 'outline', week_start: '2030-01-21', status: 'awaiting_confirmation', attempts: 0 },
+    week_allowance: { week_tokens: 1, premium_acc_access: null, next_token_at: '2030-01-31T16:00:00Z', needs_token: true },
+    week_planning: { action: 'plan_this', week_start: '2030-01-21', start_date: '2030-01-23', available: true, plan_day: '2030-01-29', week_done: false, unfinished_count: 0 },
+  }) });
+  const requests: unknown[] = [];
+  await signIn(page, { status: () => ({ ...freeView(), week_tokens: 1 }), checkout: () => checkoutUrl });
+  await page.route('**/api/v1/roadmaps/**', route => {
+    if (route.request().url().endsWith('/weeks/generate')) requests.push(route.request().postDataJSON());
+    return route.fulfill({ json: state });
+  });
+  await page.goto('/roadmap?view=week&date=2030-01-21');
+  const planWeek = page.getByRole('region', { name: 'Weekly planning' }).getByRole('button', { name: 'Plan first week' });
+  await planWeek.click();
+  const choice = page.getByRole('dialog', { name: 'Plan first week' });
+  await expect(choice).toContainText('23 Jan 2030');
+  await choice.getByRole('button', { name: 'Cancel' }).click();
+  await expect(planWeek).toBeFocused();
+  expect(requests).toEqual([]);
+  await planWeek.press('Enter');
+  await choice.getByRole('button', { name: 'Use 1 token & plan' }).click();
+  await expect(choice).toBeHidden();
+  expect(requests).toEqual([{ week_start: '2030-01-21', expected_version: 14, mutation_id: expect.any(String), confirm_token: true, confirmed_start_date: '2030-01-23' }]);
+});
+
 test('Free Roadmap opens a single picker from every entry and preserves planning and focus', async ({ page, baseURL }) => {
   const plan = roadmap();
   const weeks = ['2030-01-07', '2030-01-14', '2030-01-21'].map(week_start => ({
@@ -325,4 +353,42 @@ test('with payments off, links the upgrade popup to the waitlist form and record
   await dialog.getByRole('button', { name: 'Got it' }).click();
   await expect(dialog).toBeHidden();
   expect(interest).toEqual([{ kind: 'premium_waitlist' }, { kind: 'week_tokens', quantity: 2 }]);
+});
+
+test('complimentary requests require the form and do not create a direct request', async ({ page }) => {
+  const interest: unknown[] = [];
+  await signIn(page, { status: () => ({ ...freeView(), enabled: false, week_price: null }), checkout: () => checkoutUrl, paymentsEnabled: false, interest });
+  await page.goto('/profile/billing');
+  await page.getByRole('button', { name: 'Upgrade to Premium' }).click();
+  await expect(page.getByText(/Submit the waitlist form with your elo account email/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Request complimentary Premium from the elo team' })).toHaveCount(0);
+  expect(interest).toEqual([]);
+});
+
+test('Admin appears only after a successful membership check and opens separately', async ({ page }) => {
+  await signIn(page, { status: freeView, checkout: () => checkoutUrl });
+  await page.route('**/api/v1/profile/auth-config', route => route.fulfill({ json: { mode: 'email', admin_enabled: true } }));
+  await page.clock.install();
+  let granted = false;
+  await page.route('**/api/v1/admin/access', route => {
+    expect(route.request().headers()['x-elo-session']).toBe('synthetic-session');
+    return route.fulfill({ json: { ok: granted } });
+  });
+  await page.goto('/profile/billing');
+  await expect(page.getByRole('navigation', { name: 'More', exact: true })).toBeVisible();
+  const admin = page.getByRole('link', { name: 'Admin', exact: true });
+  await expect(admin).toHaveCount(0);
+  granted = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(admin).toHaveAttribute('href', '/admin/');
+  await expect(admin).toHaveAttribute('target', '_blank');
+  granted = false;
+  await page.clock.fastForward(61_000);
+  await expect(admin).toHaveCount(0);
+  granted = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(admin).toBeVisible();
+  granted = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(admin).toHaveCount(0);
 });

@@ -37,9 +37,6 @@ export function formatElapsed(ms: number) {
  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }
 
-/** Start/end times per top-level task, kept in localStorage so a reload keeps them. A task first
- * seen running starts now; one that skipped straight from pending to finished starts where the
- * previous task ended. A finished span restarts when its task runs again. */
 export function nextSpans(previous: Spans, tasks: ProgressTask[], seenPending: Set<string>, now: number): Spans {
  const spans: Spans = {};
  let lastEnd: number | undefined;
@@ -54,7 +51,6 @@ export function nextSpans(previous: Spans, tasks: ProgressTask[], seenPending: S
  return spans;
 }
 
-/** Spans the backend recorded; they win over locally observed ones so time spent away from the screen still counts. */
 export function serverSpans(tasks: ProgressTask[]): Spans {
  const spans: Spans = {};
  for (const task of tasks) {
@@ -66,6 +62,13 @@ export function serverSpans(tasks: ProgressTask[]): Spans {
  return spans;
 }
 
+export function currentRunSpans(stored: Spans, tasks: ProgressTask[], server: Spans): Spans {
+ const starts = Object.values(server).map(span => span.start);
+ const runStart = starts.length ? Math.min(...starts) : -Infinity;
+ const kept = Object.fromEntries(Object.entries(stored).filter(([, span]) => (span.end ?? span.start) >= runStart));
+ return tasks.length && tasks.every(task => kept[task.id]?.end !== undefined) ? {} : kept;
+}
+
 function useTaskTimes(title: string, tasks: ProgressTask[]) {
  const [spans, setSpans] = useState<Spans>({});
  const [now, setNow] = useState<number | null>(null);
@@ -74,9 +77,14 @@ function useTaskTimes(title: string, tasks: ProgressTask[]) {
  useEffect(() => {
   const key = timesKey(title);
   const current = Date.now();
-  const next = nextSpans(readSpans(key), tasks, seenPending.current, current);
-  try { localStorage.setItem(key, JSON.stringify(next)); } catch {}
-  setSpans({ ...next, ...serverSpans(tasks) });
+  const server = serverSpans(tasks);
+  const finished = tasks.length > 0 && tasks.every(task => task.status === 'done');
+  const next = nextSpans(finished ? readSpans(key) : currentRunSpans(readSpans(key), tasks, server), tasks, seenPending.current, current);
+  try {
+   if (finished) localStorage.removeItem(key);
+   else localStorage.setItem(key, JSON.stringify(next));
+  } catch {}
+  setSpans({ ...next, ...server });
   setNow(current);
  }, [title, signature]);
  const running = Object.values(spans).some(span => span.end === undefined);

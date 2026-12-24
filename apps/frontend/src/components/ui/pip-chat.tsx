@@ -1,14 +1,17 @@
+"use client";
 import Image from 'next/image';
 import type { ComponentProps } from 'react';
+import { prefersReducedMotion, usePreference } from '@/lib/preferences';
 
 export function PipAvatar() {
- return <Image className="pip-avatar" src="/brand/pip-avatar.svg" alt="" width={48} height={48} />;
+ return <Image className="pip-avatar" src="/brand/pip-avatar.webp" alt="" width={48} height={48} unoptimized />;
 }
 
 export function PipWorking({ paused = false }: { paused?: boolean }) {
  const mascot = '/brand/pip-the-sprout.svg';
+ const still = usePreference(prefersReducedMotion, false);
  return <picture className="pip-working">
-  {!paused && <source media="(prefers-reduced-motion: reduce)" srcSet={`${mascot}?pose=working-still#working-still`} />}
+  {!paused && <source media={still ? 'all' : '(prefers-reduced-motion: reduce)'} srcSet={`${mascot}?pose=working-still#working-still`} />}
   <Image src={paused ? mascot : `${mascot}?pose=working#working`} alt="" width={128} height={128} unoptimized />
  </picture>;
 }

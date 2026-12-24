@@ -18,9 +18,22 @@ Follow-up questions automatically retrieve public evidence when saved facts are
 missing or the answering model returns `not_found`, with up to three distinct scoped searches
 per unanswered turn and reuse during answer repairs. Ambiguous/off-topic/edit requests do not
 search. See [exact model and search settings](../../docs/setup.md#career-model-and-search-configuration).
-Synthetic tests do not establish live model quality
-or deployment verification is claimed by synthetic tests. Model calls run
-concurrently with no time limit.
+Synthetic tests do not establish live model quality or verify deployment.
+Model calls run concurrently. Decisions uses its own request timeout.
+
+## Input safety
+
+Career checks Pip messages and task continuations, Discovery and workspace messages, JD text,
+manual goal fields and exploration answers for explicit or adult content and requests for legal
+advice. Legal careers and technical topics remain in scope. Pip batches both checks with its
+routing questions. Other inputs use the same Decisions endpoint with just the two safety
+questions. A provider refusal blocks the turn. If Decisions is unconfigured, unavailable or
+returns invalid safety answers, Career uses the narrower shared local checks.
+
+Blocked chats get a fixed reply without calling the answering model, starting research or
+running actions. Pip and Discovery keep the pair visible in the owner's transcript and exclude
+it from future model input. A new blocked Pip chat gets a neutral title. Blocked JD submissions,
+manual edits and exploration answers return HTTP 422 without changing the goal or draft.
 
 ## JD inputs — J01 / J06 / J07
 
@@ -31,7 +44,7 @@ JD inputs are capped at 8,000 characters. Temporary CV files are capped at 2 MiB
 ## Canonical goal and chat — J02–J05 / J09
 
 - `GET /api/v1/career/workspace` returns one owner-scoped saved workspace, with `current.skill_groups` mapping each goal skill to its display category. Goal skills include priority-based importance points and relative sub-skill weights for display before Evaluation. Both the workspace and its lightweight `/workspace/progress` response include setup tasks and, once research has finished, `unretrieved`: the research fields with no validated finding, grouped by category, for the frontend's "pip was unable to retrieve" notice.
-- `POST /api/v1/career/workspace/jd` starts or reconnects to versioned JD intake. A validated identity precedes full extraction. Successful extraction saves the goal, then research starts; combined chat output waits for extraction and research to complete.
+- `POST /api/v1/career/workspace/jd` starts or reconnects to versioned JD intake. A validated identity precedes full extraction. Successful extraction saves the goal, then research starts. During replacement, reload the workspace if a workspace or progress read returns HTTP 409. Combined chat output waits for extraction and research to complete.
 - `POST /api/v1/career/workspace/summary` presents the saved goal and finished revision-linked research, including partial reports with explicit limitations. It formats current Opportunity Intelligence reports directly from saved findings. Older reports can still use the AI overview. The endpoint supports owner-scoped background operations and snapshot retries.
 - `POST /api/v1/career/workspace/retry` resumes failed categories in the same research run (the UI offers it only when all research failed). Saved goal data and completed categories are reused.
 - `POST /api/v1/career/workspace/messages` asks scoped questions or refines the current goal. Ambiguous edits retain a private pending question; valid edits save with owner/version checks and retry receipts. While an edit is pending, clarification answers take precedence over direct public-question shortcuts; unrelated task execution remains refused. With `mode=refine`, questions are answered first (edit requests fall through to the guided edit flow) and general career questions, including exploring new career paths, are allowed via the `career_guidance` route: unverified general guidance with no citations, never saved to the goal. `mode=question` stays limited to the saved goal.
@@ -97,8 +110,22 @@ Saved-goal Q&A uses backend topic routing and allowlisted projected facts. Expli
 
 ## Pip helper
 
+Discovery records use the session ID as their subject. Restart and replacement remove the old session's
+Pip chat. Older unbound Discovery records are hidden and cleared on restart. CV reviews use the CV ID,
+while manual experience chats have no CV subject. Career checks linked sources when saving and reading
+chats, and hides CV reviews if CV cannot confirm availability. The private owner-authenticated
+`DELETE /internal/v1/career/pip/cv/{cv_id}` removes that review and its saved reply data. Repeating
+the cleanup returns 204 even if no review remains.
+
+The browser sends a fresh UUID `turn_id` with each message, reusing it with the same message, chat and
+page details on retry. Career claims that turn for the owner before routing and keeps a private receipt
+for 24 hours. A repeat can finish saving the transcript without running actions again. Conflicting
+details or an action whose result is still unknown return 409. Deleting the chat clears the saved
+response. Older clients that omit the ID can recover a failed transcript save by resending the same
+request, but need an ID to distinguish retries after a successful save from a new message.
+
 - `POST /api/v1/career/pip/route` — Answers one trimmed `message` (1–1,000 characters) from the workspace Pip chat, with an optional `chat_id`, the browser `path` and the IANA `time_zone` (default `Asia/Singapore`). Returns a `reply`, the saved `chat` summary, `actions` (outcomes of anything Pip carried out, `[]` otherwise), an optional `destination` (`kind` `chat` or `page`, `target`, `href`, `label`) that the client opens only when the user chooses it, and an optional `offer` (`text` and an `action` with `label`, `destination` and optional `handoff` message). `href` and `label` always come from the server (`app/schemas/pip.py` and `app/domain/pip_pages.py`), never from the model. No Free-plan allowance is used.
-  - **Network** uses fixed buttons to navigate to matching experts, saved profiles, connections, messages, coffee chats, applications and the expert inbox. Explicit networking shortcuts and the built-in networking page guides work without a model call. Pip opens the Premium dialog for locked discovery. Anyone can apply on their existing plan. The browser checks the signed-in member’s current Socials data for a live recommendation or host status. Career saves the general destination. It receives no directory, conversation or booking data from Socials. Networking destinations cannot trigger job or study actions.
+  - **Network** uses fixed buttons to navigate to matching experts, saved profiles, connections, messages, coffee chats, applications and the expert inbox. After the safety check, networking shortcuts and page guides skip the routing model. Pip opens the Premium dialog for locked discovery. Anyone can apply on their existing plan. The browser checks the signed-in member’s current Socials data for a live recommendation or host status. Career saves the general destination. It receives no directory, conversation or booking data from Socials. Networking destinations cannot trigger job or study actions.
   - **Page guide:** when `path` matches a known page and the message asks what that page does, the reply is that page's fixed guide, `destination` is null and `offer` is the next task chosen from live facts. Outside the fixed networking shortcuts, requested actions take priority over the guide so the routing model is called either way. The OpenAI Decisions API (`POST /v1/decisions`, `CAREER_DECISIONS_*`) detects this; page help needs a `page_help` choice with confidence of at least 0.6. When Decisions is unconfigured or fails, the routing model's `intent` decides.
   - **Plan next week:** the same Decisions call asks a second question, `next_week_request`, with a 0.9 confidence floor (page help keeps 0.6). An explicit request to plan, set up or schedule next week returns a fixed `reply` that sends the user to the **Plan next week** button on the Roadmap page, with the Roadmap page as `destination` (null on `/roadmap`, where the reply says to use the button on this page), no `offer` or `actions`, and without calling the routing model or the Roadmap adviser. Pip does not plan whole weeks. How-to questions ("how do I plan next week?"), this week, single days or tasks and missed-session replans follow the normal route. Nothing is generated or spent here. An unusable second answer, an unconfigured or failed Decisions call, or a lower confidence leaves the existing behaviour, including the keyword fallback, unchanged.
   - **Free and Premium** — Decisions also classifies plan questions. Pip gives fixed summaries for each plan and comparisons. An affirmative reply immediately after the Free invitation in the same chat gives the Premium summary. Both summaries include an `upgrade_premium` destination that opens the plan comparison dialog, including in saved chats. Opening it does not start checkout. Specific follow-ups use the plan terms and recent conversation.
@@ -110,6 +137,7 @@ Saved-goal Q&A uses backend topic routing and allowlisted projected facts. Expli
 - `PUT /api/v1/career/pip/records` — Lists a chat held on another screen. Takes a `kind` (`skill`, `roadmap`, `goal`, `goal_refine`, `discovery`, `cv_review` or `quiz`), an optional `subject` that tells apart chats of one kind, a `title` and up to 20 `messages`. One chat is kept per account, `kind` and `subject`; recording it again moves it to the top. `href` is built by the server. Screens send their latest turns so the chat can be read in Pip’s side chat. Sending `messages` keeps the saved ones, including later Pip turns, and adds those not saved yet.
 - `GET /api/v1/career/pip/chats` — The account’s saved chats (`id`, `kind` (`helper` for the mascot’s chat), `href` (null for `helper` and `quiz`), `title`, `created_at`, `updated_at`), latest activity first, at most 50.
 - `GET /api/v1/career/pip/chats/{chat_id}` — One chat with its `messages` (`role` `user` or `pip`, `content`, `destination`, `created_at`), oldest first.
+- `DELETE /api/v1/career/pip/chats/{chat_id}` — Permanently deletes one of the caller’s saved chats and all its messages from the database (204). A missing, expired or other-account chat returns 404. A chat recorded from another screen is deleted the same way and is listed again when that screen next records it.
 
 A chat’s title is set once from its first message: the routing call’s `title`, “What I can do on <page>” for a page guide, or a phrase derived from the message, at most 60 characters. A chat keeps its latest 200 messages and is deleted 90 days after its last one (MongoDB TTL on `career_pip_chats.expires_at`; reads hide expired chats before the TTL monitor removes them).
 
@@ -324,3 +352,7 @@ Each goal skill also lists up to 8 `sub_skills` written by the Career model (nam
 ## Account deletion
 
 Private `DELETE /internal/v1/career/account` (called by Profile) erases the owner's goals, chats, research runs and checkpoints; shared public research stays.
+
+## Private admin reports
+
+`POST /internal/v1/career/admin/records` returns the current goal and target skills for one account to Profile. It requires a separate records token and has no public gateway route.

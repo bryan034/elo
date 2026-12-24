@@ -8,8 +8,8 @@
 .network-host .network-row { grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .network-host .network-row .network-actions { grid-column: 1; grid-row: auto; justify-content: flex-start; }
 .network-host .network-empty { margin-top: 12px; }
-.network-summary .network-split { gap: 8px; }
 .network-summary .network-plan { padding: 5px 10px; }
+.network-photo { padding-top: 10px; border-top: 1px solid var(--haze); }
 .network-hours {
  display: flex;
  gap: 12px;
@@ -82,6 +82,7 @@
 .network-review-details dd .socials-proof { vertical-align: middle; margin-left: 10px; }
 .network-review-details a { color: var(--forest); text-decoration: underline; }
 @container socials-page (max-width: 850px) {
+ .network-host-heading .btn { min-height: 44px; }
  .network-host, .network-review { grid-template-columns: minmax(0, 1fr); }
  .network-host .network-summary { width: min(100%, 440px); }
  .network-review-list { max-height: 250px; }

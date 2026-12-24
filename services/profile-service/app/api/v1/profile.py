@@ -1,3 +1,4 @@
+import os
 from typing import Annotated
 from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Header
@@ -30,6 +31,7 @@ def auth_config(request: Request):
             "linkedin_enabled": settings.linkedin is not None,
             "google_enabled": bool(settings.google_client_id), "email_verification_required": True,
             "development_tools_enabled": settings.environment == "development",
+            "admin_enabled": len(os.getenv("ADMIN_INTERNAL_TOKEN", "")) >= 32,
             "product_feedback_enabled": request.app.state.feedback is not None,
             "payments_enabled": request.app.state.payments_enabled,
             "terms_version": TERMS_VERSION, "privacy_version": PRIVACY_VERSION}

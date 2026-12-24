@@ -30,6 +30,9 @@ class Accounts:
         self.tokens.append(data.session_token)
         return self.view()
 
+    def describe_session(self, token, agent):
+        return None
+
     def resend(self, data, settings):
         self.tokens.append(data.session_token)
         self.pending = True
@@ -104,6 +107,9 @@ def test_production_cookie_is_secure_and_logout_cannot_clear_a_different_session
         client.app.state.auth_settings = replace(settings, environment='production')
         response = client.post(BASE + '/complete', json=BODY, headers=BROWSER)
         assert 'Secure' in response.headers['set-cookie']
+        for name in ('__Secure-elo_entry', '__Secure-elo_admin'):
+            assert any(line.startswith(name + '=') and 'Max-Age=0' in line and 'Path=/admin' in line
+                       for line in response.headers.get_list('set-cookie'))
         cookie = response.cookies['elo_session']
         stale = client.post(BASE + '/logout', headers={**BROWSER, 'Cookie': 'elo_session=' + cookie})
         assert stale.status_code == 409 and 'set-cookie' not in stale.headers

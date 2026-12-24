@@ -2,11 +2,13 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PremiumDialog } from '@/components/ui/premium-dialog';
 import { RoadmapError } from '@/lib/api/roadmap';
+import { recordPipChat } from '@/components/layout/pip-chat-events';
 import { RoadmapPlanner } from './roadmap-planner';
 import type { Session } from './types';
 import { planner, review, roadmap, workspace } from '../../../tests/fixtures/roadmap-workspace';
 
 const api = vi.hoisted(() => vi.fn());
+vi.mock('@/components/layout/pip-chat-events', async original => ({ ...await original<typeof import('@/components/layout/pip-chat-events')>(), recordPipChat: vi.fn() }));
 vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ account: { id: 'owner' }, token: 'synthetic' }) }));
 vi.mock('@/lib/api/roadmap', async original => ({ ...await original<typeof import('@/lib/api/roadmap')>(), roadmapApi: api }));
 vi.mock('@/lib/api/assessment', async original => ({ ...await original<typeof import('@/lib/api/assessment')>(), assessmentApi: vi.fn(async path => path === '/context' ? { ready: true, model_available: true } : { version: 0, stale: false, ready: true, result: null, operation: null, evaluation: { freshness: 'current', processing: 'idle', reasons: [] } }) }));
@@ -149,6 +151,12 @@ it('asks three questions one at a time, then shows Pip’s review and grade', as
  expect(reviews[1]).toHaveTextContent('What was missing: Left out the request body schema.');
  expect(reviews[2]).not.toHaveTextContent('What you got right');
  expect(reviews[2]).toHaveTextContent('In short: Use TestClient to call the route.');
+ expect(within(reviews[1]).getByRole('heading', { name: 'Partly right Question 2' })).toBeVisible();
+ const saved = vi.mocked(recordPipChat).mock.lastCall![1].messages!.at(-1)!;
+ expect(saved.role).toBe('pip');
+ expect(saved.content).toMatch(/^### 6\/10 · Partial\n\n/);
+ expect(saved.content).toContain('#### Question 2 · Partly right\n\n*');
+ expect(saved.content).toContain('**What was missing:** Left out the request body schema.');
  fireEvent.click(within(panel).getByRole('button', { name: 'Try new questions' }));
  expect(await within(panel).findByText('A?')).toBeVisible();
  expect(calls('/planner/tasks/check/questions')[1][2]).toEqual({ task_id: 't1', avoid: QUESTIONS });

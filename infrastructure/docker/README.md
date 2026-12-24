@@ -6,9 +6,23 @@ checkout-specific project, private volumes and explicit synthetic inputs.
 The reviewer has separate credentials and two internal networks for its
 loopback listener and MongoDB. Keep it separate from the regular stacks below.
 
-For the dedicated server, follow [first production deployment](../../docs/production.md). The production override uses a separate project and a new MongoDB volume. The development helper stays local.
+For the dedicated server, follow [first production deployment](../../docs/production.md). The production override uses a separate project and a new MongoDB volume. The development helper stays local. The [private admin portal](../../docs/production.md#private-admin-portal) is an optional production profile with workspace entry at `/admin/` only.
 
 The active Compose stack contains the Next.js frontend, NGINX, Profile, saved CV ingestion/review, canonical Career goal/research, Assessment comparisons, Roadmap adviser chat/plans, live Jobs search, and scoped MongoDB users. Dashboard and Review remain source scaffolds. Profile sends account email through the configured SMTP provider. See [application setup](../../docs/setup.md).
+
+## Local admin testing
+
+In the private development settings, set `ADMIN_OWNER_EMAIL` to the email of your local elo account. Generate separate local values for `ADMIN_INTERNAL_TOKEN` and `PORTAL_DB_PASSWORD` with `openssl rand -hex 32` twice. Keep the database password stable. Configure SMTP for a test inbox. For cross-service records, also set a distinct `ADMIN_RECORDS_TOKEN`.
+
+From the repository root, start the optional profile and send the initial owner invitation once per local owner.
+
+```sh
+source infrastructure/docker/dev-shell.sh
+dc --profile admin up -d --build
+dc --profile admin exec admin-portal python -m admin_portal.access
+```
+
+Sign in at `http://127.0.0.1:8080` (use your configured gateway port), complete onboarding and refresh the workspace. Open **More → Admin**, within 30 minutes of the invitation. Create an admin password using the elo signup rules, scan the QR code or enter the setup key, and verify the authenticator code. Use **Forgot password?** with the test inbox and linked authenticator to check recovery. Test **Lost or changing authenticator?** with the current admin password and emailed code, then link a new authenticator. Use **Team access** to view local admins and invite testers. Memberships persist in the development MongoDB volume. Use the same loopback hostname throughout sign-in and testing.
 
 ## Storage and service boundaries
 

@@ -4,11 +4,11 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { Icon } from '@/components/ui/icon';
 import {
- clearAllNotifications, clearNotificationSection, deleteNotification, listNotifications, markNotificationRead,
+ clearAllNotifications, clearNotificationSection, deleteNotification, listNotifications, markAllNotificationsRead, markNotificationRead,
  type AppNotification, type NotificationSection,
 } from '@/lib/api/notifications';
 import { groupNotifications, inAppPath, relativeTime, sectionIcons, sectionNames, type Stack } from './grouping';
-import { useNotificationSwipe } from './use-notification-swipe';
+import { useSwipeClose } from '@/components/ui/use-swipe-close';
 import '@/styles/notifications.css';
 
 const LEAVE_MS = 220;
@@ -21,7 +21,7 @@ function XMark() {
 function Tile({ section, count }: { section: NotificationSection; count?: number }) {
  const icon = sectionIcons[section];
  return <span className="notif-tile" aria-hidden="true">
-  {icon ? <Icon name={icon}/> : <Image src="/brand/pip-avatar.svg" alt="" width={42} height={42}/>}
+  {icon ? <Icon name={icon}/> : <Image src="/brand/pip-avatar.webp" alt="" width={42} height={42} unoptimized/>}
   {count ? <span className="notif-count">{count}</span> : null}
  </span>;
 }
@@ -60,20 +60,26 @@ export function NotificationsPanel({ token, onClose, setUnread }: {
  const router = useRouter();
  const titleId = useId();
  const panel = useRef<HTMLDivElement>(null);
- useNotificationSwipe(panel, onClose);
+ useSwipeClose(panel, onClose);
  const [items, setItems] = useState<AppNotification[] | null>(null);
+ const [unavailable, setUnavailable] = useState(false);
+ const [attempt, setAttempt] = useState(0);
  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+ const [marking, setMarking] = useState(false);
+ const [markFailed, setMarkFailed] = useState(false);
  const groups = useMemo(() => groupNotifications(items ?? []), [items]);
 
  useEffect(() => {
   const abort = new AbortController();
+  setUnavailable(false);
+  setItems(null);
   listNotifications(token, abort.signal).then(
    list => { if (!abort.signal.aborted) { setItems(list.items); setUnread(list.unread_count); } },
-   () => { if (!abort.signal.aborted) { setItems([]); setUnread(0); } },
+   () => { if (!abort.signal.aborted) { setUnavailable(true); } },
   );
   return () => abort.abort();
- }, [token, setUnread]);
+ }, [token, setUnread, attempt]);
 
  useEffect(() => panel.current?.focus(), []);
 
@@ -102,6 +108,21 @@ export function NotificationsPanel({ token, onClose, setUnread }: {
  const removeOne = (item: AppNotification) => remove([item], () => deleteNotification(item.id, token));
  const removeSection = (section: NotificationSection) => remove((items ?? []).filter(item => item.section === section), () => clearNotificationSection(section, token));
  const removeAll = () => remove(items ?? [], () => clearAllNotifications(token));
+
+ async function markAll() {
+  setMarking(true);
+  setMarkFailed(false);
+  try {
+   await markAllNotificationsRead(token);
+   const read_at = new Date().toISOString();
+   setItems(current => current?.map(item => item.read_at ? item : { ...item, read_at }) ?? null);
+   setUnread(0);
+  } catch {
+   setMarkFailed(true);
+  } finally {
+   setMarking(false);
+  }
+ }
 
  function open(item: AppNotification) {
   if (!item.read_at) {
@@ -166,13 +187,19 @@ export function NotificationsPanel({ token, onClose, setUnread }: {
     {!empty && items !== null && <button type="button" className="notif-clear" aria-label="Clear all notifications" onClick={removeAll}><XMark/><span>Clear all</span></button>}
     <button type="button" className="notif-close" aria-label="Close notifications" onClick={onClose}><Icon name="chevron"/></button>
    </div>
-   {items === null && <p className="visually-hidden" role="status">Loading notifications</p>}
+   {unavailable && <div className="notif-empty" role="alert">
+    <p>Notifications could not be loaded.</p>
+    <button type="button" className="notif-act" onClick={() => setAttempt(value => value + 1)}>Retry</button>
+   </div>}
+   {!unavailable && items === null && <p className="visually-hidden" role="status">Loading notifications</p>}
    {empty && <div className="notif-empty">
-    <Image src="/brand/pip-avatar.svg" alt="" width={60} height={60}/>
+    <Image src="/brand/pip-avatar.webp" alt="" width={60} height={60} unoptimized/>
     <strong>You're all caught up</strong>
     <p>Pip will tell you here when a week is ready or someone replies.</p>
    </div>}
    {items !== null && !empty && <div className="notif-list">
+    {items.some(item => !item.read_at) && <button className="notif-clear" type="button" disabled={marking || leaving.size > 0} onClick={() => void markAll()}>Mark all as read</button>}
+    {markFailed && <p role="alert">Could not mark notifications as read. Try again.</p>}
     {groups.map(group => <div key={group.label} className="notif-group" role="group" aria-label={group.label}>
      <h3 className="notif-grp">{group.label}</h3>
      {group.stacks.map(renderStack)}

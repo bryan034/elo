@@ -20,7 +20,11 @@ services:
       context: ../..
       dockerfile: services/profile-service/Dockerfile
     environment:
+      ADMIN_RECORDS_TOKEN: ${ADMIN_RECORDS_TOKEN:-}
       APP_ENV: ${APP_ENV:-production}
+      ADMIN_INTERNAL_TOKEN: ${ADMIN_INTERNAL_TOKEN:-}
+      WAITLIST_FORM_ID: ${WAITLIST_FORM_ID:-}
+      WAITLIST_SERVICE_ACCOUNT_JSON: ${WAITLIST_SERVICE_ACCOUNT_JSON:-}
       AUTH_MODE: ${AUTH_MODE:-email}
       PRODUCT_FEEDBACK_ENABLED: ${PRODUCT_FEEDBACK_ENABLED:-0}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
@@ -59,6 +63,7 @@ services:
       context: ../..
       dockerfile: services/career-service/Dockerfile
     environment:
+      ADMIN_RECORDS_TOKEN: ${ADMIN_RECORDS_TOKEN:-}
       PROFILE_SERVICE_URL: http://profile-service:8000
       CV_SERVICE_URL: http://cv-service:8000
       ASSESSMENT_SERVICE_URL: http://assessment-service:8000
@@ -109,6 +114,7 @@ services:
       context: ../..
       dockerfile: services/cv-service/Dockerfile
     environment:
+      ADMIN_RECORDS_TOKEN: ${ADMIN_RECORDS_TOKEN:-}
       APP_ENV: ${APP_ENV:-production}
       PROFILE_SERVICE_URL: http://profile-service:8000
       CAREER_SERVICE_URL: http://career-service:8000
@@ -164,6 +170,7 @@ services:
       context: ../..
       dockerfile: services/assessment-service/Dockerfile
     environment:
+      ADMIN_RECORDS_TOKEN: ${ADMIN_RECORDS_TOKEN:-}
       APP_ENV: ${APP_ENV:-production}
       PROFILE_SERVICE_URL: http://profile-service:8000
       CV_SERVICE_URL: http://cv-service:8000
@@ -176,6 +183,10 @@ services:
       ASSESSMENT_LLM_MODEL: ${ASSESSMENT_LLM_MODEL:-openai/gpt-4o-mini}
       ASSESSMENT_LLM_BASE_URL: ${ASSESSMENT_LLM_BASE_URL:-https://openrouter.ai/api/v1}
       ASSESSMENT_LLM_ALLOW_HTTP: ${ASSESSMENT_LLM_ALLOW_HTTP:-false}
+      ASSESSMENT_DECISIONS_MODEL: ${ASSESSMENT_DECISIONS_MODEL:-gpt-6-luna}
+      ASSESSMENT_DECISIONS_BASE_URL: ${ASSESSMENT_DECISIONS_BASE_URL:-https://api.openai.com/v1}
+      ASSESSMENT_DECISIONS_API_KEY: ${ASSESSMENT_DECISIONS_API_KEY:-}
+      ASSESSMENT_DECISIONS_TIMEOUT_SECONDS: ${ASSESSMENT_DECISIONS_TIMEOUT_SECONDS:-5}
       ASSESSMENT_LLM_REASONING_EFFORT: ${ASSESSMENT_LLM_REASONING_EFFORT:-low}
     depends_on:
       mongodb-planning-init:
@@ -192,6 +203,7 @@ services:
       context: ../..
       dockerfile: services/roadmap-service/Dockerfile
     environment:
+      ADMIN_RECORDS_TOKEN: ${ADMIN_RECORDS_TOKEN:-}
       APP_ENV: ${APP_ENV:-production}
       PROFILE_SERVICE_URL: http://profile-service:8000
       CV_SERVICE_URL: http://cv-service:8000
@@ -248,6 +260,7 @@ services:
       context: ../..
       dockerfile: services/jobs-service/Dockerfile
     environment:
+      ADMIN_RECORDS_TOKEN: ${ADMIN_RECORDS_TOKEN:-}
       APP_ENV: ${APP_ENV:-production}
       PROFILE_SERVICE_URL: http://profile-service:8000
       MONGODB_URI: mongodb://elo_jobs:${JOBS_DB_PASSWORD:?Set JOBS_DB_PASSWORD}@mongodb:27017/elo_jobs
@@ -353,7 +366,6 @@ services:
     networks: [database]
     restart: "no"
   mongodb:
-    # See docs/setup.md for volume upgrades and host kernel compatibility.
     image: mongo:8.2
     environment:
       MONGO_INITDB_ROOT_USERNAME: elo_admin

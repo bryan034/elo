@@ -6,7 +6,9 @@ from pydantic import Field
 from fastapi import APIRouter,Depends,Request,Response,Header
 from fastapi.encoders import jsonable_encoder
 from starlette.concurrency import run_in_threadpool as thread
+from elo_shared.content_safety import safety_reply
 from elo_shared.leases import leased
+from app.clients.decisions import check_career_safety
 from app.repositories.workspace import INPUT_LEASE_SECONDS
 from app.api.v1.dependencies import owner, plan, request_key
 from app.ai.contracts import Message
@@ -18,7 +20,7 @@ from app.schemas.analysis import Contract, CareerGoal, Generation
 from app.schemas.jd import JDSource, SaveReview, ChatText, JDExtraction
 from app.schemas.opportunity import SEARCH_ALLOWANCE_WAIT
 from app.schemas.workspace import WorkspaceView,OperationView,OperationError,WorkspaceChatReply,WorkspaceProgress,ProgressTask
-from app.schemas.preview import MONTHLY_GOAL_RESPONSE
+from app.schemas.preview import ImportErrorView,MONTHLY_GOAL_RESPONSE
 from app.workflows.goal_summary import summarize
 from app.workflows.setup_tasks import timed_workspace_tasks
 from app.workflows.unretrieved import unretrieved_sections
@@ -30,6 +32,7 @@ from elo_shared.skills import MAPPING_VERSION
 from app.core.user_messages import SAVE_FAILED, STORAGE_UNAVAILABLE, UPDATED_ELSEWHERE
 
 router=APIRouter(prefix='/api/v1/career/workspace',tags=['Single career workspace / LangGraph'])
+WORKSPACE_CONFLICT={409:{'model':ImportErrorView,'description':'The goal changed during the workspace read. Reload the workspace.'}}
 
 def store(request):
     if request.app.state.workspace_store is None:raise GoalError(STORAGE_UNAVAILABLE,503)
@@ -46,7 +49,7 @@ async def state(request,account):
         review=await thread(repo.reviews.get,str(row['goal_id']),account)
         await thread(repo.adopt_goal,account,row['goal_id'],review)
         row=await thread(repo.row,account);w=row.get('workspace',{})
-    current=await thread(repo.goals.current,account)
+    current=await thread(repo.current_for_workspace,account,w)
     if current['goal']:
         research_store=request.app.state.research_store
         record=await thread(research_store.read,account,current['goal'].id,current=True,goal_version=current['goal'].version) if research_store else None
@@ -68,7 +71,7 @@ async def state(request,account):
         'error_code':waiting_job['error_code'] if waiting_job else w.get('error_code'),
         'edit_question':(w.get('edit_draft') or {}).get('question'),'limit_scope':waiting_job.get('limit_scope') if waiting_job else w.get('limit_scope'),'provider':waiting_job.get('provider') if waiting_job else w.get('provider'),'retry_after':max(1,int((waiting_job['next_attempt_at']-now()).total_seconds())) if waiting_job else w.get('retry_after'),'exploration_id':w.get('exploration_id')},by_alias=True)
 
-@router.get('/progress',response_model=WorkspaceProgress)
+@router.get('/progress',response_model=WorkspaceProgress,responses=WORKSPACE_CONFLICT)
 async def progress(request:Request,account=Depends(owner)):
     repo=store(request);row=await thread(repo.row,account);w=row.get('workspace',{})
     opportunities=getattr(request.app.state,'opportunities',None)
@@ -77,7 +80,7 @@ async def progress(request:Request,account=Depends(owner)):
     if workflow and w.get('phase') in ('research_pending','researching','waiting_quota'):workflow.launch(account)
     cooling=bool(job and not job['finished'] and job.get('error_code') in ('source_rate_limited','rate_limited') and job['next_attempt_at']>now())
     phase='waiting_quota' if cooling else w.get('phase','empty')
-    current=await thread(repo.goals.current,account)
+    current=await thread(repo.current_for_workspace,account,w)
     goal=current['goal']
     return jsonable_encoder({'session_id':w.get('session_id'),'phase':phase,'tasks':timed_workspace_tasks(repo,account,w,goal,job,phase),'unretrieved':await read_unretrieved(request,goal,job),
         'revision':goal.version if goal else 0,'goal_id':goal.id if goal else None,'selection_version':current['selection_version'],
@@ -88,7 +91,7 @@ async def progress(request:Request,account=Depends(owner)):
         'retry_after':max(1,int((job['next_attempt_at']-now()).total_seconds())) if cooling else w.get('retry_after'),
         'provider':job.get('provider') if cooling else w.get('provider'),'limit_scope':job.get('limit_scope') if cooling else w.get('limit_scope')})
 
-@router.get('',response_model=WorkspaceView)
+@router.get('',response_model=WorkspaceView,responses=WORKSPACE_CONFLICT)
 async def read(request:Request,account=Depends(owner)):
     value=await state(request,account)
     if value['phase'] in ('research_pending','researching','waiting_quota'):request.app.state.workflow.launch(account)
@@ -105,6 +108,8 @@ async def ingest(body:JDSource,request:Request,account=Depends(owner),key=Depend
 
 async def ingest_jd(body,request,account,key,digest,account_type):
     repo=store(request)
+    safety=await check_career_safety(request.app,body.text,surface='jd_ingest')
+    if safety.blocked:raise GoalError(safety_reply(safety.category),422)
     if resumed_operation.get():await thread(repo.release_input,account,key)
     if not await thread(repo.claim_input,account,key,digest,account_type):return await state(request,account)
     async def renew():await thread(repo.renew_input,account,key)
@@ -132,6 +137,17 @@ async def ingest_jd(body,request,account,key,digest,account_type):
 class WorkspaceEdit(SaveReview):
     session_id:str=Field(pattern=r'^[0-9a-f]{24}$')
 
+def review_text_fields(content: JDExtraction):
+    yield from (content.role,content.field,content.company,content.summary,content.location,content.seniority_level)
+    yield from content.responsibilities
+    for requirement in content.non_skill_requirements:
+        yield from (requirement.description,requirement.evidence,requirement.priority_evidence)
+    for skill in content.skills:
+        yield from (skill.name,skill.category,skill.context,skill.evidence,skill.priority_evidence)
+        yield from (part.name for part in skill.sub_skills)
+        for item in skill.learning_items:
+            yield from (item.name,item.reason,item.evidence)
+
 @router.patch('/review',response_model=WorkspaceView,responses=MONTHLY_GOAL_RESPONSE)
 async def edit(body:WorkspaceEdit,request:Request,account=Depends(owner),key=Depends(request_key),account_type=Depends(plan)):
     repo=store(request);row=await thread(repo.row,account);w=row.get('workspace',{})
@@ -139,6 +155,8 @@ async def edit(body:WorkspaceEdit,request:Request,account=Depends(owner),key=Dep
     await thread(repo.check,account,body.session_id)
     if body.content and (not body.content.role or not body.content.field):
         raise GoalError('Keep a role and field in your career goal before saving.',422)
+    safety=await check_career_safety(request.app,*review_text_fields(body.content),surface='goal_edit')
+    if safety.blocked:raise GoalError(safety_reply(safety.category),422)
     command=SaveReview.model_validate(body.model_dump(exclude={'session_id'}))
     review=await thread(repo.reviews.save,w['review_id'],account,key,command,on_new_target=lambda:repo.goals.check_replacement(account,account_type))
     updated=await thread(repo.activate,account,w['session_id'],review,replacement_plan=account_type)
@@ -208,7 +226,9 @@ async def answer_message(body,request,account,key,account_type=None):
     repo=store(request);digest=fingerprint(body.model_dump(mode='json'))
     if await thread(repo.chat_replay,account,key,digest,body.session_id):
         return {'reply':'Your requested career goal changes have already been saved.','proposed_skills':None,'edit_status':'saved','workspace':await state(request,account)}
-    row=await thread(repo.check,account,body.session_id,body.expected_version);w=row['workspace']
+    row=await thread(repo.check,account,body.session_id,body.expected_version)
+    safety=await check_career_safety(request.app,body.message,surface='workspace_chat')
+    if safety.blocked:return {'reply':safety_reply(safety.category),'proposed_skills':None}
     with research_budget(repo.goals.db,account,'chat',f'{body.session_id}:{key}'):
         answer=await focused_chat(request,account,row,body)
     if answer is not None:

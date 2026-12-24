@@ -204,7 +204,6 @@ class Outcome(Practised):
     score_explanation:str|None=None
     scoring_rubric_version:str|None=None
     demonstrated_score:float|None=Field(default=None,ge=0,le=10)
-    # Skills Profile skills the per-skill evaluation linked to this requirement.
     profile_skills:list[dict]=Field(default_factory=list)
     importance_points:int|None=Field(default=None,description="A job skill's share of its display group, from Career's tier: core 3, supporting 2, peripheral 1. When the goal snapshot has none, from the goal priority: required 3, preferred 2, otherwise 1.")
     sub_skills:list[SubSkillOutcome]=Field(default_factory=list,description='The goal skill\'s sub-skills; empty when it has none. When at least one is rated, the skill level and target are their importance-weighted averages.')
@@ -230,7 +229,6 @@ class Result(Contract):
     priorities:list[str]
     analysis_status:Literal['succeeded','partial']
     research_coverage:Literal['available','no_findings','unavailable','stale','partial']
-    # Absent on results saved before per-skill evaluation existed.
     skill_profile:SkillProfile|None=None
     unretrieved:list[UnretrievedSection]=Field(default_factory=list,max_length=12,description='What this evaluation left out because it still failed after automatic retries: goal skills not compared and Skills Profile skills not scored.')
 class GoalRequirementChange(Contract):
@@ -269,6 +267,7 @@ class Context(Contract):
     cv_reviewed:bool|None=None
     research_pending:bool|None=None
     practice_digest:str|None=None
+    practice_roadmap_version:int|None=None
     skill_levels:list[SkillLevelView]|None=None
     model_available:bool
 class ProgressTask(Contract):
@@ -363,10 +362,16 @@ class SkillChatInput(Contract):
     name:SkillName
     canonical_skill_id:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=160)]|None=None
     message:Text
+    target_names:list[SkillName]=Field(default_factory=list,max_length=12)
 class SkillChatOutput(Contract):
     reply:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=1200)]
     evidence:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=1500)]|None
+class EvidenceTarget(Contract):
+    name:SkillName
+    mutation_id:UUID
+    confirmed:bool=False
 class SkillChatReply(Contract):
+    evidence_targets:list[EvidenceTarget]=Field(default_factory=list)
     reply:str
     evidence:str|None
 class SkillLevelChange(Contract):
@@ -378,6 +383,7 @@ class SkillChatEntry(Contract):
     text:str
     evidence:str|None=None
     level:SkillLevelChange|None=None
+    evidence_targets:list[EvidenceTarget]=Field(default_factory=list)
     created_at:str
 class SkillChatHistory(Contract):
     """The newest saved turns of one skill's Skills Helper conversation, oldest first."""
@@ -392,6 +398,7 @@ class PractisedSkill(Contract):
 class SkillPracticeInput(Contract):
     """The owner's whole set of practised skills. `expected_digest` is the digest of the set it replaces, null for none."""
     expected_digest:str|None=Field(max_length=64)
+    roadmap_version:int|None=Field(default=None,strict=True,ge=0,le=9223372036854775807)
     skills:list[PractisedSkill]=Field(max_length=300)
 
     @model_validator(mode='after')

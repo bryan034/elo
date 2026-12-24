@@ -40,7 +40,7 @@ main:has(> .socials-page, > .expert-page) { background: var(--white); }
 }
 .network-nav:has(a:nth-child(6)) { justify-content: space-between; gap: 14px; }
 .network-nav svg, .network-actions svg, .network-search svg, .network-split .btn svg { width: 17px; height: 17px; }
-.network-count { min-width: 20px; padding: 3px 5px; color: var(--ink); background: var(--mint); border-radius: 20px; font-size: 11px; text-align: center; }
+.network-count { line-height: 1; min-width: 20px; padding: 3px 5px; color: var(--ink); background: var(--mint); border-radius: 20px; font-size: 11px; text-align: center; }
 .network-short { display: none; }
 .network-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; }
 .network-stack h2 { display: flex; align-items: center; gap: 10px; font-size: clamp(20px, 2.1cqw, 24px); letter-spacing: -.035em; font-weight: 600; }
@@ -85,7 +85,13 @@ main:has(> .socials-page, > .expert-page) { background: var(--white); }
 }
 .network-empty > svg { width: 28px; height: 28px; color: var(--forest); }
 .network-row + .network-row { border-top: 1px solid var(--haze); }
-.network-row .network-actions { grid-column: -2; justify-content: flex-end; }
+.network-row > .network-actions { grid-column: -2; justify-content: flex-end; }
+.network-options { display: flex; flex-direction: column; gap: 6px; }
+.network-options .network-actions:empty { display: none; }
+.network-options .small { font-size: 13px; }
+.network-row .network-options { align-items: end; max-width: 330px; }
+.network-row .network-options .network-actions { justify-content: flex-end; }
+.network-row .network-options .text-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; }
 .network-person { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .network-person h3, .network-card h3 { font-size: 17px; line-height: 1.25; font-weight: 600; letter-spacing: -.025em; }
 .network-person h3 a, .network-card h3 a { text-decoration: none; color: inherit; }
@@ -110,8 +116,6 @@ main:has(> .socials-page, > .expert-page) { background: var(--white); }
 .network-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .network-row:nth-child(3n+2) .network-avatar, .network-card:nth-child(3n+2) .network-avatar { background: var(--partial-bg); color: var(--partial-ink); }
 .network-row:nth-child(3n+3) .network-avatar, .network-card:nth-child(3n+3) .network-avatar { background: var(--gap-bg); color: var(--gap-ink); }
-.network-verified { position: relative; display: inline-flex; vertical-align: -.08em; margin-left: 6px; color: var(--forest); }
-.network-verified svg { width: .92em; height: .92em; stroke-width: 2.5; }
 .network-bookmark {
  display: grid;
  flex: none;
@@ -137,9 +141,11 @@ main:has(> .socials-page, > .expert-page) { background: var(--white); }
 .network-card h3 { font-size: 20px; }
 .network-card .network-bookmark { margin-right: -6px; }
 .network-card p.small { font-size: 13px; }
-.network-card .network-reason { line-height: 1.55; margin-top: 0; color: var(--forest); }
+.network-person .network-reason, .network-card .network-reason { line-height: 1.5; color: var(--forest); }
+.network-matches .network-bio { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.network-card .network-options { margin-top: auto; }
 .network-row .socials-skills li, .network-card .socials-skills li { color: var(--slate); background: var(--cloud); font-size: 12px; font-weight: 500; }
-.network-card .network-actions { margin-top: auto; padding-top: 6px; gap: 8px; }
+.network-card .network-actions { gap: 8px; }
 .network-card .network-actions > :is(a, .btn, .network-plan) {
  display: flex;
  flex: 1 1 auto;
@@ -166,8 +172,9 @@ main:has(> .socials-page, > .expert-page) { background: var(--white); }
  .network-matches .network-cards { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: thin; }
  .network-matches .network-card { flex: 0 0 calc(50% - 8px); scroll-snap-align: start; }
  .network-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
- .network-row .member-tags, .network-row .socials-availability { grid-column: 1; margin-left: 65px; }
- .network-row .network-actions { grid-column: 2; grid-row: 1 / span 2; }
+ .network-row .member-tags { grid-column: 1; margin-left: 65px; }
+ .network-row > :is(.network-actions, .network-options) { grid-column: 2; grid-row: 1 / span 2; }
+ .network-row .network-options { max-width: 230px; }
 }
 @container socials-page (max-width: 750px) {
  .network-nav a { font-size: 13px; gap: 5px; }
@@ -187,12 +194,14 @@ main:has(> .socials-page, > .expert-page) { background: var(--white); }
  .network-stack { gap: 24px; }
  .network-card .network-actions > :is(a, .btn, .network-plan) { min-height: 44px; }
  .network-row { grid-template-columns: minmax(0, 1fr); padding: 16px; gap: 12px; }
- .network-row .network-actions { grid-row: auto; grid-column: 1; justify-content: flex-start; }
+ .network-row > :is(.network-actions, .network-options) { grid-row: auto; grid-column: 1; justify-content: flex-start; }
+ .network-row .network-options { max-width: none; align-items: stretch; }
+ .network-row .network-options .network-actions { justify-content: flex-start; }
  .network-row .network-bookmark { margin-left: auto; }
  .network-person { gap: 10px; }
  .network-person h3 { font-size: 16px; }
  .network-avatar { width: 42px; height: 42px; font-size: 14px; }
- .network-row .member-tags, .network-row .socials-availability { margin-left: 0; }
+ .network-row .member-tags { margin-left: 0; }
  .network-card-body { padding-inline: 16px; }
  .network-card .network-avatar { width: 64px; height: 64px; font-size: 22px; }
  .network-card-body > .network-split:first-child { margin-top: -32px; }
@@ -209,6 +218,8 @@ main:has(> .socials-page, > .expert-page) { background: var(--white); }
 @container socials-page (max-width: 920px) {
  .network-matches { gap: 12px 9px; }
  .network-matches h2 { margin-right: auto; }
+ .network-pager button.btn, .network-bookmark { width: 44px; height: 44px; }
+ .network-options .btn, .network-search .btn, .network-search label { min-height: 44px; }
 }
 @media (max-width: 600px) {
  .network-card, .network-rows, .network-empty { border-radius: var(--phone-radius); }

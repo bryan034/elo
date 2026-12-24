@@ -67,3 +67,5 @@ Profile enforces the [synthetic demo gates](../../services/profile-service/FEEDB
 No operator routes go through this gateway.
 
 The gateway limits account access to three requests per second per IP. Password recovery allows three requests per minute. Career imports and CV uploads each allow two requests per minute in their own buckets. The gateway allows a short burst in each bucket and returns HTTP 429 when a request exceeds it.
+
+The [optional workspace admin portal](../../docs/production.md#workspace-entry-at-elocareerscomadmin) accepts a matched browser session at `POST /api/v1/admin/access` (1 KiB). On `elocareers.com` and [development loopback hosts](../docker/README.md#local-admin-testing) the gateway strips `/admin` from portal paths (4 KiB) and clears upstream Authorization. The portal validates the signed entry cookie and live membership before serving any page, asset or operation. The private service routes stay blocked.

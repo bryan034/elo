@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en-SG">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>elo Admin</title>
+  <link rel="stylesheet" href="assets/admin.css">
+  <script src="assets/admin.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand">elo <span>Admin</span></div>
+    <nav aria-label="Admin" hidden>
+      <button data-tab="overview">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 16v-5m7 5V4m7 12V8"/></svg>Overview
+      </button>
+      <button data-tab="activity" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>Activity
+      </button>
+      <button data-tab="premium" aria-label="Accounts &amp; Premium access" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 20a7 6 0 0 1 14 0m0-16a4 4 0 0 1 0 8m2 3q4 1 4 5"/></svg><span class="wide">Accounts &amp; Premium</span><span class="short">Accounts</span>
+      </button>
+      <button data-tab="requests" aria-label="Premium requests" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/></svg><span class="wide">Premium requests</span><span class="short">Requests</span>
+      </button>
+      <button data-tab="users" aria-label="User records" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h9l5 5v15H4V2zm8 0v6h6M8 12h8m-8 5h6"/></svg><span class="wide">User records</span><span class="short">Records</span>
+      </button>
+      <button data-tab="team" aria-label="Team access" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v5c0 5 5 9 9 11 4-2 9-6 9-11V6zM8 12l3 3 5-6"/></svg><span class="wide">Team access</span><span class="short">Team</span>
+      </button>
+    </nav>
+    <button id="logout" hidden>Sign out</button>
+  </header>
+  <main>
+    <p id="notice" role="status"></p>
+    <form method="post" id="login" class="panel" hidden>
+      <h1>Sign in</h1>
+      <label>Email<input name="email" type="email" autocomplete="username" readonly required></label>
+      <div id="recovery" hidden>
+        <p>Enter the code we emailed you within 10 minutes. Your authenticator stays linked.</p>
+        <label>Email code<input name="reset_code" inputmode="numeric" pattern="[0-9]{6}" required disabled></label>
+      </div>
+      <label><span id="password-label">Password</span>
+        <input name="password" aria-labelledby="password-label" type="password" autocomplete="current-password" minlength="8" maxlength="128" required>
+        <small id="rules" hidden>Use at least 8 characters, with 1 capital letter and 1 special character.</small>
+      </label>
+      <div id="setup" hidden>
+        <h2>Link your authenticator</h2>
+        <p>Scan this QR code in your authenticator app, then enter the six-digit code it generates.</p>
+        <canvas role="img" aria-label="Authenticator setup QR code"></canvas>
+        <details><summary>Can’t scan? Enter a setup key</summary><code></code></details>
+      </div>
+      <label id="app-code">Authenticator code<input name="code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required></label>
+      <button class="primary">Sign in</button>
+      <button id="forgot" type="button">Forgot password?</button>
+      <button id="replace" type="button">Lost or changing authenticator?</button>
+      <button id="back" type="button" hidden>Back to sign in</button>
+    </form>
+    <div id="workspace" hidden>
+      <div class="row title">
+        <h1 id="heading">Overview</h1>
+        <div class="row">
+          <select id="range" aria-label="Reporting period">
+            <option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option>
+          </select>
+          <button id="refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1 7m1-13v6h-6"/></svg>Refresh</button>
+        </div>
+      </div>
+      <p id="fresh"></p>
+      <form method="post" id="search" class="panel filters" hidden>
+        <label>Waitlist email<input type="search" aria-label="Exact account email" placeholder="Enter the full email address" maxlength="254" autocomplete="off"></label>
+        <button class="primary">Find request</button>
+      </form>
+      <form method="post" id="directory" class="panel filters" hidden>
+        <label>Find an account<input type="search" placeholder="Name or email address" maxlength="254" autocomplete="off"></label>
+        <label>Account plan<select><option value="all">All plans</option><option value="free">Free only</option><option value="premium">Premium only</option></select></label>
+        <button class="primary">Search accounts</button>
+      </form>
+      <form id="activity" class="panel filters" hidden>
+        <label>Activity window<select>
+          <option value="day">Active on selected day</option>
+          <option value="week">Active in the last 7 days</option>
+          <option value="month">Active in the last 30 days</option>
+          <option value="regular">Regular · 3+ of the last 7 days</option>
+          <option value="daily">Every day in the last 7 days</option>
+        </select></label>
+        <label>Day (Singapore time)<input type="date" required></label>
+        <button class="primary">Show accounts</button>
+      </form>
+      <form method="post" id="lookup" class="panel filters" hidden>
+        <label>Name, email or account ID<input type="search" placeholder="Enter at least 2 characters" minlength="2" maxlength="254" autocomplete="off" required></label>
+        <button class="primary">Search records</button>
+      </form>
+      <form method="post" id="invite" class="panel filters" hidden>
+        <label>Invite email<input type="email" placeholder="Verified elo email address" required></label>
+        <label>Permission<select><option value="viewer">View analytics</option><option value="manager">Review and grant requests</option></select></label>
+        <label class="check"><input type="checkbox">Read user records</label>
+        <button class="primary">Send invite</button>
+      </form>
+      <section id="email-grants" class="panel" hidden>
+        <h2>Premium by email</h2>
+        <p>Give Premium to a verified address, even before signup. Access starts once the address is verified and has no expiry. No email is sent.</p>
+        <form method="post" id="email-grant" class="filters">
+          <label>Exact email address<input type="email" placeholder="name@example.com" maxlength="254" autocomplete="off" required></label>
+          <button>Add email</button>
+        </form>
+        <div id="email-list"></div>
+      </section>
+      <div id="content" aria-live="polite"></div>
+      <section id="domains" class="panel" hidden>
+        <h2>Premium for an organisation</h2>
+        <p>Give Premium to everyone with a verified email on this exact domain, including future accounts. Subdomains are excluded.</p>
+        <form method="post" id="domain" class="filters">
+          <label>Email domain<input placeholder="example.edu.sg" maxlength="254" autocomplete="off" required></label>
+          <button>Add domain</button>
+        </form>
+        <div id="rules-list"></div>
+      </section>
+    </div>
+  </main>
+  <dialog aria-labelledby="confirm-title">
+    <form method="post" id="confirm">
+      <h2 id="confirm-title"></h2>
+      <strong id="recipient"></strong>
+      <p id="explain"></p>
+      <div id="length" role="group" aria-label="Duration including today">
+        <button type="button" value="7">7 days</button>
+        <button type="button" value="30">30 days</button>
+        <button type="button" value="90">90 days</button>
+      </div>
+      <label class="check" id="permanent"><input type="checkbox"> No expiry (in perpetuity)</label>
+      <label id="dated">Last day of access (Singapore time)
+        <span class="grant-date">
+          <input type="date" required aria-describedby="duration">
+          <span id="end-date" aria-hidden="true"></span>
+        </span>
+        <small id="duration"></small>
+      </label>
+      <p role="alert"></p>
+      <div class="row"><button id="cancel" type="button">Cancel</button><button class="primary">Confirm grant</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

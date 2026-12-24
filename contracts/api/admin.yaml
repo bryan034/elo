@@ -1,0 +1,1939 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "elo Admin",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/enroll": {
+      "post": {
+        "summary": "Enrollment",
+        "operationId": "enrollment_api_enroll_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Enrollment"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/login": {
+      "post": {
+        "summary": "Login",
+        "operationId": "login_api_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credentials"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me": {
+      "get": {
+        "summary": "Me",
+        "operationId": "me_api_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/logout": {
+      "post": {
+        "summary": "Logout",
+        "operationId": "logout_api_logout_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/overview": {
+      "get": {
+        "summary": "Overview",
+        "operationId": "overview_api_overview_get",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "7",
+                "14",
+                "30"
+              ],
+              "type": "string",
+              "title": "Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/requests": {
+      "get": {
+        "summary": "Requests",
+        "operationId": "requests_api_requests_get",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 254,
+              "default": "",
+              "title": "Search"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Requests"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/grant": {
+      "post": {
+        "summary": "Grant",
+        "operationId": "grant_api_grant_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Approval"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EmailApproval"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/team": {
+      "get": {
+        "summary": "Team",
+        "operationId": "team_api_team_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/invite": {
+      "post": {
+        "summary": "Add",
+        "operationId": "add_api_invite_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Invitation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/role": {
+      "post": {
+        "summary": "Change Role",
+        "operationId": "change_role_api_role_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Invitation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/revoke": {
+      "post": {
+        "summary": "Revoke",
+        "operationId": "revoke_api_revoke_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Removal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/access": {
+      "post": {
+        "summary": "Access",
+        "operationId": "access_api_v1_admin_access_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/record-permission": {
+      "post": {
+        "summary": "Record Permission",
+        "operationId": "record_permission_api_record_permission_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordPermission"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users": {
+      "post": {
+        "summary": "Users",
+        "operationId": "users_api_users_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/UserSearch"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ActivitySearch"
+                  }
+                ],
+                "title": "Query"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResults"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/records": {
+      "post": {
+        "summary": "Records",
+        "operationId": "records_api_records_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRecords"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/premium": {
+      "post": {
+        "summary": "Premium",
+        "operationId": "premium_api_premium_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DirectoryQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Directory"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/premium-change": {
+      "post": {
+        "summary": "Premium Change",
+        "operationId": "premium_change_api_premium_change_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/GrantAccess"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RevokeAccess"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AddDomain"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RemoveDomain"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AddEmail"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RemoveEmail"
+                  }
+                ],
+                "title": "Change"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/password-reset": {
+      "post": {
+        "summary": "Request Reset",
+        "operationId": "request_reset_api_password_reset_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/authenticator-reset": {
+      "post": {
+        "summary": "Request Authenticator",
+        "operationId": "request_authenticator_api_authenticator_reset_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/authenticator-setup": {
+      "post": {
+        "summary": "Replace Authenticator",
+        "operationId": "replace_authenticator_api_authenticator_setup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthenticatorProof"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Enrollment"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Approval": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Request Id"
+          },
+          "through": {
+            "title": "Through",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "request_id",
+          "through"
+        ],
+        "title": "Approval"
+      },
+      "Credentials": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Code"
+          },
+          "reset_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reset Code"
+          },
+          "replace_authenticator": {
+            "type": "boolean",
+            "title": "Replace Authenticator",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "password",
+          "code"
+        ],
+        "title": "Credentials"
+      },
+      "Day": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "active": {
+            "type": "integer",
+            "title": "Active"
+          },
+          "regular": {
+            "type": "integer",
+            "title": "Regular"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "active",
+          "regular"
+        ],
+        "title": "Day"
+      },
+      "Done": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "title": "Done"
+      },
+      "EmailApproval": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "through": {
+            "title": "Through",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "through"
+        ],
+        "title": "EmailApproval"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Invitation": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "viewer",
+              "manager"
+            ],
+            "title": "Role"
+          },
+          "records": {
+            "type": "boolean",
+            "title": "Records",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "role"
+        ],
+        "title": "Invitation"
+      },
+      "Overview": {
+        "properties": {
+          "accounts": {
+            "type": "integer",
+            "title": "Accounts"
+          },
+          "premium": {
+            "type": "integer",
+            "title": "Premium"
+          },
+          "subscriptions": {
+            "type": "integer",
+            "title": "Subscriptions"
+          },
+          "signups": {
+            "type": "integer",
+            "title": "Signups"
+          },
+          "previous_signups": {
+            "type": "integer",
+            "title": "Previous Signups"
+          },
+          "repeat_users": {
+            "type": "integer",
+            "title": "Repeat Users"
+          },
+          "waitlist_clickers": {
+            "type": "integer",
+            "title": "Waitlist Clickers"
+          },
+          "regular": {
+            "type": "integer",
+            "title": "Regular"
+          },
+          "active": {
+            "type": "integer",
+            "title": "Active"
+          },
+          "clickers": {
+            "type": "integer",
+            "title": "Clickers"
+          },
+          "clicks": {
+            "type": "integer",
+            "title": "Clicks"
+          },
+          "week_interest": {
+            "type": "integer",
+            "title": "Week Interest"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/Day"
+            },
+            "type": "array",
+            "title": "Daily"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/PageUsage"
+            },
+            "type": "array",
+            "title": "Pages"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "End"
+          },
+          "first_day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Day"
+          }
+        },
+        "type": "object",
+        "required": [
+          "accounts",
+          "premium",
+          "subscriptions",
+          "signups",
+          "previous_signups",
+          "repeat_users",
+          "waitlist_clickers",
+          "regular",
+          "active",
+          "clickers",
+          "clicks",
+          "week_interest",
+          "daily",
+          "pages",
+          "start",
+          "end",
+          "first_day"
+        ],
+        "title": "Overview"
+      },
+      "PageUsage": {
+        "properties": {
+          "page": {
+            "type": "string",
+            "enum": [
+              "calendar",
+              "career",
+              "career-goal",
+              "chats-socials",
+              "cv",
+              "dashboard",
+              "jobs",
+              "profile",
+              "reviews",
+              "roadmap",
+              "settings"
+            ],
+            "title": "Page"
+          },
+          "users": {
+            "type": "integer",
+            "title": "Users"
+          },
+          "seconds": {
+            "type": "integer",
+            "title": "Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page",
+          "users",
+          "seconds"
+        ],
+        "title": "PageUsage"
+      },
+      "Removal": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "Removal"
+      },
+      "Report": {
+        "properties": {
+          "metrics": {
+            "$ref": "#/components/schemas/Overview"
+          },
+          "traffic": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Traffic"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "metrics",
+          "traffic"
+        ],
+        "title": "Report"
+      },
+      "RequestRow": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "const": "google_forms"
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Requested At"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "eligible",
+              "premium",
+              "billing",
+              "expired"
+            ],
+            "title": "Status"
+          },
+          "through": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Through"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "email",
+          "source",
+          "requested_at",
+          "status",
+          "through"
+        ],
+        "title": "RequestRow"
+      },
+      "Requests": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RequestRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "total"
+        ],
+        "title": "Requests"
+      },
+      "Traffic": {
+        "properties": {
+          "visitors": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Visitors"
+          },
+          "visits": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Visits"
+          },
+          "pageviews": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Pageviews"
+          },
+          "bounces": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Bounces"
+          },
+          "totaltime": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Totaltime"
+          },
+          "performance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Performance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrowserErrors"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "visitors",
+          "visits",
+          "pageviews",
+          "bounces",
+          "totaltime"
+        ],
+        "title": "Traffic"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "RecordPermission": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "records": {
+            "type": "boolean",
+            "title": "Records"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "records"
+        ],
+        "title": "RecordPermission"
+      },
+      "RecordSelection": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "offset": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Offset",
+            "default": 0
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "support",
+              "safety",
+              "profile"
+            ],
+            "title": "Purpose",
+            "default": "profile"
+          },
+          "section": {
+            "type": "string",
+            "enum": [
+              "account",
+              "profile",
+              "skills",
+              "cv",
+              "career",
+              "assessments",
+              "roadmaps",
+              "jobs"
+            ],
+            "title": "Section"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id",
+          "section"
+        ],
+        "title": "RecordSelection"
+      },
+      "UserRecords": {
+        "properties": {
+          "rows": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserSummary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "total",
+          "user"
+        ],
+        "title": "UserRecords"
+      },
+      "UserResults": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/UserSummary"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "counts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "total"
+        ],
+        "title": "UserResults"
+      },
+      "UserSearch": {
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "support",
+              "safety",
+              "profile"
+            ],
+            "title": "Purpose",
+            "default": "profile"
+          },
+          "search": {
+            "type": "string",
+            "maxLength": 254,
+            "minLength": 2,
+            "pattern": "^[^\\x00]+$",
+            "title": "Search"
+          },
+          "offset": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Offset",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "search"
+        ],
+        "title": "UserSearch"
+      },
+      "UserSummary": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "plan": {
+            "type": "string",
+            "enum": [
+              "free",
+              "premium"
+            ],
+            "title": "Plan"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "last_active": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Active"
+          },
+          "active_days": {
+            "type": "integer",
+            "title": "Active Days",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_id",
+          "name",
+          "email",
+          "plan",
+          "created_at"
+        ],
+        "title": "UserSummary"
+      },
+      "AddDomain": {
+        "properties": {
+          "domain": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Domain"
+          },
+          "action": {
+            "type": "string",
+            "const": "add",
+            "title": "Action"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "domain",
+          "action"
+        ],
+        "title": "AddDomain"
+      },
+      "Directory": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/DirectoryEntry"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "domains": {
+            "items": {
+              "$ref": "#/components/schemas/DomainRule"
+            },
+            "type": "array",
+            "title": "Domains"
+          },
+          "emails": {
+            "items": {
+              "$ref": "#/components/schemas/EmailRule"
+            },
+            "type": "array",
+            "title": "Emails"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "total",
+          "domains",
+          "emails"
+        ],
+        "title": "Directory"
+      },
+      "DirectoryEntry": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "subscription",
+              "manual",
+              "trial",
+              "invitation",
+              "perpetual",
+              "domain",
+              "email",
+              "free"
+            ],
+            "title": "Source"
+          },
+          "through": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Through"
+          },
+          "revision": {
+            "type": "string",
+            "title": "Revision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_id",
+          "name",
+          "email",
+          "source",
+          "through",
+          "revision"
+        ],
+        "title": "DirectoryEntry"
+      },
+      "DirectoryQuery": {
+        "properties": {
+          "plan": {
+            "type": "string",
+            "enum": [
+              "all",
+              "premium",
+              "free"
+            ],
+            "title": "Plan"
+          },
+          "search": {
+            "type": "string",
+            "maxLength": 254,
+            "pattern": "^[^\\x00]*$",
+            "title": "Search",
+            "default": ""
+          },
+          "offset": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Offset",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "plan"
+        ],
+        "title": "DirectoryQuery"
+      },
+      "DomainRule": {
+        "properties": {
+          "domain": {
+            "type": "string",
+            "title": "Domain"
+          },
+          "revision": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Revision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "domain",
+          "revision"
+        ],
+        "title": "DomainRule"
+      },
+      "GrantAccess": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Revision"
+          },
+          "action": {
+            "type": "string",
+            "const": "grant",
+            "title": "Action"
+          },
+          "through": {
+            "title": "Through",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id",
+          "revision",
+          "action",
+          "through"
+        ],
+        "title": "GrantAccess"
+      },
+      "RemoveDomain": {
+        "properties": {
+          "domain": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Domain"
+          },
+          "action": {
+            "type": "string",
+            "const": "remove",
+            "title": "Action"
+          },
+          "revision": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "domain",
+          "action",
+          "revision"
+        ],
+        "title": "RemoveDomain"
+      },
+      "RevokeAccess": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Revision"
+          },
+          "action": {
+            "type": "string",
+            "const": "revoke",
+            "title": "Action"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id",
+          "revision",
+          "action"
+        ],
+        "title": "RevokeAccess"
+      },
+      "Enrollment": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret"
+          },
+          "qr": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "type": "boolean"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qr"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "Enrollment"
+      },
+      "AuthenticatorProof": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
+          },
+          "email_code": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Email Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "password",
+          "email_code"
+        ],
+        "title": "AuthenticatorProof"
+      },
+      "BrowserErrors": {
+        "properties": {
+          "occurrences": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Occurrences"
+          },
+          "visits": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Visits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "occurrences",
+          "visits"
+        ],
+        "title": "BrowserErrors"
+      },
+      "Performance": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count"
+          },
+          "lcp": {
+            "$ref": "#/components/schemas/Timing"
+          },
+          "inp": {
+            "$ref": "#/components/schemas/Timing"
+          },
+          "ttfb": {
+            "$ref": "#/components/schemas/Timing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "lcp",
+          "inp",
+          "ttfb"
+        ],
+        "title": "Performance"
+      },
+      "Timing": {
+        "properties": {
+          "p75": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "P75"
+          }
+        },
+        "type": "object",
+        "required": [
+          "p75"
+        ],
+        "title": "Timing"
+      },
+      "ActivitySearch": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "cohort": {
+            "type": "string",
+            "enum": [
+              "day",
+              "week",
+              "month",
+              "regular",
+              "daily"
+            ],
+            "title": "Cohort"
+          },
+          "offset": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Offset",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "day",
+          "cohort"
+        ],
+        "title": "ActivitySearch"
+      },
+      "AddEmail": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "action": {
+            "type": "string",
+            "const": "add_email",
+            "title": "Action"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "action"
+        ],
+        "title": "AddEmail"
+      },
+      "EmailRule": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "revision": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Revision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "revision"
+        ],
+        "title": "EmailRule"
+      },
+      "RemoveEmail": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "action": {
+            "type": "string",
+            "const": "remove_email",
+            "title": "Action"
+          },
+          "revision": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "action",
+          "revision"
+        ],
+        "title": "RemoveEmail"
+      }
+    }
+  }
+}

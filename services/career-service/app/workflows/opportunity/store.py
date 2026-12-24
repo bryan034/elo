@@ -5,7 +5,7 @@ from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 from app.repositories.goals import GoalError,fingerprint,now
 from app.repositories.research import ResearchStore
-from app.schemas.opportunity import CATEGORIES, CategoryResult, MAX_CATEGORY_SOURCES
+from app.schemas.opportunity import CATEGORIES, CategoryResult, FIELDS, MAX_CATEGORY_SOURCES
 from .domain import public_opportunity,rating_skills
 from app.core.user_messages import SAVE_FAILED, STILL_WORKING, UPDATED_ELSEWHERE
 
@@ -53,7 +53,13 @@ class OpportunityStore:
                 receipt=self.rows.find_one({'_id':receipt_id})
                 if receipt['digest']!=digest:raise GoalError(SAVE_FAILED) from None
             return active
-        cached=self.cached(context);categories={k:CategoryResult().model_dump(mode='json') for k in CATEGORIES}
+        cached=self.cached(context)
+        if not cached and command.get('category'):
+            previous=self.latest(owner,goal.id,goal.target_revision)
+            if previous and previous['finished'] and previous.get('research_id') and previous['context']==context.model_dump(mode='json'):
+                prior=self.research.records.get_research(previous['research_id'])
+                if prior and prior.intelligence:cached=prior
+        categories={k:CategoryResult().model_dump(mode='json') for k in CATEGORIES}
         sources=[]
         if cached:
             categories={k:v.model_dump(mode='json') for k,v in cached.intelligence.categories.items()};sources=[s.model_dump(mode='json') for s in cached.sources]
@@ -62,7 +68,10 @@ class OpportunityStore:
             result=CategoryResult.model_validate(categories[category])
             if command.get('refresh') or command.get('category') or result.status in ('failed','partial','pending','running') or not result.expires_at or result.expires_at<=now():
                 categories[category]={**categories[category],'status':'pending','error_code':None,'outcome':None}
-        pending=[k for k,v in categories.items() if v['status']=='pending']
+        for category,value in categories.items():
+            if category not in requested and value['status'] in ('pending','running'):
+                categories[category]=CategoryResult(status='partial',missing_fields=list(FIELDS[category])).model_dump(mode='json')
+        pending=[k for k in requested if categories[k]['status']=='pending']
         summary_pending=bool(cached and cached.intelligence.summary_unavailable)
         retained={category:[s for s in sources if s['source_id'] in set(value.get('source_ids',[]))|{sid for finding in value['findings'] for sid in finding['source_ids']}][:MAX_CATEGORY_SOURCES] for category,value in categories.items()}
         row={'_id':identifier,'kind':'opportunity_job','owner':owner,'goal_id':goal.id,'goal_version':goal.version,'target_revision':goal.target_revision,'selection':selection,'session':session,'run':run,
@@ -86,7 +95,8 @@ class OpportunityStore:
 
     def retry(self,job):
         categories={key:{**value,'status':'pending','error_code':None,'outcome':None}
-            for key,value in job['categories'].items() if value['status'] in ('failed','partial','running')}
+            for key,value in job['categories'].items()
+            if key in job.get('requested',CATEGORIES) and value['status'] in ('failed','partial','running')}
         values={f'categories.{key}':value for key,value in categories.items()}
         values.update(finished=False,status='pending',summary={},error_code=None,limit_scope=None,provider=None,
             next_attempt_at=now(),updated_at=now(),activities=[])

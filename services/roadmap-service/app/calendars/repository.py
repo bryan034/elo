@@ -61,7 +61,6 @@ class Calendars:
     def remove_apple_passwords(self):
         if isinstance(self.records, MemoryStore) or self.records.rows is None:
             return
-        # Apple links made before share-link feeds held CalDAV calendars and an encrypted Apple password.
         self.records.rows.update_many({'apple': {'$exists': True},
                                        'apple.selected.id': {'$not': re.compile('^' + FEED)}},
                                       {'$unset': {'apple': ''}, '$inc': {'version': 1}})

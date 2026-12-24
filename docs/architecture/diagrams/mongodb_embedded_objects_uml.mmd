@@ -16,6 +16,7 @@ class ExpertDetails {
     +Integer years_experience
     +String linkedin_url?
     +String[] skill_ids
+    +String[] custom_skills?
     +String bio?
     +String qualification?
     +String work_email?
@@ -41,7 +42,7 @@ SocialsExpert *-- ExpertAction : settings_change
 SocialsApplication *-- ExpertDetails : details
 SocialsApplication *-- EmailChallenge : challenge
 SocialsApplication *-- ExpertAction : last_action or decision
-note for ExpertDetails "Only public listing fields and canonical skill IDs are copied on approval. Work email, qualifications and optional phone remain private."
+note for ExpertDetails "Only public listing fields and canonical skill IDs are copied on approval. Email, qualifications and optional phone remain private."
 class StripeBilling {
     +String customer_id
     +Boolean livemode
@@ -544,8 +545,17 @@ class ChatAction {
     +Date lease_until?
 }
 
+class AdminGrant {
+    +String source?
+    +String request_id?
+    +Date submitted_at?
+    +String actor
+    +Date at
+}
+users *-- AdminGrant : admin_grant
 class users["elo_profile.accounts"] {
     +Boolean feedback_erasing?
+    +AdminGrant admin_grant?
     +StripeBilling billing?
     +WeekTokens week_tokens?
     +CapabilityDeclaration[] capability_declarations
@@ -1227,7 +1237,7 @@ class RoadmapPlannerState {
 }
 class FirstWeek {
     +String week_start?
-    +String status [queued|running|planned|failed]
+    +String status [queued|running|awaiting_confirmation|planned|failed]
     +Integer attempts
     +String outline_id
     +Object error?

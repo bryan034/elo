@@ -105,7 +105,6 @@ def _failure(value):
     reason, parameter, status, quota_exhausted = _details(error)
     metadata = error.get('metadata')
     raw = metadata.get('raw') if isinstance(metadata, dict) else None
-    # OpenRouter may wrap one upstream error as JSON text or an object; parse only this layer.
     if isinstance(raw, str):
         try:
             raw = json.loads(raw) if len(raw.encode('utf-8')) <= MAX_ERROR_BYTES else None
@@ -136,3 +135,18 @@ def raise_for_completion_error(envelope):
         error = choices[0].get('error')
         if error is not None:
             raise _failure(error)
+
+
+def completion_choice(envelope):
+    raise_for_completion_error(envelope)
+    choices = envelope.get('choices') if isinstance(envelope, dict) else None
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        raise TypeError('Invalid completion choice')
+    return choices[0]
+
+
+def completion_content(choice):
+    message = choice.get('message')
+    if not isinstance(message, dict) or not isinstance(message.get('content'), str):
+        raise TypeError('Invalid completion content')
+    return message['content']

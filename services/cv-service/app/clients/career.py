@@ -40,6 +40,17 @@ def service_url(value, name='CAREER_SERVICE_URL'):
 class CareerTargetProvider:
     def __init__(self, client): self.client = client
 
+    async def delete_cv_chat(self, authorization, identifier):
+        failure = 'Your CV was removed. Retry deletion to finish clearing the saved Pip chat.'
+        try:
+            async with asyncio.timeout(5):
+                response = await self.client.delete('/internal/v1/career/pip/cv/' + quote(identifier, safe=''),
+                    headers={'Authorization': authorization}, follow_redirects=False)
+                if response.status_code != 204:
+                    raise CvError(failure, 503)
+        except (httpx.HTTPError, TimeoutError) as exc:
+            raise CvError(failure, 503) from exc
+
     async def selected_context(self, authorization):
         return await self._read('/api/v1/career/goals/current/confirmed-context', authorization, allow_none=True)
 

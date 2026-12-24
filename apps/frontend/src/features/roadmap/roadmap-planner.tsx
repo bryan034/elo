@@ -28,6 +28,7 @@ import { PageSkeleton } from '@/components/ui/workspace-ui';
 import { failedTaskCount, ProcessingCard } from '@/components/ui/processing-card';
 import { PipNoticeDialog, useRunNotice } from '@/components/ui/unretrieved-dialog';
 import { emptyPlanFields } from './plan-fields';
+import { prefersReducedMotion } from '@/lib/preferences';
 
 const explanation = (error: unknown) => errorText(error, 'We couldn’t load your latest work. Try again — nothing was lost.');
 
@@ -53,12 +54,18 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const [buyingWeek, setBuyingWeek] = useState(false);
  const [workspace, setWorkspace] = useState<Workspace | null>(null);
  const [workspaceChanged, setWorkspaceChanged] = useState(false);
- const evaluation = useComparison(token);
  const [text, setText] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
  const chatRequested = useSearchParams()?.get('chat') === '1';
  const [helperOpen, setHelperOpen] = useState(chatRequested || readChatPreference() === 'open');
  const helperDismissed = useRef(isPipChatOpen() || (!chatRequested && readChatPreference() === 'closed')); const helperTakesFocus = useRef(true);
  const [configuring, setConfiguring] = useState(false);
+ const evaluationStatus = workspace?.context.evaluation;
+ const current = workspace?.planner; const currentReview = current?.active_review;
+ const planning = !!workspace && !((current?.outline_active || (current?.active && currentReview)) && !configuring);
+ const currentPlan = !planning && current && !current.outdated
+  && current.goal_alignment?.status !== 'misaligned' && current.goal_alignment?.status !== 'refined'
+  && evaluationStatus?.freshness === 'current' && evaluationStatus.processing === 'idle' && !evaluationStatus.goal_changes?.length;
+ const evaluation = useComparison(workspace && !currentPlan ? token : undefined, undefined, { liveOnly: true });
  const [studyChange, setStudyChange] = useState<StudyChange | null>(null);
  const [pending, setPending] = useState<MessageRequest | null>(null);
  const mounted = useRef(true); const latest = useRef<Workspace | null>(null); const sequence = useRef(0);
@@ -95,14 +102,17 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   }
   latest.current = value; setWorkspace(value);
  }
+ const loading = useRef<number | null>(null);
  async function load(signal?: AbortSignal) {
   const order = ++sequence.current;
+  loading.current = order;
   try { const value = await roadmapApi<Workspace>(workspacePath(), token, undefined, signal); if (mounted.current && order === sequence.current) { receive(value); setError(''); if (pendingRef.current && value.operation?.id === pendingRef.current.mutation_id) { pendingRef.current = null; setPending(null); } } }
   catch (failure) { if (mounted.current && !signal?.aborted && order === sequence.current) setError(explanation(failure)); }
+  finally { if (loading.current === order) loading.current = null; }
  }
  useEffect(() => { const controller = new AbortController(); void load(controller.signal); return () => controller.abort();  }, []);
  useEffect(() => {
-  const refresh = () => { if (document.visibilityState !== 'hidden' && idle.current && !saving.current && !draftRef.current && !latest.current?.operation?.retry_after && !['pending','running'].includes(latest.current?.operation?.status ?? '')) void load(); };
+  const refresh = () => { if (document.visibilityState !== 'hidden' && loading.current === null && idle.current && !saving.current && !draftRef.current && !latest.current?.operation?.retry_after && !['pending','running'].includes(latest.current?.operation?.status ?? '')) void load(); };
   window.addEventListener('focus', refresh);
   const timer = setInterval(refresh, 10000);
   return () => { window.removeEventListener('focus', refresh); clearInterval(timer); };
@@ -126,7 +136,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const seenEvaluation = useRef<string | null>(null);
  useEffect(() => {
   const status = evaluation.current?.evaluation;
-  if (!status) return;
+  if (!status) { seenEvaluation.current = null; return; }
   const key = `${status.freshness}:${status.processing}`;
   const previous = seenEvaluation.current; seenEvaluation.current = key;
   if (previous !== null && previous !== key && !saving.current) void load();
@@ -208,8 +218,6 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
    window.history.replaceState(null, '', url);
   }
  }
- const current = workspace?.planner; const currentReview = current?.active_review;
- const planning = !!workspace && !((current?.outline_active || (current?.active && currentReview)) && !configuring);
  useEffect(() => {
   const wide = window.matchMedia?.('(min-width: 1101px)');
   if (!planning || !wide || chatRequested) return;
@@ -290,6 +298,11 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const alignment = planner.goal_alignment;
  const outdated = planner.outdated !== undefined ? planner.outdated : alignment?.status === 'misaligned' ? 'goal' : null;
  const misaligned = outdated === 'goal';
+ const paused = misaligned ? 'This roadmap was made for a different career goal. Regenerate it to make changes.'
+  : running ? 'Pip is still working on your last request. Changes are paused until it finishes.'
+  : workspace.operation?.retry_after ? 'Pip is waiting for capacity. Changes resume in a moment.'
+  : error || unknown || pending ? 'Your last change didn’t finish. Reload your saved work to continue.'
+  : null;
  const review = planner.active_review;
  const showOutline = !!planner.outline_active && !configuring;
  const showRoadmap = !!plan && !!review && !configuring;
@@ -334,7 +347,9 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const weekFailure = activeView && failedWeek && !failedOutline ? { message: friendlyOperationError(planningError, 'The week could not be planned. Your saved work is unchanged.') } : null;
  const weekGenerationId = running && workspace.operation?.kind === 'week_generate' ? workspace.operation.id : undefined;
  const buyWeek = () => setBuyingWeek(true);
- const weeklyPlanning = (viewWeek?: (weekStart: string) => void, openBuy = buyWeek, viewedWeek: string | null = null) => <WeeklyPlanning viewedWeek={viewedWeek} buyWeek={openBuy} planner={planner} premium={premium} generationId={weekGenerationId} failure={weekFailure} requestError={error} frozen={frozen || misaligned} change={(path,data,method) => change(path,data,false,method)} viewWeek={viewWeek}/>;
+ const confirmationKey = planner.first_week?.status === 'awaiting_confirmation'
+  ? [planner.first_week.outline_id, planner.week_planning?.start_date, workspace.version].join(':') : undefined;
+ const weeklyPlanning = (viewWeek?: (weekStart: string) => void, openBuy = buyWeek, viewedWeek: string | null = null, request = 0) => <WeeklyPlanning key={confirmationKey} request={request} viewedWeek={viewedWeek} buyWeek={openBuy} planner={planner} premium={premium} generationId={weekGenerationId} failure={weekFailure} requestError={error} frozen={frozen || misaligned} paused={paused} change={(path,data,method) => change(path,data,false,method)} viewWeek={viewWeek}/>;
  const recovery = <>
   {error && <div className="roadmap-notice" role="alert"><p>{error}</p><button className="btn ghost" disabled={busy} onClick={() => void load()}>Reload saved work</button>{pending && <button className="btn" disabled={busy || running} onClick={() => void send(pending)}>Recover sent message</button>}{unknown && <button className="btn" disabled={busy || running} onClick={() => void change('', {}, true)}>Recover saved change</button>}</div>}
   {pending && !busy && !error && <div className="roadmap-notice"><p>The sent message is awaiting confirmation.</p><button className="btn" disabled={running} onClick={() => void send(pending)}>Recover sent message</button></div>}
@@ -376,7 +391,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   {!activeView && notices}
   <div id="plan-panel">
    {!configuring && !activeView && weeklyPlanning()}
-   {activeView ? <RoadmapViews buyWeek={buyWeek} plan={plan!} review={review!} planner={planner} goal={goalName} version={workspace.version} frozen={frozen || misaligned} updates={updates} openSettings={openSettings} actions={actions} weeklyPlanning={weeklyPlanning} notices={notices} premium={premium} skillLevels={context.skill_levels} planWeek={weekStart => void change('/planner/weeks/generate', { week_start: weekStart })} />
+   {activeView ? <RoadmapViews buyWeek={buyWeek} plan={plan!} review={review!} planner={planner} goal={goalName} version={workspace.version} frozen={frozen || misaligned} paused={paused} addFrozen={frozen} updates={updates} openSettings={openSettings} actions={actions} weeklyPlanning={weeklyPlanning} notices={notices} premium={premium} skillLevels={context.skill_levels} planWeek={weekStart => void change('/planner/weeks/generate', { week_start: weekStart })} />
    : blocked || showOutline ? null : <>{!!plan && signals.length > 0 && <ul className="plan-updates" aria-label="Changes since this roadmap was prepared">{signals.map(signal => <li key={signal.kind + signal.message}>{signal.message}</li>)}</ul>}<SettingsPanel processing={starting} workspace={workspace} settings={settings} evaluation={evaluation} premium={premium} frozen={frozen} generate={() => void generate()} save={() => void saveSettings()} autosave={autosave} returnToReview={returnToRoadmap} studyChange={studyChange} dismissStudyChange={() => setStudyChange(current => current && { ...current, dismissed: true })} /></>}
 
   </div>
@@ -405,7 +420,7 @@ function RoadmapPlannedNotice({ outline, blocks }: { outline: Outline | null | u
 
 function GenerationProgress({ tasks, reconnecting, context }: { tasks: NonNullable<Workspace['tasks']>; reconnecting: boolean; context: Context }) {
  const box = useRef<HTMLDivElement>(null);
- useEffect(() => { box.current?.scrollIntoView?.({ block: 'nearest', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, []);
+ useEffect(() => { box.current?.scrollIntoView?.({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' }); }, []);
  if (!tasks.length) return null;
  return <div ref={box}>{(context.goal || context.cv) && <section className="processing-using" aria-labelledby="using-h"><h2 id="using-h">What Pip is using</h2>
   {context.goal && <div className="processing-using-row"><h3>Career goal</h3><span className="processing-chip goal">{context.goal.role}</span>{context.goal.company && <span className="processing-chip">{context.goal.company}</span>}</div>}

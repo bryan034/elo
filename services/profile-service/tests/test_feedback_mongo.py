@@ -17,7 +17,7 @@ from pymongo.errors import AutoReconnect
 from app.core.security import digest, now
 from app.feedback.access import Operator
 from app.feedback.catalogue import DEMO, PRESETS, seed
-from app.feedback.console import create_console
+from app.feedback.console import create_console, detail
 from app.feedback.demo import screened_review
 from app.feedback.intake import submit
 from app.feedback.review import begin, binding, decide, publish, run_review
@@ -261,6 +261,7 @@ def test_decisions_check_creates_only_a_bound_unapproved_fixture(database, monke
     {'screening': None}, {'screening.requires_restriction': 1.0}, {'screening.case': 'swipe'},
     {'owner': 'operator-fixture'}, {'source': 'settings'}, {'text': PRESETS[0][1] + ' modified'},
     {'review.guard.scope': 'restricted'}, {'review.schema': 1}, {'review.guard': None},
+    {'review.snapshot': 'earlier'},
 ])
 def test_stale_screenings_cannot_be_approved(database, change):
     repo = FeedbackRepository(database)
@@ -268,6 +269,8 @@ def test_stale_screenings_cannot_be_approved(database, change):
     receipt = result['receipt']
     command = binding(repo.get(receipt))
     repo.rows.update_one({'_id': receipt}, {'$set': change})
+    if change.keys() & {'review.schema', 'review.guard', 'review.snapshot'}:
+        assert 'command' not in detail(repo.get(receipt))
     with pytest.raises(Conflict):
         decide(repo, receipt, command, True)
     assert not list(repo.events())

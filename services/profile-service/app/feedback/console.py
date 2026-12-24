@@ -29,7 +29,8 @@ Status = Literal['new', 'running', 'proposed', 'approved', 'rejected', 'failed',
 def detail(row):
     view = {key: row.get(key) for key in ('area', 'kind', 'text', 'source', 'created_at', 'revision', 'state', 'review')}
     view['receipt_id'] = row['_id']
-    if row['state'] == 'proposed' and row['review'].get('guard'):
+    if (row['state'] == 'proposed' and row['review'].get('guard')
+            and row['review'].get('schema') == 2 and row['review'].get('snapshot') == SNAPSHOT):
         view['command'] = binding(row)
     if row.get('decision'):
         view['decision'] = {key: row['decision'].get(key) for key in ('at', 'issue', 'outcome')}

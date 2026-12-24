@@ -35,7 +35,6 @@ INTERVIEW_TERMS=re.compile(r'\b(?:interview|rounds?|stages?|assessments?|coding|
 
 
 def interview_excerpt(value,terms=INTERVIEW_TERMS,budget=600):
-    # Rank windows before truncation: retrieved passages often start with navigation.
     text=re.sub(r'\s+',' ',html.unescape(re.sub(r'<[^>]*>',' ',value))).strip()
     if len(text)<=budget:return text
     starts={0}

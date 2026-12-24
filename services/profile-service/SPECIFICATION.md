@@ -10,6 +10,12 @@ The Profile container's [operator command](../../docs/production.md#complimentar
 
 Profile computes access on each session and billing read. An active trial blocks both types of checkout and the monthly Free week grant. Expiry requires no scheduled job and leaves manual entitlements, billing state, saved work and bought weeks intact.
 
+## Owner-managed Premium
+
+The portal owner can search verified, non-deleting accounts by display name or email, in pages of 20 per plan. The owner can grant or change complimentary access without a form. A required `through` value accepts an inclusive Singapore date within 365 days or explicit null for no expiry. Open-ended grants use the existing 9999-12-31 storage value. Invitation grants also carry a welcome marker. Revocation ends manual, open-ended and dated grants and excludes the account from the current invitation, email and domain rules. Active Stripe subscriptions are read-only. Account changes require the revision shown during confirmation and a conditional update against the current grant and billing fields. The portal audits searches without their terms and records changes with hashed actor and target identifiers.
+
+Profile stores exact normalized email addresses and domains and unique rule revisions in `premium_domains`. Session and billing reads resolve a matching rule dynamically, including for newly verified accounts. Removing a rule requires its revision and preserves independent entitlements. The owner uses `add_email` with an email and `remove_email` with the email and revision. The directory returns these rules in `emails` even before registration. Email rules have no expiry and send no messages. Matching uses the same normalization as signup and preserves plus tags. Account deletion erases the exact address rule. Re-adding a removed address or domain creates a fresh rule.
+
 ## Invited Premium
 
 The operator command stores normalized emails in `premium_invites`, each with a welcome version: `uat` (`--uat`) or `thanks`. The next session check of a verified account with that email sets `premium_trial_through` to `9999-12-31` and `premium_welcome` to `pending`, once per account, unless its Stripe subscription is active, incomplete or awaiting payment. The session reports that version as `premium_welcome` until the owner dismisses it. `uninvite` deletes the invite and ends the access it granted.
@@ -117,9 +123,37 @@ spending (today, if the account has no date). With no balance the route returns
 production Compose file defaults it to `false`) controls whether Profile
 configures Stripe at all. When off, the billing view reports `enabled: false`,
 Stripe routes answer 503, and `auth-config` returns `payments_enabled: false`.
-`POST /billing/interest` takes `{"kind": "week_tokens" | "premium_waitlist",
+`POST /billing/interest` takes `{"kind": "week_tokens" | "premium_waitlist" | "premium_request",
 "quantity": 1..24 | null}` from a signed-in account and inserts one
 `purchase_interest` document per click. It grants nothing.
+
+The admin queue reads all pages of submitted Google Forms responses. It matches the latest required Email answer to one verified, non-deleting account. A click or direct interest event never qualifies. The request ID binds the submission, timestamp, address and account. Both request and email grant inputs are checked against fresh responses. The conditional update checks verification, email, billing, account type, trial state, request ID and last used submission time. Waitlist grants use the same date or no-expiry choice as direct grants.
+
+Workspace Admin uses the browser's matched cookie and tab marker to obtain a signed, eight-hour entry cookie scoped to `/admin`. Profile rechecks the session digest on every request. The portal also checks membership, configured ownership and the signed-in address before serving even static assets. Pending members have 30 minutes to open Admin with the matching verified elo account. First entry shows a locally generated TOTP QR code and manual key. A valid authenticator code completes setup atomically and removes access to the key. New and reset passwords use the elo signup rules. Existing passwords remain valid. A separate password and one-use authenticator code open a one-hour admin session tied to that elo session.
+
+**Forgot password?** sends a six-digit code to the verified member address. The code expires after ten minutes and is bound to the requesting elo session. A successful reset requires a fresh authenticator code, replaces the active admin session and preserves the linked authenticator. Successful sign-in clears pending reset codes.
+
+**Lost or changing authenticator?** sends a separate ten-minute code to the same verified address. The admin password and this single-use code authorize a new QR code and manual key for ten minutes in the requesting elo session. Verifying the new app replaces the old secret and active admin session together. Abandoned setup leaves the original authenticator linked. A new recovery request or successful login cancels unfinished replacement.
+
+The owner alone can invite, revoke and delegate record and grant permissions independently. Without a configured owner, all entry is denied. The workspace rechecks access on focus and every minute while the Admin link is visible.
+
+User records are read-only. Search returns up to 20 verified users. Each section returns up to 10 records scoped to one account. Opening a profile loads all eight sections and supports filtering loaded records by keyword, type and Singapore date. Undated records appear under Any time. The portal audits lookups and section views for 90 days. The default audit context is profile. Older clients can still supply support or safety. Profile uses a separate records token for fixed, service-defined projections. Authentication secrets, private conversations, source files and billing identifiers are excluded. An unavailable section must not be interpreted as an empty database.
+
+Record readers can list verified accounts active on a selected Singapore day within the last 30 days, in the last 7 or 30 days, or on at least 3 or all 7 of the last 7 days including today. Counts use recorded activity only.
+
+Activity accepts a closed list of workspace sections, visible seconds and a
+week-offer click flag. Profile checks the current legal version and privacy choice.
+Daily totals expire after 37 days and are erased on account deletion. Activity
+and Premium clicks count unique accounts within the selected Singapore period.
+Regular users are active on three or more distinct days within seven days.
+The daily chart includes the intersection of those regular accounts with
+that day's active accounts. The current regular count also includes regular users who did not visit today.
+
+Overview covers 7, 14 or 30 Singapore calendar days including today so far. Account and plan totals reflect current verified accounts excluding deletions. Signup counts use creation time for those accounts and compare with the same window shifted back by the selected number of days. Repeat visitors are active on at least two distinct days within the selection. Section reach divides unique section visitors by active accounts. Visible time includes idle tabs in the foreground. Waitlist interest counts distinct accounts clicking the Premium waitlist link, independent of submitted requests.
+
+The portal reads Umami traffic, performance and browser error summaries for the same interval. It exposes only aggregate counts and 75th-percentile timings. Unavailable timing or error reports leave other metrics intact. A zero timing from Umami means there is no usable sample for that measure.
+
+The owner directory accepts `all`, `free` and `premium` plans and case-insensitive partial name or email matches. It returns up to 20 verified accounts per page, ordered by email and account ID. Each row supplies its own access source and revision. The owner confirms a complimentary grant, revocation or exact email or domain change separately. A stale revision requires a fresh search. Subscription management remains in Stripe.
 
 ## Manual capabilities — C07
 
@@ -469,15 +503,15 @@ version. `POST /api/v1/profile/legal/acceptance` records it for the signed-in
 account, keeps the first `accepted_at` when repeated, and returns 409 for a stale
 version. The marketing choice can be changed through the privacy settings.
 
-## Expert work email
+## Expert email
 
 Socials forwards the signed-in applicant's bearer over the private network. It
 supplies a UUID `verification_id` and replaces it whenever the applicant changes
-the employer or work address. Profile verifies access to that mailbox. Socials
-owns the application, employer review and publication decision.
+the employer or application address. Profile verifies access to that mailbox. Socials
+owns the application, LinkedIn and employer review and publication decision.
 
-- Profile normalizes the address and rejects malformed addresses and common
-  personal mailbox domains. Employer-owned domains can use a shared mail host.
+- Profile normalizes the address and rejects malformed addresses. Any mailbox,
+  personal or employer-owned, is accepted.
   Registration, sign-in, password reset and the account's email are independent.
 - A six-digit code expires after ten minutes. A resend replaces the previous
   challenge for the same verification UUID. Retrying within sixty seconds returns

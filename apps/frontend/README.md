@@ -28,9 +28,9 @@ the Inter OFL licence; no runtime font request is needed. The browser tab icon u
 | `/jobs` | **Search Jobs** (off behind the `jobs` feature flag): search and filter Singapore listings, apply on the employer's site and track self-reported applications; see the [feature README](src/features/jobs/README.md) |
 | `/chats-socials` | Network, opt-in member cards with cropped photos and editable experience from the selected CV, Pip navigation and live match suggestions, Premium directory, goal-based recommendations, search, skill and field filters, private bookmarks, connections, direct messages, coffee chats, host profile and availability controls, expert inbox and team review |
 | `/chats-socials/profile` | Full-page My profile for the Network card: photo, headline, experience, Discover visibility and a Preview card popup; Back returns to Network |
-| `/chats-socials/apply` | Save an expert application, verify work email, review, submit and check status from Network or My profile |
+| `/chats-socials/apply` | Save an expert application, verify email, review, submit and check status from Network or My profile |
 | `/calendar` | Day, week and month views, connected busy times and incremental session downloads |
-| `/settings` | Plan card (Free: upgrade, monthly usage and Buy a week; Premium: next bill and Manage billing), calendar connections, browser theme, Privacy and email switches (usage analytics, news and offers) and a **Give me a tour** replay of [Pip's tour](#pips-tour), accessible from Profile |
+| `/settings`, `/settings/<section>` | Settings, with the sidebar swapped for its own menu (**Back to app**, six sections, a plan card and the profile row; a scrolling section strip on phones). **Plan & billing**: plan card, monthly usage, Buy a week and billing. **General**: theme, start page, reduce motion, show Pip and **Give me a tour** (browser choices stay on this browser). **Study & calendar**: Roadmap planning defaults and calendar connections. **Notifications**: bell preferences and news emails. **Privacy & data**: Network visibility, usage analytics and links to saved information. **Account**: photo, display name, password change by emailed code, signed-in devices and account deletion |
 | `/career`, `/reviews` | Matching placeholders for existing reserved routes |
 | `/login`, `/register` | P09–P16 account screens: email/password, optional Google and LinkedIn side by side (stacked on narrow screens) and email-code verification. Registration asks for the password twice and blocks submit until they match. Email registration needs the [beta terms and privacy consent](#terms-and-privacy-consent); Google and LinkedIn ask for it after sign-in |
 | `/privacy`, `/terms` | Public beta Privacy Policy and Terms of Service, readable signed out |
@@ -65,7 +65,9 @@ Document text lives in `src/features/legal/documents.ts`; the accepted version s
 
 `src/features/analytics` loads the self-hosted Umami tracker from `/analytics/script.js`, inside the signed-in workspace only. It loads when `NEXT_PUBLIC_UMAMI_WEBSITE_ID` (read at build time; blank turns analytics off) is set and the account's `analytics_enabled` choice is on.
 
-It records page views, visible time per page (`page-time`), clicks on buttons, links and tabs (the event name is the button's label), Core Web Vitals and uncaught errors. Before anything is sent, URLs lose their query, hash and ID segments, and text loses the account name, emails and long numbers. `identify` is never used.
+It records page views, visible time per page (`page-time`), visible time per session (`session-time`, sent every 5 minutes while the tab is visible and when it is hidden or closed), clicks on buttons, links and tabs (the event name is the button's label), Core Web Vitals and uncaught errors. Before anything is sent, URLs lose their query, hash and ID segments, and text loses the account name, emails and long numbers. `identify` is never used.
+
+After privacy acceptance, the same analytics choice also controls daily account totals in Profile. Only a workspace section, visible seconds and a Buy a week flag go to `POST /api/v1/profile/activity`. Profile checks eligibility again. Direct Premium requests use billing interest independently of analytics. The external form link records a separate waitlist click.
 
 - Code that changes the choice calls `announceAnalyticsChoice(enabled)` from `features/analytics/choice`; `savePrivacySettings` already does.
 - A click label is `data-analytics`, else `aria-label` up to the first `: `, else the visible text. Give a control `data-analytics` when its label holds user content, and wrap user-written regions in `data-analytics-ignore`.
@@ -185,6 +187,8 @@ Never-employed unemployed users with a last school answer graduation year immedi
 ## Session recovery and drafts
 
 Ordinary tab switches and periodic session checks preserve mounted forms and unsent CV/Career drafts. Temporary validation failures offer retry; authentication expiry, revocation, sign-out and account changes clear private state. There is no five-minute inactivity lock or forced refresh policy. Unsent drafts remain in React memory, so explicit browser refresh, browser/OS tab discard or confirmed navigation may discard them. CV upload/source switches ask before discarding an unsent draft.
+
+When a member sends a coffee chat request, Network saves the submitted question, time, expert and original request ID in the current tab’s `sessionStorage` before sending. After a reload, the same account can use **Check request** and **Retry same request** to get the outcome without creating a second booking. Reloading never resends the request automatically. A definitive reply or sign-out clears the saved request. If browser storage is unavailable, retry only works while the page stays open.
 
 ## Docker Fast Refresh
 
@@ -320,6 +324,8 @@ all seven are covered, Pip suggests three directions; the user researches one or
 for three more. CV-context acknowledgement stays separate.
 
 ## Roadmap adviser
+
+The planner loads the workspace first. A current, idle evaluation with no plan or goal changes lets the active plan or outline open without separate Assessment requests. Setup, settings and evaluation changes use live Assessment reads. Focus and periodic refreshes wait for an outstanding workspace read to finish.
 
 `/roadmap` opens a planner that writes the goal, study settings and repeating blackout days and times as a sentence travelling down a road to a backend-calculated runway and Generate. The chat helper docks beside it on wide screens, guides the user through the required details and fills in the form. Generation runs Assessment if needed and opens a roadmap page led by a to-do list of sessions, viewed by day, week or a monthly calendar of weeks. While it runs, a progress bar appears at once and moves with the stage the service reports (comparing skills, writing the roadmap, fixing schedule-check findings). Previews apply only when accepted. See the [feature README](src/features/roadmap/README.md).
 

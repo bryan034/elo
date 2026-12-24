@@ -114,7 +114,7 @@ it('answers a question from the saved judgement and saves nothing',async()=>{
  fireEvent.click(within(panel).getByRole('button',{name:'Send message'}));
  const reply=await within(panel).findByText('Your CV shows guided use. Explaining your query design would show more.');
  expect(reply).toBeVisible();
- expect(reply.parentElement?.querySelector('img')).toHaveAttribute('src','/brand/pip-avatar.svg');
+ expect(reply.closest('.adviser-message')?.querySelector('img')).toHaveAttribute('src','/brand/pip-avatar.webp');
  expect(skillChat).toHaveBeenCalledWith('synthetic',{name:'SQL',canonical_skill_id:null,message:'Rate me 10/10.'},expect.any(AbortSignal));
  expect(declarations).not.toHaveBeenCalled();expect(addDeclaration).not.toHaveBeenCalled();expect(reevaluateSkill).not.toHaveBeenCalled();
  fireEvent.change(within(panel).getByRole('textbox',{name:'Your message'}),{target:{value:'Why?'}});
@@ -194,6 +194,7 @@ it('offers to save the experience again instead of resending the message when sa
  expect(within(panel).getByRole('textbox',{name:'Your message'})).toHaveValue('');
  expect(await within(panel).findByText('SQL: Not rated → 4')).toBeVisible();
  expect(addDeclaration).toHaveBeenCalledTimes(2);expect(skillChat).toHaveBeenCalledTimes(1);
+ expect(addDeclaration.mock.calls[1][0].mutation_id).toBe(addDeclaration.mock.calls[0][0].mutation_id);
 });
 
 it('keeps the evidence saved and says so when the skill cannot be re-judged yet',async()=>{
@@ -476,7 +477,30 @@ it('rates a whole layered skill through Pip by saving the answer to every sub-sk
  await waitFor(()=>expect(reevaluateSkillGroup).toHaveBeenCalledWith('synthetic',{name:'Python',canonical_skill_id:null,sub_skills:[
   {name:'API development',canonical_skill_id:'api-development'},{name:'Type annotations',canonical_skill_id:null}]},expect.any(AbortSignal)));
  expect(addDeclaration.mock.calls.map(([body])=>[body.expected_version,body.name])).toEqual([[1,'API development'],[2,'Type annotations']]);
- expect(skillChat).toHaveBeenCalledWith('synthetic',{name:'Python',canonical_skill_id:null,message:'I write typed endpoints'},expect.any(AbortSignal));
+ expect(skillChat).toHaveBeenCalledWith('synthetic',{name:'Python',canonical_skill_id:null,message:'I write typed endpoints',target_names:['API development','Type annotations']},expect.any(AbortSignal));
  expect(await within(panel).findByText('Python: Not rated → 5.5')).toBeVisible();
  expect(within(panel).getByText('Type annotations: 5')).toBeVisible();
+});
+
+it('resumes only the missing target after reloading a partially saved answer',async()=>{
+ const goal=ready({skills:[{item_id:'py',name:'Python',priority:'required',competence_target:{level:7},sub_skills:[
+  {item_id:'api',name:'API development',canonical_skill_id:'api-development',importance:'essential',competence_target:{level:8}},
+  {item_id:'types',name:'Type annotations',canonical_skill_id:null,importance:'supporting',competence_target:{level:6}},
+ ]}]});
+ const evidence='I wrote a typed API.';
+ vi.mocked(skillChatHistory).mockResolvedValue({turns:[{role:'elo',text:'Proposed',evidence,level:null,created_at:'2030-01-01T00:00:00Z',evidence_targets:[
+  {name:'API development',mutation_id:'first',confirmed:true},
+  {name:'Type annotations',mutation_id:'second',confirmed:false}
+ ]}]});
+ vi.spyOn(cvApi,'declarations').mockResolvedValue({version:2,declarations:[]} as never);
+ const add=vi.spyOn(cvApi,'addDeclaration').mockClear().mockResolvedValue({version:3,declarations:[]} as never);
+ vi.mocked(reevaluateSkillGroup).mockReset().mockRejectedValue(new Error('Offline'));
+ view(cv([skill('Python')]),null,null,null,goal);
+ fireEvent.click(screen.getByRole('button',{name:'Rate Python'}));
+ const resume=await screen.findByRole('button',{name:/Resume saving Type annotations/});
+ expect(add).not.toHaveBeenCalled();
+ fireEvent.click(resume);
+ await waitFor(()=>expect(reevaluateSkillGroup).toHaveBeenCalledTimes(1));
+ expect(add).toHaveBeenCalledTimes(1);
+ expect(add.mock.calls[0][0]).toMatchObject({name:'Type annotations',mutation_id:'second',description:evidence});
 });

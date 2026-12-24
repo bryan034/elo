@@ -1,5 +1,4 @@
 #!/bin/sh
-# Purges Umami data older than UMAMI_RETENTION_DAYS once a day, retrying hourly after a failure.
 case "$UMAMI_RETENTION_DAYS" in
   ''|*[!0-9]*|0*) echo 'UMAMI_RETENTION_DAYS must be a positive whole number.' >&2; exit 1 ;;
 esac

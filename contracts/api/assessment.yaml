@@ -2295,6 +2295,136 @@
           }
         ]
       }
+    },
+    "/internal/v1/assessments/admin/records": {
+      "post": {
+        "summary": "Admin Records",
+        "operationId": "admin_records_internal_v1_assessments_admin_records_post",
+        "parameters": [
+          {
+            "name": "x-records-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "X-Records-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordQuery"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2721,6 +2851,17 @@
               }
             ],
             "title": "Practice Digest"
+          },
+          "practice_roadmap_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Practice Roadmap Version"
           },
           "skill_levels": {
             "anyOf": [
@@ -3314,6 +3455,33 @@
           "processing"
         ],
         "title": "EvaluationStatus"
+      },
+      "EvidenceTarget": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "mutation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Mutation Id"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "title": "Confirmed",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "mutation_id"
+        ],
+        "title": "EvidenceTarget"
       },
       "ExpectationExample": {
         "properties": {
@@ -4451,6 +4619,13 @@
               }
             ]
           },
+          "evidence_targets": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceTarget"
+            },
+            "type": "array",
+            "title": "Evidence Targets"
+          },
           "created_at": {
             "type": "string",
             "title": "Created At"
@@ -4510,6 +4685,16 @@
             "maxLength": 2000,
             "minLength": 1,
             "title": "Message"
+          },
+          "target_names": {
+            "items": {
+              "type": "string",
+              "maxLength": 120,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Target Names"
           }
         },
         "additionalProperties": false,
@@ -4523,6 +4708,13 @@
       },
       "SkillChatReply": {
         "properties": {
+          "evidence_targets": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceTarget"
+            },
+            "type": "array",
+            "title": "Evidence Targets"
+          },
           "reply": {
             "type": "string",
             "title": "Reply"
@@ -4833,6 +5025,19 @@
               }
             ],
             "title": "Expected Digest"
+          },
+          "roadmap_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roadmap Version"
           },
           "skills": {
             "items": {
@@ -5213,6 +5418,71 @@
           "items"
         ],
         "title": "UnretrievedSection"
+      },
+      "RecordPage": {
+        "properties": {
+          "rows": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "total"
+        ],
+        "title": "RecordPage"
+      },
+      "RecordQuery": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "offset": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Offset",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id"
+        ],
+        "title": "RecordQuery"
       }
     },
     "securitySchemes": {

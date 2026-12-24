@@ -1,21 +1,22 @@
 """SMTP transport for account email."""
+import argparse
+import logging
 import os
 import smtplib
 import ssl
+import sys
+from contextlib import contextmanager
 from dataclasses import dataclass
 from email.message import EmailMessage
+from email.utils import formataddr, formatdate, make_msgid
+from html import escape
 from email_validator import validate_email, EmailNotValidError
 from fastapi import HTTPException
 
-
-PERSONAL_EMAIL_DOMAINS = {
-    'gmail.com', 'googlemail.com', 'hotmail.com', 'hotmail.co.uk', 'hotmail.sg',
-    'live.com', 'live.com.sg', 'live.sg', 'msn.com', 'outlook.com', 'outlook.sg',
-    'outlook.com.sg', 'yahoo.com', 'yahoo.com.sg', 'yahoo.co.uk', 'yahoo.sg',
-    'ymail.com', 'rocketmail.com', 'icloud.com', 'me.com', 'mac.com', 'aol.com',
-    'proton.me', 'protonmail.com', 'protonmail.ch', 'pm.me', 'gmx.com', 'mail.com',
-    'fastmail.com', 'hey.com', 'tuta.com', 'tutanota.com', 'qq.com', '163.com',
-}
+logger = logging.getLogger(__name__)
+SENDER_NAME = 'elo'
+SUPPORT_EMAIL = 'elosupportsg@gmail.com'
+MAIL_UNAVAILABLE = 'We couldn’t send your email right now. Try again in a few minutes.'
 
 
 def normalize_email(value):
@@ -29,9 +30,7 @@ def normalize_work_email(value):
     try:
         email = normalize_email(value.strip())
     except ValueError as exc:
-        raise HTTPException(422, 'Enter a valid work email address.') from exc
-    if email.rsplit('@', 1)[1] in PERSONAL_EMAIL_DOMAINS:
-        raise HTTPException(422, 'Use an email address on your employer’s domain.')
+        raise HTTPException(422, 'Enter a valid email address.') from exc
     return email
 
 
@@ -47,17 +46,22 @@ class MailSettings:
 
 def mail_settings(environment):
     host = os.getenv('SMTP_HOST', 'localhost' if environment == 'development' else '').strip()
-    security = os.getenv('SMTP_SECURITY', 'plain' if environment == 'development' else 'starttls')
+    security = os.getenv('SMTP_SECURITY', 'plain' if environment == 'development' else 'starttls').strip().casefold()
     if security not in {'plain', 'starttls', 'ssl'}:
         raise RuntimeError('SMTP_SECURITY must be plain, starttls or ssl.')
     try:
-        port = int(os.getenv('SMTP_PORT', '1025' if environment == 'development' else '587'))
+        port = int(os.getenv('SMTP_PORT', '1025' if environment == 'development' else '587').strip())
         if not 1 <= port <= 65535:
             raise ValueError
-        sender = normalize_email(os.getenv('SMTP_FROM', 'no-reply@elo.test' if environment == 'development' else ''))
+        sender = normalize_email(os.getenv('SMTP_FROM', 'no-reply@elo.test' if environment == 'development' else '').strip())
     except ValueError as exc:
         raise RuntimeError('Set a valid SMTP_PORT and SMTP_FROM.') from exc
-    username, password = os.getenv('SMTP_USERNAME', ''), os.getenv('SMTP_PASSWORD', '')
+    if (security == 'starttls' and port == 465) or (security == 'ssl' and port == 587):
+        raise RuntimeError('SMTP_PORT does not match SMTP_SECURITY (use 587 with starttls or 465 with ssl).')
+    username = os.getenv('SMTP_USERNAME', '').strip()
+    password = os.getenv('SMTP_PASSWORD', '').strip()
+    if host.casefold() == 'smtp.gmail.com':
+        password = ''.join(password.split())
     if bool(username) != bool(password):
         raise RuntimeError('SMTP_USERNAME and SMTP_PASSWORD must be configured together.')
     if host.casefold() == 'smtp.gmail.com' and (not username or security == 'plain'):
@@ -65,6 +69,34 @@ def mail_settings(environment):
     if environment == 'production' and (not host or not username or security == 'plain' or host in {'localhost', '127.0.0.1'}):
         raise RuntimeError('Production requires an external SMTP host, authentication and encrypted SMTP.')
     return MailSettings(host, port, security, username, password, sender)
+
+
+def code_email_bodies(purpose, code):
+    text = (
+        f'Your elo {purpose} code is: {code}\n\n'
+        'Enter this six-digit code in elo to continue. This code expires in 10 minutes.\n\n'
+        'If you did not request this code, you can ignore this email.\n'
+        f'Need help? Contact {SUPPORT_EMAIL}.'
+    )
+    safe_purpose = escape(purpose)
+    safe_code = escape(code)
+    html = (
+        '<!doctype html><html lang="en"><body style="margin:0;padding:24px;background:#f7f7f5;'
+        'font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;color:#1f2933;">'
+        '<div style="max-width:480px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;'
+        'border-radius:12px;padding:28px;">'
+        '<p style="margin:0 0 12px;font-size:14px;font-weight:600;letter-spacing:0.02em;color:#4b5563;">elo</p>'
+        f'<p style="margin:0 0 16px;font-size:15px;line-height:1.5;">Your elo {safe_purpose} code is:</p>'
+        '<div style="margin:0 0 18px;padding:14px 18px;background:#f3f4f6;border-radius:8px;'
+        f'font-size:28px;font-weight:700;letter-spacing:0.22em;text-align:center;color:#111827;">{safe_code}</div>'
+        '<p style="margin:0 0 16px;font-size:14px;line-height:1.5;color:#374151;">'
+        'Enter this six-digit code in elo to continue. This code expires in 10 minutes.</p>'
+        '<p style="margin:0;font-size:13px;line-height:1.5;color:#6b7280;">'
+        'If you did not request this code, you can ignore this email. '
+        f'Need help? Reply to this email or contact {SUPPORT_EMAIL}.</p>'
+        '</div></body></html>'
+    )
+    return text, html
 
 
 class SmtpMailer:
@@ -78,38 +110,99 @@ class SmtpMailer:
         self.send_code(destination, code, subject='Reset your elo password', purpose='password reset')
 
     def send_expert_email_code(self, destination, code):
-        self.send_code(destination, code, subject='Verify your work email for your elo expert application',
+        self.send_code(destination, code, subject='Verify your email for your elo expert application',
                        purpose='expert application')
 
     def send_code(self, destination, code, *, subject, purpose):
+        text, html = code_email_bodies(purpose, code)
+        self.send_message(destination, subject, text, html=html, purpose=purpose)
+
+    def build_message(self, destination, subject, content, *, html=None):
+        settings = self.settings
+        sender_domain = settings.sender.split('@', 1)[1]
+        message = EmailMessage()
+        message['From'] = formataddr((SENDER_NAME, settings.sender))
+        message['To'] = destination
+        message['Reply-To'] = SUPPORT_EMAIL
+        message['Subject'] = subject
+        message['Date'] = formatdate(localtime=False)
+        message['Message-ID'] = make_msgid(domain=sender_domain)
+        message['Auto-Submitted'] = 'auto-generated'
+        message.set_content(content)
+        if html:
+            message.add_alternative(html, subtype='html')
+        return message
+
+    @contextmanager
+    def _open(self):
+        settings = self.settings
+        transport = smtplib.SMTP_SSL if settings.security == 'ssl' else smtplib.SMTP
+        options = {'context': ssl.create_default_context()} if settings.security == 'ssl' else {}
+        with transport(settings.host, settings.port, timeout=10, **options) as smtp:
+            if settings.security == 'starttls':
+                smtp.starttls(context=ssl.create_default_context())
+            if settings.username:
+                smtp.login(settings.username, settings.password)
+            yield smtp
+
+    def _deliver(self, message):
+        for attempt in range(2):
+            try:
+                with self._open() as smtp:
+                    smtp.send_message(message)
+                return
+            except smtplib.SMTPServerDisconnected:
+                if attempt == 1:
+                    raise
+
+    def _log_failure(self, purpose, exc):
+        settings = self.settings
+        logger.warning(
+            'Account email delivery failed (%s, purpose=%s, host=%s, port=%s, security=%s, smtp_code=%s).',
+            type(exc).__name__, purpose, settings.host, settings.port, settings.security,
+            getattr(exc, 'smtp_code', None),
+        )
+
+    def check_connection(self):
+        with self._open() as smtp:
+            return smtp.noop()
+
+    def send_message(self, destination, subject, content, *, html=None, purpose='account'):
         settings = self.settings
         if not settings.host:
-            raise HTTPException(503, 'We couldn’t send your email right now. Try again in a few minutes.')
-        message = EmailMessage()
-        message['From'] = settings.sender
-        message['To'] = destination
-        message['Subject'] = subject
-        message.set_content(f'Your elo {purpose} code is: {code}\n\nThis code expires in 10 minutes. If you did not request this code, ignore this email.')
+            logger.warning('Account email skipped because SMTP_HOST is empty (purpose=%s).', purpose)
+            raise HTTPException(503, MAIL_UNAVAILABLE)
+        message = self.build_message(destination, subject, content, html=html)
         try:
-            transport = smtplib.SMTP_SSL if settings.security == 'ssl' else smtplib.SMTP
-            options = {'context': ssl.create_default_context()} if settings.security == 'ssl' else {}
-            with transport(settings.host, settings.port, timeout=10, **options) as smtp:
-                if settings.security == 'starttls':
-                    smtp.starttls(context=ssl.create_default_context())
-                if settings.username:
-                    smtp.login(settings.username, settings.password)
-                smtp.send_message(message)
-        except smtplib.SMTPAuthenticationError as exc:
-            raise HTTPException(503, 'We couldn’t send your email right now. Try again in a few minutes.') from exc
-        except smtplib.SMTPSenderRefused as exc:
-            raise HTTPException(503, 'We couldn’t send your email right now. Try again in a few minutes.') from exc
+            self._deliver(message)
         except smtplib.SMTPRecipientsRefused as exc:
+            self._log_failure(purpose, exc)
             raise HTTPException(503, 'We couldn’t send an email to that address. Check it’s typed correctly.') from exc
-        except (ssl.SSLError, smtplib.SMTPNotSupportedError) as exc:
-            raise HTTPException(503, 'We couldn’t send your email right now. Try again in a few minutes.') from exc
-        except (smtplib.SMTPConnectError, smtplib.SMTPServerDisconnected) as exc:
-            raise HTTPException(503, 'We couldn’t send your email right now. Try again in a few minutes.') from exc
-        except smtplib.SMTPException as exc:
-            raise HTTPException(503, f'We couldn’t send your email right now. Try again in a few minutes.') from exc
-        except OSError as exc:
-            raise HTTPException(503, 'We couldn’t send your email right now. Try again in a few minutes.') from exc
+        except (smtplib.SMTPException, ssl.SSLError, OSError) as exc:
+            self._log_failure(purpose, exc)
+            raise HTTPException(503, MAIL_UNAVAILABLE) from exc
+
+
+def _cli(argv=None):
+    parser = argparse.ArgumentParser(description='Verify configured SMTP connectivity without sending mail.')
+    parser.add_argument('--check', action='store_true', help='Connect, negotiate TLS, authenticate, and run NOOP.')
+    args = parser.parse_args(argv)
+    if not args.check:
+        parser.print_help()
+        return 2
+    environment = os.getenv('APP_ENV', 'production').strip() or 'production'
+    try:
+        settings = mail_settings(environment)
+        code, _ = SmtpMailer(settings).check_connection()
+    except Exception as exc:
+        print(
+            f'SMTP check failed ({type(exc).__name__}, smtp_code={getattr(exc, "smtp_code", None)}).',
+            file=sys.stderr,
+        )
+        return 1
+    print(f'SMTP OK (host={settings.host}, port={settings.port}, security={settings.security}, noop={code}).')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(_cli())

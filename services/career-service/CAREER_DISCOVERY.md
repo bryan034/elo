@@ -1,7 +1,8 @@
 # Conversational Career Discovery
 
-Current provider configuration: all model stages use the configured HTTPS
-OpenAI-compatible Career model. Discovery retrieves public evidence through OpenAI's native web search.
+Discovery screens new messages through [Career input safety](README.md#input-safety).
+Generation uses the configured HTTPS OpenAI-compatible Career model. Discovery retrieves
+public evidence through OpenAI's native web search.
 
 
 Career discovery is a career guidance conversation that can create a researched
@@ -55,7 +56,12 @@ browser chat storage is required. Unsent drafts remain in page memory. Legacy co
 sessions accept follow-up messages. Research for a chosen direction automatically
 updates the current goal in the same conversation; incomplete or failed work retains
 the prior valid goal.
-Other Career chat and JD workflows are unchanged.
+
+After receipt, version and capacity checks, a blocked message and its fixed reply are
+saved atomically with the receipt and version increment. Both messages carry a private
+`_exclude_from_model` flag. The transcript shows them, but later model history and
+evidence checks omit them. The turn leaves the saved decision, scope, suggestions and
+research unchanged and runs no conversation graph.
 
 The configured model receives the saved structured understanding with user evidence, a compact memory (interests, preferences, rejected
 areas and open questions), recent whole conversation messages selected within a token budget,
@@ -165,7 +171,7 @@ be confirmed again; the new result replaces the goal.
 Exact greetings, thanks and basic usage-help messages are answered in Python with
 career-focused copy and, on a first message only, one missing-topic follow-up. Later
 greetings continue the chat without another introduction or checklist question. These turns
-make no model call, retain understanding/memory/scope, and do not start research.
+skip generation after the safety check, retain understanding/memory/scope, and do not start research.
 Matching covers only the whole message; a greeting followed by a question or task
 still goes through the model. Other turns use `discovery_turn` to classify scope.
 The turn prompt builds on the previous question and all supported preferences rather

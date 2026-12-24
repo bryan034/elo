@@ -14,6 +14,12 @@ import { LinkedInIcon } from './provider-icons';
 import type { LegalChoice } from '@/lib/api/legal';
 import { errorText } from '@/lib/errors';
 import { meetsPasswordRules, PasswordRules } from './password-rules';
+import { startPage } from '@/lib/preferences';
+const TECHNICAL_DETAIL = /^\s*\d{3}\b|bad gateway|service unavailable|traceback|schema|json/i;
+export function accessErrorText(cause: unknown, fallback: string): string {
+ if (cause instanceof ApiError && cause.status === 503 && cause.message && !TECHNICAL_DETAIL.test(cause.message)) return cause.message;
+ return errorText(cause, fallback);
+}
 type Provider = 'Google' | 'LinkedIn';
 let pendingEmail: { email: string; provider?: Provider; destination: string; expires: number } | null = null;
 export function AccessFrame({ children, entry = false, cardClass = '' }: { children: ReactNode; entry?: boolean; cardClass?: string }) {
@@ -40,7 +46,7 @@ function AccessStatus() {
 }
 export function EntryPage() {
  const session = useProfile(); const router = useRouter(); const pathname=usePathname();
- useEffect(() => { if (pathname==='/' && session.account && session.profile && !session.loading) router.replace(session.profile.onboarding_complete ? '/dashboard' : '/onboarding'); }, [session.account, session.profile, session.loading, pathname, router]);
+ useEffect(() => { if (pathname==='/' && session.account && session.profile && !session.loading) router.replace(session.profile.onboarding_complete ? startPage() : '/onboarding'); }, [session.account, session.profile, session.loading, pathname, router]);
  if (session.account && !session.loadError) return null;
  return <AccessFrame entry><AccessStatus/>{session.loading ? <p role="status">Checking account access…</p> : session.account ? <><p role="status">{session.loadError}</p><button className="btn ghost" onClick={session.reload}>Retry profile</button><button className="btn ghost" onClick={session.signOut}>Sign out</button></> : <div className="access-actions"><Link href="/register" className="btn pri">Create account</Link><Link href="/login" className="btn ghost">Sign in</Link></div>}</AccessFrame>;
 }
@@ -73,7 +79,7 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
   if (process.env.NEXT_PUBLIC_ELO_PRODUCTION !== '1' && mode === 'local_test' && intent === 'login') profileApi<{ id: string; name: string; email: string }[]>('/auth/local-accounts').then(list => { if (active) setAccounts(list); }).catch(e => { if (active) setError(e.message); });
   return () => { active = false; cancelAccess(); };
  }, [mode, configError, intent, beginAccess, cancelAccess, revision, account, pathname, accessPath]);
- useEffect(() => { if (pathname===accessPath && account && profile && !loading) router.replace(profile.onboarding_complete ? '/dashboard' : '/onboarding'); }, [account, profile, loading, pathname, accessPath, router]);
+ useEffect(() => { if (pathname===accessPath && account && profile && !loading) router.replace(profile.onboarding_complete ? startPage() : '/onboarding'); }, [account, profile, loading, pathname, accessPath, router]);
  const finish = useCallback(async (provider?: Provider, credential?: string) => {
   if (locked.current) return; locked.current = true; setBusy(true); setError(''); setAccountExists(false);
   try {
@@ -92,7 +98,7 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
    }
    try { await send(); }
    catch (e) {
-    if (!(e instanceof ApiError) || e.status !== 409 || /already exists/i.test(e.message)) throw e;
+    if (!(e instanceof ApiError) || e.status !== 409 || !/expired|start again/i.test(e.message)) throw e;
     setNonce((await beginAccess(intent)).nonce);
     if (provider) { setError(`That took a while. Choose Continue with ${provider} again.`); return; }
     await send();
@@ -105,7 +111,7 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
     pendingEmail = { email: provider ? '' : email, provider, destination: '/register', expires: Date.now() + 60_000 }; cancelAccess(); router.push('/register');
    } else if (status === 401 && !provider) setError('Wrong email address or password.');
    else if (status === 401 || status === 409) { setError((e as ApiError).message); setAccountExists(/already exists/i.test((e as ApiError).message)); }
-   else setError(errorText(e, 'That didn’t go through. Try again.'));
+   else setError(accessErrorText(e, 'That didn’t go through. Try again.'));
   }
   finally { locked.current = false; setBusy(false); }
  }, [intent, name, email, password, completeAccess, beginLinkedIn, beginAccess, cancelAccess, router]);
@@ -117,7 +123,7 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
  const confirmField = <div className="access-field"><label htmlFor="account-confirm">Confirm password</label><input id="account-confirm" type="password" autoComplete="new-password" maxLength={128} value={confirm} onChange={e => setConfirm(e.target.value)} required aria-invalid={mismatch || undefined} disabled={busy}/></div>;
  const emailField = <div className="access-field"><label htmlFor="account-email">Email address</label><input id="account-email" type="email" autoComplete="email" maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} required disabled={busy}/></div>;
  return <AccessFrame cardClass={intent === 'register' ? ' access-register' : ''}>{intent === 'login' && <WavingPip className="access-card-pip"/>}{(verification || intent === 'login') && <p className="k">{verification ? 'Check your inbox' : 'Welcome back'}</p>}<h2>{verification ? 'Verify your email.' : intent === 'register' ? 'Create your account.' : 'Good to see you again.'}</h2><p className="muted">{verification ? 'One small step to make this account yours.' : intent === 'register' ? 'A fresh start for your next career move.' : 'Your next chapter is right where you left it.'}</p><AccessStatus/>
- {account ? <><p role="status">{loadError}</p><button className="btn ghost" onClick={reload}>Retry profile</button><button className="btn ghost" onClick={signOut}>Sign out</button></> : verification ? <VerificationForm/> : loading || !mode ? <p role="status">Checking account access…</p> : !configError && <>
+ {account ? <><p role="status">{loadError}</p><button className="btn ghost" onClick={reload}>Retry profile</button><button className="btn ghost" onClick={signOut}>Sign out</button></> : verification ? <VerificationForm showSpamHint={intent === 'register'}/> : loading || !mode ? <p role="status">Checking account access…</p> : !configError && <>
  {process.env.NEXT_PUBLIC_ELO_PRODUCTION !== '1' && mode === 'local_test' && <p className="access-note">Development mode · use a test email and password. Verification messages appear in your local test inbox.</p>}
  {!nonce && !error && <p role="status">Preparing secure access…</p>}
  {newHere && <p className="access-new" role="status"><strong>You’re new here.</strong> {newHere !== 'email' ? `Choose Continue with ${newHere} again to create an account.` : 'No account uses this email yet. Choose a password to create one.'}</p>}
@@ -139,16 +145,17 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
  <p className="small access-switch">{intent === 'register' ? 'Already have an account?' : 'New to elo?'} <Link className="text-link" href={intent === 'register' ? '/login' : '/register'}>{intent === 'register' ? 'Sign in' : 'Create account'}</Link></p></>}
  </AccessFrame>;
 }
-function VerificationForm() {
+function VerificationForm({ showSpamHint }: { showSpamHint: boolean }) {
  const { verification, verifyEmail, resendVerification, cancelAccess }=useProfile();
  const [code,setCode]=useState(''); const [error,setError]=useState(''); const [message,setMessage]=useState(''); const [busy,setBusy]=useState(false); const [clock,setClock]=useState(Date.now()); const locked=useRef(false);
  useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),1000);return()=>clearInterval(timer);},[]);
  if(!verification)return null;
  const seconds=Math.max(0,Math.ceil((Date.parse(verification.resend_at)-clock)/1000));
  const expired=Date.parse(verification.expires_at)<=clock;
- async function verify(event:FormEvent) {event.preventDefault();if(locked.current)return;locked.current=true;setBusy(true);setError('');try{await verifyEmail(code);}catch(e){setError((e as Error).message);}finally{locked.current=false;setBusy(false);}}
- async function resend(){if(locked.current)return;locked.current=true;setBusy(true);setError('');try{await resendVerification();setCode('');setMessage('A new code was sent. Use the latest email.');}catch(e){setError((e as Error).message);}finally{locked.current=false;setBusy(false);}}
+ async function verify(event:FormEvent) {event.preventDefault();if(locked.current)return;locked.current=true;setBusy(true);setError('');setMessage('');try{await verifyEmail(code);}catch(e){setError(e instanceof ApiError && e.status === 409 ? e.message : accessErrorText(e, 'That code didn’t work. Try again.'));}finally{locked.current=false;setBusy(false);}}
+ async function resend(){if(locked.current)return;locked.current=true;setBusy(true);setError('');setMessage('');try{const sent = await resendVerification();if(sent){setCode('');setMessage('A new code was sent. Use the latest email.');}}catch(e){setError(e instanceof ApiError && e.status === 409 ? e.message : accessErrorText(e, 'We couldn’t send another code right now. Try again.'));}finally{locked.current=false;setBusy(false);}}
  return <><p>We sent a six-digit code to <strong>{verification.masked_email}</strong>.</p><form className="access-form" onSubmit={verify}>
+ {showSpamHint && <p className="small">No code in your inbox? Check your spam folder.</p>}
  <label htmlFor="verification-code">Verification code</label><input id="verification-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/[^0-9]/g,''))} required disabled={busy}/>
  <p className="small">{expired ? 'This code has expired. Request another code.' : 'Your code is valid for 10 minutes.'}</p>
  <button className="btn pri" disabled={busy||code.length!==6||expired}>{busy?'Please wait…':'Verify email'}</button></form>

@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 from app.core.security import digest
+from app.domain.legal import PRIVACY_VERSION, TERMS_VERSION
 from app.feedback.access import Operator
 from app.feedback.console import create_console
 from app.feedback.demo import check_reviewer
@@ -53,17 +54,29 @@ def test_no_partial_gate(monkeypatch, missing):
 
 @pytest.mark.parametrize('production', [True, False])
 def test_public_app_off_and_no_review_endpoints(monkeypatch, production):
+    monkeypatch.delenv('ADMIN_INTERNAL_TOKEN', raising=False)
+    monkeypatch.delenv('GOOGLE_CLIENT_ID', raising=False)
+    monkeypatch.setenv('STRIPE_PAYMENTS_ENABLED', 'false')
     if production:
-        from .test_auth_configuration import production as settings
-        settings(monkeypatch)
+        for name, value in {
+            'APP_ENV': 'production', 'AUTH_MODE': 'email', 'OTP_HASH_SECRET': 'x' * 48,
+            'SMTP_HOST': 'smtp.example.test', 'SMTP_PORT': '587', 'SMTP_SECURITY': 'starttls',
+            'SMTP_USERNAME': 'synthetic', 'SMTP_PASSWORD': 'synthetic', 'SMTP_FROM': 'no-reply@example.test',
+        }.items():
+            monkeypatch.setenv(name, value)
         monkeypatch.setenv('PRODUCT_FEEDBACK_ENABLED', '1')
-        monkeypatch.setenv('STRIPE_PAYMENTS_ENABLED', 'false')
         monkeypatch.setenv('ELO_SYNTHETIC_TEST_FIXTURES', '1')
     else:
         monkeypatch.setenv('AUTH_MODE', 'local_test')
         monkeypatch.delenv('PRODUCT_FEEDBACK_ENABLED', raising=False)
     with TestClient(create_app(repository=object())) as client:
-        assert client.get('/api/v1/profile/auth-config').json()['product_feedback_enabled'] is False
+        assert client.get('/api/v1/profile/auth-config?mode=local_test').json() == {
+            'mode': 'email' if production else 'local_test', 'email_password_enabled': True,
+            'google_enabled': False, 'linkedin_enabled': False, 'email_verification_required': True,
+            'development_tools_enabled': not production, 'admin_enabled': False,
+            'product_feedback_enabled': False, 'payments_enabled': False,
+            'terms_version': TERMS_VERSION, 'privacy_version': PRIVACY_VERSION,
+        }
         command = {'mutation_id': str(uuid4()), 'area': 'settings', 'text': 'synthetic'}
         assert client.post(PATH, json=command, headers={'X-Operator': 'true'}).status_code == 404
         assert client.post('/unlock', json={}).status_code == 404

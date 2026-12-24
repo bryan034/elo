@@ -16,7 +16,7 @@ from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.owner_data import delete_owner_data
 from elo_shared.model_sdk import async_model_response, effort_parameter, reasoning_effort, resolve_model_api_key, MODEL_TIMEOUT
 from elo_shared.model_telemetry import fingerprint, operation_scope
-from elo_shared.model_errors import ModelResponseError, raise_for_completion_error
+from elo_shared.model_errors import ModelResponseError, completion_choice, completion_content
 from bson import BSON
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -135,10 +135,9 @@ class Model:
                         data.extend(chunk)
                         if len(data)>512*1024: raise Problem('The adviser response exceeded its limit.',502,'model_output')
                     envelope=json.loads(data)
-                    raise_for_completion_error(envelope)
-                choice=envelope['choices'][0]
+                    choice=completion_choice(envelope)
                 if choice.get('finish_reason')!='stop': raise Problem('The adviser response was incomplete. Retry the saved request.',502,'model_output')
-                return schema.model_validate_json(choice['message']['content'])
+                return schema.model_validate_json(completion_content(choice))
             except ModelResponseError as exc:
                 if exc.reason == 'rate_limit_or_quota' and not exc.quota_exhausted:
                     delay = response.headers.get('retry-after', '30')
@@ -146,7 +145,7 @@ class Model:
                     raise Problem('The adviser is waiting for provider capacity. Retry this saved operation.',429,'model_quota',min(max(delay,1),3600)) from None
                 raise Problem('The adviser provider could not complete this request. Your saved work is retained.',503,'model_provider') from None
             except ValidationError:
-                if round_number+1==MODEL_ROUNDS and (kept:=salvaged(schema,choice['message']['content'])) is not None:return kept
+                if round_number+1==MODEL_ROUNDS and (kept:=salvaged(schema,completion_content(choice))) is not None:return kept
                 messages.append({'role':'user','content':'The output failed local schema validation. Return a complete valid object with the same supplied evidence and allowed references.'})
             except (ValueError, KeyError, TypeError, IndexError):
                 pass

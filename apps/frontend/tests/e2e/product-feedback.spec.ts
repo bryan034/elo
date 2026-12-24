@@ -21,8 +21,8 @@ async function settings(page: Page, enabled: boolean | undefined, submit?: (rout
       default: return route.fulfill({ status: 404, json: { detail: 'Not available' } });
     }
   });
-  await page.goto('/settings');
-  await expect(page.getByRole('button', { name: 'Delete account' })).toBeVisible();
+  await page.goto('/settings/general');
+  await expect(page.getByRole('button', { name: 'Give me a tour' })).toBeVisible();
 }
 
 test('requires an explicit server capability even in local test mode', async ({ page }) => {

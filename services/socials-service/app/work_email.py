@@ -7,12 +7,12 @@ from elo_shared.runtime import Problem
 from app.schemas import EmailChallenge
 
 ERRORS = {
-    400: ('That code didn’t match. Check your latest work email and try again.', 'wrong_code'),
+    400: ('That code didn’t match. Check your latest email and try again.', 'wrong_code'),
     401: ('Sign in again to continue.', 'session'),
     403: ('Sign in and complete your profile before continuing.', 'session'),
-    409: ('That code is no longer valid. Request a new work email code.', 'code_expired'),
-    422: ('Enter a valid company email address. Personal email addresses cannot be used.', 'work_email'),
-    429: ('Too many attempts. Wait before requesting another work email code.', 'code_limit'),
+    409: ('That code is no longer valid. Request a new code.', 'code_expired'),
+    422: ('Enter a valid email address.', 'work_email'),
+    429: ('Too many attempts. Wait before requesting another code.', 'code_limit'),
 }
 
 
@@ -44,4 +44,4 @@ class WorkEmailClient:
                     return None
                 return EmailChallenge.model_validate_json(data).model_dump()
         except (httpx.HTTPError, ValueError):
-            raise Problem('Work email verification is unavailable. Please try again.', 503, 'verification_unavailable') from None
+            raise Problem('Email verification is unavailable. Please try again.', 503, 'verification_unavailable') from None

@@ -6,7 +6,7 @@ import {
 export type WeeklyTime = { weekday: number; time: string };
 export type HostListing = { expert: Expert; active: boolean; version: number; weekly: WeeklyTime | null; skills: ChatSkill[] };
 export type ListingChange =
- | { action: 'listing'; bio: string; years_experience: number; skill_ids: string[] }
+ | { action: 'listing'; bio: string; years_experience: number; skill_ids: string[]; custom_skills: string[] }
  | { action: 'availability'; accepting: boolean; weekly: WeeklyTime | null };
 
 const isWeek = (value: unknown): value is WeeklyTime => isObject(value) && isCount(value.weekday) && value.weekday < 7

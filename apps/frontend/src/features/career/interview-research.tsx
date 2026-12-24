@@ -4,13 +4,14 @@ import type {GapField,IntelligenceFinding,IntelligenceResult,InterviewStory,Inte
 import {CitationChips,CitationProvider,SourceList} from './research-brief';
 import {FindingCard,FindingText,findingCitations,findingSources,type FindingSource} from './research-findings';
 import '@/styles/interview-story.css';
+import { prefersReducedMotion } from '@/lib/preferences';
 
 const beatFields={happens:['round_format','recruitment_stages','difficulty','application_timeline'],asks:['interview_questions'],prepare:['preparation_topics']};
 const empty:StoryBeats={happens:[],asks:[],prepare:[]};
 const headlineFields:GapField[]=['recruitment_stages','application_timeline','difficulty'];
 const timeUnit=/\b(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?)\b/i;
 const timeSpan=/\d+(?:\s*[–-]\s*\d+)?\s*(?:minutes?|mins?|hours?|hrs?|business days?|days?|weeks?|months?)\b/i;
-const reducedMotion=()=>typeof window!=='undefined'&&!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const reducedMotion=()=>prefersReducedMotion();
 
 function fallbackStory(findings:IntelligenceFinding[]):InterviewStory{
  const ids=(fields:string[])=>findings.filter(finding=>fields.includes(finding.field)).map(finding=>finding.finding_id);

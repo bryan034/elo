@@ -6,7 +6,7 @@ from app.core.security import now
 from app.feedback.intake import submit
 from app.schemas.product_feedback import ProductFeedback
 
-SNAPSHOT = '359ccd383f19baa6e7c46cd2042b9da7285d4481'
+SNAPSHOT = 'd2e767a93bf04afbf3ce5b026e7d426893de7950'
 MODE = 'Offline simulation'
 FEATURES = 'apps/frontend/src/features/'
 
@@ -22,14 +22,13 @@ FACTS = {
     'swipe': Fact('notifications',
                   'A deliberate right swipe closes the panel. Use × on an individual item to remove it. '
                   'Clear all removes the full list.',
-                  (FEATURES + 'notifications/use-notification-swipe.ts',
+                  ('apps/frontend/src/components/ui/use-swipe-close.ts',
                    FEATURES + 'notifications/notifications-panel.tsx',
-                   FEATURES + 'notifications/notifications-panel.test.tsx')),
+                   'apps/frontend/tests/e2e/workspace.spec.ts')),
     'restore': Fact('notifications',
                     'The panel restores removed entries if deletion fails. This is one possible explanation. '
                     'The report does not establish why the item returned.',
-                    (FEATURES + 'notifications/notifications-panel.tsx',
-                     FEATURES + 'notifications/notifications-panel.test.tsx')),
+                    (FEATURES + 'notifications/notifications-panel.tsx',)),
     'linkedin': Fact('sign_in',
                      'Cancel aborts the LinkedIn popup flow and the access screen clears its waiting state. '
                      'The reporter’s build is unknown.',

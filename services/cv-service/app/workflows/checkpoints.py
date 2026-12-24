@@ -2,7 +2,6 @@
 from time import time
 from langgraph.checkpoint.base import BaseCheckpointSaver, CheckpointTuple, WRITES_IDX_MAP
 
-# LangGraph's failed-step error write is never saved.
 ERROR_CHANNEL = '__error__'
 
 

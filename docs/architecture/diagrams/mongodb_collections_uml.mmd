@@ -9,7 +9,12 @@ class users["elo_profile.accounts (logical users)"] {
     +String provider
     +Boolean email_verified?
     +String account_type? [manual grant]
-    +String premium_trial_through? [inclusive Singapore date; 9999-12-31 when invited]
+    +AdminGrant admin_grant?
+    +String premium_revision?
+    +String excluded_email? [rule revision]
+    +String excluded_domain? [rule revision]
+    +Date excluded_invite? [invitation creation time]
+    +String premium_trial_through? [inclusive Singapore date; 9999-12-31 for invitations and open-ended grants]
     +String premium_welcome? [pending or seen, invited accounts]
     +String premium_welcome_version? [uat or thanks]
     +StripeBilling billing?
@@ -187,6 +192,8 @@ class auth_sessions["elo_profile.auth_sessions"] {
     +String auth_mode
     +Boolean revoked
     +Date expires_at [24 hours]
+    +String device? [browser and platform label]
+    +Date signed_in_at?
 }
 class profile_versions["elo_profile.profile_versions"] {
     +String owner
@@ -194,15 +201,46 @@ class profile_versions["elo_profile.profile_versions"] {
     +Object profile [full snapshot]
     +String mutation_id?
 }
+class premium_domains["elo_profile.premium_domains"] {
+    +String _id [exact email address or domain]
+    +String revision
+}
 class premium_invites["elo_profile.premium_invites"] {
     +String _id [invited email]
     +String welcome [uat or thanks]
     +Date created_at
 }
+class daily_activity["elo_profile.daily_activity"] {
+    +String account_id
+    +String day
+    +Object pages
+    +Integer clicks
+    +Date expires_at
+}
+users "1" --> "0..*" daily_activity : id matches account_id
+class admin_members["elo_portal.members"] {
+    +String _id
+    +String role
+    +Boolean records?
+    +String elo_session? [bound workspace session digest]
+    +String password
+    +String secret
+    +String session
+    +Date expires
+}
+class admin_audit["elo_portal.audit"] {
+    +String action
+    +String actor
+    +Date expires
+}
+class admin_attempts["elo_portal.attempts"] {
+    +Integer count
+    +Date expires
+}
 class purchase_interest["elo_profile.purchase_interest"] {
     +ObjectId _id
     +String account_id
-    +String kind [week_tokens or premium_waitlist]
+    +String kind [week_tokens or premium_waitlist or premium_request]
     +Integer quantity?
     +Date created_at
 }
@@ -235,6 +273,7 @@ class deletion_feedback["elo_profile.deletion_feedback"] {
     +Date token_expires_at?
 }
 users "1" --> "0..*" purchase_interest : id matches account_id
+premium_domains "1" --> "0..*" users : exact verified email address or domain
 premium_invites "1" --> "0..*" users : id matches email
 users "1" --> "0..*" auth_sessions : id matches account_id
 users "1" --> "0..*" profile_versions : owner and version
@@ -288,6 +327,16 @@ class career_pip_chats["elo_career.career_pip_chats"] {
     +Date created_at
     +Date updated_at
     +Date expires_at [TTL_90d_after_last_message]
+}
+
+class career_pip_turns["elo_career.career_pip_turns"] {
+    <<private>>
+    +String _id [owner_and_turn_hash]
+    +String user_id
+    +String digest
+    +String chat_id
+    +Object result? [saved_reply_and_action_outcomes]
+    +Date expires_at [TTL_24h]
 }
 
 class cv_upload_capacity["elo_ingestion.cv_upload_capacity"] {
@@ -375,6 +424,7 @@ cv_upload_capacity --> cvs : reserves record and original capacity
 cvs "1" --> "0..1" cv_originals : private original until deletion or legacy expiry
 users "1" --> "0..*" career_operations : owns background work
 users "1" --> "0..*" career_pip_chats : owns Pip chats
+users "1" --> "0..*" career_pip_turns : owns Pip retry receipts
 note for cv_upload_capacity "One journaled CAS ledger; account totals derived from at most 20,000 fixed-shape entries. File locks and generation checks fence publication/deletion; no TTL release of uncertain bytes. Development reset releases only the caller's entries after their CV records and files are removed, including stale entries from earlier resets."
 users "1" --> "0..*" cv_conversations : owns private retained history
 cv_conversations --> cvs : optional source reference
@@ -419,7 +469,7 @@ class assessment_skill_chats["elo_assessment.skill_chats"] {
     +String _id [owner UUID:skill key]
     +String owner
     +String name
-    +Object[] turns [newest 40 Skills Helper turns]
+    +Object[] turns [newest 40 Skills Helper turns with proposed targets and mutation IDs]
     +String updated_at
 }
 class assessment_skill_practice["elo_assessment.skill_practice"] {
@@ -427,6 +477,7 @@ class assessment_skill_practice["elo_assessment.skill_practice"] {
     +String _id [owner UUID]
     +String owner
     +String digest?
+    +Int roadmap_version?
     +Object[] skills [name, canonical skill ID, points, completed task count]
     +String updated_at
 }
@@ -459,6 +510,14 @@ class roadmaps["elo_roadmap.roadmaps"] {
     +Object deadline_outcome? [roadmap-v2]
     +Object[] beyond_deadline? [roadmap-v2]
 }
+class roadmap_evidence_confirmations["elo_roadmap.evidence_confirmations"] {
+    <<operational>>
+    +String _id [owner UUID]
+    +Integer version
+    +Object entries [proposal hash to workspace version, Profile command fields and acknowledged version]
+    +String updated_at
+}
+roadmap_workspaces --> roadmap_evidence_confirmations : confirms session evidence
 class roadmap_workspaces["elo_roadmap.workspaces"] {
     <<operational>>
     +String _id [owner UUID]
@@ -512,6 +571,7 @@ class job_applications["elo_jobs.job_applications"] {
     +String _id [owner and posting or link hash]
     +String user_id
     +String posting_id
+    +Integer capacity_slot [unique per owner, absent on legacy records]
     +String source [listing or link; absent means listing]
     +Integer version
     +String status [self-reported]
@@ -573,6 +633,7 @@ class SocialsExpert["elo_socials.experts"] {
   ExpertAction settings_change?
   int years_experience?
   string[] skill_ids?
+  string[] custom_skills?
 }
 class SavedExpert["elo_socials.saved_experts"] {
   string member_id
@@ -622,7 +683,7 @@ class SocialsReport["elo_socials.reports"] {
   uuid mutation_id
   datetime created_at
 }
-users "1" --> "0..*" expert_email_challenges : short-lived work email proof
+users "1" --> "0..*" expert_email_challenges : short-lived expert email proof
 users "1" --> "0..1" MemberProfile : edits
 MemberProfile "0..1" --> "0..*" SavedExpert : bookmarked profile
 MemberProfile "0..1" --> "0..*" SocialConnection : peer recipient
@@ -657,5 +718,16 @@ class notifications["elo_notification.notifications"] {
 }
 users "1" --> "0..200" notifications : receives
 note for notifications "Indexes: (owner, created_at desc), unique (owner, dedupe_key), (owner, section). Services create rows through the private token-guarded route; inserting beyond 200 per owner prunes the oldest."
+class notification_preferences["elo_notification.notification_preferences"] {
+    +String _id [Profile account id]
+    +Boolean week_ready?
+    +Boolean missed_sessions?
+    +Boolean pip_replies?
+    +Boolean direct_messages?
+    +Boolean message_previews?
+    +Boolean coffee_chats?
+}
+users "1" --> "0..1" notification_preferences : chooses
+note for notification_preferences "Missing fields mean on. A create whose kind is turned off stores nothing.
 
 note for roadmap_workspaces "Milestones embed dated checkpoints with reached timestamps. Editable tasks retain original wording, skill links, anytime dates, structured notes, optional self-ratings and backlog move timestamps. Session rows and free-time proposals are derived on read. Tasks and batch moves use workspace CAS and mutation receipts. Task curation receipts include the outcome returned on replay."

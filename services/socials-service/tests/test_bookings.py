@@ -1,3 +1,4 @@
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from threading import Barrier
@@ -9,7 +10,7 @@ from fastapi.testclient import TestClient
 from pymongo.errors import AutoReconnect
 
 from app.bookings import Socials
-from app.main import create_app
+from app.main import create_app, recovery
 
 PREFIX = '/api/v1/socials'
 EXPERT = 'expert-id'
@@ -211,6 +212,51 @@ def test_premium_can_book_without_operator_setup_and_keep_bookings_after_downgra
     assert call(client, 'GET', f'/experts/{DIRECTORY_ID}/slots').json()['code'] == 'premium_required'
 
 
+def test_recommendations_recover_after_a_missing_goal_and_a_career_outage(stack):
+    client, _, _, upstream = stack
+    expert(client)
+    upstream.goal = None
+    empty = workspace(client)
+    assert empty['goal_available'] and not empty['recommendations']
+    upstream.goal_available = False
+    unavailable = workspace(client)
+    assert not unavailable['goal_available'] and not unavailable['recommendations']
+    assert unavailable['experts'] == empty['experts']
+    upstream.goal_available = True
+    upstream.goal = {'role': 'Developer'}
+    recovered = workspace(client)
+    assert recovered['recommendations'] == [
+        {'expert_id': DIRECTORY_ID, 'role_match': True, 'field_match': False, 'matched_skills': []},
+    ]
+    assert recovered['recommendation'] is None
+    slot(client)
+    assert workspace(client)['recommendation']['expert_id'] == DIRECTORY_ID
+
+
+def test_replacing_a_taken_time_and_replaying_the_request_after_a_pause(stack):
+    client, _, _, _ = stack
+    expert(client)
+    first = slot(client)
+    replacement = slot(client, hour=5, durations=(60,))
+    ok(call(client, 'POST', '/bookings', OTHER, request_body(first)))
+    taken = call(client, 'POST', '/bookings', body=request_body(first))
+    assert (taken.status_code, taken.json()['code']) == (409, 'slot_unavailable')
+    assert ok(call(client, 'GET', f'/experts/{DIRECTORY_ID}/slots')) == [replacement]
+    invalid = call(client, 'POST', '/bookings', body=request_body(replacement))
+    assert (invalid.status_code, invalid.json()['code']) == (422, 'invalid_slot')
+    command = request_body(replacement, duration=60)
+    booking = ok(call(client, 'POST', '/bookings', body=command))
+    assert booking['status'] == 'requested'
+    ok(call(client, 'PUT', '/expert/availability', EXPERT, {
+        'expected_version': 0, 'mutation_id': key(), 'accepting': False, 'weekly': None,
+    }))
+    paused = call(client, 'POST', '/bookings', body={**command, 'mutation_id': key()})
+    assert (paused.status_code, paused.json()['code']) == (409, 'requests_paused')
+    assert ok(call(client, 'POST', '/bookings', body=command)) == booking
+    assert workspace(client)['bookings'] == [booking]
+    assert ok(call(client, 'GET', '/agenda')) == []
+
+
 def test_daily_schedules_prevent_overlaps_and_preserve_publish_replays(stack):
     client, _, _, _ = stack
     expert(client)
@@ -284,6 +330,82 @@ def test_decline_and_accept_race_settles_once(stack):
     status = workspace(client)['bookings'][0]['status']
     store.recover()
     assert workspace(client)['experts'][0]['open_slots'] == int(status == 'declined')
+
+
+def test_recovery_worker_retries_after_an_unexpected_failure(stack, monkeypatch, caplog):
+    _, store, _, _ = stack
+    calls = []
+
+    def recover_once():
+        calls.append(True)
+        if len(calls) == 1:
+            raise RuntimeError('Synthetic private details')
+
+    class TwoPasses(asyncio.Event):
+        async def wait(self):
+            if len(calls) == 2:
+                self.set()
+
+    monkeypatch.setattr(store, 'recover', recover_once)
+    asyncio.run(recovery(store, TwoPasses()))
+    assert len(calls) == 2
+    assert 'RuntimeError' in caplog.text and 'Synthetic private details' not in caplog.text
+
+
+@pytest.mark.parametrize('when', ['after_scan', 'before_claim', 'after_claim'])
+def test_recovery_continues_when_an_account_is_erased_during_submission(stack, monkeypatch, when):
+    client, store, database, _ = stack
+    expert(client)
+    offers = {OWNER: slot(client), OTHER: slot(client, hour=6)}
+
+    def pause(_booking):
+        raise AutoReconnect('Synthetic interruption')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store.schedules, 'claim', pause)
+        for actor, offer in offers.items():
+            assert call(client, 'POST', '/bookings', actor, request_body(offer)).status_code == 503
+    finish = store.finish_submission
+    claim = store.schedules.claim
+
+    def finish_after_scan(owner, booking_id):
+        if owner == OWNER and when == 'after_scan':
+            store.delete_account(owner)
+        return finish(owner, booking_id)
+
+    def claim_with_deletion(booking):
+        if booking['slot_id'] == offers[OWNER]['id'] and when == 'before_claim':
+            store.delete_account(OWNER)
+        claimed = claim(booking)
+        if booking['slot_id'] == offers[OWNER]['id'] and when == 'after_claim':
+            store.delete_account(OWNER)
+        return claimed
+
+    monkeypatch.setattr(store, 'finish_submission', finish_after_scan)
+    monkeypatch.setattr(store.schedules, 'claim', claim_with_deletion)
+    store.recover()
+    assert not database.wallets.count_documents({'_id': OWNER})
+    assert store.schedules.find(offers[OWNER]['id'])[1]['held_by'] is None
+    assert workspace(client, OTHER)['bookings'][0]['status'] == 'requested'
+    store.recover()
+
+
+def test_recovery_releases_a_missing_booking_after_the_wallet_scan(stack, monkeypatch):
+    client, store, database, _ = stack
+    expert(client)
+    offer = slot(client)
+    booking = ok(call(client, 'POST', '/bookings', body=request_body(offer)))
+    database.wallets.update_one({'_id': OWNER}, {'$set': {'bookings.0.release_pending': True}})
+    release = store.finish_release
+
+    def remove_before_release(owner, booking_id):
+        database.wallets.update_one({'_id': owner}, {'$set': {'bookings': []}})
+        release(owner, booking_id)
+
+    monkeypatch.setattr(store, 'finish_release', remove_before_release)
+    assert store.schedules.find(offer['id'])[1]['held_by'] == booking['id']
+    store.recover()
+    assert store.schedules.find(offer['id'])[1]['held_by'] is None
 
 
 def test_recovery_resumes_claim_and_releases_decline_after_interruption(stack, monkeypatch):

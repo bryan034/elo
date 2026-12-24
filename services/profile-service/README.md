@@ -3,6 +3,17 @@
 Stores each user's background, education and planning preferences so future
 assessments and roadmaps can use their saved information. P01–P16 are available.
 
+## Private admin portal
+
+The [local admin profile](../../infrastructure/docker/README.md#local-admin-testing) supports workspace testing. The optional [admin deployment](../../docs/production.md#private-admin-portal) runs `admin_portal.main` separately from Profile with its own database and sessions.
+
+- `POST /api/v1/profile/activity` accepts consented workspace usage.
+- `POST /api/v1/admin/access` checks the browser session for workspace entry. The gateway strips `/admin` from portal pages and API requests. Only the configured owner can use `POST /api/invite` and `POST /api/revoke` to manage membership.
+- Portal `GET /api/overview` reports verified accounts, plan mix, usage and purchase interest for the selected period, with optional Umami traffic, browser timing and error summaries.
+- Portal `POST /api/users` and `POST /api/records` require record permission for account searches, daily activity lists and profile sections. Profiles display records immediately with keyword, type and date filters. Owners manage it with `POST /api/record-permission` and grant permissions with `POST /api/role`. Only managers and owners can use `GET /api/requests` and `POST /api/grant` for submitted waitlist matches.
+- `POST /api/enroll` returns setup details only for pending members. `POST /api/password-reset` and `POST /api/authenticator-reset` email purpose-specific codes. `POST /api/authenticator-setup` verifies the admin password and email code before issuing a replacement key. `POST /api/login` verifies the authenticator for setup, sign-in and password reset.
+- Private Profile operations under `/internal/v1/profile/admin/` include `GET overview`, `GET requests` and `POST identity`, `users`, `records`, `grant`, `premium` and `premium-change`. The owner can list verified accounts, grant complimentary access through a date or until revoked, change or revoke grants and manage exact email addresses (including before signup) and domains through the matching portal endpoints `POST /api/premium` and `POST /api/premium-change`. See [the specification](SPECIFICATION.md#payments-switch-and-purchase-interest) and [Admin contract](../../contracts/api/admin.yaml).
+
 ## Premium billing
 
 The session reports `account_type` as `premium` for an active Stripe Premium
@@ -19,7 +30,7 @@ for plan limits. Configure Stripe to enable the upgrade and billing portal in
 | `POST /api/v1/profile/billing/cancel` | Cancel the caller's active subscription at the end of the paid period. |
 | `POST /api/v1/profile/billing/resume` | Keep a subscription that is scheduled to cancel. |
 | `POST /api/v1/profile/billing/webhook` | Verify the `Stripe-Signature` header and reconcile the linked account. |
-| `POST /api/v1/profile/billing/interest` | Record a click on a week-token purchase or the Premium waitlist in the `purchase_interest` collection. |
+| `POST /api/v1/profile/billing/interest` | Record a direct Premium request, week-token purchase interest or a waitlist click in the `purchase_interest` collection. |
 | `POST /api/v1/profile/premium-welcome/seen` | Dismiss the one-time welcome shown to invited accounts (`premium_welcome` in the session). |
 
 `STRIPE_PAYMENTS_ENABLED=false` (the production default) turns Stripe off: checkout,
@@ -58,10 +69,17 @@ below has its own collection and purpose.
 | `POST /api/v1/profile/account-feedback` | Attach optional feedback to a deleted account, once, with the token from deletion (valid 24 hours). No session. |
 
 Deletion signs out other sessions, deletes the Stripe customer, asks each data-owning
-service to erase the owner, then erases Profile last. A failure returns 503 and keeps
-the account so the request can be repeated; a subscription that cannot be cancelled
-blocks deletion. The `deletion_feedback` collection keeps the old account ID, account
-age in days, Premium status and any feedback.
+service to erase the owner, then erases Profile last. A subscription that cannot
+be cancelled blocks deletion. A peer failure returns 503 and leaves the owner
+session usable for a retry. After all peers confirm erasure, a durable marker on
+the account disables normal access. Profile removes its other records before
+removing the account. Startup and a repeated DELETE with the original bearer
+can both finish interrupted local cleanup, even after session removal.
+
+The `deletion_feedback` collection keeps the old account ID, account age in
+days, Premium status and any feedback. Separate digests let the same DELETE
+retrieve the receipt until feedback is submitted or 24 hours have elapsed.
+The bearer and feedback token are never stored in plaintext.
 
 ## Manual capabilities — C07
 
@@ -143,8 +161,12 @@ supply inputs; they do not generate a roadmap.
 | `POST /api/v1/profile/auth/attempts/cancel` | Cancel an access attempt. |
 | `POST /api/v1/profile/auth/linkedin/start` | Return the LinkedIn authorisation URL and a single-use state bound to the attempt (404 when LinkedIn is not configured). `complete` then takes `linkedin: {code, state}`. |
 | `POST /api/v1/profile/auth/onboarding-name` | Save the display name a new Google or LinkedIn account confirms once during onboarding. |
+| `PATCH /api/v1/profile/auth/name` | Change the signed-in account's display name (1–80 characters). Socials cards pick it up on the member's next profile read or save. |
 | `GET /api/v1/profile/auth/session` | Validate the current elo session. |
 | `POST /api/v1/profile/auth/logout` | Revoke that session without deleting saved data. |
+| `GET /api/v1/profile/auth/sessions` | List the account's signed-in devices, current first, with a coarse browser-and-platform label and sign-in time. The raw User-Agent is never stored. |
+| `DELETE /api/v1/profile/auth/sessions/{id}` | Sign out one other device (409 for the current one; use logout). |
+| `POST /api/v1/profile/auth/sessions/sign-out-others` | Sign out every device except this one. |
 | `POST /api/v1/profile/auth/forgot-password` | Email a password reset code for an existing verified email/password account. |
 | `POST /api/v1/profile/auth/reset-password` | Set a new password using the code; invalidate old sessions and credential attempts. |
 
@@ -188,17 +210,18 @@ Employed users also provide employer, role and industry. Unemployed users answer
 | `POST /api/v1/profile/auth/resend-verification` | Send a replacement code subject to cooldown/rate limits. |
 
 Pending accounts have no private session. Codes expire in 10 minutes, allow five
-incorrect guesses and are replaced on resend. Local mail appears at localhost:8025.
+incorrect guesses and are replaced on resend (preserving the active code if a resend fails).
+In the test stack (`compose.test.yaml` with the `mailpit` profile), captured mail appears at `http://127.0.0.1:8026`.
 
-## Expert work email
+## Expert email
 
 Socials forwards the applicant's bearer to these private endpoints. Successful
 verification proves mailbox access for one application. Sign-in details stay unchanged.
 
 | Internal endpoint (not routed by the gateway) | What it does |
 |---|---|
-| `POST /internal/v1/profile/expert-email/code` | Send a work email code or recover the current delivery receipt during cooldown. |
-| `POST /internal/v1/profile/expert-email/verify` | Verify the code for the same account, work email and application context. |
+| `POST /internal/v1/profile/expert-email/code` | Send an email code or recover the current delivery receipt during cooldown. |
+| `POST /internal/v1/profile/expert-email/verify` | Verify the code for the same account, email and application context. |
 
 See [verification and retry rules](SPECIFICATION.md#expert-work-email).
 

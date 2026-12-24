@@ -3,7 +3,7 @@
 Network with an Expert lets onboarded members publish a profile, apply to host coffee chats and, with Premium,
 discover members and experts, message them and book chats. Socials owns member profiles, applications, review,
 listings, availability, connections, messages, bookings, prep, notes and reports. Profile verifies sessions and
-work email. Career supplies the current goal for matching. Socials notifies the other party of a coffee chat
+expert email. Career supplies the current goal for matching. Socials notifies the other party of a coffee chat
 request, an accepted chat and a new message through Notification.
 
 All routes below are under `/api/v1/socials`.
@@ -40,7 +40,7 @@ All routes below are under `/api/v1/socials`.
 ## Expert inbox
 
 - `GET /expert/listing` reads the assigned expert's listing, skills, weekly time and version.
-- `PUT /expert/listing` edits their public bio, experience and discussion skills.
+- `PUT /expert/listing` edits their public bio, experience and discussion skills, including up to five skills in total with their own custom skills (two words at most).
 - `PUT /expert/availability` pauses or resumes requests and sets an optional weekly coffee chat in Singapore time.
 
 ## Private messages
@@ -70,6 +70,10 @@ Application review is open to verified login emails listed in `SOCIALS_REVIEWER_
 See the [pilot specification](SPEC.md) for operator payloads and booking rules
 and the [OpenAPI contract](../../contracts/api/socials.yaml) for schemas.
 In-person meetings and CV sharing are planned.
+
+## Development view-as
+
+Only when `APP_ENV=development`, `GET`/`PUT /api/v1/socials/dev/role` read and set a `member`, `expert` or `reviewer` view for the caller: `expert` adds one sample verified listing, `reviewer` grants the review queue. Excluded from OpenAPI and absent otherwise.
 
 ## Account deletion
 

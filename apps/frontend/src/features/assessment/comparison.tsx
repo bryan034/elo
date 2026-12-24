@@ -146,7 +146,6 @@ export const readyToEvaluate = (comparison: Pick<Comparison, 'phase' | 'context'
 export const goalEvaluationPending = (comparison: Scoped) => scopedPending(comparison, GOAL_REASONS);
 export const skillsEvaluationPending = (comparison: Scoped) => scopedPending(comparison, SKILLS_REASONS);
 
-/** While an update the page does not wait for is running, shows the last saved result and levels in place. */
 export function withSavedEvaluation(comparison: Comparison): Comparison {
  if (comparison.phase !== 'updating') return comparison;
  const result = comparison.saved.result;

@@ -3,7 +3,7 @@
 .profile-editor .ptitle{margin-bottom:8px}
 .profile-editor-description{font-size:14px;line-height:1.6;color:var(--mute);max-width:540px;margin:0}
 .profile-editor form{display:grid;gap:16px}
-.profile-editor-card{background:var(--white);border:1px solid var(--line);border-radius:16px;box-shadow:0 1px 2px rgb(17 24 39/.04);min-width:0}
+.profile-editor-card{container:profile-card / inline-size;background:var(--white);border:1px solid var(--line);border-radius:16px;box-shadow:0 1px 2px rgb(17 24 39/.04);min-width:0}
 .profile-editor-section{display:block;border:0;margin:0;min-width:0;padding:28px 32px}
 .profile-editor-section+.profile-editor-section{border-top:1px solid var(--line)}
 .profile-editor-section::after{content:"";display:table;clear:both}
@@ -41,12 +41,15 @@
 .profile-network-head h2{font-size:30px;font-weight:600;letter-spacing:-.03em;line-height:1.15;margin:0 0 6px}
 .profile-network-head p{font-size:14.5px;line-height:1.6;color:var(--mute);margin:0}
 .profile-network-head .btn{border-radius:99px;flex-shrink:0}
-@media(max-width:700px){
+@container profile-card (max-width:700px){
  .profile-editor-section{padding:22px 20px}
  .profile-editor-section legend,.profile-editor-section-desc{float:none;width:auto}
  .profile-editor-section legend{margin-bottom:6px}
  .profile-editor-section-desc{margin-bottom:18px}
- .profile-editor-fields{margin-left:0;grid-template-columns:minmax(0,1fr)}
+ .profile-editor-fields{margin-left:0}
+}
+@container profile-card (max-width:520px){
+ .profile-editor-fields{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:600px){
  .profile-editor-actions{padding:12px}

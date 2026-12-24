@@ -24,6 +24,23 @@ def render(override, **settings):
 
 
 class ProductionTest(unittest.TestCase):
+    def test_deploy_reloads_edge_without_rebinding_public_ports(self):
+        result = subprocess.run(
+            ['bash', '-c', """
+                docker() {
+                    echo "$*"
+                    case "$*" in
+                        *"edge caddy reload"*) cat ;;
+                    esac
+                }
+                python3() { cat >/dev/null; }
+                source ./deploy.sh
+            """], cwd=DOCKER, capture_output=True, text=True, check=True)
+        restarts = [line.split(' restart ')[1] for line in result.stdout.splitlines() if ' restart ' in line]
+        self.assertEqual(restarts, ['gateway'])
+        self.assertIn('exec -T edge caddy reload --config - --adapter caddyfile', result.stdout)
+        self.assertIn((DOCKER.parent / 'gateway/Caddyfile').read_text(), result.stdout)
+
     def test_isolated_stack_with_only_http_and_https_exposed(self):
         model = render('production')
         self.assertEqual(list(check(model)), [])
@@ -49,6 +66,42 @@ class ProductionTest(unittest.TestCase):
         self.assertEqual(dev['services']['gateway']['ports'][0]['host_ip'], '127.0.0.1')
         self.assertEqual(dev['services']['frontend']['build']['target'], 'development')
         self.assertNotIn('edge', dev['services'])
+
+    def test_development_admin_uses_the_workspace_gateway(self):
+        self.assertNotIn('admin-portal', render('dev')['services'])
+        services = render('dev', COMPOSE_PROFILES='admin', GATEWAY_PORT='8181',
+                          ADMIN_OWNER_EMAIL='owner@example.test', PORTAL_DB_PASSWORD='synthetic',
+                          ADMIN_INTERNAL_TOKEN='a' * 64)['services']
+        portal = services['admin-portal']
+        self.assertNotIn('ports', portal)
+        self.assertEqual(portal['environment']['APP_ENV'], 'development')
+        self.assertEqual(portal['environment']['GATEWAY_PORT'], '8181')
+        self.assertEqual(portal['environment']['ADMIN_INTERNAL_TOKEN'],
+                         services['profile-service']['environment']['ADMIN_INTERNAL_TOKEN'])
+        self.assertIn('mongodb-portal-init', portal['depends_on'])
+        self.assertIn('/etc/nginx/dev/admin.map', [v['target'] for v in services['gateway']['volumes']])
+
+    def test_admin_portal_requires_private_ports_and_reporting_access(self):
+        self.assertNotIn('admin-portal', render('production')['services'])
+        model = render('production', COMPOSE_PROFILES='admin', ELO_DOMAIN='elocareers.com',
+                       ADMIN_OWNER_EMAIL='owner@example.test', ADMIN_INTERNAL_TOKEN='a' * 64,
+                       PORTAL_DB_PASSWORD='synthetic-password-only-PORTAL_DB', UMAMI_WEBSITE_ID='synthetic',
+                       UMAMI_REPORT_USER='readonly', UMAMI_REPORT_PASSWORD='fixture')
+        self.assertEqual(list(check(model)), [])
+        services = model['services']
+        self.assertEqual({n for n, s in services.items() if 'ADMIN_INTERNAL_TOKEN' in s.get('environment', {})},
+                         {'admin-portal', 'profile-service'})
+        self.assertEqual({n for n, s in services.items() if 'WAITLIST_SERVICE_ACCOUNT_JSON' in s.get('environment', {})},
+                         {'profile-service'})
+        self.assertEqual({n for n, s in services.items() if 'ADMIN_RECORDS_TOKEN' in s.get('environment', {})},
+                         {f'{s}-service' for s in ('cv', 'profile', 'career', 'assessment', 'roadmap', 'jobs')})
+        self.assertNotIn('ports', services['admin-portal'])
+        self.assertEqual({n for n, s in services.items() if s.get('ports')}, {'edge', 'umami'})
+        services['admin-portal']['ports'] = [{'host_ip': '127.0.0.1'}]
+        self.assertTrue(list(check(model)))
+        del services['admin-portal']['ports']
+        services['admin-portal']['environment']['ADMIN_OWNER_EMAIL'] = ''
+        self.assertTrue(list(check(model)))
 
     def test_linkedin_settings_are_profile_only_and_match_the_public_callback(self):
         model = render('production', LINKEDIN_CLIENT_ID='synthetic-id', LINKEDIN_CLIENT_SECRET='synthetic-secret',
@@ -81,7 +134,8 @@ class ProductionTest(unittest.TestCase):
 
     def test_rejects_unsafe_or_incomplete_settings_without_echoing_values(self):
         for key, value in [('ELO_DOMAIN', 'http://localhost'), ('GOOGLE_CLIENT_ID', ''),
-                           ('AUTH_MODE', 'local_test'), ('SMTP_SECURITY', 'plain'), ('OTP_HASH_SECRET', 'weak'),
+                           ('AUTH_MODE', 'local_test'), ('SMTP_SECURITY', 'plain'), ('SMTP_PORT', '465'),
+                           ('SMTP_USERNAME', '   '), ('SMTP_PASSWORD', '   '), ('OTP_HASH_SECRET', 'weak'),
                            ('STRIPE_SECRET_KEY', 'sk_test_synthetic'), ('STRIPE_WEEK_PRICE_ID', 'price_orphan'),
                            ('PROFILE_DB_PASSWORD', 'synthetic-password-only-CV_DB'),
                            ('ROADMAP_GOOGLE_CLIENT_SECRET', 'synthetic-secret'),
@@ -89,8 +143,10 @@ class ProductionTest(unittest.TestCase):
             with self.subTest(key=key):
                 errors = list(check(render('production', **{key: value})))
                 self.assertTrue(errors)
-                if value:
+                if value.strip():
                     self.assertNotIn(value, ' '.join(errors))
+        self.assertEqual(list(check(render('production', SMTP_SECURITY='ssl', SMTP_PORT='465'))), [])
+        self.assertTrue(list(check(render('production', SMTP_SECURITY='ssl', SMTP_PORT='587'))))
 
     def test_rejects_unexpected_frontend_inputs_without_printing_them(self):
         errors = list(check(render('production', AUTH_MODE='email', GOOGLE_CLIENT_ID='private-synthetic')))

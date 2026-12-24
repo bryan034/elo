@@ -90,8 +90,10 @@ Put the file filter first when passing Playwright options. Append `:line` to a
 spec path to select a case. `--list` shows the tests without starting Next.js
 or Chromium. The runner rejects an empty selection before building. A selected
 run builds and starts Next.js on port 3000 and uses one Chromium worker by default.
-Run one browser command at a time on the same machine to avoid port conflicts and
-competing builds. CI runs the full suite. To run it deliberately on your machine,
+Local browser runs limit Next.js build workers and Turbopack parallelism to two.
+Local Vitest runs also default to two workers. These limits apply per run, so
+combine related cases in one command and run one browser command at a time
+across worktrees to avoid competing builds and port conflicts. CI runs the full suite. To run it deliberately on your machine,
 use `npm run test:e2e --workspace apps/frontend -- --all`.
 
 Browser tests cover public entry, nonce-bound Google access, session reload/logout, workspace editing and mobile layout using boundary fixtures. A separate full-stack browser job exercises the actual gateway, profile service and disposable MongoDB.
@@ -108,9 +110,14 @@ Each service's `tests/` directory is the pytest discovery root. Profile, CV and 
 ## Automation
 
 `.github/workflows/ci.yml` runs on PRs targeting `main`, every push to `main`
-(including merges), merge-queue checks, and manual dispatch. All nine backend suites
-run independently. Frontend jobs run TypeScript/unit checks and Playwright browser
-tests against a production Next.js build. Unit and browser test discovery are separate.
+(including merges), merge-queue checks, and manual dispatch. An active run on
+`main` finishes even when more commits land. Only the newest pending run for
+`main` waits its turn, so intermediate queued runs can still show as cancelled.
+New commits on a PR cancel its earlier runs.
+
+All nine backend suites run independently. Frontend jobs run TypeScript/unit
+checks and Playwright browser tests against a production Next.js build. Unit
+and browser test discovery are separate.
 There are no path filters that could skip required jobs. The final `Test gate` fails
 if any test job fails, is cancelled, or is skipped. Browser reports and failure
 traces are uploaded for seven days; use synthetic data because artifacts may contain

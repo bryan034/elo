@@ -1,11 +1,41 @@
 import { test, expect, type Page } from '@playwright/test';
 
-const versions = { terms_version: '2026-12-15-beta-network', privacy_version: '2026-12-15-beta-network' };
+const versions = { terms_version: '2026-12-15-beta-network', privacy_version: '2026-12-17-beta-analytics' };
 async function acceptLegalDocuments(page: Page) {
  for (const box of [/13 or older/, /I have read the Privacy Policy/]) {
   await page.getByRole('checkbox', { name: box }).check();
  }
 }
+
+test('dark entry actions change colour on hover and keep readable labels', async ({ page, baseURL }) => {
+ await page.context().addCookies([{ name: 'elo-theme', value: 'dark', url: baseURL! }]);
+ await page.route('**/api/v1/profile/school-categories', route => route.fulfill({ json: [] }));
+ await page.route('**/api/v1/profile/auth-config', route => route.fulfill({ json: { ...versions, mode: 'email', email_password_enabled: true } }));
+ await page.goto('/');
+ for (const name of ['Create account', 'Sign in']) {
+  const action = page.getByRole('link', { name, exact: true });
+  const colours = () => action.evaluate(element => {
+   const { color, backgroundColor } = getComputedStyle(element);
+   function luminance(rgb: string) {
+    const [r, g, b] = rgb.match(/\d+/g)!.map(channel => {
+     const value = Number(channel) / 255;
+     return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+   }
+   const text = luminance(color);
+   const fill = luminance(backgroundColor);
+   return { fill, contrast: (Math.max(text, fill) + 0.05) / (Math.min(text, fill) + 0.05) };
+  });
+  const resting = await colours();
+  expect(resting.contrast).toBeGreaterThanOrEqual(4.5);
+  await action.hover();
+  await action.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
+  const hovered = await colours();
+  expect(hovered.fill).not.toBe(resting.fill);
+  expect(hovered.contrast).toBeGreaterThanOrEqual(4.5);
+ }
+});
 
 test('P09–P16 Google entry, OTP verification, initial setup, reload and logout', async ({ page }) => {
  let privateReads=0; let attempts=0; let completed=0; let nonce=''; let accessToken=''; let ended=false;
@@ -112,6 +142,7 @@ test('email-only registration accepts a non-Gmail address and verifies OTP witho
  await page.getByRole('checkbox',{name:/news and offers/}).check();
  await page.getByRole('button',{name:'Create account',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Verify your email.'})).toBeVisible();
+ await expect(page.getByText(/check your spam folder/i)).toBeVisible();
  expect(registration?.email).toBe('synthetic-user@outlook.com');
  expect(registration?.credential).toBeUndefined();
  expect(registration?.legal).toEqual({...versions,marketing_emails:true});

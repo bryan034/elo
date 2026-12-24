@@ -35,6 +35,7 @@ import { CareerSetupProgress } from './career-setup-progress';
 import { hasFailedTask } from '@/components/ui/processing-card';
 import { formatDayMonthYear } from '@/lib/format';
 import { PageSkeleton } from '@/components/ui/workspace-ui';
+import { usePhoneLayout } from '@/components/ui/use-phone-layout';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 
 export type GoalView='skills'|'interview'|'role';
@@ -256,7 +257,7 @@ export function SkillsNeeded({skills,categories,outcomes,profileLevels,skillLeve
  const groupPoints=new Map(groupSkills(rows,row=>row.skill.name,categories).map(group=>[group.name,group.items.reduce((sum,row)=>sum+(row.outcome?.importance_points??row.skill.importance_points??0),0)]));
  return <section id="priorities" className="ws-panel" aria-labelledby="priorities-title" data-tour="skills-needed">
   <h2 id="priorities-title">Skills needed</h2>
-  <p className="ws-lead">Where you stand on each skill for this role. The tick marks the level the role needs. Open a skill and chat with <b>Pip</b> to update your level or get a task that raises it.</p>
+  <p className="ws-lead goal-guide">Where you stand on each skill for this role. The tick marks the level the role needs. Open a skill and chat with <b>Pip</b> to update your level or get a task that raises it.</p>
   {skills.length>0&&<>
    <div className="ws-filters" role="group" aria-label="Filter skills">{filters.map(item=><button key={item.key} className="ws-f" type="button" aria-pressed={filter===item.key} onClick={()=>setFilter(item.key)}>{item.key!=='all'&&<i style={{background:LEVEL_COLORS[item.key],border:item.key==='unrated'?'1.5px dashed var(--ws-muted)':undefined}} aria-hidden="true"/>}<b>{count(item.key)}</b> {item.label}</button>)}</div>
    <div className="ws-key" aria-hidden="true">
@@ -285,9 +286,11 @@ function PriorityRing({skills}:{skills:ReviewSkill[]}){
   <div className="ws-ring-legend">{slices.map(slice=><span key={slice.label}><i style={{background:slice.color}} aria-hidden="true"/><b>{slice.count}</b>{slice.label}</span>)}</div>
  </div>;
 }
+const phoneLabels = { skills: 'Skills needed', interview: 'Interview', role: 'Role' };
 const tabs:{view:GoalView;href:string;label:string}[]=[{view:'skills',href:'/career-goal',label:'Skills needed'},{view:'interview',href:'/career-goal/interview',label:'Interview preparation'},{view:'role',href:'/career-goal/role',label:'About the role'}];
 export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=onReload,view='skills'}:{workspace:CareerWorkspace;loadError?:string;onReload:()=>void;onDeleted?:()=>void;view?:GoalView}){
  const {confirm,dialog}=useConfirm();
+ const phone = usePhoneLayout();
  const {token,account}=useProfile(),router=useRouter(),session=useCareerSession(),goalLimited=useGoalLimited();
  const [deleting,setDeleting]=useState(false),[deleteError,setDeleteError]=useState('');
  const deletionKey=useRef<string>(null);
@@ -356,12 +359,18 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
     <div className="ws-eyebrow">Working towards</div>
     <h1>{goal.role}</h1>
     {(facts.length>0||lateRoadmap)&&<ul className="ws-meta">{facts.map(fact=><li key={fact} className="ws-chip">{fact}</li>)}{lateRoadmap&&<li><Link className="ws-chip warn" href="/roadmap">Your roadmap ends {formatDayMonthYear(lateRoadmap)}. Match the dates</Link></li>}</ul>}
-    <div className="ws-actions"><Link className="ws-btn ghost primary" href="/career-goal/chat?refine=1">Refine goal</Link><button type="button" className="ws-btn ghost" onClick={()=>{if(goalLimited){openPremium('career');return;}session.chooseJD(null);router.push('/career-goal?new=1');}}>Set a new goal</button><button type="button" className="ws-btn ghost quiet" disabled={deleting} onClick={()=>void removeGoal()}>Delete goal</button></div>
+    <div className="ws-actions"><Link className="ws-btn ghost primary" href="/career-goal/chat?refine=1">Refine goal</Link>
+     {phone && <button className="phone-manage" type="button" popoverTarget="goal-actions" aria-label="Manage goal">•••</button>}
+     <div className="phone-actions" id="goal-actions" popover={phone ? 'auto' : undefined}>
+      <button popoverTarget={phone ? 'goal-actions' : undefined} popoverTargetAction="hide" type="button" className="ws-btn ghost" onClick={()=>{if(goalLimited){openPremium('career');return;}session.chooseJD(null);router.push('/career-goal?new=1');}}>Set a new goal</button>
+      <button popoverTarget={phone ? 'goal-actions' : undefined} popoverTargetAction="hide" type="button" className="ws-btn ghost quiet" disabled={deleting} onClick={()=>void removeGoal()}>Delete goal</button>
+     </div>
+    </div>
    </div>
    {showSkills&&<PriorityRing skills={goal.skills}/>}
   </section>
   <PageFlow current="/career-goal">Your goal decides which skills matter and what level to aim for. Change it, and your Skills Profile targets and Roadmap update to match.</PageFlow>
-  <div className="ws-row"><nav className="ws-tabs" aria-label="Career goal pages">{tabs.map(tab=><Link key={tab.view} href={tab.href} className={tab.view===view?'on':undefined} aria-current={tab.view===view?'page':undefined}>{tab.label}</Link>)}</nav><span className="ws-saved">Saved automatically</span></div>
+  <div className="ws-row"><nav className="ws-tabs" aria-label="Career goal pages">{tabs.map(tab=><Link key={tab.view} href={tab.href} className={tab.view===view?'on':undefined} aria-current={tab.view===view?'page':undefined} aria-label={tab.label}>{phone ? phoneLabels[tab.view] : tab.label}</Link>)}</nav><span className="ws-saved">Saved automatically</span></div>
   {deleteError&&<div className="notice" role="alert">{deleteError}</div>}
   {loadError&&<div className="notice" role="alert">{loadError} <button className="btn ghost sm" onClick={onReload}>Retry loading goal</button></div>}
   {evaluation.error&&!showEvaluation&&<div className="notice" role="alert">{evaluation.error} <button className="btn ghost sm" onClick={evaluation.retry}>Reload evaluation</button></div>}

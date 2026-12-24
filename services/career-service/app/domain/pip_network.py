@@ -25,7 +25,7 @@ NETWORK_REPLIES = {
     ),
     PipTarget.expert_saved: 'Use the bookmark on a profile. Only you can see those profiles in Saved.',
     PipTarget.expert_application: (
-        'You can apply on any plan. Add your experience and skills, verify your work email with the six-digit code, '
+        'You can apply on any plan. Add your experience, skills and LinkedIn profile, verify your email with the six-digit code, '
         'then submit for the elo team to review. Check your status or feedback in My profile.'
     ),
     PipTarget.expert_inbox: (
@@ -57,7 +57,7 @@ def network_target(message, page):
         r'\b(?:apply as|become|be|register as) (?:an? )?(?:expert|mentor)\b', text
     ):
         return PipTarget.expert_application
-    if (subject or here) and re.search(r'\b(?:work email|verification code)\b', text):
+    if (subject or here) and re.search(r'\b(?:work email|email verification|verification code)\b', text):
         return PipTarget.expert_application
     if re.search(r'\b(?:expert inbox|expert listing|my expert profile|incoming requests|member requests)\b', text):
         return PipTarget.expert_inbox

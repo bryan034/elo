@@ -48,7 +48,7 @@
   --cloud: #f1f5f9;
   --slate: #475569;
   --white: #ffffff;
-  --forest: #116149;
+  --forest: #116149; --phone-glow: #134e4a;
   --forest-ink: #0b5a43;
   --ready-bg: #d1fae5; --ready-ink: #0b5a43;
   --growing-bg: #fef3c7; --growing-ink: #854d0e;
@@ -611,7 +611,6 @@ html{ scroll-padding-top: var(--top-offset); }
   .workspace-tabbar svg{ width: 22px; height: 22px; }
   .workspace-tabbar .nav-status{ position: absolute; top: 3px; left: calc(50% + 9px); margin: 0; }
   .app:not(:has(.cv-review-screen, .goal-chat-screen, .career-agent-page)) > #main-content{ padding: 20px var(--page-gutter) calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 80px); }
-  .app:has(.workspace-tabbar:not([hidden])) .ws-toast{ bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 12px); }
   .app:has(.cv-review-screen) > .workspace-tabbar{ display: none; }
 }
 
@@ -733,13 +732,13 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
   --gap-bg: #3a2a1d; --gap-ink: #f1c79f;
   --checkpoint-bg: #4a2a12; --checkpoint-ink: #fdc58f; --checkpoint-mark: #fb923c; --checkpoint-star: #000000;
   --partial-bg: #1d2f47; --partial-ink: #aecbf0;
-  --btn-pri: #63deb0; --btn-pri-hover: var(--mint); --on-btn-pri: #0b1f17;
+  --btn-pri: #63deb0; --btn-pri-hover: var(--forest-ink); --on-btn-pri: #0b1f17;
   --on-mint: #0b1f17;
 }
 :root[data-theme="dark"] body{ background: var(--snow); }
 :root[data-theme="dark"] ::selection{ background: rgb(52 211 153 / .28); }
 :root[data-theme="dark"] .btn.ghost{ background: var(--white); color: var(--ink); }
-:root[data-theme="dark"] .btn.ghost:hover:not(:disabled){ background: var(--cloud); }
+:root[data-theme="dark"] :is(.btn.ghost, .rv-rate-btn):hover:not(:disabled){ background: var(--mint-line); border-color: var(--forest); color: var(--ink); }
 :root[data-theme="dark"] :is(.btn.pri, .rv-btn.pri, .ws-btn.dark, .profile-shell button.primary, .onboarding-continue, .roadmap-adviser .btn.primary, .evaluate-banner .btn.pri){ background: var(--btn-pri); border-color: var(--btn-pri); color: var(--on-btn-pri); box-shadow: none; }
 :root[data-theme="dark"] :is(.btn.pri, .rv-btn.pri, .ws-btn.dark, .profile-shell button.primary, .onboarding-continue, .roadmap-adviser .btn.primary, .evaluate-banner .btn.pri):hover:not(:disabled){ background: var(--btn-pri-hover); border-color: var(--btn-pri-hover); color: var(--on-btn-pri); }
 :root[data-theme="dark"] .ws-page{ --ws-line: rgb(148 163 184 / .16); --ws-muted: var(--slate); --ws-mint-ink: var(--forest); --ws-amber: #e0a84a; --ws-amber-bg: var(--growing-bg); --ws-build: #6b7889; --ws-unknown: #465264; }
@@ -765,15 +764,15 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 :root[data-theme="dark"] .workspace-lock{ background: rgb(16 21 24 / .96); }
 :root[data-theme="dark"] :is(.cv-chat-message-user .cv-chat-bubble, .adviser-message.user .adviser-bubble, .agent-message.user > .agent-bubble, .agent-message.user:not(:has(> .agent-bubble)), .agent-message-user, .route-minichat-row.user .route-minichat-bubble){ background: var(--mint); border-color: var(--mint); color: var(--on-mint); }
 :root[data-theme="dark"] :is(.cv-chat-message-user .cv-chat-bubble, .adviser-message.user .adviser-bubble, .agent-message.user, .agent-message-user) :is(p, a, code, strong, li){ color: inherit; }
-:root[data-theme="dark"] :is(.btn.done, .entry-content .access-actions > .ghost, .briefing-target-actions .btn:hover:not(:disabled), .processing-card.dark .btn.processing-retry, .job-search-form .btn.job-find, .career-briefing .briefing-assessment .btn.pri, .findings-index, .rv-cal-day.today .rv-cal-name b, .rv-mbar.reached, .rv-cell.today .rv-cell-num, .rv-stop.reached, .rv-preview-bar .rv-btn.accept, .roadmap-adviser .settings-runway .btn.primary){ color: var(--on-mint); }
+:root[data-theme="dark"] :is(.btn.done, .briefing-target-actions .btn:hover:not(:disabled), .processing-card.dark .btn.processing-retry, .job-search-form .btn.job-find, .career-briefing .briefing-assessment .btn.pri, .findings-index, .rv-cal-day.today .rv-cal-name b, .rv-mbar.reached, .rv-cell.today .rv-cell-num, .rv-stop.reached, .rv-preview-bar .rv-btn.accept, .roadmap-adviser .settings-runway .btn.primary){ color: var(--on-mint); }
 :root[data-theme="dark"] :is(.app .cv-chat-composer-footer > button[type="submit"], .app .agent-compose-row > button):disabled{ background: var(--cloud); border-color: var(--cloud); color: var(--slate); }
 :root[data-theme="dark"] :is(.app .cv-chat-composer, .app .cv-workspace .cv-chat .cv-chat-composer, .app .agent-compose-row):focus-within{ border-color: var(--slate); box-shadow: 0 0 0 3px rgb(148 163 184 / .12); }
 :root[data-theme="dark"] .evaluate-banner-mark{ color: var(--snow); }
 :root[data-theme="dark"] .evaluate-banner.is-setup .evaluate-banner-mark{ color: var(--growing-ink); }
 :root[data-theme="dark"] .evaluate-banner p[role=alert]{ color: var(--build-ink); }
-:root[data-theme="dark"] :is(.add-task-options button, .evidence-banner p, .skills-first-note, .cv-chat-pill.is-out, .cv-skip-confirm p, .cv-answer-hints ul, .results-note p:last-child){ color: var(--slate); }
+:root[data-theme="dark"] :is(.add-task-options button, .evidence-banner p, .cv-chat-pill.is-out, .cv-skip-confirm p, .cv-answer-hints ul, .results-note p:last-child){ color: var(--slate); }
 :root[data-theme="dark"] .add-task-title::placeholder{ color: var(--slate); opacity: .6; }
-:root[data-theme="dark"] :is(.skills-next-num, .side .nav a.on){ color: var(--forest); }
+:root[data-theme="dark"] :is(.side .nav a.on){ color: var(--forest); }
 :root[data-theme="dark"] :is(.cv-chat-done-head p, .cv-chat-pill){ color: var(--ready-ink); }
 :root[data-theme="dark"] .ws-pill.part{ color: var(--partial-ink); }
 :root[data-theme="dark"] .ws-page .ws-check{ border-color: var(--haze-strong); }
@@ -781,7 +780,7 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 :root[data-theme="dark"] :is(.career-briefing .goal-header h1, .career-briefing .briefing-assessment h2, .career-briefing .briefing-assessment .btn.ghost, .rv-preview-bar .rv-btn:not(.accept)){ color: var(--on-fill); }
 :root[data-theme="dark"] .career-briefing .goal-header .goal-header-btn:hover{ color: var(--ink); }
 :root[data-theme="dark"] .road-bend.travelled .road-bed{ stroke: var(--mint-line); }
-:root[data-theme="dark"] .entry-content .access-actions > .ghost{ background: var(--mint); }
+:root[data-theme="dark"] .entry-content .access-actions > .ghost{ background: var(--ready-bg); border: 1px solid var(--forest); color: var(--ink); }
 :root[data-theme="dark"] .start-preview{ background: var(--fill); color: var(--on-fill); }
 :root[data-theme="dark"] .start-preview .start-sample :is(small, .is-done span){ color: var(--slate); }
 :root[data-theme="dark"] :is(.ws-skills-hero .ws-skills-hero-meta, .ws-skills-hero .ws-skills-coverage-label){ color: var(--slate); }
@@ -794,3 +793,14 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 :root[data-theme="dark"] .road-bend:not(.travelled) .road-bed{ stroke: var(--haze-strong); }
 :root[data-theme="dark"] .skills-drop-icon.is-done{ color: var(--snow); }
 .dev-tools{ display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 20px; padding: 8px 12px; border: 1px dashed var(--line); border-radius: 12px; background: var(--side); }
+
+:root:root select:not([multiple]){-webkit-appearance:none;appearance:none;background-color:var(--white);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2364748b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;background-size:12px;padding-right:38px;border-radius:12px;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+:root:root select:not([multiple]):hover:not(:disabled){border-color:var(--ink)}
+:root:root select:not([multiple]):focus-visible{outline:none;border-color:var(--ink);box-shadow:0 0 0 3px rgb(52 211 153/.25)}
+:root:root select:not([multiple]):disabled{cursor:not-allowed;opacity:.6}
+.form-error{background:var(--build-bg);color:var(--build-ink);border:1px solid rgb(153 27 27/.2)}
+input[type=checkbox][aria-invalid=true]{outline:2px solid var(--build-ink);outline-offset:2px;border-radius:4px}
+.member-name-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;flex:1}
+.member-name-row>input{flex:1 1 160px;min-width:0;max-width:280px;font-weight:600}
+
+:root[data-motion="reduce"] *,:root[data-motion="reduce"] *::before,:root[data-motion="reduce"] *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}

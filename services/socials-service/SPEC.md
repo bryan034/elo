@@ -60,20 +60,23 @@ and receives a fresh version after its first save. Refresh on a stale write.
 
 1. Read `GET /expert-application`. Use the supplied registry of skill IDs
    and names. Save `details` with `PUT /expert-application`. Public fields
-   are name, role, field, organisation, years of experience, optional LinkedIn
-   profile, optional bio and zero to four distinct skills. Private fields
-   are work email, optional qualifications and an optional international
+   are name, role, field, organisation, years of experience, LinkedIn
+   profile (required to submit), a bio (required to submit) and discussion skills: distinct registry
+   `skill_ids` plus optional `custom_skills` (one or two words of letters and
+   numbers, 24 characters at most, shown on the listing but never used for matching), five in total,
+   with at least one to submit. Private fields
+   are email, optional qualifications and an optional international
    mobile number for backup chat contact. All private fields can be omitted
    on the first step. The regular Profile is unchanged.
-2. Save the work email and request `POST /expert-application/work-email/code`.
-   Profile validates the employer address, checks personal-mail domains and
+2. Save the email and request `POST /expert-application/work-email/code`.
+   Profile validates the address, accepts personal or employer mailboxes and
    controls delivery, expiry and rate limits. Send the returned `challenge_id`
    and six-digit `code` to `POST /expert-application/work-email/verify`.
    Socials calls Profile's private expert-email endpoints with the owner's
    bearer, saved address and verification ID. It stores no code. Changing
    the employer or work address invalidates the challenge and proof.
 3. Confirm the saved fields. `POST /expert-application/submit` requires
-   a verified work email and `adult_attested: true`. It freezes the submitted
+   a verified email, a LinkedIn profile and `adult_attested: true`. It freezes the submitted
    version. Applicants can revise a declined application with another PUT
    and must submit the revised version explicitly.
 
@@ -87,9 +90,10 @@ applications tab uses it. The setting grants review only. The other
 `GET /operator/expert-applications` shows up to 100 oldest submissions first,
 excluding the operator's own application. It includes no private contact
 fields. Read `GET /operator/expert-applications/{account_id}` for review.
-Compare the employer, work email domain, role and any supporting LinkedIn
-profile. A verified work mailbox shows control of that address. The badge
-does not certify job title or skill level.
+Compare the employer, role and the applicant's LinkedIn profile. A verified
+mailbox shows control of that address only. The listing's `verified: true`
+means elo reviewed the application. The review does not certify employment,
+skill level or ownership of the LinkedIn account.
 
 Send the reviewed version and a fresh mutation ID to
 `POST /operator/expert-applications/{account_id}/decision`. Use
@@ -103,9 +107,12 @@ The private `expert_applications` record uses the account ID as its key.
 An indexed queue orders submitted snapshots by time and account. One
 versioned write records the winning reviewer, decision receipt and, on
 approval, a generated listing ID. A retry or the recovery worker completes
-an interrupted approval with insert-only publication. Conflicting decisions
-fail, and recovery cannot overwrite an operator's changes or reactivate a
-hidden listing. Creating a curated listing reserves the same account key
+an interrupted approval. A new listing starts inactive with a unique
+publication ID. Only the matching approved application can activate that
+staged listing. Erasure removes the application first and then the listing.
+Recovery removes abandoned staged listings and finishes approved ones.
+Pausing a listing cancels pending activation. Conflicting decisions fail.
+Creating a curated listing reserves the same account key
 briefly to prevent a competing application. Existing curated records keep
 their IDs and do not receive a verification badge. For curated records,
 the operator PUT keeps its replacement behaviour. Omitting the LinkedIn
@@ -129,8 +136,8 @@ any stale number for an inactive listing.
 
 `GET /expert/listing` identifies the listing from the signed-in account.
 Only the assigned, active host can write settings, using `expected_version`
-and a UUID `mutation_id`. `PUT /expert/listing` updates bio, experience and
-discussion skills. Reviewed identity, organisation, verification and the
+and a UUID `mutation_id`. `PUT /expert/listing` updates bio (required), experience and
+discussion skills (`skill_ids` and `custom_skills`, five in total, at least one). Custom skills appear in the listing's `skills` with a `custom.` ID. Reviewed identity, organisation, verification and the
 private application remain unchanged.
 
 `PUT /expert/availability` sets `accepting` and an optional `weekly` rule.
@@ -142,6 +149,12 @@ four weekly 30-minute windows are calculated on read. Existing appointments
 and manual windows take precedence. Each recurring time has a stable ID and
 joins the normal schedule on request. Recovery rechecks the
 current offer before claiming an unheld time and honours existing holds.
+
+The directory, the host's listing and both update responses show the saved
+Network photo only when the member has turned on discovery. Otherwise,
+`expert.photo` is null. Pausing requests does not change photo sharing.
+Only `PUT /profile` changes the photo. Hiding a member profile leaves the
+expert listing in place.
 
 ## Member profiles
 
@@ -176,6 +189,13 @@ connection, independent of bookmarks and coffee chats. Members send a
 request with expected version zero, or the current version after withdrawal.
 A pending request can be withdrawn by its sender, accepted by its active host
 or declined by its assigned host. Declining prevents repeat requests.
+
+For member profiles, a unique unordered account pair covers pending and connected
+requests in either direction. A reciprocal invitation returns 409 and the
+existing invitation stays in the recipient's inbox. Expert listings remain
+separate. On startup, existing connected rows take precedence over pending
+rows, with connection ID breaking ties. Duplicate rows are withdrawn and
+their message channels retained as for an ordinary withdrawal.
 
 The server derives the sender's display name and both account IDs from the
 session and listing. Hosts receive a connection ID and display name. They

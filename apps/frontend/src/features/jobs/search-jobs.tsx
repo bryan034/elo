@@ -58,6 +58,7 @@ function JobSearch({accountId,token}:{accountId:string;token:string}){
  const keywords=applied?.keywords??'';
  const filters=useMemo(()=>applied?{...toFilters(applied.keywords,applied.choices),sort:applied.sort}:null,[applied]);
  const latest=useRef(0);
+ const nextPage=useRef<AbortController|null>(null);
  const goal=useSection(loadGoal,token);
  const premium=useProfile().account?.account_type==='premium';
  const goalLimited=!premium&&goal.state.status==='ready'&&allowanceUsed(goal.state.data.goal_allowance);
@@ -86,6 +87,7 @@ function JobSearch({accountId,token}:{accountId:string;token:string}){
 
  useEffect(()=>{
   const request=++latest.current;
+  setMore(false);
   if(!filters){setItems([]);setTotal(0);setCursor(null);setUnavailable([]);setError('');setLoading(false);return;}
   const controller=new AbortController();
   setLoading(true);setError('');
@@ -96,7 +98,7 @@ function JobSearch({accountId,token}:{accountId:string;token:string}){
    if(request!==latest.current||controller.signal.aborted)return;
    setItems([]);setTotal(0);setCursor(null);setError(explanation(problem));setLoading(false);
   });
-  return ()=>controller.abort();
+  return ()=>{controller.abort();nextPage.current?.abort();nextPage.current=null;};
  },[token,filters,retry]);
 
  useEffect(()=>{
@@ -107,14 +109,16 @@ function JobSearch({accountId,token}:{accountId:string;token:string}){
  },[token,keywords]);
 
  async function loadMore(){
-  if(!cursor||!filters)return;
+  if(!cursor||!filters||nextPage.current)return;
+  const controller=new AbortController();
+  nextPage.current=controller;
   const request=latest.current;setMore(true);setError('');
   try{
-   const result=await searchJobs(token,{...filters,cursor});
-   if(request!==latest.current)return;
+   const result=await searchJobs(token,{...filters,cursor},controller.signal);
+   if(request!==latest.current||controller.signal.aborted)return;
    setUnavailable(result.unavailable_sources??[]);setItems(current=>Array.from(new Map([...current,...result.items].map(item=>[item.id,item])).values()));setCursor(result.next_cursor);setTotal(result.total);
-  }catch(problem){if(request===latest.current)setError(explanation(problem));}
-  finally{if(request===latest.current)setMore(false);}
+  }catch(problem){if(request===latest.current&&!controller.signal.aborted)setError(explanation(problem));}
+  finally{if(nextPage.current===controller){nextPage.current=null;setMore(false);}}
  }
 
  const tracked=useMemo(()=>new Map(applications.map(item=>[item.posting_id,item])),[applications]);

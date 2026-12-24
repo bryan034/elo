@@ -72,6 +72,13 @@ class AccountView(BaseModel):
     cv_review_policy_version: Literal[1] = 1
     legal_acceptance_required: bool
 
+class SignedInSession(BaseModel):
+    id: str
+    device: str
+    signed_in_at: datetime | None
+    expires_at: datetime
+    current: bool
+
 class PendingVerification(BaseModel):
     verification_required: Literal[True]
     challenge_id: str

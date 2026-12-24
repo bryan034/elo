@@ -26,7 +26,6 @@ const labels: Record<string, string> = {education:'Education',work:'Work and int
 const readable = (value: string) => value.replaceAll('_', ' ');
 const loadCareerWorkspace = (token: string, signal: AbortSignal) => careerApi<CareerWorkspace>('/workspace', token, { signal });
 
-/** Loads the Career workspace and re-reads it until Pip has finished preparing the goal. */
 function useCareerSetup(token: string | undefined) {
  const {state: career} = useSection(loadCareerWorkspace, token);
  const [polled, setPolled] = useState<CareerWorkspace | null>(null);
@@ -113,7 +112,7 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
   {error && <div role="alert" className="cv-error"><p>{error}</p><button type="button" className="btn ghost sm" onClick={retry}>Retry skills profile</button></div>}
   <ReviewNotFinished reviewTopics={reviewTopics} goalRole={goalRole} review={() => review(cv.id)} saveCv={saveCv} savingCv={savingCv} pending={pending}/></div>;
  if (firstUpload) return <div className="skills-home"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}
-  <p className="skills-hero-line">Upload your CV and Pip lists your skills and the experience behind each one, then compares them with {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}.</p>
+  <p className="skills-hero-line">Upload your CV to see your skills and how they match {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}.</p>
  </div></header></div>;
  if (preparing && workspace) return <div className="skills-home skills-run"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}</div></header>
   <ProcessingCard dark title="Pip is preparing your Career Goal" tasks={workspace.tasks ?? []} estimateMinutes={5} footer={<p>Your skills will appear here when Pip finishes preparing <Link href="/career-goal">your Career Goal</Link>. You can leave this page and come back.</p>}/></div>;
@@ -140,11 +139,13 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
   <header className="ws-hero ws-goal ws-skills-hero">
    <div>
     <p className="ws-eyebrow">CV and skill evidence</p>
+    {activeCv && <a href="#your-cvs" className="phone-active-cv">Active CV · {activeCv.display_name ?? activeCv.file_name}</a>}
     {title}
     {goalRole && <p className="ws-skills-hero-meta">Working towards <Link href="/career-goal">{goalRole}</Link></p>}
     {skills.length > 0 && <p className="ws-skills-hero-meta"><b>{skills.length} {skills.length === 1 ? 'skill' : 'skills'}</b> from <b>{experiences} {experiences === 1 ? 'experience' : 'experiences'}</b></p>}
     {profile && profile.status !== 'empty' && <p className="ws-skills-hero-meta">{profile.status === 'saved' ? 'Saved profile' : 'Draft saved'}</p>}
     {onJumpToUpload && <div className="ws-actions">
+     {activeCv?.status === 'ready' && <button type="button" className="ws-btn ghost primary phone-review" disabled={pending} onClick={() => review(activeCv.id)}>Review CV</button>}
      <button type="button" className="ws-btn ghost" onClick={onJumpToUpload}>Upload new CV <span aria-hidden="true">↓</span></button>
     </div>}
    </div>

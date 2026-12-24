@@ -1,11 +1,16 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import Image from 'next/image';
 import { onSideChatChange, SideChatChoice } from '@/components/ui/side-chat';
+import { useToast } from '@/components/ui/toast';
+import { isPhoneLayout } from '@/components/ui/use-phone-layout';
+import { useProfile } from '@/features/profile/profile-provider';
+import { errorText } from '@/lib/errors';
 import { PipHelperChat } from './pip-helper-chat';
-import { onPageSideChatOpened, onPipChatOpen, setPipChatOpen } from './pip-chat-events';
-import type { PipChatSummary } from '@/lib/api/career';
+import { notifyPipChatsChanged, onPageSideChatOpened, onPipChatOpen, setPipChatOpen } from './pip-chat-events';
+import { CareerApiError, deletePipChat, type PipChatSummary } from '@/lib/api/career';
+import { pipShown, prefersReducedMotion, usePreference } from '@/lib/preferences';
 
 const sizes = ['small', 'medium', 'large'] as const;
 type PipSize = (typeof sizes)[number];
@@ -15,17 +20,6 @@ type Preferences = { position: Position | null; size: PipSize };
 const home: Position = { x: 1, y: 1 };
 const defaults: Preferences = { position: null, size: 'medium' };
 const storageKey = 'elo.pip.preferences';
-const motionQuery = '(prefers-reduced-motion: reduce)';
-
-function subscribeToMotionPreference(notify: () => void) {
- const media = window.matchMedia(motionQuery);
- media.addEventListener('change', notify);
- return () => media.removeEventListener('change', notify);
-}
-
-const isDocked = () => window.matchMedia?.('(min-width: 821px)').matches === false;
-const prefersReducedMotion = () => window.matchMedia(motionQuery).matches;
-const serverReducedMotion = () => true;
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 type Box = { width: number; height: number };
 
@@ -87,9 +81,37 @@ function readPreferences(): Preferences {
  }
 }
 
+function DeleteChatAction({ chat, onDelete }: { chat: PipChatSummary | null; onDelete: (chat: PipChatSummary) => Promise<void> }) {
+ const [confirming, setConfirming] = useState(false);
+ const [busy, setBusy] = useState(false);
+ const [error, setError] = useState('');
+ if (!confirming) return <button type="button" className="side-chat-menu-action danger" disabled={!chat} onClick={() => setConfirming(true)}>Delete chat</button>;
+ return <div className="side-chat-menu-confirm" role="group" aria-label="Delete this chat">
+  <p>Delete this chat and its history? This can’t be undone.</p>
+  {error && <p role="alert">{error}</p>}
+  <div>
+   <button type="button" disabled={busy} onClick={() => { setConfirming(false); setError(''); }}>Cancel</button>
+   <button type="button" className="danger" disabled={busy || !chat} onClick={async () => {
+    if (!chat) return;
+    setBusy(true);
+    setError('');
+    try { await onDelete(chat); } catch (cause) { setError(errorText(cause, 'We couldn’t delete this chat. Try again.')); setBusy(false); }
+   }}>{busy ? 'Deleting…' : 'Delete'}</button>
+  </div>
+ </div>;
+}
+
 export function WorkspacePip() {
+ return usePreference(pipShown, false) ? <FloatingPip/> : null;
+}
+
+function FloatingPip() {
+ const { token } = useProfile();
+ const [toast, showToast] = useToast();
+ const [announced, setAnnounced] = useState(false);
  const area = useRef<HTMLDivElement>(null);
  const toggle = useRef<HTMLButtonElement>(null);
+ const restorePhoneFocus = useRef(false);
  const drag = useRef<{ id: number; start: Position; position: Position; moved: boolean } | null>(null);
  const suppressClick = useRef(false);
  const [preferences, setPreferences] = useState(defaults);
@@ -99,15 +121,28 @@ export function WorkspacePip() {
  const dockMaxX = typeof dock === 'number' ? dock : null;
  const position = dragPosition ?? preferences.position;
  const dragging = dragPosition !== null;
- const reducedMotion = useSyncExternalStore(subscribeToMotionPreference, prefersReducedMotion, serverReducedMotion);
+ const reducedMotion = usePreference(prefersReducedMotion, true);
  const pose = hovering && !dragging ? 'wave' : 'idle';
  const imageSource = reducedMotion ? '/brand/pip-the-sprout.svg' : `/brand/pip-the-sprout.svg?pose=${pose}#${pose}`;
  const chatId = useId();
  const [chatOpen, setChatOpen] = useState(false);
  const [conversation, setConversation] = useState<{ key: number; saved: PipChatSummary | null }>({ key: 0, saved: null });
  const startConversation = (saved: PipChatSummary | null) => setConversation(current => ({ key: current.key + 1, saved }));
- const showChat = () => { setPipChatOpen(true); setChatOpen(true); };
+ async function deleteChat(chat: PipChatSummary) {
+  if (!token) throw new Error('Sign in again to delete this chat.');
+  try { await deletePipChat(chat.id, token); } catch (cause) { if (!(cause instanceof CareerApiError && cause.status === 404)) throw cause; }
+  notifyPipChatsChanged();
+  startConversation(null);
+  setAnnounced(true);
+  showToast('Chat deleted');
+ }
+ const showChat = () => { restorePhoneFocus.current = false; setPipChatOpen(true); setChatOpen(true); };
  useEffect(() => onPipChatOpen(saved => { startConversation(saved); showChat(); }), []);
+ useEffect(() => {
+  if (chatOpen || !restorePhoneFocus.current || dock === 'no-room') return;
+  restorePhoneFocus.current = false;
+  (document.querySelector<HTMLButtonElement>('.phone-pip') ?? toggle.current)?.focus();
+ }, [chatOpen, dock]);
  useEffect(() => onPageSideChatOpened(() => closeChat(false)), []);
  useEffect(() => () => setPipChatOpen(false), []);
 
@@ -143,7 +178,6 @@ export function WorkspacePip() {
  function startDrag(event: PointerEvent<HTMLButtonElement>) {
   if (!event.isPrimary || event.button !== 0) return;
   suppressClick.current = false;
-  if (isDocked()) return;
   drag.current = { id: event.pointerId, start: { x: event.clientX, y: event.clientY }, position: resting(event.currentTarget), moved: false };
   event.currentTarget.setPointerCapture(event.pointerId);
  }
@@ -178,13 +212,14 @@ export function WorkspacePip() {
   setPipChatOpen(false);
   setChatOpen(false);
   startConversation(null);
-  if (returnFocus) requestAnimationFrame(() => toggle.current?.focus());
+  restorePhoneFocus.current = returnFocus && isPhoneLayout();
+  if (returnFocus && !restorePhoneFocus.current) requestAnimationFrame(() => toggle.current?.focus());
  }
 
  function moveWithKeys(event: KeyboardEvent<HTMLButtonElement>) {
   const dx = event.key === 'ArrowLeft' ? -24 : event.key === 'ArrowRight' ? 24 : 0;
   const dy = event.key === 'ArrowUp' ? -24 : event.key === 'ArrowDown' ? 24 : 0;
-  if ((!dx && !dy) || isDocked()) return;
+  if (!dx && !dy) return;
   event.preventDefault();
   save({ ...preferences, position: offset(resting(event.currentTarget), dx, dy, event.currentTarget) });
  }
@@ -212,9 +247,11 @@ export function WorkspacePip() {
     <Image src={imageSource} alt="" width={152} height={152} unoptimized draggable={false} />
    </button>
   </div>
-  {chatOpen && <PipHelperChat key={conversation.key} id={chatId} savedChat={conversation.saved} onClose={closeChat} menu={<>
+  {chatOpen && <PipHelperChat key={conversation.key} id={chatId} savedChat={conversation.saved} onClose={closeChat} menu={chat => <>
    <button type="button" className="side-chat-menu-action" onClick={() => startConversation(null)}>New chat</button>
+   <DeleteChatAction key={chat?.id ?? 'none'} chat={chat} onDelete={deleteChat} />
    <SideChatChoice label="Mascot size" value={preferences.size} options={sizeOptions} onChange={size => save({ ...preferences, size })} />
   </>} />}
+  {announced && toast}
  </>;
 }

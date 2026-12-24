@@ -151,8 +151,8 @@ async function select(id, focus = false) {
   }
   if (row.state === 'invalidated') panel.append(node('p', 'A source was erased. Investigate again.'));
   if (row.state === 'running') panel.append(node('p', 'Investigation started. Refresh to check it or retry after 45 seconds.'));
-  if (row.review?.proposal && !guard && row.state === 'proposed') {
-    panel.append(node('p', 'An older policy produced this proposal. Run again to review it under the current rules.'));
+  if (row.review?.proposal && !row.command && row.state === 'proposed') {
+    panel.append(node('p', 'The policy or source changed. Run again to review the latest evidence.'));
   } else if (row.review?.proposal) proposal(panel, row);
   if (!row.decision && !row.command) {
     const controls = node('div', undefined, 'row actions');

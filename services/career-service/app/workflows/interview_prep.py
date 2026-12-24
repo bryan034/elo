@@ -13,7 +13,7 @@ from app.schemas.opportunity import plain_text
 from app.schemas.opportunity_api import DURATION
 from app.workflows.structured import structured_node
 
-PROMPT_VERSION='interview-prep-2'
+PROMPT_VERSION='interview-prep-3'
 WANTED_QUESTIONS=3
 HEADLINE_FIELDS=('recruitment_stages','application_timeline','difficulty')
 SINGLE_ITEM_FIELDS=(*HEADLINE_FIELDS,'round_duration','round_gap')
@@ -45,6 +45,7 @@ def slot_gaps(findings,round_number=None,round_name=None,last=True):
 
 def find_gaps(findings):
     """Every empty slot: missing headline facts, then per-round slots (or whole-process slots without rounds)."""
+    findings=[f for f in findings if f.scope=='exact']
     rounds={}
     for f in findings:
         if f.round_number is not None and not rounds.get(f.round_number):rounds[f.round_number]=f.round_name
@@ -61,6 +62,7 @@ def clip(text,limit):
 
 
 def round_catalogue(findings):
+    findings=[f for f in findings if f.scope=='exact']
     numbers=sorted({f.round_number for f in findings if f.round_number is not None})
     return [{'round_number':n,'round_name':next((f.round_name for f in findings if f.round_number==n and f.round_name),None),
         'format':[plain_text(f.value) for f in findings if f.round_number==n and f.field in FORMAT_FIELDS],

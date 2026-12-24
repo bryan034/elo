@@ -9,6 +9,7 @@ from elo_shared.runtime import Problem, digest
 from pymongo.errors import DuplicateKeyError
 
 from app.applications import Applications
+from app.dev_roles import DevRoles
 from app.listings import Listings, expert_view, require_accepting
 from app.matching import match_experts
 from app.messages import Messages
@@ -47,7 +48,11 @@ def new_wallet(account_id):
 
 
 def get_booking(wallet, booking_id):
-    return next(booking for booking in wallet['bookings'] if booking['id'] == booking_id)
+    if wallet is not None:
+        for booking in wallet['bookings']:
+            if booking['id'] == booking_id:
+                return booking
+    raise missing_booking()
 
 
 def advance_booking(wallet, booking_id, status):
@@ -72,8 +77,9 @@ class Socials:
         self.experts = database.experts
         self.applications = Applications(database)
         self.schedules = Schedules(database.schedules, self.experts)
-        self.listings = Listings(self.experts, self.schedules)
+        self.listings = Listings(self.experts, self.schedules, self.profiles)
         self.reports = database.reports
+        self.dev_roles = DevRoles(database, self.experts)
 
     def ensure_indexes(self):
         self.profiles.ensure_indexes()
@@ -116,10 +122,17 @@ class Socials:
 
     def delete_account(self, account_id):
         """Erase the member's own records and listing, and remove them from other people's chats."""
-        wallet = self.wallets.find_one({'_id': account_id}) or new_wallet(account_id)
-        for booking in wallet['bookings']:
-            self.schedules.release(booking)
-        self.wallets.delete_one({'_id': account_id})
+        self.applications.records.delete_one({'_id': account_id})
+        for _ in range(RETRIES):
+            wallet = self.wallets.find_one({'_id': account_id})
+            if wallet is None:
+                break
+            for booking in wallet['bookings']:
+                self.schedules.release(booking)
+            if self.wallets.delete_one({'_id': account_id, 'version': wallet.get('version')}).deleted_count:
+                break
+        else:
+            raise busy()
         for row in list(self.wallets.find({'bookings.expert_account_id': account_id}, {'_id': 1})):
             self.forget_expert(row['_id'], account_id)
         listings = [expert['_id'] for expert in self.experts.find({'account_id': account_id}, {'_id': 1})]
@@ -128,8 +141,8 @@ class Socials:
         self.profiles.records.delete_one({'account_id': account_id})
         self.schedules.collection.delete_many({'expert_id': {'$in': listings}})
         self.experts.delete_many({'account_id': account_id})
-        self.applications.records.delete_one({'_id': account_id})
         self.reports.delete_many({'reporter_id': account_id})
+        self.dev_roles.roles.delete_one({'_id': account_id})
 
     def forget_expert(self, member_id, expert_account_id):
         """Cancel a member's upcoming chats with a departed expert, and drop the expert's details."""
@@ -260,12 +273,16 @@ class Socials:
         raise busy()
 
     def finish_submission(self, owner_id, booking_id):
+        claimed = None
         for _ in range(RETRIES):
-            wallet = self.wallets.find_one({'_id': owner_id})
+            wallet = self.wallets.find_one({'_id': owner_id, 'bookings.id': booking_id})
+            if wallet is None and claimed is not None:
+                self.schedules.release(claimed)
             booking = get_booking(wallet, booking_id)
             if booking['status'] != 'submitting':
                 return booking
-            status = 'requested' if self.schedules.claim(booking) else 'slot_unavailable'
+            claimed = booking if self.schedules.claim(booking) else None
+            status = 'requested' if claimed else 'slot_unavailable'
             updated, published = advance_booking(wallet, booking_id, status)
             if save_revision(self.wallets, wallet, updated):
                 return published
@@ -396,5 +413,8 @@ class Socials:
                         self.finish_release(wallet['_id'], booking['id'])
                     elif booking['status'] == 'requested' and booking['starts_at'] <= now:
                         self.expire(wallet, booking)
-                except Problem:
-                    logger.warning('A chat request is still awaiting recovery.')
+                except Problem as error:
+                    if error.code == 'booking_not_found':
+                        self.schedules.release(booking)
+                    else:
+                        logger.warning('A chat request is still awaiting recovery.')

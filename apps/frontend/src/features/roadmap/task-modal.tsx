@@ -8,6 +8,7 @@ import { clashWith, currentSession, earliestTaskStart, isDone, onDay, toMinutes 
 import { DEFAULT_TASK_TITLE, RatingScale, SkillPicker, isDirty, resourceUrl, titleFits, titleWords } from './task-form';
 import { CheckYourself, CopyTask, DoneWhen, FeelScale, Outcome, Prerequisites, Replan, Resources, Steps, TaskTags, type TaskPanel } from './task-sections';
 import { TaskTimer } from './task-timer';
+import { EndBar, EndOfTasks, TaskNav } from './task-nav';
 import { TimingBar, type FullScreen } from './task-timing';
 import './task-modal.css';
 import type { TaskEditor, ViewContext } from './day-list';
@@ -18,12 +19,12 @@ const MAX_STEPS = 12;
 const MAX_RESOURCES = 8;
 const validResource = ({ name, url }: TaskResource) => !url?.trim() || (!!name.trim() && !!resourceUrl(url.trim()));
 
-/** Days a task can be moved to: today up to the plan's target date (at least eight weeks ahead), plus the task's own day. */
 function dayChoices(context: Pick<ViewContext, 'today' | 'plan'>, current: string) {
  const { today, plan } = context;
+ const first = plan.config.start_date && plan.config.start_date < today ? plan.config.start_date : today;
  const last = [plan.config.target_date, addDays(today, 56)].filter((value): value is string => !!value).sort().pop()!;
  const days: string[] = [];
- for (let day = today; day <= last && days.length < 366; day = addDays(day, 1)) days.push(day);
+ for (let day = first; day <= last && days.length < 366; day = addDays(day, 1)) days.push(day);
  return days.includes(current) ? days : [current, ...days];
 }
 const focusable = 'button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
@@ -47,22 +48,25 @@ function trapTab(event: KeyboardEvent<HTMLDivElement>) {
  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
 }
 
-const typing = (target: EventTarget) => target instanceof HTMLElement && !!target.closest('input,textarea,select,[contenteditable=""],[contenteditable="true"]');
+export const typing = (target: EventTarget) => target instanceof HTMLElement && !!target.closest('input,textarea,select,[contenteditable=""],[contenteditable="true"]');
 
-function Shell({ label, onClose, onDelete, bar, children, foot, inert }: { label: string; inert?: boolean; onClose: () => void; onDelete?: () => void; bar: (fullScreen: FullScreen) => ReactNode; children: ReactNode; foot: ReactNode }) {
+export const isDeleteShortcut = (event: { metaKey: boolean; ctrlKey: boolean; key: string }) => (event.metaKey || event.ctrlKey) && (event.key === 'Backspace' || event.key === 'Delete');
+
+function Shell({ label, onClose, onDelete, onStep, full, setFull, bar, children, foot, inert }: { label: string; inert?: boolean; onClose: () => void; onDelete?: () => void; onStep?: (delta: 1 | -1) => void; full: boolean; setFull: (on: boolean) => void; bar: (fullScreen: FullScreen) => ReactNode; children: ReactNode; foot?: ReactNode }) {
  const box = useRef<HTMLDivElement>(null);
- const [on, setOn] = useState(false);
+ const on = full;
  useDialogFocus(box);
  return createPortal(<div className="tm-veil" inert={inert} onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
   <div ref={box} className={`tm${on ? ' tm-full' : ''}`} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
    onKeyDown={event => {
     if (event.key === 'Escape') { event.stopPropagation(); onClose(); }
-    else if (onDelete && (event.metaKey || event.ctrlKey) && (event.key === 'Backspace' || event.key === 'Delete') && !typing(event.target)) { event.preventDefault(); onDelete(); }
+    else if (onDelete && isDeleteShortcut(event) && !typing(event.target)) { event.preventDefault(); onDelete(); }
+    else if (onStep && event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !typing(event.target)) { event.preventDefault(); onStep(event.key === 'ArrowRight' ? 1 : -1); }
     else trapTab(event);
    }}>
-   {bar({ on, toggle: () => setOn(value => !value) })}
+   {bar({ on, toggle: () => setFull(!on) })}
    <div className="tm-body">{children}</div>
-   <div className="tm-foot">{foot}</div>
+   {foot && <div className="tm-foot">{foot}</div>}
   </div>
  </div>, document.body);
 }
@@ -108,7 +112,7 @@ function ResourceFields({ resources, onChange }: { resources: TaskResource[]; on
  </fieldset>;
 }
 
-function DeleteTaskDialog({ title, busy, disabled, error, trigger, cancel, confirm }: { title: string; busy: boolean; disabled: boolean; error: string; trigger: RefObject<HTMLButtonElement | null>; cancel: () => void; confirm: () => void }) {
+export function DeleteTaskDialog({ title, busy, disabled, error, trigger, cancel, confirm }: { title: string; busy: boolean; disabled: boolean; error: string; trigger: RefObject<HTMLButtonElement | null>; cancel: () => void; confirm: () => void }) {
  const id = useId();
  const box = useRef<HTMLDivElement>(null);
  const cancelButton = useRef<HTMLButtonElement>(null);
@@ -140,7 +144,7 @@ function ExistingTask({ context, editor, session }: { context: ViewContext; edit
  const [panel, setPanel] = useState<TaskPanel>(null);
  const [marking, setMarking] = useState(false);
  const [justDone, setJustDone] = useState(false);
- const [confirmDelete, setConfirmDelete] = useState(false);
+ const [confirmDelete, setConfirmDelete] = useState(!!editor.editing?.confirmDelete);
  const [deleting, setDeleting] = useState(false);
  const [deleteError, setDeleteError] = useState('');
  const deleteButton = useRef<HTMLButtonElement>(null);
@@ -148,7 +152,6 @@ function ExistingTask({ context, editor, session }: { context: ViewContext; edit
  const dirty = isDirty(draft, base);
  const others = onDay(sessions, draft.date).filter(item => item.id !== session.id);
  const clash = clashWith(others, draft.time, draft.minutes);
- const tooLate = !!draft.time && toMinutes(draft.time) + draft.minutes > 1440;
  const current = currentSession(sessions, today, nowMinute)?.id === session.id;
  const [label, tone] = done ? ['Done', 'sk'] : current ? ['Now', 'sk'] : session.missed ? ['Missed', 'am'] : session.date === today ? ['Today', 'dk'] : ['Scheduled', 'dk'];
  const close = () => editor.leave(editor.close);
@@ -184,12 +187,12 @@ function ExistingTask({ context, editor, session }: { context: ViewContext; edit
     <button className="rv-btn sm" type="button" disabled={busy} onClick={() => void actions.setDone(session, false)}>Mark not done</button>
     <button className="rv-btn sm pri" type="button" disabled={busy} onClick={close}>Done</button>
    </> : <>
-    <button className="rv-btn sm pri" type="button" disabled={busy || tooLate} onClick={() => void markDone()}>{marking ? 'Marking done…' : 'Mark done'}</button>
+    <button className="rv-btn sm pri" type="button" disabled={busy} onClick={() => void markDone()}>{marking ? 'Marking done…' : 'Mark done'}</button>
    </>}
   </div>
  </>;
- return <><Shell label={session.title} onClose={close} onDelete={() => { if (!busy && !deleting) setConfirmDelete(true); }} foot={foot} inert={confirmDelete}
-  bar={fullScreen => <TimingBar fullScreen={fullScreen} lead={session.date === today ? 'Today' : weekdayName(session.date)} status={<span className={`rv-tag ${tone} tm-status`}>{label}</span>} timer={<TaskTimer sessionId={session.id} minutes={session.duration_minutes} />} draft={draft} others={others} days={dayChoices(context, session.date)} startDay={plan.config.week_start_day ?? 0} defaultTime={plan.config.blocks[0]?.start_time ?? '09:00'} locked={done || busy} onChange={editor.change} onClose={close} />}>
+ return <><Shell label={session.title} onClose={close} full={editor.full} setFull={editor.setFull} onStep={editor.step} onDelete={() => { if (!busy && !deleting) setConfirmDelete(true); }} foot={foot} inert={confirmDelete}
+  bar={fullScreen => <TimingBar fullScreen={fullScreen} lead={session.date === today ? 'Today' : weekdayName(session.date)} status={<span className={`rv-tag ${tone} tm-status`}>{label}</span>} timer={<TaskTimer sessionId={session.id} minutes={session.duration_minutes} />} nav={<TaskNav position={editor.position} total={editor.total} step={editor.step} />} draft={draft} others={others} days={dayChoices(context, session.date)} startDay={plan.config.week_start_day ?? 0} defaultTime={plan.config.blocks[0]?.start_time ?? '09:00'} locked={done || busy} onChange={editor.change} onClose={close} />}>
   <div className="tm-main">
    <h2 className="tm-title">{session.title}</h2>
    <TaskTags session={session} />
@@ -218,7 +221,7 @@ function ExistingTask({ context, editor, session }: { context: ViewContext; edit
 }
 
 type NewTaskContext = Pick<ViewContext, 'sessions' | 'frozen' | 'catalog' | 'today' | 'nowMinute' | 'plan'>;
-type NewTaskEditor = Pick<TaskEditor, 'changeNew' | 'add' | 'leaveNew' | 'cancelNew' | 'problem' | 'busy'>;
+type NewTaskEditor = Pick<TaskEditor, 'changeNew' | 'add' | 'leaveNew' | 'cancelNew' | 'problem' | 'busy' | 'full' | 'setFull'>;
 
 export function NewTask({ context, editor, adding, confirming }: {
  context: NewTaskContext;
@@ -232,13 +235,12 @@ export function NewTask({ context, editor, adding, confirming }: {
  const change = editor.changeNew;
  const others = onDay(sessions, draft.date);
  const clash = clashWith(others, draft.time, draft.minutes);
- const tooLate = !!draft.time && toMinutes(draft.time) + draft.minutes > 1440;
  const earliest = earliestTaskStart(draft.date, context.today, context.nowMinute);
  const elapsed = draft.time !== null && toMinutes(draft.time) < earliest;
  const words = titleWords(draft.title);
  const resourcesValid = draft.resources.every(validResource);
- const ready = titleFits(draft.title) && !elapsed && !tooLate && resourcesValid && !frozen && !editor.busy;
- const status = !titleFits(draft.title) ? 'Use at most 11 words and 160 characters' : elapsed ? 'Choose a later time or Anytime' : tooLate ? 'Choose a time that ends by midnight' : !resourcesValid ? 'Check your resource links' : 'Ready to add';
+ const ready = titleFits(draft.title) && !elapsed && resourcesValid && !frozen && !editor.busy;
+ const status = !titleFits(draft.title) ? 'Use at most 11 words and 160 characters' : elapsed ? 'Choose a later time or Anytime' : !resourcesValid ? 'Check your resource links' : 'Ready to add';
  const close = () => editor.leaveNew(editor.cancelNew);
  const setStep = (index: number, value: string) => change({ steps: draft.steps.map((step, at) => at === index ? value : step) });
  const foot = <>
@@ -249,7 +251,7 @@ export function NewTask({ context, editor, adding, confirming }: {
    <button className="rv-btn sm pri" type="button" disabled={!ready} onClick={() => void editor.add(!!clash)}>Add task</button>
   </div>
  </>;
- return <Shell label="New task" onClose={close} foot={foot} inert={confirming}
+ return <Shell label="New task" onClose={close} full={editor.full} setFull={editor.setFull} foot={foot} inert={confirming}
   bar={fullScreen => <TimingBar fullScreen={fullScreen} lead="New task" draft={draft} others={others} days={dayChoices(context, draft.date)} earliest={earliest} startDay={context.plan.config.week_start_day ?? 0} defaultTime={context.plan.config.blocks[0]?.start_time ?? '09:00'} locked={frozen || editor.busy} onChange={change} onClose={close} />}>
   <div className="tm-main">
    <label htmlFor={`${id}-title`} className="tm-lab">Task name</label>
@@ -278,7 +280,11 @@ export function NewTask({ context, editor, adding, confirming }: {
 }
 
 export function TaskModal({ context, editor }: { context: ViewContext; editor: TaskEditor }) {
- if (editor.adding) return <NewTask context={context} editor={editor} adding={editor.adding} />;
+ if (editor.ended) return <Shell label="No more tasks" onClose={editor.close} onStep={editor.step} full={editor.full} setFull={editor.setFull}
+  bar={fullScreen => <EndBar fullScreen={fullScreen} nav={<TaskNav position={editor.position} total={editor.total} step={editor.step} />} onClose={editor.close} />}>
+  <div className="tm-end-screen"><EndOfTasks context={context} editor={editor} /></div>
+ </Shell>;
+ if (editor.adding) return <NewTask context={{ ...context, frozen: context.addFrozen ?? context.frozen }} editor={editor} adding={editor.adding} />;
  if (editor.editing && editor.session) return <ExistingTask key={editor.session.id} context={context} editor={editor} session={editor.session} />;
  return null;
 }

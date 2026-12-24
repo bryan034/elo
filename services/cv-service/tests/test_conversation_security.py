@@ -260,3 +260,11 @@ def test_provider_redirect_is_not_followed(monkeypatch):
     with pytest.raises(ValueError): router.route({'task': 'cv_conversation', 'message': 'Explain this.'})
     assert len(requests) == 1
     assert requests[0].url.host == 'synthetic.invalid'
+
+
+@pytest.mark.parametrize('operation', ['route', 'rate_skill_levels'])
+@pytest.mark.parametrize('choice', [None, 'missing', {'finish_reason': 'stop', 'message': {'content': []}}])
+def test_invalid_completion_shape_is_a_controlled_failure(monkeypatch, operation, choice):
+    router = configure_http_router(monkeypatch, lambda _: httpx.Response(200, json={'choices': [choice]}))
+    with pytest.raises(ValueError, match='Pip'):
+        getattr(router, operation)({'task': 'cv_conversation'})

@@ -3,7 +3,7 @@
 Use fictional reports only. This is a Profile development experiment. It never
 messages a reporter or files work in an external tracker. The console always
 runs **Offline simulation**. Its fact catalogue describes the source at
-`359ccd383f19baa6e7c46cd2042b9da7285d4481`, with no claim about deployed builds.
+`d2e767a93bf04afbf3ce5b026e7d426893de7950`, with no claim about deployed builds.
 
 ## Start at the checkout root
 
@@ -83,7 +83,7 @@ Run `python3 infrastructure/testing/feedback_demo.py up --integrated` or
 1. Sign in at [Elo](http://127.0.0.1:8788/login) as `tester@feedback.example.test`
    with that password. Use the email sign-in form. The launcher registered,
    verified and onboarded this account through Profile with an in-process OTP mailer.
-2. In [Settings](http://127.0.0.1:8788/settings), find **Send product feedback**
+2. In [Settings → General](http://127.0.0.1:8788/settings/general), find **Send product feedback**
    near the tour. Choose **CV review** and enter “My CV review keeps asking me
    the same question.” Send it and keep the receipt visible.
 3. Open the console separately, clear filters and click **Refresh**. Match the

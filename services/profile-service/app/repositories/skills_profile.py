@@ -66,8 +66,9 @@ class SkillsProfileRepository:
                     description = entry.title + ': ' + skill.description
                     if len(description) > 2000:
                         raise HTTPException(422, 'This description is too long. Shorten it to under 2,000 characters.')
-                    old = next((d for d in declarations if d['id'] == identifier), None)
-                    contributions = deepcopy((old or {}).get('contributions', []))
+                    matching = [d for d in declarations if d['id'] == identifier]
+                    old = matching[-1] if matching else None
+                    contributions = list({c['id']: c for d in matching for c in d['contributions']}.values())
                     own_contribution = {'id': identifier, 'description': description,
                                         'created_at': (old or {}).get('created_at', timestamp)}
                     dimension_ids = {field: str(uuid5(NAMESPACE_URL, identifier + ':dimension:' + field)) for field in SKILL_FIELDS}
@@ -93,7 +94,9 @@ class SkillsProfileRepository:
                         'created_at': (old or {}).get('created_at', timestamp),
                         'updated_at': old['updated_at'] if old and old['description'] == description and old['contributions'] == contributions else timestamp})
             generated_ids = {d['id'] for d in generated}
-            retained = [d for d in declarations if not d.get('source_entry_id')]
+            if len(generated_ids) != len(generated):
+                raise HTTPException(422, 'Each skill can appear only once per experience.')
+            retained = [d for d in declarations if not d.get('source_entry_id') and d['id'] not in generated_ids]
             for old in declarations:
                 if not old.get('source_entry_id') or old['id'] in generated_ids: continue
                 owned = {old['id'], *(str(uuid5(NAMESPACE_URL, old['id'] + ':dimension:' + field)) for field in SKILL_FIELDS)}

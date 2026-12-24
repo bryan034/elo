@@ -112,6 +112,7 @@ export function PremiumDialog() {
    <p id="premium-dialog-description" className="premium-dialog-sub">Change direction whenever you need to.</p>
    <PremiumPlans highlight={open.feature} />
    {error && <p className="premium-dialog-error" role="alert">{error.message}</p>}
+   {waitlist && token && <p>Submit the waitlist form with your elo account email to request complimentary Premium.</p>}
    <div className="premium-dialog-actions">
     <button type="button" className="premium-dialog-later" onClick={dismiss}>Not now</button>
     {waitlist ? <>

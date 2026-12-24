@@ -13,6 +13,8 @@ type Week = PlanOverview['weeks'][number];
 const TABLE_ROWS = 3;
 const BEHIND_ROWS = 3;
 const WEEK_CARDS = 4;
+const MILESTONE_ROWS = 3;
+const BREAKDOWN_ROWS = 3;
 const IMPORTANCE_PIPS: Record<OverviewImportance, number> = { essential: 3, important: 2, supporting: 1 };
 const importanceRank = (value: OverviewImportance | null) => value ? IMPORTANCE_PIPS[value] : 0;
 const importanceLabel: Record<OverviewImportance, string> = { essential: 'Essential', important: 'Important', supporting: 'Supporting' };
@@ -91,12 +93,15 @@ function Milestones({ overview, today }: { overview: PlanOverview; today: string
  const current = milestones.find(item => item.start_date <= today && today <= item.target_date)
   ?? milestones.find(item => today <= item.target_date);
  const visible = milestones.filter(item => !item.locked);
+ const [more, setMore] = useState(false);
+ const shown = more ? visible : visible.slice(0, MILESTONE_ROWS);
+ const hidden = visible.length - MILESTONE_ROWS;
  const lockedCount = milestones.length - visible.length;
  const count = `${milestones.length} ${milestones.length === 1 ? 'milestone' : 'milestones'}`;
  return <section className="rv-card" aria-labelledby="ov-milestones-h">
   <div className="ov-head ov-ms-head"><h2 id="ov-milestones-h">Milestones</h2>{milestones.length > 0 && <span className="ov-small">{count}{target && ` · ready by ${shortDate(target)}`}</span>}</div>
   {milestones.length === 0 && <p className="rv-empty">Milestones appear once your roadmap is ready.</p>}
-  {visible.length > 0 && <ol className="ov-ms-route" role="list">{visible.map((item, index) => {
+  {shown.length > 0 && <ol className="ov-ms-route" role="list">{shown.map((item, index) => {
    const here = item === current;
    return <li key={item.key} aria-current={here ? 'step' : undefined}>
     <span className="ov-ms-dot" aria-hidden="true">{index + 1}</span>
@@ -106,6 +111,7 @@ function Milestones({ overview, today }: { overview: PlanOverview; today: string
     </div>
    </li>;
   })}</ol>}
+  {hidden > 0 && <div className="ov-more"><button type="button" className="rv-btn sm" aria-expanded={more} onClick={() => setMore(value => !value)}>{more ? 'Show fewer milestones' : `Show ${hidden} more ${hidden === 1 ? 'milestone' : 'milestones'}`}</button></div>}
   {lockedCount > 0 && <div className="ov-ms-locked"><PipPlanLock label={lockedCount === 1 ? 'One more milestone requires Premium' : `${lockedCount} more milestones require Premium`} /></div>}
  </section>;
 }
@@ -117,6 +123,8 @@ function TaskBreakdown({ overview, today }: { overview: PlanOverview; today: str
   const labelOnly = row.first_week === -1 && row.last_week === -1;
   return (bars.length > 0 || labelOnly) && row.name.trim() ? [{ row, bars }] : [];
  });
+ const [all, setAll] = useState(false);
+ const shown = all ? rows : rows.slice(0, BREAKDOWN_ROWS);
  const nowIndex = weeks.findIndex(week => week.start_date <= today && today <= week.end_date);
  const interview = overview.interview_date ? weeks.findIndex(week => week.start_date <= overview.interview_date! && overview.interview_date! <= week.end_date) : -1;
  const span = weeks.length ? `${shortDate(weeks[0].start_date)} – ${shortDate(weeks[weeks.length - 1].end_date)}` : '';
@@ -132,10 +140,11 @@ function TaskBreakdown({ overview, today }: { overview: PlanOverview; today: str
       <span />
       {weeks.map((week, index) => week.locked ? <span key={week.week_start} /> : <span key={week.week_start} className={index === nowIndex ? 'now' : undefined} title={`${shortDate(week.start_date)} – ${shortDate(week.end_date)}`}>W{index + 1}{index === interview && ' ◆'}</span>)}
      </div>
-     <ul className="ov-g-rows">{rows.map(({ row, bars }) => <GanttRow key={row.gap_id} row={row} bars={bars} weeks={weeks} nowIndex={nowIndex} interview={interview} />)}</ul>
+     <ul className="ov-g-rows">{shown.map(({ row, bars }) => <GanttRow key={row.gap_id} row={row} bars={bars} weeks={weeks} nowIndex={nowIndex} />)}</ul>
      {locks.length > 0 && <div className="ov-g-locks">{locks.map(run => <PipPlanLock key={run.from} frost="strong" label={lockLabel(run.firstWeek, run.lastWeek)} style={{ gridColumn: `${run.from + 2} / ${run.to + 3}` }} />)}</div>}
     </div>
    </div>
+   {rows.length > BREAKDOWN_ROWS && <div className="ov-more"><button type="button" className="rv-btn sm" aria-expanded={all} onClick={() => setAll(value => !value)}>{all ? 'Show fewer skills' : `Show all ${rows.length} skills`}</button></div>}
    <ul className="ov-legend" aria-label="Legend">
     <li><i className="sw core" />Job skill</li><li><i className="sw prep" />Interview prep</li><li><i className="sw at_risk" />At risk</li><li><i className="sw behind" />Behind</li>
     {nowIndex >= 0 && <li><i className="sw now" />This week</li>}
@@ -145,13 +154,13 @@ function TaskBreakdown({ overview, today }: { overview: PlanOverview; today: str
  </section>;
 }
 
-function GanttRow({ row, bars, weeks, nowIndex, interview }: { row: SyllabusRow; bars: ReturnType<typeof weekRuns>; weeks: Week[]; nowIndex: number; interview: number }) {
+function GanttRow({ row, bars, weeks, nowIndex }: { row: SyllabusRow; bars: ReturnType<typeof weekRuns>; weeks: Week[]; nowIndex: number }) {
  const kind = row.kind ? `${kindLabel[row.kind]}. ` : '';
  const spans = bars.map(run => `${weekRange(run.from, run.to)} (${shortDate(weeks[run.from].start_date)} – ${shortDate(weeks[run.to].end_date)})`).join(', ');
  const label = `${row.name}: ${spans}. ${kind}${statusLabel[row.status]}.`;
  return <li className="ov-g-line ov-g-row">
   <span className="ov-g-name" style={{ gridColumn: 1 }} title={row.name}>{row.name}</span>
-  {weeks.map((week, index) => !week.locked && <i key={week.week_start} className={`ov-g-cell${index === nowIndex ? ' now' : ''}${index === interview ? ' interview' : ''}`} style={{ gridColumn: index + 2 }} aria-hidden="true" />)}
+  {weeks.map((week, index) => !week.locked && <i key={week.week_start} className={`ov-g-cell${index === nowIndex ? ' now' : ''}`} style={{ gridColumn: index + 2 }} aria-hidden="true" />)}
   {bars.map((run, index) => <span key={run.from} className={`ov-g-bar ${tone(row.status, row.kind)}`} style={{ gridColumn: `${run.from + 2} / ${run.to + 3}` }} {...(index === 0 ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} />)}
  </li>;
 }
@@ -188,7 +197,7 @@ function Behind({ expectations, target }: { expectations: Expectation[]; target:
      </li>)}</ul>}
     </li>;
    })}</ul>
-   {behind.length > BEHIND_ROWS && <button type="button" className="rv-btn sm" aria-expanded={more} onClick={() => setMore(value => !value)}>{more ? 'Show fewer' : `Show ${behind.length - BEHIND_ROWS} more`}</button>}
+   {behind.length > BEHIND_ROWS && <div className="ov-more"><button type="button" className="rv-btn sm" aria-expanded={more} onClick={() => setMore(value => !value)}>{more ? 'Show fewer' : `Show ${behind.length - BEHIND_ROWS} more`}</button></div>}
    <p className="ov-small">% of target reached by {target ? shortDate(target) : 'your target date'} at current pace</p>
   </>}
  </section>;
@@ -237,7 +246,7 @@ function SkillsTable({ expectations, target }: { expectations: Expectation[]; ta
      })}</tbody>
     </table>
    </div>
-   {sorted.length > TABLE_ROWS && <button type="button" className="rv-btn sm" aria-expanded={all} onClick={() => setAll(value => !value)}>{all ? 'Show fewer skills' : `Show all ${sorted.length} skills`}</button>}
+   {sorted.length > TABLE_ROWS && <div className="ov-more"><button type="button" className="rv-btn sm" aria-expanded={all} onClick={() => setAll(value => !value)}>{all ? 'Show fewer skills' : `Show all ${sorted.length} skills`}</button></div>}
   </>}
  </section>;
 }

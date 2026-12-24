@@ -1,3 +1,5 @@
+from threading import Event
+
 from tests.test_bookings import (
     DIRECTORY_ID, EXPERT, OPERATOR, OTHER, OWNER, call, expert, key, ok, race, set_access, stack, workspace,
 )
@@ -12,6 +14,80 @@ def change(action='request', version=0):
 
 def decision(connection, action='accept'):
     return {'mutation_id': key(), 'expected_version': connection['version'], 'decision': action}
+
+
+def peer_path(client, actor):
+    profile = ok(call(client, 'PUT', '/profile', actor, {
+        'expected_version': 0, 'discoverable': True, 'adult_attested': True, 'headline': 'Software developer',
+        'photo': None, 'experiences': [{'role': 'Developer', 'company': 'Example', 'dates': '2024',
+                                       'description': 'Worked on software.'}],
+    }))
+    return f"/experts/{profile['id']}/connection"
+
+
+def test_identical_peer_request_committed_after_the_initial_read_is_replayed(stack, monkeypatch):
+    client, store, database, _ = stack
+    path, command = peer_path(client, OTHER), change()
+    read, committed = Event(), Event()
+    find = store.network.connections.find_one
+
+    def pause_after_read(query, *args, **kwargs):
+        row = find(query, *args, **kwargs)
+        if query.get('member_id') == OWNER and 'expert_id' in query and not read.is_set():
+            assert row is None
+            read.set()
+            assert committed.wait(timeout=5)
+        return row
+
+    def commit_identical_request():
+        assert read.wait(timeout=5)
+        try:
+            return call(client, 'POST', path, OWNER, command)
+        finally:
+            committed.set()
+
+    monkeypatch.setattr(store.network.connections, 'find_one', pause_after_read)
+    delayed, first = race(lambda: call(client, 'POST', path, OWNER, command), commit_identical_request)
+    assert ok(delayed) == ok(first)
+    assert database.connections.count_documents({}) == 1
+
+
+def test_simultaneous_reciprocal_invitations_leave_one_peer_relationship(stack):
+    client, _, database, _ = stack
+    paths = {actor: peer_path(client, actor) for actor in (OWNER, OTHER)}
+    responses = race(
+        lambda: call(client, 'POST', paths[OTHER], OWNER, change()),
+        lambda: call(client, 'POST', paths[OWNER], OTHER, change()),
+    )
+    assert sorted(response.status_code for response in responses) == [200, 409]
+    sender, recipient = (OWNER, OTHER) if responses[0].is_success else (OTHER, OWNER)
+    request, = workspace(client, recipient)['incoming']
+    assert not workspace(client, recipient)['connections']
+    assert database.connections.count_documents({}) == 1
+    path = f"/connections/{request['id']}/decision"
+    assert call(client, 'POST', path, sender, decision(request)).status_code == 404
+    assert ok(call(client, 'POST', path, recipient, decision(request)))['status'] == 'connected'
+    assert call(client, 'POST', paths[sender], recipient, change()).status_code == 409
+    assert database.connections.count_documents({}) == 1
+
+
+def test_withdrawal_allows_the_peer_to_initiate_and_legacy_duplicates_keep_their_channels(stack):
+    client, store, database, _ = stack
+    first, second = peer_path(client, OWNER), peer_path(client, OTHER)
+    pending = ok(call(client, 'POST', second, OWNER, change()))
+    assert call(client, 'POST', first, OTHER, change()).status_code == 409
+    ok(call(client, 'POST', second, OWNER, change('withdraw', pending['version'])))
+    reverse = ok(call(client, 'POST', first, OTHER, change()))
+    ok(call(client, 'POST', f"/connections/{reverse['id']}/decision", OWNER, decision(reverse)))
+    database.connections.update_many({}, {'$unset': {'peer_pair': ''}})
+    database.connections.update_one({'_id': pending['id']}, {'$set': {'status': 'pending'}})
+    channels = database.connections.distinct('channel')
+    for _ in range(2):
+        store.network.ensure_indexes()
+    assert workspace(client, OWNER)['incoming'][0]['status'] == 'connected'
+    assert not workspace(client, OTHER)['incoming']
+    assert set(database.connections.distinct('channel')) == set(channels)
+    assert database.connections.count_documents({'peer_pair': {'$exists': True}}) == 1
 
 
 def test_only_the_owner_sees_saved_experts_and_only_while_entitled(stack):
@@ -66,6 +142,33 @@ def test_requests_are_private_retryable_and_only_assigned_host_can_decide(stack)
     assert workspace(client)['connections'] == [{**first, 'status': 'connected', 'version': 2}]
     upstream.premium.remove(OWNER)
     assert workspace(client)['connections'] == []
+
+
+def test_pending_introduction_and_free_host_reply_remain_available_during_a_pause(stack):
+    client, _, _, _ = stack
+    expert(client)
+    pending = ok(call(client, 'POST', CONNECT, body=change()))
+    assert ok(call(client, 'GET', '/conversations')) == []
+    path = f"/conversations/{pending['id']}/messages"
+    message = {'mutation_id': key(), 'expected_version': pending['version'], 'text': 'Can we discuss SQL?'}
+    sent = ok(call(client, 'POST', path, body=message))
+    assert ok(call(client, 'POST', path, body=message)) == sent
+    duplicate = call(client, 'POST', path, body={**message, 'mutation_id': key()})
+    assert (duplicate.status_code, duplicate.json()['code']) == (409, 'connection_pending')
+    outgoing, = ok(call(client, 'GET', '/conversations'))
+    assert outgoing['id'] == pending['id'] and outgoing['latest'] == sent
+    assert not outgoing['as_expert']
+
+    ok(call(client, 'PUT', '/expert/availability', EXPERT, {
+        'expected_version': 0, 'mutation_id': key(), 'accepting': False, 'weekly': None,
+    }))
+    assert workspace(client, OTHER)['experts'] == []
+    assert workspace(client)['experts'][0]['accepting'] is False
+    assert call(client, 'POST', CONNECT, OTHER, change()).json()['code'] == 'requests_paused'
+    connection = ok(call(client, 'POST', f"/connections/{pending['id']}/decision", EXPERT, decision(pending)))
+    reply = {'mutation_id': key(), 'expected_version': connection['version'], 'text': 'Yes, what would you like to know?'}
+    ok(call(client, 'POST', path, EXPERT, reply))
+    assert [row['text'] for row in ok(call(client, 'GET', path))['messages']] == [message['text'], reply['text']]
 
 
 def test_withdraw_and_decide_are_atomic_and_late_accept_cannot_reopen_a_request(stack):

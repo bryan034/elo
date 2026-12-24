@@ -6,6 +6,7 @@ on:
 permissions:
   contents: read
   checks: read
+  pull-requests: read
 
 concurrency:
   group: deploy-production
@@ -19,6 +20,15 @@ jobs:
     environment: production
     timeout-minutes: 60
     steps:
+      - name: Show the pull request being deployed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+            --jq '.[0] | "[#\(.number) \(.title)](\(.html_url))"')
+          line="Deploying ${GITHUB_SHA::7} from main: ${pr:-no pull request found}"
+          echo "$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
       - name: Require CI to have passed for this commit
         env:
           GH_TOKEN: ${{ github.token }}

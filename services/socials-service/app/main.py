@@ -6,6 +6,7 @@ from typing import Annotated
 from uuid import UUID
 
 import httpx
+from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.runtime import BodyLimit, ErrorView, Problem, Upstream, authenticated, session_owner
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -15,6 +16,7 @@ from pymongo.errors import PyMongoError
 from starlette.concurrency import run_in_threadpool
 
 from app.bookings import Socials
+from app.dev_roles import RoleChange
 from app.listings import require_accepting
 from app.notifications import Notifications
 from app.schemas import (
@@ -72,8 +74,10 @@ def operator(request: Request, account: Account):
 
 def can_review(request, account):
     email = account.get('email')
-    return (account.get('email_verified') is True and isinstance(email, str)
-            and email.strip().casefold() in request.app.state.reviewers)
+    listed = (account.get('email_verified') is True and isinstance(email, str)
+              and email.strip().casefold() in request.app.state.reviewers)
+    store = request.app.state.socials
+    return listed or (dev_reset_enabled() and store is not None and store.dev_roles.is_reviewer(account['id']))
 
 
 def reviewer(request: Request, account: Account):
@@ -87,11 +91,15 @@ def notifier(request, background):
 
 
 async def recovery(store: Socials, stop: asyncio.Event):
+    failures = 0
     while not stop.is_set():
         try:
             await run_in_threadpool(store.recover)
-        except PyMongoError:
-            logger.warning('Socials recovery is unavailable. The next check will retry.')
+            failures = 0
+        except Exception as error:
+            failures += 1
+            logger.error('Socials recovery will retry after %d consecutive failures (%s).',
+                         failures, type(error).__name__)
         try:
             await asyncio.wait_for(stop.wait(), timeout=3)
         except TimeoutError:
@@ -171,6 +179,15 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
     def delete_account(socials: Store, account_id: Annotated[str, Depends(session_owner)]):
         socials.delete_account(account_id)
 
+    if dev_reset_enabled():
+        @app.get(f'{PREFIX}/dev/role', include_in_schema=False)
+        async def dev_role(account: Account, socials: Store):
+            return {'role': await run_in_threadpool(socials.dev_roles.read, account['id'])}
+
+        @app.put(f'{PREFIX}/dev/role', include_in_schema=False)
+        async def dev_set_role(change: RoleChange, account: Account, socials: Store):
+            return {'role': await run_in_threadpool(socials.dev_roles.write, account, change.role)}
+
     @app.get(f'{PREFIX}/workspace', response_model=Workspace)
     async def workspace(request: Request, account: Account, socials: Store):
         goal = None
@@ -188,7 +205,7 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
             except TimeoutError:
                 pass
         result = await run_in_threadpool(socials.workspace, account, goal)
-        return {**result, 'operator': can_review(request, account)}
+        return {**result, 'operator': await run_in_threadpool(can_review, request, account)}
 
     @app.get(PROFILE, response_model=MemberProfile)
     def own_profile(account: Account, socials: Store):

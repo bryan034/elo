@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { ChatMarkdown } from './chat-markdown';
 import { PipAvatar, PipThinkingLabel } from './pip-chat';
 import { ChatInput } from './chat-input';
+import { useSwipeClose } from './use-swipe-close';
 import '@/styles/side-chat.css';
 
 const panelChange = 'elo:side-chat-panel-change';
@@ -10,9 +12,27 @@ export function onSideChatChange(listener: () => void) {
  return () => window.removeEventListener(panelChange, listener);
 }
 
-export function SideChatPanel({ id, label, panelRef, overlay, className, onKeyDown, children }: {
- id?: string; label: string; panelRef?: Ref<HTMLElement>; overlay?: boolean; className?: string; onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void; children: ReactNode;
+export function SideChatPanel({ id, label, panelRef, overlay, modal, className, onKeyDown, onSwipeClose, children }: {
+ id?: string; label: string; panelRef?: Ref<HTMLElement>; overlay?: boolean; modal?: boolean; className?: string; onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void; onSwipeClose?: () => void; children: ReactNode;
 }) {
+ const panel = useRef<HTMLElement>(null);
+ useSwipeClose(panel, onSwipeClose);
+ useEffect(() => {
+  const viewport = window.visualViewport;
+  const node = panel.current;
+  if (!viewport || !node) return;
+  const fit = () => {
+   const inset = Math.max(0, window.innerHeight - viewport.offsetTop - viewport.height);
+   const keyboard = inset > 80;
+   node.style.setProperty('--side-chat-keyboard', keyboard ? `${inset}px` : '0px');
+   node.style.setProperty('--side-chat-visible', keyboard ? `${viewport.height}px` : '100dvh');
+   if (keyboard) node.querySelector<HTMLElement>('.adviser-messages')?.scrollTo({ top: Number.MAX_SAFE_INTEGER });
+  };
+  fit();
+  viewport.addEventListener('resize', fit);
+  viewport.addEventListener('scroll', fit);
+  return () => { viewport.removeEventListener('resize', fit); viewport.removeEventListener('scroll', fit); };
+ }, []);
  useEffect(() => {
   const notify = () => { window.dispatchEvent(new Event(panelChange)); };
   notify();
@@ -20,7 +40,11 @@ export function SideChatPanel({ id, label, panelRef, overlay, className, onKeyDo
  }, []);
  const classes = ['side-chat side-chat-dock helper-open', overlay && 'side-chat-overlay', className].filter(Boolean).join(' ');
  return <div className={classes}>
-  <section id={id} ref={panelRef} className="adviser-conversation" aria-label={label} onKeyDown={onKeyDown}>{children}</section>
+  <section id={id} role={modal ? 'dialog' : undefined} aria-modal={modal || undefined} ref={node => {
+   panel.current = node;
+   if (typeof panelRef === 'function') panelRef(node);
+   else if (panelRef) panelRef.current = node;
+  }} className="adviser-conversation" aria-label={label} onKeyDown={onKeyDown}>{children}</section>
  </div>;
 }
 
@@ -79,7 +103,7 @@ export function SideChatStatus({ children }: { children: ReactNode }) {
 
 export function SideChatMessage({ from, status, className, children }: { from: 'pip' | 'you'; status?: boolean; className?: string; children: ReactNode }) {
  const pip = from === 'pip';
- return <article className={`adviser-message ${pip ? 'assistant' : 'user'}${className ? ` ${className}` : ''}`} role={status ? 'status' : undefined}>{pip && <PipAvatar />}<div className="adviser-bubble"><span className="cv-visually-hidden">{pip ? 'Pip: ' : 'You: '}</span>{children}</div></article>;
+ return <article className={`adviser-message ${pip ? 'assistant' : 'user'}${className ? ` ${className}` : ''}`} role={status ? 'status' : undefined}>{pip && <PipAvatar />}<div className="adviser-bubble"><span className="cv-visually-hidden">{pip ? 'Pip: ' : 'You: '}</span>{pip && typeof children === 'string' ? <ChatMarkdown>{children}</ChatMarkdown> : children}</div></article>;
 }
 
 export function SideChatThinking() {

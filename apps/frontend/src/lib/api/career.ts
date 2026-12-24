@@ -52,6 +52,7 @@ export async function careerApi<T>(path:string,token:string, options:RequestInit
  const response=await fetch(`/api/v1/career${path}`,browserRequest({
   ...options,cache:'no-store',headers:{...(typeof options.body==='string'?{'Content-Type':'application/json'}:{}),...options.headers},
  }, token));
+ if(response.status===204)return undefined as T;
  const body:unknown=await response.json().catch(()=>null);
  if(!response.ok){
   if(response.status===401)window.dispatchEvent(new CustomEvent('elo:expired',{detail:token}));
@@ -116,7 +117,6 @@ export type InterviewSuggestions={goal_id:string;goal_version:number;research_id
 export type RoleSummaryView={status:'ready'|'missing';summary:{goal_version:number;cards:{card_id:'eligibility'|'work';bullets:{text:string;refs:string[]}[]}[]}|null};
 export type InterviewPrepView={status:'ready'|'researching'|'missing';suggestions:InterviewSuggestions|null};
 
-/** Version 2 research briefs (`/goals/{id}/v2/role-research`, `/v2/interview-research`): short structured data; citations are source indexes 1..N. */
 export type Citations=number[];
 export type BriefReport={text:string;citations:Citations};
 export type BriefSource={index:number;title:string;domain:string;url:string};
@@ -175,7 +175,7 @@ export type PipActionResult={
  status:'done'|'failed';summary:string;service:WorkspaceService;
 };
 export type PipRoute={reply:string;destination:PipDestination|null;offer:PipOffer|null;chat:PipChatSummary;actions:PipActionResult[]};
-export type PipPage={path?:string;time_zone?:string};
+export type PipPage={path?:string;time_zone?:string;turn_id?:string};
 export async function routePipMessage(message:string,token:string,signal?:AbortSignal,chatId?:string,page?:PipPage):Promise<PipRoute>{
  const answer=await careerApi<Omit<PipRoute,'actions'>&Partial<Pick<PipRoute,'actions'>>>('/pip/route',token,{method:'POST',body:JSON.stringify({message,chat_id:chatId??null,...page}),signal});
  return {...answer,actions:answer.actions??[]};
@@ -188,6 +188,9 @@ export async function listPipChats(token:string,signal?:AbortSignal):Promise<Pip
 }
 export function readPipChat(chatId:string,token:string,signal?:AbortSignal):Promise<PipChat>{
  return careerApi<PipChat>(`/pip/chats/${encodeURIComponent(chatId)}`,token,{signal});
+}
+export async function deletePipChat(chatId:string,token:string):Promise<void>{
+ await careerApi<void>(`/pip/chats/${encodeURIComponent(chatId)}`,token,{method:'DELETE'});
 }
 export function isGoalLimit(cause: unknown): cause is CareerApiError {
  return cause instanceof CareerApiError && cause.code === 'career_monthly_allowance';

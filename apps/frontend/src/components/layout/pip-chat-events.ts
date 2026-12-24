@@ -27,12 +27,12 @@ export function onPageSideChatOpened(listener: () => void) {
  return () => window.removeEventListener(pageChatEvent, listener);
 }
 
-export function openPipChat(chat: PipChatSummary) {
+export function openPipChat(chat: PipChatSummary | null) {
  window.dispatchEvent(new CustomEvent(openEvent, { detail: chat }));
 }
 
-export function onPipChatOpen(listener: (chat: PipChatSummary) => void) {
- const handle = (event: Event) => listener((event as CustomEvent<PipChatSummary>).detail);
+export function onPipChatOpen(listener: (chat: PipChatSummary | null) => void) {
+ const handle = (event: Event) => listener((event as CustomEvent<PipChatSummary | null>).detail);
  window.addEventListener(openEvent, handle);
  return () => window.removeEventListener(openEvent, handle);
 }
@@ -46,7 +46,6 @@ export function onPipChatsChanged(listener: () => void) {
  return () => window.removeEventListener(changedEvent, listener);
 }
 
-// Lists a chat held on another screen under Pip chats; a failure never interrupts that chat.
 export async function recordPipChat(token: string, record: PipChatRecord) {
  try {
   await savePipChatRecord({ ...record, title: record.title.slice(0, 120), subject: record.subject?.slice(0, 160),

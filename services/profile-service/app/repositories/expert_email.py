@@ -10,8 +10,8 @@ from app.core.mail import normalize_work_email
 from app.core.security import keyed, now
 
 MAX_ATTEMPTS = 5
-UNAVAILABLE = 'This code is no longer valid. Request a new work email code.'
-LOCKED = 'Too many incorrect attempts. Wait a minute, then request a new work email code.'
+UNAVAILABLE = 'This code is no longer valid. Request a new code.'
+LOCKED = 'Too many incorrect attempts. Wait a minute, then request a new code.'
 
 
 class ExpertEmailRepository:
@@ -52,16 +52,20 @@ class ExpertEmailRepository:
                                                 'expires_at': {'$gt': now()}})
             if pending and pending['attempts'] < MAX_ATTEMPTS:
                 return self.receipt(pending, email)
-            raise HTTPException(429, 'Wait a minute before requesting another work email code.') from None
+            raise HTTPException(429, 'Wait a minute before requesting another code.') from None
 
         claim = {'_id': record_id, 'challenge_id': challenge_id}
+        claimed_buckets = []
         try:
-            self.verification.limit(secret, 'expert-email-account', account_id, 5)
-            self.verification.limit(secret, 'expert-email-recipient', email, 5)
+            claimed_buckets.append(self.verification.limit(secret, 'expert-email-account', account_id, 5))
+            claimed_buckets.append(self.verification.limit(secret, 'expert-email-recipient', email, 5))
             if mailer is None:
-                raise HTTPException(503, 'We couldn’t send your work email code. Try again in a few minutes.')
+                raise HTTPException(503, 'We couldn’t send your code. Try again in a few minutes.')
             mailer.send_expert_email_code(email, code)
-        except Exception:
+        except Exception as exc:
+            if not isinstance(exc, HTTPException) or exc.status_code >= 500:
+                for bucket in claimed_buckets:
+                    self.verification.release_limit(bucket)
             if previous and previous['delivered'] and previous['context'] == context:
                 self.challenges.replace_one(claim, previous)
             else:
@@ -90,7 +94,7 @@ class ExpertEmailRepository:
             {**pending, 'code_hash': {'$exists': True, '$ne': code_hash}}, {'$inc': {'attempts': 1}},
             return_document=ReturnDocument.AFTER)
         if failed and failed['attempts'] < MAX_ATTEMPTS:
-            raise HTTPException(400, 'That code didn’t match. Check your latest work email and try again.')
+            raise HTTPException(400, 'That code didn’t match. Check your latest email and try again.')
         latest = failed or self.challenges.find_one(active)
         if latest and latest['attempts'] >= MAX_ATTEMPTS:
             raise HTTPException(429, LOCKED)

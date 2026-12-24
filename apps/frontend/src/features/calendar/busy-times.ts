@@ -20,7 +20,6 @@ function localParts(instant: number, timeZone: string) {
  return { date: `${parts.year}-${parts.month}-${parts.day}`, minute: Number(parts.hour) * 60 + Number(parts.minute) };
 }
 
-/** Splits busy intervals into per-day minute spans in the given time zone, merging overlaps. */
 export function busyByDay(busy: BusyTime[], timeZone: string) {
  const days = new Map<string, BusySpan[]>();
  for (const item of busy) {

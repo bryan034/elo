@@ -18,15 +18,16 @@ opens a bottom sheet (`MoreSheet`) with the remaining pages (Search Jobs when it
 Expert, Calendar), Pip chats, Settings, the profile row and Sign out. Escape, the backdrop, Close or a link closes
 it; focus stays inside while it is open and returns to More.
 
-A **Settings** link with a gear icon sits at the bottom of the sidebar, above the profile card, styled like the other links (hidden while the `settings` feature flag is off).
+A **Settings** link with a gear icon sits at the bottom of the sidebar, above the profile card, styled like the other links (hidden while the `settings` feature flag is off). On `/settings` pages the sidebar swaps its app links for **Back to app**, the Settings sections and a plan card, keeping the profile row. The profile row and top bar show the Network profile photo, or the display name's first letter in capitals.
 
 The sidebar uses `BrandLogo` and the Elo visual tokens in
 `src/styles/elo-theme.css`. Profile details and sign-out use the existing Profile
 provider. Skills Profile (`/cv`) and Search Jobs (`/jobs`) remain separate destinations.
 
-`WorkspacePip` shows a draggable Pip on every workspace page (arrow keys move it; a drag never opens it).
+`WorkspacePip` provides the workspace chat and a draggable Pip launcher (arrow keys move it and a drag never opens it).
 On desktop it can be placed anywhere in the viewport, including every corner; on career chat pages its unmoved default rests above the composer instead of shrinking the travel area.
 At 820px and below it is a small fixed launcher above the tab bar, is hidden on full-screen chats, and offers no size setting; side chats open as bottom sheets at 600px and below.
+On Home at 600px and below after setup, the Today card replaces the floating launcher. It respects the same visibility setting. Opening Pip on a phone focuses Close and keeps the covered workspace inert. Closing the sheet returns focus to the launcher on the current page.
 Clicking Pip opens a side chat (`PipHelperChat`) that asks "What do you need help with?" and offers quick
 replies. Career goal, roadmap, skills and job shortcuts navigate directly. Expert questions use the same routing API as typed messages. The header shows **Online** for a new chat, then the chat's title once Pip answers. A typed message goes to `POST /api/v1/career/pip/route`, with the
 `chat_id` on follow-ups; Pip's reply is shown with a button for the returned page or chat.
@@ -48,5 +49,5 @@ Closing Pip ends the conversation on screen; opening Pip again starts a new one.
 
 Only one docked side chat shows at a time: opening Pip closes the Roadmap adviser and the skill chat, and opening
 either of those closes Pip. The sidebar, Pip and those chats talk through the window events in `pip-chat-events.ts`.
-**New chat** and the mascot size setting sit in the chat's settings menu (`⋯`). Escape closes that menu first; Escape
-or Close then returns focus to Pip.
+**New chat** and the mascot size setting (Medium by default, on every page) sit in the chat's settings menu (`⋯`). Escape closes that menu first; Escape,
+Close or a right swipe then returns focus to Pip.

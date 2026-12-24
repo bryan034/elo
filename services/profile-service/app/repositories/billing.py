@@ -14,6 +14,35 @@ MAX_WEEK_RECEIPTS = 200
 OPEN_ENDED = date(9999, 12, 31).isoformat()
 
 
+def premium_rules(accounts):
+    return {row['_id']: row['revision'] for row in accounts.database.premium_domains.find().sort('_id', 1)}
+
+
+def rule_source(account, rules):
+    email = account.get('email', '')
+    if rules.get(email) and rules[email] != account.get('excluded_email'):
+        return 'email'
+    domain = email.rsplit('@', 1)[-1]
+    if rules.get(domain) and rules[domain] != account.get('excluded_domain'):
+        return 'domain'
+    return None
+
+
+def rule_access(account, rules):
+    return rule_source(account, rules) is not None
+
+
+def with_premium_rules(accounts, account):
+    if not account or not account.get('email_verified'):
+        return account
+    email = account['email']
+    targets = [email, email.rsplit('@', 1)[-1]]
+    rules = accounts.database.premium_domains.find({'_id': {'$in': targets}})
+    if rule_access(account, {row['_id']: row['revision'] for row in rules}):
+        return {**account, 'rule_premium': True}
+    return account
+
+
 def no_active_trial(at):
     return {'$or': [{'premium_trial_through': {'$exists': False}},
                     {'premium_trial_through': {'$lt': singapore_date(at).isoformat()}}]}
@@ -27,14 +56,28 @@ class TrialRepository:
         return self.accounts.find({'email': email, 'email_verified': True},
                                   {'_id': 0, 'id': 1, 'provider': 1, 'premium_trial_through': 1})
 
-    def grant(self, account_id: str, through: date) -> bool:
+    def grant(self, account_id: str, through: date, *, request_id=None, email=None, actor=None,
+              submitted_at=None, source=None) -> bool:
         at = now()
         if through < singapore_date(at):
             raise ValueError('Choose today or a later date in Singapore.')
+        changes = {'premium_trial_through': through.isoformat()}
+        guard = {}
+        if actor:
+            changes.update({'admin_grant.actor': actor, 'admin_grant.at': at,
+                            'admin_grant.source': source})
+        if email:
+            guard.update({'email': email, 'deletion': {'$exists': False}})
+        if submitted_at:
+            changes['admin_grant.submitted_at'] = submitted_at
+            guard['admin_grant.submitted_at'] = {'$not': {'$gte': submitted_at}}
+        if request_id:
+            changes['admin_grant.request_id'] = request_id
+            guard['admin_grant.request_id'] = {'$ne': request_id}
         return self.accounts.update_one(
             {'id': account_id, 'email_verified': True, 'account_type': {'$ne': 'premium'},
-             'billing': {'$exists': False}, **no_active_trial(at)},
-            {'$set': {'premium_trial_through': through.isoformat()}},
+             'billing': {'$exists': False}, **no_active_trial(at), **guard},
+            {'$set': changes},
         ).modified_count == 1
 
     def revoke(self, account_id: str, through: date) -> bool:
@@ -66,15 +109,15 @@ class PremiumInviteRepository:
             {'$unset': {'premium_trial_through': '', 'premium_welcome': '', 'premium_welcome_version': ''}},
         ).modified_count
 
-    # Gives an invited, verified account open-ended Premium the first time it is seen.
     def claim(self, account: dict) -> dict:
         if 'premium_welcome' in account:
             return account
         invite = self.invites.find_one({'_id': account.get('email')})
-        if not invite:
+        if not invite or account.get('excluded_invite') == invite['created_at']:
             return account
         return self.accounts.find_one_and_update(
             {'id': account['id'], 'email_verified': True, 'premium_welcome': {'$exists': False},
+             'excluded_invite': {'$ne': invite['created_at']},
              'billing.subscription_state': {'$nin': ['active', 'incomplete', 'payment_required']}},
             {'$set': {'premium_trial_through': OPEN_ENDED, 'premium_welcome': 'pending',
                       'premium_welcome_version': invite['welcome']}},
@@ -93,7 +136,7 @@ class BillingRepository:
                                    partialFilterExpression={'billing.customer_id': {'$type': 'string'}})
 
     def by_owner(self, owner: str):
-        return self.accounts.find_one({'owner': owner, 'email_verified': True})
+        return with_premium_rules(self.accounts, self.accounts.find_one({'owner': owner, 'email_verified': True}))
 
     def by_customer(self, customer: str, livemode: bool):
         return self.accounts.find_one({'billing.customer_id': customer, 'billing.livemode': livemode,

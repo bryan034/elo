@@ -66,6 +66,8 @@ class FakeExtractor:
 
 class FakeTargets:
     context_value = None
+    def __init__(self): self.erased = []
+    async def delete_cv_chat(self, authorization, identifier): self.erased.append((authorization, identifier))
     async def context(self, authorization, identifier, version): return self.context_value
     async def selected_context(self, authorization): return self.context_value
 

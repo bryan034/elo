@@ -1,6 +1,7 @@
 from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials
+from pymongo.errors import PyMongoError
 from app.clients.account_purge import PurgeFailed, purge_account
 from app.core.auth import bearer, current_account
 from app.core.browser_session import clear_browser_session
@@ -34,19 +35,35 @@ def close_billing(request: Request, account: dict):
     503: {'description': 'Deletion did not finish. Repeat the request to complete it.'},
 })
 def delete_account(command: AccountDeletion, request: Request, response: Response,
-                   account: Annotated[dict, Depends(current_account)],
-                   credentials: Annotated[HTTPAuthorizationCredentials, Depends(bearer)],
+                   credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
                    repository: Annotated[AccountDeletionRepository, Depends(deletions)]):
+    try:
+        token = finish_deletion(request, credentials, repository)
+    except (PurgeFailed, PyMongoError):
+        raise HTTPException(503, INCOMPLETE) from None
+    clear_browser_session(request, response, credentials)
+    return DeletionReceipt(feedback_token=token)
+
+
+def finish_deletion(request: Request, credentials: HTTPAuthorizationCredentials | None,
+                    repository: AccountDeletionRepository) -> str:
+    try:
+        account = current_account(request, credentials)
+    except HTTPException as error:
+        if error.status_code != 401 or credentials is None:
+            raise
+        token = repository.resume(credentials.credentials)
+        if token is None:
+            raise
+        return token
     repository.revoke_other_sessions(account['id'], credentials.credentials)
     close_billing(request, account)
-    try:
-        purge_account('Bearer ' + credentials.credentials)
-    except PurgeFailed:
-        raise HTTPException(503, INCOMPLETE) from None
-    token = repository.open_feedback(account)
-    clear_browser_session(request, response, credentials)
-    repository.erase(account)
-    return DeletionReceipt(feedback_token=token)
+    purge_account('Bearer ' + credentials.credentials)
+    repository.begin_cleanup(account, credentials.credentials)
+    token = repository.resume(credentials.credentials)
+    if token is None:
+        raise HTTPException(503, INCOMPLETE)
+    return token
 
 
 @router.post('/account-feedback', response_model=Done, responses={

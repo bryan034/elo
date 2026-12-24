@@ -488,6 +488,9 @@ async def activate_outline(app,row,account,evaluate,read_context,**revision):
     if planning_source_changed(source,await read_context(latest)):
         raise Problem('Your inputs changed during creation. Retry creating your roadmap.',409,'inputs_changed')
     pending=row['pending'];active=state['active']
+    current=await evaluate(latest)
+    if current['id']!=active['assessment_id']:
+        raise Problem('Your evaluation changed. Retry creating your roadmap.',409,'inputs_changed')
     active['id']=str(uuid5(NAMESPACE_URL,account['id']+':roadmap:'+pending['id']+':'+pending['token']))
     active.update(pace_baseline_id=active['id'],updated_at=stamp(),request_hash=pending['hash'])
     state['active']=await thread(app.state.store.save_result,account['id'],active)

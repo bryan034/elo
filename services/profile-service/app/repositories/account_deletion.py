@@ -1,7 +1,6 @@
 """Erase an account from Profile and keep only the anonymous record of why it left."""
 from datetime import timedelta, timezone
-from secrets import token_urlsafe
-from app.core.security import digest, now
+from app.core.security import digest, keyed, now
 from app.repositories.product_feedback import erase_feedback
 
 FEEDBACK_HOURS = 24
@@ -12,26 +11,49 @@ class AccountDeletionRepository:
         self.database = database
         self.feedback = database.deletion_feedback
 
+    def recover(self):
+        self.database.accounts.create_index('deletion.retry_hash', sparse=True)
+        self.feedback.create_index('retry_hash', sparse=True)
+        for account in self.database.accounts.find({'deletion.retry_hash': {'$exists': True}}):
+            self.erase(account)
+        self.feedback.update_many({'token_expires_at': {'$lte': now()}},
+                                  {'$unset': {'token_hash': '', 'retry_hash': '', 'token_expires_at': ''}})
+
     def revoke_other_sessions(self, account_id: str, token: str):
         self.database.auth_sessions.update_many({'account_id': account_id, '_id': {'$ne': digest(token)}},
                                                 {'$set': {'revoked': True}})
 
-    def open_feedback(self, account: dict) -> str:
-        """Record the departing account and return the single-use token that may attach feedback to it."""
-        at, token = now(), token_urlsafe(32)
+    def begin_cleanup(self, account: dict, credential: str):
+        marker = {'retry_hash': keyed(credential, 'deletion-retry'),
+                  'token_hash': digest(keyed(credential, 'deletion-feedback', account['id'])),
+                  'premium': account['account_type'] == 'premium'}
+        self.database.accounts.update_one({'id': account['id'], 'deletion': {'$exists': False}},
+                                          {'$set': {'deletion': marker}})
+
+    def resume(self, credential: str) -> str | None:
+        retry = keyed(credential, 'deletion-retry')
+        pending = self.database.accounts.find_one({'deletion.retry_hash': retry})
+        if pending:
+            self.erase(pending)
+        receipt = self.feedback.find_one({'retry_hash': retry, 'token_expires_at': {'$gt': now()}},
+                                         {'_id': 1}, sort=[('deleted_at', -1)])
+        if receipt:
+            return keyed(credential, 'deletion-feedback', receipt['_id'])
+        return None
+
+    def open_feedback(self, account: dict):
+        at = now()
         created = account.get('created_at')
-        self.feedback.replace_one({'_id': account['id']}, {
-            '_id': account['id'], 'user_id': account['id'], 'feedback': None,
+        self.feedback.update_one({'_id': account['id']}, {'$setOnInsert': {
+            **account['deletion'], 'user_id': account['id'], 'feedback': None,
             'account_age_days': (at - created.replace(tzinfo=created.tzinfo or timezone.utc)).days if created else None,
-            'premium': account['account_type'] == 'premium', 'deleted_at': at,
-            'token_hash': digest(token), 'token_expires_at': at + timedelta(hours=FEEDBACK_HOURS),
-        }, upsert=True)
-        return token
+            'deleted_at': at, 'token_expires_at': at + timedelta(hours=FEEDBACK_HOURS),
+        }}, upsert=True)
 
     def save_feedback(self, token: str, text: str) -> bool:
         return self.feedback.update_one(
             {'token_hash': digest(token), 'token_expires_at': {'$gt': now()}},
-            {'$set': {'feedback': text}, '$unset': {'token_hash': '', 'token_expires_at': ''}},
+            {'$set': {'feedback': text}, '$unset': {'token_hash': '', 'retry_hash': '', 'token_expires_at': ''}},
         ).modified_count == 1
 
     def erase(self, account: dict):
@@ -42,8 +64,11 @@ class AccountDeletionRepository:
         for name in ('profile_versions', 'profile_mutations'):
             database[name].delete_many({'owner': account['owner']})
         database.capability_mutations.delete_many({'user_id': identifier})
+        database.daily_activity.delete_many({'account_id': identifier})
         database.purchase_interest.delete_many({'account_id': identifier})
+        database.premium_domains.delete_one({'_id': account.get('email')})
         database.premium_invites.delete_many({'_id': account.get('email')})
-        database.accounts.delete_one({'id': identifier})
         for name in ('auth_flows', 'auth_sessions', 'password_resets'):
             database[name].delete_many({'account_id': identifier})
+        self.open_feedback(account)
+        database.accounts.delete_one({'id': identifier, 'deletion.retry_hash': account['deletion']['retry_hash']})

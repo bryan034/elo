@@ -18,7 +18,7 @@ from elo_shared.salvage import left_out as left_out_failure
 from elo_shared.skills import normalize
 from app.planning.briefs import deliverable_errors, deliverable_of, gap_ids, item_errors, outline_ranks, planning_ranks, rank_plans, settle_quantity, sub_skill_focus, sub_skills_by_ref, unrated_as_zero
 from app.planning.capacity import Capacity
-from app.planning.generator import is_first_week_operation, set_stage
+from app.planning.generator import set_stage
 from app.planning.capacity import interview_date_for, interview_focus, shortest_session, to_clock
 from app.planning.placement import reservations, slot_limit, week_target
 from app.planning.practice import known_levels, known_skills
@@ -29,7 +29,7 @@ from app.planning.tasks import ensure_tasks
 from app.planning.week_tasks import duplicate_errors, in_dependency_order, length_errors, link_errors, new_task_id, normal_title, other_weeks, poorly_done, repeat_errors, replan_view, schedule_order_errors, unplaced_errors, unplaced_log
 from app.planning.week_summary import milestone_progress, planning_stats, previous_window, projected_work
 from app.planning.weeks import (MAX_WEEK_BYTES, TIME_PERCENT, accept_week, apply_carry_choices, arrange, bounded_size, build_carryover, carried_minutes, carry_limit, check_basis, check_week,
-    WEEK_ALLOWANCE_USED, access_end, check_token_consent, check_week_allowance, day_of, find_window, focus_errors, last_week_summary, log_rejection, new_task_room, planning, remaining_scope, revision_basis, routine_occurrences,
+    WEEK_ALLOWANCE_USED, access_end, checked_window, day_of, find_window, focus_errors, last_week_summary, log_rejection, new_task_room, planning, remaining_scope, revision_basis, routine_occurrences,
     settle_objective_minutes, singapore_day, unfinished, week_basis, week_block, window_access)
 from app.schemas.weeks import WeekDraft, WeekHandoff
 
@@ -243,11 +243,13 @@ async def plan_week(app,row,account,read_context,*,mode,request=None,activate=Fa
     block=week_block(state,week)
     if block and not revise:raise Problem('This week is already accepted. Request a revision to review changes.',409,'week_already_accepted')
     if revise and not block:raise Problem('There is no accepted week to revise.',409,'week_not_found')
-    raw_window=find_window(state,config,now,week.isoformat(),premium=account_type(account)=='premium',accepted=revise)
-    consented=bool(body.get('confirm_token')) or is_first_week_operation(row['pending'])
-    window=window_access(raw_window,outline,account,now,exempt=revise)
-    check_week_allowance(account,window)
-    check_token_consent(window,consented)
+    consented=request is None and row['pending']['kind']=='week_generate' and body.get('confirm_token') is True
+    basis={'outline_active':outline,'first_week':copy.deepcopy(state.get('first_week')),
+           'week_blocks':list(state.get('week_blocks',[])),'month_blocks':state.get('month_blocks',[])}
+    def authorized_window(current,at,planned_end=None):
+        return checked_window(basis,config,week.isoformat(),current,at,revision=revise,consented=consented,
+                              confirmed_start=body.get('confirmed_start_date'),planned_end=planned_end)
+    window=authorized_window(account,now)
     start,end=window['start'],window['end']
     existing,replaced=revision_basis(active,block,now,config,end=end) if revise else (active,[])
     as_of_now=Capacity(config,now)
@@ -389,15 +391,13 @@ async def plan_week(app,row,account,read_context,*,mode,request=None,activate=Fa
         'created_at':stamp(),'generation':{'attempts':attempt,'prompt_version':'roadmap-week-v13'}}
     bounded_size(candidate,MAX_WEEK_BYTES,'This week is too large to review safely. Reduce the number or length of tasks and retry.')
     state=planner_state(row);published_at=app.state.clock()
-    allowed=window_access(raw_window,outline,latest,published_at,exempt=revise)
-    check_week_allowance(latest,allowed)
-    check_token_consent(allowed,consented)
-    if allowed['end']<end:
-        raise Problem('Your week access changed during planning. Refresh and retry.',409,'inputs_changed')
+    allowed=authorized_window(latest,published_at,end)
     state['config']=config.model_dump(mode='json');state['week_candidate']=candidate;state['week_notice']=None
     if mode=='next':state['next_window']={'outline_id':outline['id'],'week_start':week.isoformat()}
     if activate:
-        await save_week(app,row,account,read_context,candidate)
+        latest=await save_week(app,row,account,read_context,candidate)
+        published_at=app.state.clock()
+        allowed=authorized_window(latest,published_at,end)
     if allowed['needs_token']:
         granted=await spend_week_token(app,latest['token'],candidate['id'],start)
         if granted is None or granted<=max(start,singapore_day(published_at)):
@@ -420,6 +420,7 @@ async def save_week(app,row,account,read_context,candidate):
     active['id']=str(uuid5(NAMESPACE_URL,account['id']+':roadmap:'+pending['id']+':'+pending['token']))
     active.update(pace_baseline_id=active['id'],updated_at=stamp(),request_hash=pending['hash'])
     state['active']=await thread(app.state.store.save_result,account['id'],active)
+    return latest
 
 async def spend_week_token(app,token,candidate_id,starts_on):
     try:receipt=await app.state.upstream.write('profile',WEEK_TOKEN_SPEND,token,{'key':'roadmap-week:'+candidate_id,'starts_on':starts_on.isoformat()})
@@ -431,6 +432,13 @@ async def spend_week_token(app,token,candidate_id,starts_on):
 def first_week_view(state):
     entry=state.get('first_week')
     return {k:entry.get(k) for k in ('week_start','status','attempts','outline_id','error')} if entry else None
+
+def first_week_needs_token(state,entry,account,now):
+    if entry.get('revision') or account_type(account)=='premium':return False
+    config=saved_config(state,periods=account['profile'].get('availability_periods'))
+    try:window=find_window(state,config,now,entry['week_start'],premium=False)
+    except Problem:return False
+    return window_access(window,state['outline_active'],account,now)['needs_token']
 
 async def resume_first_week(app,account,row,worker):
     """On a roadmap read with no operation running: start the queued first week, or settle an attempt that ended without publishing.
@@ -449,6 +457,7 @@ async def resume_first_week(app,account,row,worker):
         outline=state.get('outline_active') or {}
         if outline.get('id')!=entry['outline_id']:state['first_week']=None
         elif week_block(state,date.fromisoformat(entry['week_start'])) and not entry.get('revision'):entry.update(status='planned',error=None)
+        elif first_week_needs_token(state,entry,account,app.state.clock()):entry.update(status='awaiting_confirmation',error=None)
         else:
             attempt=entry['attempts']+1
             body={'expected_version':updated['version'],'mutation_id':str(uuid5(NAMESPACE_URL,entry['outline_id']+':first-week:'+str(attempt))),

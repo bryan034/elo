@@ -1,12 +1,16 @@
 import asyncio
 import logging
 import time
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from uuid import uuid4, uuid5, NAMESPACE_URL
 from typing import Annotated
+import httpx
 from fastapi import Depends, Query
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool as thread
+from elo_shared.admin_records import register_records
+from elo_shared.content_safety import safety_reply
 from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.dev_sample import SAMPLE, SampleModel, run_sample, sample_mutation
 from elo_shared.leases import leased
@@ -14,7 +18,8 @@ from elo_shared.skills import normalize
 from elo_shared.runtime import application, authenticated, Problem, begin, run_operation, stamp, digest
 from app.schemas import EvaluationCommand, EvaluationRead, Generate, InputsChanged, InputsChangedAccepted, Result, Context, Current, ComparisonSnapshot, DashboardSource, RequirementsRefresh, RequirementsRefreshed, SkillRatingInput, SkillRatings, SkillReevaluateInput, SkillReevaluated, SkillGroupReevaluateInput, SkillGroupReevaluated, SkillChatInput, SkillChatOutput, SkillChatReply, SkillChatHistory, SkillPracticeInput, SkillPracticeSaved, RoadmapAssessmentRequest, RoadmapAssessmentRun, RoadmapAssessmentState, batch_schema
 from app.inputs import GOAL_REFINEMENTS, capture, goal_skill_requirements, input_hash, legacy_input_hash, planning_hash
-from app.chats import SkillChats, chat_key, elo_turn, model_conversation, person_turn
+from app.chats import SkillChats, chat_key, confirmed_turns, elo_turn, model_conversation, person_turn
+from app.decisions import DecisionsClient
 from app.domain import OutputProblem, INSTRUCTIONS, validate_batch, group_outcome, left_out, model_evidence
 from app.skills import current_goal_scores, evaluate_skills, left_out_sections, link_profile, find_skill, new_sub_skills, reevaluate_skill, reevaluate_skills, skill_context, CHAT_INSTRUCTIONS
 from app.practice import earned, practice_store, practised_result, practised_skill, skill_key, skill_levels
@@ -93,8 +98,18 @@ def restamped(result,snapshot):
 def evaluation_changed():
     return Problem('The evaluation changed or is out of date. Evaluate your skills again before planning.',409,'evaluation_changed')
 
-def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
+def create_app(store=None,upstream=None,model=None,chats=None,practice=None,decisions=None):
     app=application('elo Assessment API','ASSESSMENT',store=store,upstream=upstream,model=model)
+    register_records(app, 'assessments', lambda state: state.store.results_collection,
+                     ['role', 'analysis_status', 'research_coverage', 'job_skill_gaps.name',
+                      'interview_prep_gaps.name', 'created_at'])
+    shared_lifespan=app.router.lifespan_context
+    @asynccontextmanager
+    async def lifespan(instance):
+        async with httpx.AsyncClient() as client, shared_lifespan(instance):
+            instance.state.decisions=decisions if decisions is not None else DecisionsClient(client)
+            yield
+    app.router.lifespan_context=lifespan
     app.state.chats=chats;app.state.practice=practice;app.state.closing=None;app.state.snapshots=None
     def saved_chats():
         if app.state.chats is None:app.state.chats=SkillChats(getattr(app.state.store,'database',None))
@@ -273,7 +288,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         compared=compared_inputs(row['result'],snapshot) if row.get('result') else snapshot['inputs']
         view.update(input_hash=input_hash(compared),planning_hash=planning_hash(compared),legacy_input_hash=legacy_input_hash(compared))
         saved=await thread(saved_practice().read,owner)
-        return {**view,'practice_digest':saved['digest'],
+        return {**view,'practice_digest':saved['digest'],'practice_roadmap_version':saved.get('roadmap_version'),
             'skill_levels':skill_levels(snapshot,row['result'] if evaluation['freshness']=='current' else None,saved)}
 
     async def current_view(owner,row,snapshot,blocked_by,unavailable=False):
@@ -549,27 +564,46 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         await prune(account['id'])
         return {'version':saved['version'],'result_id':refreshed['id'],'refreshed':changes}
 
+    async def chat_turns(account, key):
+        turns = await thread(saved_chats().turns, account['id'], key)
+        if not any(turn.get('evidence_targets') for turn in turns):
+            return turns
+        try:
+            current = await app.state.upstream.read('profile', '/api/v1/profile/capabilities', account['token'])
+        except Problem as error:
+            if error.status in (401, 403):
+                raise
+            current = {}
+        return confirmed_turns(turns, current.get('declarations', []))
+
     @app.get('/api/v1/assessments/skills/chat',response_model=SkillChatHistory)
     async def skill_chat_history(name:Annotated[str,Query(min_length=1,max_length=120)],
                                  canonical_skill_id:Annotated[str|None,Query(min_length=1,max_length=160)]=None,account=Depends(authenticated)):
         """The saved Skills Helper conversation about one skill, oldest turn first."""
-        return {'turns':await thread(saved_chats().turns,account['id'],chat_key(name,canonical_skill_id))}
+        return {'turns':await chat_turns(account,chat_key(name,canonical_skill_id))}
 
-    @app.post('/api/v1/assessments/skills/chat',response_model=SkillChatReply)
+    @app.post('/api/v1/assessments/skills/chat',response_model=SkillChatReply,response_model_exclude_unset=True)
     async def skill_chat(body:SkillChatInput,account=Depends(authenticated)):
         """Answer the person's next message about one skill's saved judgement, reading the earlier turns from the saved
         conversation. Saves the message and reply together; never changes the evaluation. New experience the person
         describes comes back as `evidence` for them to save and re-evaluate."""
+        verdict=await app.state.decisions.check_safety(body.message,surface='skill_chat')
+        if verdict.blocked:
+            return SkillChatReply(reply=safety_reply(verdict.category),evidence=None)
         if not app.state.model.configured:raise Problem('The skill helper is unavailable right now.',503,'model_unavailable')
         result=(await thread(app.state.store.load,account['id'])).get('result')
         profile=(result or {}).get('skill_profile')
         if not profile or profile.get('status') not in ('evaluated','partial'):raise Problem('Evaluate your skills against your goal first.',409,'evaluation_required')
         context=skill_context(practised_result(result,await practice_points(account['id'])),body.name,body.canonical_skill_id)
         key=chat_key(body.name,body.canonical_skill_id)
-        conversation=model_conversation(await thread(saved_chats().turns,account['id'],key),body.message)
+        conversation=model_conversation(await chat_turns(account,key),body.message)
         output=await app.state.model.generate(SkillChatOutput,CHAT_INSTRUCTIONS,{**context,'conversation':conversation})
-        await thread(saved_chats().append,account['id'],key,body.name,person_turn(body.message),elo_turn(output.reply,output.evidence))
-        return output
+        turn = elo_turn(output.reply, output.evidence)
+        if output.evidence:
+            turn['evidence_targets'] = [{'name': name, 'mutation_id': str(uuid4()), 'confirmed': False}
+                                        for name in dict.fromkeys(body.target_names or [body.name])]
+        await thread(saved_chats().append, account['id'], key, body.name, person_turn(body.message), turn)
+        return SkillChatReply(**output.model_dump(), evidence_targets=turn.get('evidence_targets', []))
 
     @app.get('/api/v1/assessments/{identifier}',response_model=Result)
     async def history(identifier:str,account=Depends(authenticated)):
@@ -579,7 +613,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
     async def save_practice(body:SkillPracticeInput,account=Depends(authenticated)):
         """Replace the owner's points from completed roadmap tasks. Never routed by the gateway, and never part of the evaluation inputs."""
         saved=body.model_dump(mode='json')
-        return {'digest':await thread(saved_practice().replace,account['id'],saved['expected_digest'],saved['skills'])}
+        return {'digest':await thread(saved_practice().replace,account['id'],saved['expected_digest'],saved['skills'],saved['roadmap_version'])}
 
     async def current_evaluation(account,evaluation_id,evaluation_input_hash):
         """The owner's saved Evaluation when it is the requested one and still current for the live inputs."""

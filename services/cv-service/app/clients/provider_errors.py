@@ -15,7 +15,6 @@ def provider_failure(response, stage):
     try:
         body = response.content
         payload = json.loads(body) if len(body) <= 16 * 1024 else None
-        # Some OpenAI-compatible rejections wrap their single error in a list.
         if isinstance(payload, list) and len(payload) == 1:
             payload = payload[0]
         error = payload.get('error') if isinstance(payload, dict) else None

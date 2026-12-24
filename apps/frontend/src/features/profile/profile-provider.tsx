@@ -3,6 +3,7 @@ import { createContext, useContext, useState, useEffect, useCallback, useRef, ty
 import { ApiError, profileApi, startLinkedIn, type LinkedInCallback, type LinkedInStart } from '@/lib/api/profile';
 import type { Category, Profile } from './types';
 import { clearApplyVisits } from '@/features/jobs/visit-storage';
+import { clearChatRequest } from '@/features/chats-socials/pending-chat-request';
 import { forgetExtraction, pendingExtraction } from '@/features/career/pending-extraction';
 import { clearPendingTour } from '@/features/tour/tour-storage';
 import { clearPipHandoff } from '@/lib/pip-handoff';
@@ -17,12 +18,12 @@ type Mode = 'google' | 'email' | 'local_test';
 export type Verification = { verification_required: true; challenge_id: string; masked_email: string; expires_at: string; resend_at: string };
 type Credentials = { name?: string; email?: string; password?: string; credential?: string; linkedin?: LinkedInCallback; legal?: LegalChoice };
 type Session = {
- mode: Mode | null; googleEnabled: boolean; linkedinEnabled: boolean; developmentToolsEnabled: boolean; productFeedbackEnabled?: boolean; paymentsEnabled?: boolean; legalVersions?: LegalVersions; verification: Verification | null; token?: string; account: Account | null; profile: Profile | null; categories: Category[];
+ mode: Mode | null; googleEnabled: boolean; linkedinEnabled: boolean; developmentToolsEnabled: boolean; adminEnabled?: boolean; productFeedbackEnabled?: boolean; paymentsEnabled?: boolean; legalVersions?: LegalVersions; verification: Verification | null; token?: string; account: Account | null; profile: Profile | null; categories: Category[];
  loading: boolean; configError: string; loadError: string; logoutError: string; sessionError: string; sessionChecking: boolean;
  beginAccess: (intent: 'login' | 'register') => Promise<Access>;
  beginLinkedIn: (signal: AbortSignal) => Promise<LinkedInStart>;
  completeAccess: (input: Credentials) => Promise<boolean>;
- verifyEmail: (code: string) => Promise<boolean>; resendVerification: () => Promise<void>;
+ verifyEmail: (code: string) => Promise<boolean>; resendVerification: () => Promise<boolean>;
  cancelAccess: () => void;
  signOut: () => void; forgetDeletedAccount: (feedbackToken: string) => void; retryLogout: () => void; reload: () => void; retrySession: () => Promise<void>; refreshSession: () => Promise<void>; setProfile: (profile: Profile) => boolean;
 };
@@ -52,6 +53,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
  const [linkedinEnabled, setLinkedinEnabled] = useState(false);
  const [googleEnabled, setGoogleEnabled] = useState(false);
  const [developmentToolsEnabled, setDevelopmentToolsEnabled] = useState(false);
+ const [adminEnabled, setAdminEnabled] = useState(false);
  const [productFeedbackEnabled, setProductFeedbackEnabled] = useState(false);
  const [paymentsEnabled, setPaymentsEnabled] = useState(true);
  const [legalVersions, setLegalVersions] = useState<LegalVersions>();
@@ -80,6 +82,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   validation.current?.controller.abort(); validation.current = null; needsProfileValidation.current = false;
   operation.current++; latestProfile.current = null; currentAccount.current = null; activeToken.current = undefined; activeEpoch.current = undefined; setToken(undefined); setAccount(null); setProfile(null); setLoadError(''); setSessionError(''); setSessionChecking(false);
   clearPipHandoff();
+  clearChatRequest();
   forgetExtraction();
   clearPendingTour();
   clearApplyVisits(sessionStorage);
@@ -214,7 +217,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
    try {
     const [options, auth] = await Promise.all([
      profileApi<Category[]>('/school-categories', { signal: controller.signal }),
-     profileApi<{ mode: Mode; google_enabled?: boolean; linkedin_enabled?: boolean; development_tools_enabled?: boolean; product_feedback_enabled?: boolean; payments_enabled?: boolean; terms_version?: string; privacy_version?: string }>('/auth-config', { signal: controller.signal }),
+     profileApi<{ mode: Mode; google_enabled?: boolean; linkedin_enabled?: boolean; development_tools_enabled?: boolean; admin_enabled?: boolean; product_feedback_enabled?: boolean; payments_enabled?: boolean; terms_version?: string; privacy_version?: string }>('/auth-config', { signal: controller.signal }),
     ]);
     if (controller.signal.aborted || id !== operation.current) return;
     if (process.env.NEXT_PUBLIC_ELO_PRODUCTION === '1' && (auth.mode === 'local_test' || auth.development_tools_enabled))
@@ -222,6 +225,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     if (!['google', 'email', 'local_test'].includes(auth.mode)) throw new Error('Invalid account configuration.');
     setCategories(options); setMode(auth.mode); setGoogleEnabled(auth.google_enabled === true); setDevelopmentToolsEnabled(auth.development_tools_enabled === true);
     setLinkedinEnabled(auth.linkedin_enabled === true);
+    setAdminEnabled(auth.admin_enabled === true);
     setProductFeedbackEnabled(auth.mode === 'local_test' && auth.product_feedback_enabled === true);
     setPaymentsEnabled(auth.payments_enabled !== false);
     setLegalVersions(auth.terms_version && auth.privacy_version ? { terms_version: auth.terms_version, privacy_version: auth.privacy_version } : undefined);
@@ -297,7 +301,9 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   const access = attempt.current;
   if (!access) throw new Error('Start a new verification attempt.');
   const result = await profileApi<Verification>('/auth/resend-verification', { method: 'POST', body: JSON.stringify({ flow_id: access.flow_id, attempt_id: access.attempt_id, session_token: access.marker }) });
-  if (attempt.current === access && localStorage.getItem(EPOCH) === access.epoch) setVerification(result);
+  if (attempt.current !== access || localStorage.getItem(EPOCH) !== access.epoch) return false;
+  setVerification(result);
+  return true;
  }, []);
  const acceptProfile = useCallback((value: Profile) => {
   if (!token || activeToken.current !== token || (latestProfile.current && value.version < latestProfile.current.version)
@@ -314,7 +320,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   const timer = expiry === null ? undefined : window.setTimeout(() => { if (activeToken.current === token) signOut(); }, Math.max(0, expiry));
   return () => { clearInterval(poll); if (timer !== undefined) clearTimeout(timer); };
  }, [token, account, signOut, validateSession]);
- return <Context.Provider value={{ mode, googleEnabled, linkedinEnabled, developmentToolsEnabled, productFeedbackEnabled, paymentsEnabled, legalVersions, verification, token, account, profile, categories, loading, configError, loadError, logoutError, sessionError, sessionChecking, beginAccess, beginLinkedIn, completeAccess, verifyEmail, resendVerification, cancelAccess, signOut, forgetDeletedAccount, retryLogout, reload, retrySession, refreshSession, setProfile: acceptProfile }}>{children}</Context.Provider>;
+ return <Context.Provider value={{ mode, googleEnabled, linkedinEnabled, developmentToolsEnabled, adminEnabled, productFeedbackEnabled, paymentsEnabled, legalVersions, verification, token, account, profile, categories, loading, configError, loadError, logoutError, sessionError, sessionChecking, beginAccess, beginLinkedIn, completeAccess, verifyEmail, resendVerification, cancelAccess, signOut, forgetDeletedAccount, retryLogout, reload, retrySession, refreshSession, setProfile: acceptProfile }}>{children}</Context.Provider>;
 }
 export function useProfile() {
  const session = useContext(Context); if (!session) throw new Error('ProfileProvider is required.'); return session;

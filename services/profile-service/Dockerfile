@@ -7,8 +7,11 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     python /tmp/install-python-dependencies.py /tmp/elo-shared.toml pyproject.toml
 COPY packages/elo-shared /shared
 COPY services/profile-service/app ./app
+COPY services/profile-service/admin_portal ./admin_portal
+COPY apps/frontend/public/brand/elo-logo.svg ./admin_portal/static/elo-logo.svg
+COPY apps/frontend/public/fonts ./admin_portal/static/fonts
 RUN --mount=type=cache,target=/root/.cache/pip \
-    chmod -R a+rX /shared ./app && pip install --no-deps /shared . && pip check && useradd --uid 10001 --create-home service
+    chmod -R a+rX /shared ./app ./admin_portal && pip install --no-deps /shared . && pip check && useradd --uid 10001 --create-home service
 USER service
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

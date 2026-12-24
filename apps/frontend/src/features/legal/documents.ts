@@ -2,7 +2,7 @@ export type LegalDocumentId = 'terms' | 'privacy';
 export type LegalBlock = string | { list: string[]; ordered?: boolean } | { table: { head: string[]; rows: string[][] } };
 export type LegalDocumentText = { title: string; intro: LegalBlock[]; sections: { heading: string; blocks: LegalBlock[] }[] };
 
-export const LEGAL_UPDATED = '15 December 2026';
+export const LEGAL_UPDATED = '20 December 2026';
 export const LEGAL_CONTACT = 'elosupportsg@gmail.com';
 
 export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
@@ -55,7 +55,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
       { heading: '6. Network', blocks: [
         { list: [
           '**Age:** you must be 18 or older to publish a Network profile, host or book a coffee chat.',
-          '**Experts are independent.** They are not elo\'s employees or agents, and their advice is their own. We review expert applications and verify work email addresses, but we do not guarantee any expert\'s identity, knowledge, conduct or advice.',
+          '**Experts are independent.** They are not elo\'s employees or agents, and their advice is their own. We review expert applications and verify email addresses and LinkedIn profiles, but we do not guarantee any expert\'s identity, knowledge, conduct or advice.',
           '**Chats are between you and the expert.** elo is not a party to them and is not responsible for what is said or done in them, or for any meeting that follows.',
           'You can create a Network profile with a photo, headline and work experience. Check any entries imported from your CV before sharing. Keep your information accurate and only upload a photo you have the right to use.',
           'If you turn on discovery, you let us display your profile to eligible members and suggest it to people whose career goal matches your experience. You can turn discovery off at any time. Existing connections and messages remain.',
@@ -158,9 +158,9 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
             ['Roadmap and progress', 'Study settings, interview date, plans, tasks, notes, progress, weekly feedback, quiz answers and their grades, and your free monthly roadmap weeks', 'When you use Roadmap'],
             ['Calendar (optional)', 'Your list of calendars, busy times on the calendars you choose, and study sessions you choose to add as events', 'Only if you connect Google Calendar or add an iCloud calendar link'],
             ['Jobs', 'Jobs you save, links you paste, and the application statuses you record', 'When you use Jobs'],
-            ['Network (18 and over)', 'Your optional profile photo, headline, work history, visibility choice and saved profiles. Members: connection and booking requests, your question, messages, private prep and notes, and any reports. Experts: your application, verified work email, public bio, experience, skills, availability and meeting links', 'When you use Network'],
+            ['Network (18 and over)', 'Your optional profile photo, headline, work history, visibility choice and saved profiles. Members: connection and booking requests, your question, messages, private prep and notes, and any reports. Experts: your application, verified email, LinkedIn profile, public bio, experience, skills, availability and meeting links', 'When you use Network'],
             ['Pip helper', 'Your messages to Pip, its replies, and the page you asked from', 'When you chat with Pip'],
-            ['Usage analytics', 'Pages you view, buttons and links you click, time on each page, referring site, device and browser details, approximate location worked out from your IP address (the address itself is not stored), page performance and browser errors. See section 4', 'In the signed-in workspace while analytics is on. It starts off if you tell us you are in secondary school'],
+            ['Usage analytics', 'Pages you view, buttons and links you click, time on each page and in elo overall, referring site, device and browser details, approximate location worked out from your IP address (the address itself is not stored), page performance and browser errors. See section 4', 'In the signed-in workspace while analytics is on. It starts off if you tell us you are in secondary school'],
             ['Technical', 'Session and theme cookies, IP address, device time zone, and server logs of requests and errors', 'Whenever you use elo'],
           ],
         } },
@@ -172,7 +172,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
         'Analytics runs only inside the signed-in workspace and only while your analytics choice is on. It is on by default, starts off if you tell us you are in secondary school, and you can switch it off at any time in Settings. Signed-out pages, including sign-in, sign-up and these documents, send nothing. Switching it off stops collection from then on.',
         'What analytics collects:',
         { list: [
-          'pages you view (the page address only, with IDs and query strings removed) and how long each page is open and visible;',
+          'pages you view (the page address only, with IDs and query strings removed) and how long each page is open and visible, and how long you are active in elo in total;',
           'which buttons and links you click (their label, with numbers and email addresses removed);',
           'the site that referred you and any campaign tags in the link;',
           'your browser, operating system, device type, screen size and language;',
@@ -182,8 +182,8 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
           'an anonymous visit identifier that Umami derives from a hash. It is not linked to your account, email or name, and we do not send your account ID to Umami.',
         ] },
         'Analytics never collects session recordings, heatmaps, keystrokes, typed text or form values, your CV, goals or chat messages. It is not used for advertising, profiling or automated decisions, and it is not sold or shared.',
-        'We use analytics to understand how people use elo, find what is confusing or broken, and improve its speed and reliability. Only the Support Team can see it, through a dashboard that is not publicly reachable. Analytics events are deleted automatically after 12 months. Because they are not linked to your account, we cannot single out your past analytics to delete them early.',
-        '**Cookies and browser storage.** Umami sets no cookies. elo uses only the cookies it needs to work: a session cookie that keeps you signed in and a theme cookie that remembers light or dark mode. elo also keeps some working state in your browser\'s storage, such as tour progress, study timers and unsent drafts; it stays on your device. We do not use advertising or cross-site tracking cookies.',
+        'We use analytics to understand how people use elo, find what is confusing or broken, and improve its speed and reliability. Only the Support Team can see it, through a restricted dashboard that requires a separate sign-in and an authenticator code. Anonymous Umami events are deleted automatically after 12 months. We cannot single them out for early deletion. Separately, elo keeps daily page totals and extra-week button clicks with your account ID for up to 37 days to count returning users and calculate time per user. These totals are removed when you delete your account. If you submit the Premium waitlist form, elo matches the email you enter in Google Forms to your verified account. Authorised staff see the matching email and submission date to review access. Opening the form is recorded separately and does not submit a request.',
+        '**Cookies and browser storage.** Umami sets no cookies. elo uses only the cookies it needs to work: a session cookie that keeps you signed in and a theme cookie that remembers light or dark mode. Authorised staff also use separate access and session cookies for the admin portal. elo also keeps some working state in your browser\'s storage, such as tour progress, study timers and unsent drafts; it stays on your device. We do not use advertising or cross-site tracking cookies.',
       ] },
       { heading: '5. How we use your information', blocks: [
         { ordered: true, list: [
@@ -195,7 +195,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
           '**Sync your calendar, if you connect one:** plan around your busy times, and add the study sessions you choose to export.',
           '**Apply beta limits:** apply the usage limits shown in elo.',
           '**Improve elo:** use analytics to see which pages and features are used, where people get stuck, and how fast and reliable elo is. We use it only to improve elo, never for advertising (see section 4).',
-          '**Keep elo safe:** limit abuse, verify experts\' work email, review reports and investigate misuse.',
+          '**Keep elo safe:** limit abuse, verify experts\' email and LinkedIn profile, review reports and investigate misuse.',
           '**Fix problems:** diagnose failures from service logs.',
           '**Contact you:** send sign-in codes and notices about your account or these documents. We send news and offers only if you opt in. You can opt out at any time in Settings or with the unsubscribe link in every such email.',
           '**Meet legal duties:** keep records the law requires and respond to lawful requests.',
@@ -225,7 +225,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
             ['Vultr', 'Everything elo stores, including backups and usage analytics', 'Hosts our servers, databases, backups and our own Umami analytics', 'Singapore'],
             ['OpenAI', 'Text each AI feature needs, with detected NRIC and FIN numbers and contact details masked; not used for training or kept', 'AI processing and web research', 'United States'],
             ['OpenRouter', 'The same AI requests, passed on to OpenAI; not used for training', 'Routing AI requests', 'United States'],
-            ['Google', 'Sign-in requests, calendar access you grant, and the email address and messages we send you through Gmail', 'Google sign-in, calendar sync and email', 'Global, including outside Singapore'],
+            ['Google', 'Sign-in requests, calendar access you grant, optional Premium waitlist responses, and the email address and messages we send you through Gmail', 'Google sign-in, calendar sync, waitlist and email', 'Global, including outside Singapore'],
             ['Apple', 'Requests for the iCloud calendar link you provide', 'Calendar sync', 'Global, including outside Singapore'],
             ['LinkedIn', 'Sign-in requests if you choose LinkedIn', 'Account sign-in and display name suggestion', 'Global, including outside Singapore'],
             ['Eligible Network members', 'Your name, headline, experience and optional photo when you enable discovery. Your name and messages when you contact someone.', 'Discovery, connections and messaging', 'Where the member is'],
@@ -234,7 +234,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
         } },
         'Usage analytics stays on elo\'s own server. No analytics or advertising company receives it.',
         'elo does not send your CV or profile to employers. Jobs links you to employers\' own sites, and what you submit there falls under the employer\'s policy. Meetings run on the service the expert chooses, under that service\'s policy.',
-        'Only the Support Team can access your data, and only to support you, review expert applications and reports, or keep elo safe. We may disclose data when the law requires it, or to a company that takes over elo, under this policy.',
+        'Only the Support Team can access your data, and only to support you, review expert applications and reports, or keep elo safe. For support or safety investigations, authorised staff can look up your account and review relevant saved profile details, skills, CV summaries, goals, evaluations, roadmaps and job records. We log these lookups and their purpose for 90 days. We may disclose data when the law requires it, or to a company that takes over elo, under this policy.',
         '**Google data.** elo\'s use and transfer of information received from Google APIs follows the Google API Services User Data Policy, including its Limited Use requirements. We use calendar data only to plan around your busy times and to add the sessions you export. We never use it for advertising or to train AI models.',
       ] },
       { heading: '8. Transfers outside Singapore', blocks: [
@@ -254,7 +254,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
             ['Saved CVs, extracted details and CV chats', 'Until you delete the CV or your account'],
             ['Evaluations and roadmaps', 'Until you delete them, the CV or goal they were made from, or your account'],
             ['Profile, goal, saved jobs and expert chat records', 'Until you delete them or your account'],
-            ['Usage analytics', '12 months, then deleted automatically'],
+            ['Usage analytics', 'Anonymous Umami events for 12 months. Account-linked daily totals for up to 37 days, or until you delete your account'],
             ['Server logs', '30 days'],
             ['Backups', 'One backup, made every 30 days and replacing the previous one. Deleted data can remain in it for up to 30 days.'],
             ['Inactive accounts', 'Deleted after 2 years without sign-in, after 30 days\' email warning'],
@@ -279,7 +279,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
           '**Correction:** edit your details in elo, or ask us to correct them. We also send the correction to any organisation we disclosed the data to in the past year, unless it no longer needs it.',
           '**Withdraw consent:** see section 5.',
           '**Marketing:** opt in or out at any time in Settings, or with the unsubscribe link.',
-          '**Analytics:** switch it off at any time in Settings. Collection stops from then on; past analytics is not linked to your account and is deleted after 12 months.',
+          '**Analytics:** switch it off at any time in Settings. Collection stops from then on; account-linked usage totals expire after 37 days and anonymous Umami events after 12 months.',
           '**Deletion:** delete CVs, goals, saved jobs and calendar connections in the app. To delete your account, use Delete account in Settings: it permanently deletes your account and its data straight away. You can also email elosupportsg@gmail.com from your account\'s email address, and we finish within 20 working days.',
           '**Copy of your data:** ask us for a copy of the data you gave us.',
           '**Complaints:** contact our Data Protection Officer first. You may also complain to Singapore\'s Personal Data Protection Commission (PDPC).',

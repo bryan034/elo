@@ -96,7 +96,8 @@ def test_times_are_checked_and_a_task_can_be_anytime():
         assert overlap.status_code == 409 and overlap.json()['code'] == 'overlap' and 'Read the docs' in overlap.json()['detail']
         state = save(client, '/sessions/save', state, session_id=row['id'], changes={'duration_minutes': 90}, allow_overlap=True)
         assert next(r for r in sessions(state) if r['id'] == row['id'])['duration_minutes'] == 90
-        assert call(client, '/sessions/save', state, session_id=row['id'], changes={'start_time': '23:30'}).status_code == 422
+        state = save(client, '/sessions/save', state, session_id=row['id'], changes={'start_time': '23:30'})
+        assert next(r for r in sessions(state) if r['id'] == row['id'])['start_time'] == '23:30'
         blocked = call(client, '/sessions/save', state, session_id=row['id'], changes={'date': '2030-01-12', 'start_time': '10:00', 'duration_minutes': 30})
         assert blocked.status_code == 409 and blocked.json()['code'] == 'blackout'
         state = save(client, '/sessions/save', state, session_id=row['id'], changes={'start_time': None, 'duration_minutes': 45})
@@ -110,15 +111,13 @@ def test_times_are_checked_and_a_task_can_be_anytime():
         assert next(r for r in sessions(state) if r['id'] == row['id'])['start_time'] == '19:00'
 
 
-def test_new_timed_tasks_cannot_start_in_the_past():
+def test_manual_tasks_can_be_added_in_the_past():
     with client_for(Scripted([rich_draft()])) as client:
         state = accepted(client)
         task = {'title': 'Read the docs', 'duration_minutes': 30}
         for day, start in [('2030-01-08', '18:00'), ('2030-01-09', '07:59')]:
-            refused = call(client, '/sessions/add', state, session={**task, 'date': day, 'start_time': start})
-            assert refused.status_code == 409 and refused.json()['code'] == 'time_passed'
-        state = save(client, '/sessions/add', state, session={**task, 'date': '2030-01-09', 'start_time': '08:00'})
-        assert any(row['title'] == task['title'] and row['start_time'] == '08:00' for row in sessions(state))
+            state = save(client, '/sessions/add', state, session={**task, 'date': day, 'start_time': start})
+            assert any(r['date'] == day and r['start_time'] == start for r in sessions(state))
 
 
 def test_an_own_task_takes_done_when_skills_and_its_plan_milestone():
