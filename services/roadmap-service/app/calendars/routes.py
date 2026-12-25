@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 import secrets
 from contextlib import asynccontextmanager
 
@@ -22,16 +23,22 @@ APPLE_FEED_LIMIT = 10
 log = logging.getLogger(__name__)
 
 
-def available():
+def google_connections_enabled():
+    return os.getenv('APP_ENV') == 'development'
+
+
+def available(*, existing=False):
     try:
         cipher()
     except Problem:
         return []
+    if not existing and not google_connections_enabled():
+        return ['apple']
     return ['apple', 'google'] if all(client_settings().values()) and redirect_uri() else ['apple']
 
 
-def require_provider(name):
-    if name not in available():
+def require_provider(name, *, existing=False):
+    if name not in available(existing=existing):
         raise Problem('This calendar provider is not configured.', 503, 'calendar_unavailable')
 
 
@@ -129,7 +136,7 @@ def register_calendars(app):
 
     @app.post(path + '/choices', response_model=Discovery)
     async def choices(body: GoogleChoices, account=Depends(authenticated)):
-        require_provider(body.provider)
+        require_provider(body.provider, existing=True)
         owner = account['id']
         record = await thread(app.state.calendars.records.load, owner)
         if not (link := record.get(body.provider)):
@@ -150,6 +157,9 @@ def register_calendars(app):
         destination = choices[body.destination]['id'] if body.destination else None
         async with repo.editing(owner) as record:
             previous = record.get(name, {})
+            if name == 'google' and not google_connections_enabled():
+                if not previous or unseal(owner, name, previous['credentials']) != credentials:
+                    raise Problem('New Google Calendar connections are unavailable.', 503, 'calendar_unavailable')
             selected = [choices[key] for key in dict.fromkeys(body.selected)]
             if name == 'apple':
                 credentials, selected = add_apple_feed(owner, previous, credentials['url'], selected[0])
