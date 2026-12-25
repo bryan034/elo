@@ -87,7 +87,7 @@ def send_reset(request, purpose):
     if not allowed(member):
         raise HTTPException(404)
     code = f'{randbelow(1000000):06d}'
-    request.app.state.mailer.send_code(address, code, subject=f'Reset your elo Admin {purpose}',
+    request.app.state.mailer.send_code(address, code, subject=f'Your elo Admin {purpose} reset code',
                                        purpose=f'Admin {purpose} reset')
     reset = {'reset_hash': reset_hash(request, purpose, code), 'reset_until': now() + timedelta(minutes=10)}
     result = db.members.update_one({'_id': address, 'password': member['password'], 'secret': member['secret']},

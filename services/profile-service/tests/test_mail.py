@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from fastapi import HTTPException
 from pymongo import ReturnDocument
-from app.core.mail import MailSettings, SmtpMailer, _cli, mail_settings
+from app.core.mail import MailSettings, SmtpMailer, _cli, code_email_bodies, mail_settings
 from app.core.security import now
 from app.repositories.expert_email import ExpertEmailRepository
 from app.repositories.password_reset import PasswordResetRepository
@@ -200,6 +200,18 @@ def test_otp_message_includes_deliverability_headers_and_multipart_body():
     inbox_mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(inbox_mod)
     assert inbox_mod.verification_code(msg.as_bytes(), 'no-reply@mail.elocareers.com', 'user@example.test') == '482913'
+
+
+def test_admin_reset_code_is_selectable_as_one_value():
+    plain, html = code_email_bodies('Admin password reset', '001234')
+
+    assert 'Your elo Admin password reset code is: 001234' in plain
+    assert 'user-select:all;' in html
+    assert '>001234</span>' in html
+    assert 'choose Copy' in html
+    for body in (plain, html):
+        assert body.count('001234') == 1
+        assert '10 minutes' in body
 
 
 def test_mailer_retries_disconnect_once_and_logs_failures_without_secrets(caplog):

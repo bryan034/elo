@@ -330,7 +330,9 @@ The owner directory accepts `all`, `free` and `premium` plans and case-insensiti
 
 - Password recovery (user-requested extension): `/auth/forgot-password` normalizes
   the email and returns a generic receipt plus a random challenge ID. Only existing
-  verified password accounts receive a six-digit reset email; Google-only identities
+  verified password accounts receive a six-digit reset email. The shared HTML
+  template keeps the digits together and explains manual copying. Email clients
+  control whether a native copy button appears. Google-only identities
   are never linked by email. Five requests per identity per 15-minute window use
   the existing hashed rate counters. SMTP failures remain retryable 503 responses.
 - `password_resets` holds hashed challenge IDs, keyed code hashes, account ID,
