@@ -38,7 +38,8 @@ def check(model):
         records = profile.get('ADMIN_RECORDS_TOKEN', '')
         if records and (len(records) < 32 or records in (token, profile['OTP_HASH_SECRET'])):
             yield 'Generate an independent private record reporting token.'
-        if not all(portal.get(name) for name in ('UMAMI_WEBSITE_ID', 'UMAMI_REPORT_USER', 'UMAMI_REPORT_PASSWORD')):
+        credentials = portal.get('UMAMI_REPORT_USER', '').strip() and portal.get('UMAMI_REPORT_PASSWORD')
+        if not portal.get('UMAMI_WEBSITE_ID', '').strip() or not (portal.get('UMAMI_REPORT_API_KEY', '').strip() or credentials):
             yield 'Configure read-only Umami reporting for the admin portal.'
     if profile['AUTH_MODE'] not in ('email', 'google'):
         yield 'Choose email or google for AUTH_MODE.'

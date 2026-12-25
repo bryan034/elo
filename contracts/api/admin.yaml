@@ -1026,12 +1026,27 @@
                 "type": "null"
               }
             ]
+          },
+          "umami_status": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "website",
+              "credentials",
+              "login",
+              "two_factor",
+              "access",
+              "unavailable",
+              "invalid_report"
+            ],
+            "title": "Umami Status"
           }
         },
         "type": "object",
         "required": [
           "metrics",
-          "traffic"
+          "traffic",
+          "umami_status"
         ],
         "title": "Report"
       },

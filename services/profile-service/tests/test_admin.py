@@ -97,6 +97,7 @@ def test_enrollment_origin_permissions_and_live_revocation(portal):
 
 
 def test_umami_scoped_report_and_outage(monkeypatch):
+    monkeypatch.delenv('UMAMI_REPORT_API_KEY', raising=False)
     website = str(uuid4())
     monkeypatch.setenv('UMAMI_WEBSITE_ID', website)
     monkeypatch.setenv('UMAMI_REPORT_USER', 'synthetic')
@@ -117,7 +118,8 @@ def test_umami_scoped_report_and_outage(monkeypatch):
         return httpx.Response(200, json=dict(pageviews=28, visits=7, visitors=5, bounces=1, totaltime=200))
 
     with httpx.Client(transport=httpx.MockTransport(umami)) as client:
-        report = traffic(client, metrics)
+        report, status = traffic(client, metrics)
+        assert status == 'connected'
         assert report.visits == 7
         assert report.performance.lcp.p75 == 2111
         assert report.errors.model_dump() == {'occurrences': 5, 'visits': 3}
@@ -130,10 +132,61 @@ def test_umami_scoped_report_and_outage(monkeypatch):
         return umami(request)
 
     with httpx.Client(transport=httpx.MockTransport(partial)) as client:
-        report = traffic(client, metrics)
+        report, status = traffic(client, metrics)
+        assert status == 'connected'
         assert report.visits == 7 and report.performance is None and report.errors is None
     with httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(503))) as client:
-        assert traffic(client, metrics) is None
+        assert traffic(client, metrics) == (None, 'unavailable')
+
+
+def test_umami_key_only_reads_the_configured_site_and_never_falls_back(monkeypatch):
+    website = str(uuid4())
+    monkeypatch.setenv('UMAMI_WEBSITE_ID', website)
+    monkeypatch.setenv('UMAMI_REPORT_API_KEY', 'synthetic-key')
+    monkeypatch.setenv('UMAMI_REPORT_USER', 'synthetic')
+    monkeypatch.setenv('UMAMI_REPORT_PASSWORD', 'fixture')
+    metrics = SimpleNamespace(start=now(), end=now())
+
+    def report(request):
+        assert request.method == 'GET'
+        assert request.url.path.startswith(f'/api/websites/{website}/')
+        assert request.headers['Authorization'] == 'Bearer synthetic-key'
+        if request.url.path == f'/api/websites/{website}/stats':
+            return httpx.Response(200, json=dict(pageviews=0, visits=0, visitors=0, bounces=0, totaltime=0))
+        return httpx.Response(404)
+
+    with httpx.Client(transport=httpx.MockTransport(report)) as client:
+        data, status = traffic(client, metrics)
+        assert status == 'connected' and data.visitors == 0
+
+    def denied(request):
+        assert request.method == 'GET'
+        return httpx.Response(401, json={'error': 'private details'})
+
+    with httpx.Client(transport=httpx.MockTransport(denied)) as client:
+        assert traffic(client, metrics) == (None, 'access')
+
+
+def test_umami_reports_setup_and_authentication_failures(monkeypatch):
+    metrics = SimpleNamespace(start=now(), end=now())
+    for key in ('WEBSITE_ID', 'REPORT_API_KEY', 'REPORT_USER', 'REPORT_PASSWORD'):
+        monkeypatch.delenv('UMAMI_' + key, raising=False)
+
+    def login(request):
+        assert request.url.path == '/api/auth/login'
+        return httpx.Response(200, json={'requiresTwoFactor': True, 'partialToken': 'private'})
+
+    with httpx.Client(transport=httpx.MockTransport(login)) as client:
+        assert traffic(client, metrics) == (None, 'website')
+        monkeypatch.setenv('UMAMI_WEBSITE_ID', str(uuid4()))
+        assert traffic(client, metrics) == (None, 'credentials')
+        monkeypatch.setenv('UMAMI_REPORT_USER', 'synthetic')
+        monkeypatch.setenv('UMAMI_REPORT_PASSWORD', 'fixture')
+        assert traffic(client, metrics) == (None, 'two_factor')
+    with httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(401))) as client:
+        assert traffic(client, metrics) == (None, 'login')
+    with httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200, text='bad response'))) as client:
+        assert traffic(client, metrics) == (None, 'invalid_report')
 
 
 def test_admin_contract():
@@ -299,6 +352,20 @@ def owner_directory(portal, monkeypatch):
         return client.post('/api/premium-change', json=dict(action=action, **body)).status_code
 
     return db, profile, account, listing, change
+
+
+def test_authorized_reader_can_read_account_details_without_supplying_a_reason(owner_directory):
+    db, _, account, listing, _ = owner_directory
+    account('learner@example.test')
+    row, = listing('all')['rows']
+    client = workspace()
+    invite(db, app.state.mailer, 'reader@example.test', 'viewer', records=True)
+    enroll(client, app.state.mailer)
+    query = {'account_id': row['account_id'], 'section': 'account'}
+    response = client.post('/api/records', json=query)
+    assert response.status_code == 200
+    assert response.json()['user']['email'] == 'learner@example.test'
+    assert db.audit.count_documents({'action': 'view account profile'}) == 1
 
 
 def test_owner_grants_exact_email_before_or_after_signup(owner_directory):

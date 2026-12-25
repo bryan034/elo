@@ -28,6 +28,9 @@ class ProductionTest(unittest.TestCase):
         result = subprocess.run(
             ['bash', '-c', """
                 docker() {
+                    case "$*" in
+                        *" ps "*) return 0 ;;
+                    esac
                     echo "$*"
                     case "$*" in
                         *"edge caddy reload"*) cat ;;
@@ -38,8 +41,26 @@ class ProductionTest(unittest.TestCase):
             """], cwd=DOCKER, capture_output=True, text=True, check=True)
         restarts = [line.split(' restart ')[1] for line in result.stdout.splitlines() if ' restart ' in line]
         self.assertEqual(restarts, ['gateway'])
+        self.assertNotIn('--profile admin', result.stdout)
         self.assertIn('exec -T edge caddy reload --config - --adapter caddyfile', result.stdout)
         self.assertIn((DOCKER.parent / 'gateway/Caddyfile').read_text(), result.stdout)
+
+    def test_build_and_up_include_an_already_running_admin_portal(self):
+        for script in ('source ./deploy.sh', 'source ./dev-shell.sh && dc up -d --build'):
+            with self.subTest(script=script):
+                result = subprocess.run(
+                    ['bash', '-c', """
+                        docker() {
+                            case "$*" in
+                                *" --profile admin ps --status running -q admin-portal") echo portal-id ;;
+                                *" config "*|*" build"|*" up "*) echo "$*" >&2 ;;
+                            esac
+                        }
+                        python3() { cat >/dev/null; }
+                    """ + script], cwd=DOCKER, capture_output=True, text=True, check=True)
+                commands = result.stderr.splitlines()
+                self.assertTrue(any(' up ' in command for command in commands))
+                self.assertTrue(all('--profile admin' in command for command in commands), commands)
 
     def test_isolated_stack_with_only_http_and_https_exposed(self):
         model = render('production')
@@ -102,6 +123,20 @@ class ProductionTest(unittest.TestCase):
         del services['admin-portal']['ports']
         services['admin-portal']['environment']['ADMIN_OWNER_EMAIL'] = ''
         self.assertTrue(list(check(model)))
+
+    def test_umami_reporting_key_stays_in_the_portal_and_can_replace_a_password(self):
+        for mode in ('production', 'dev'):
+            model = render(mode, COMPOSE_PROFILES='admin', ELO_DOMAIN='elocareers.com',
+                           ADMIN_OWNER_EMAIL='owner@example.test', ADMIN_INTERNAL_TOKEN='a' * 64,
+                           PORTAL_DB_PASSWORD='synthetic-password-only-PORTAL_DB',
+                           UMAMI_WEBSITE_ID='4338880d-ab38-4e9d-b262-1404b2af8eec', UMAMI_REPORT_API_KEY='private-fixture')
+            services = model['services']
+            self.assertEqual({name for name, service in services.items() if 'private-fixture' in json.dumps(service)},
+                             {'admin-portal'})
+            if mode == 'production':
+                self.assertEqual(list(check(model)), [])
+                services['admin-portal']['environment']['UMAMI_REPORT_API_KEY'] = ''
+                self.assertIn('Configure read-only Umami reporting for the admin portal.', list(check(model)))
 
     def test_linkedin_settings_are_profile_only_and_match_the_public_callback(self):
         model = render('production', LINKEDIN_CLIENT_ID='synthetic-id', LINKEDIN_CLIENT_SECRET='synthetic-secret',

@@ -110,7 +110,8 @@ def logout(request: Request, response: Response, member=Depends(current)):
 def overview(request: Request, days: Literal['7', '14', '30']) -> Report:
     http = request.app.state.http
     report = profile(http, 'overview', params={'days': days})
-    return {'metrics': report, 'traffic': traffic(http, report)}
+    stats, status = traffic(http, report)
+    return Report(metrics=report, traffic=stats, umami_status=status)
 
 
 @app.get('/api/requests')

@@ -209,6 +209,31 @@ test('a revoked manager loses the open grant form when the server denies it', as
   await expect(page.getByText('1m 13s')).toBeVisible();
 });
 
+test('an owner can grant a missing email Premium straight from account search', async ({ page }) => {
+  await openPortal(page);
+  const changes: unknown[] = [];
+  await page.route(base + '/api/premium', route => route.fulfill({ json: {
+    rows: [], total: 0, domains: [], emails: changes.length ? [{ email: 'future@example.test', revision: 'v1' }] : [],
+  } }));
+  await page.route(base + '/api/premium-change', route => {
+    changes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.getByRole('button', { name: 'Premium access' }).click();
+  const search = page.getByLabel('Find an account');
+  await search.fill('Future@Example.test');
+  await search.press('Enter');
+  const grant = page.getByRole('button', { name: 'Grant Premium by email' });
+  await grant.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('future@example.test');
+  expect(changes).toHaveLength(0);
+  await dialog.getByText('Confirm email').click();
+  await expect(page.getByText(/Premium is already set up/)).toBeVisible();
+  await expect(grant).toHaveCount(0);
+  expect(changes).toEqual([{ action: 'add_email', email: 'future@example.test' }]);
+});
+
 test('owner searches both plans and confirms changes with recoverable errors', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await openPortal(page);
@@ -408,15 +433,20 @@ test('a longer reporting window separates no activity from unavailable data with
       repeat_users: 0, regular: 0, clickers: 0, clicks: 0, week_interest: 0, waitlist_clickers: 0, first_day: null,
       daily: Array.from({ length: 30 }, (_, i) => ({ day: new Date(Date.UTC(2026, 11, i + 1)).toISOString().slice(0, 10), active: 0, regular: 0 })),
       pages: [], end: '2026-12-30T00:00:00Z' },
-    traffic: null,
+    traffic: null, umami_status: 'access',
   } }));
   await page.getByLabel('Reporting period').selectOption('30');
   await expect(page.getByText('No activity recorded in this period.')).toBeVisible();
   await expect(page.getByText(/Browser timings unavailable/)).toBeVisible();
   await expect(page.getByText(/Total Premium/)).toContainText('<1%');
   await expect(page.getByText(/1 Dec – 30 Dec/)).toBeVisible();
+  await expect(page.getByText(/reporting user’s access/)).toBeVisible();
   await expect(page.locator('#content')).not.toContainText(/NaN|Infinity|\b0\d/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.unroute(base + '/api/overview?days=30');
+  await page.getByRole('button', { name: 'Retry Umami' }).click();
+  await expect(page.getByText('Anonymous visitors', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Reporting period')).toHaveValue('30');
 });
 
 test('account profiles display records immediately and allow a grant with no expiry', async ({ page }) => {
