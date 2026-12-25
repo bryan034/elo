@@ -2,7 +2,7 @@ FROM node:24.22.3-bookworm-slim AS dependencies
 WORKDIR /repo
 COPY package.json package-lock.json ./
 COPY apps/frontend/package.json apps/frontend/package.json
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci --prefer-offline
 
 FROM dependencies AS development
 ENV NODE_ENV=development NEXT_TELEMETRY_DISABLED=1

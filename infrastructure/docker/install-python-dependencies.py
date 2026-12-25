@@ -5,13 +5,19 @@ from tomllib import loads
 
 
 def main():
-    shared, service = (
-        loads(Path(path).read_text(encoding='utf-8'))['project']
-        for path in argv[1:]
-    )
-    requirements = dict.fromkeys(shared['dependencies'] + service['dependencies'])
-    del requirements[f"{shared['name']}=={shared['version']}"]
-    run([executable, '-m', 'pip', 'install', '--disable-pip-version-check', *requirements], check=True)
+    shared = loads(Path(argv[1]).read_text(encoding='utf-8'))
+    pip = [executable, '-m', 'pip', '--disable-pip-version-check']
+    if argv[2:] == ['--build-tools']:
+        run([*pip, 'wheel', '--wheel-dir=/wheels', *shared['build-system']['requires']], check=True)
+        return
+
+    project = shared['project']
+    requirements = dict.fromkeys(project['dependencies'])
+    if len(argv) == 3:
+        service = loads(Path(argv[2]).read_text(encoding='utf-8'))['project']
+        requirements.update(dict.fromkeys(service['dependencies']))
+        del requirements[f"{project['name']}=={project['version']}"]
+    run([*pip, 'install', *requirements], check=True)
 
 
 if __name__ == '__main__':

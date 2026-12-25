@@ -94,7 +94,7 @@ docker compose --env-file infrastructure/docker/.env \
 
 Open `http://localhost:8080`. Build once when switching to this mode. Afterward,
 Next.js Fast Refresh updates UI changes and Uvicorn reloads Python changes in
-Profile, Career and CV. NGINX forwards the HMR WebSocket. Webpack polling is enabled
+all development APIs except Dashboard. NGINX forwards the HMR WebSocket. Webpack polling is enabled
 for Docker Desktop bind mounts. Some React edits trigger a full refresh and reset
 unsaved browser state; Python reloads interrupt in-flight requests.
 
@@ -116,9 +116,16 @@ MongoDB retains its existing data volume; do not use `down -v` to switch modes.
 Use `dc up -d` to start the stack with existing images. Rebuild only the affected
 images after dependency, Dockerfile, or shared Python package changes. For example,
 run `dc up -d --build career-service` after changing Career's dependencies.
-Python builds reuse installed dependencies across source edits. Career also
-reuses its Chromium and tokenizer layers. A fresh builder downloads these
-dependencies on the first build.
+For a single service with its dependencies already running, use
+`dc up -d --no-deps --build career-service` to leave the other containers alone.
+
+All nine Python images share a BuildKit layer for the dependencies declared by
+`elo-shared`. Each service then resolves its full requirements against that layer.
+The build tools come from the shared package's `build-system.requires`. Keep the
+service build requirements in sync so packaging can run offline after source
+changes. Career also reuses its Chromium and tokenizer layers across source edits.
+The frontend keeps npm downloads in a BuildKit cache across lockfile changes.
+A fresh builder still needs network access to populate these caches.
 
 Recreate containers after changing runtime settings. Restart the affected API
 for JSON or data snapshot changes. Uvicorn's default watcher tracks Python files.
