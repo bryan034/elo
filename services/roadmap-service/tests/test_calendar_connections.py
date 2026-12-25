@@ -83,6 +83,7 @@ def post(client, path, **body):
 
 @pytest.fixture
 def google(monkeypatch, provider):
+    monkeypatch.setenv('APP_ENV', 'development')
     monkeypatch.setenv('GOOGLE_CLIENT_ID', 'test')
     monkeypatch.setenv('ROADMAP_GOOGLE_CLIENT_SECRET', 'synthetic-secret')
     monkeypatch.setenv('ROADMAP_GOOGLE_REDIRECT_URI', 'https://example.invalid/calendar-oauth.html')
@@ -104,6 +105,27 @@ def connect(client, edit=False):
         choices = post(client, 'discover', **APPLE)
     key = choices['calendars'][0]['id']
     return post(client, 'connect', ticket=choices['ticket'], selected=[key], destination=key if edit else None)
+
+
+@pytest.mark.parametrize('environment', ['production', 'staging', None])
+def test_only_development_can_start_or_finish_google_connections(google, monkeypatch, environment):
+    with client_for(None) as client:
+        assert 'google' in client.get(PATH, headers=H).json()['available']
+        consent = post(client, 'google', edit=False)
+        body = dict(provider='google', code='synthetic', state=consent['state'])
+        choices = post(client, 'discover', **body)
+        body['state'] = post(client, 'google', edit=False)['state']
+        if environment is None:
+            monkeypatch.delenv('APP_ENV')
+        else:
+            monkeypatch.setenv('APP_ENV', environment)
+        assert client.get(PATH, headers=H).json()['available'] == ['apple']
+        selection = dict(ticket=choices['ticket'], selected=[choices['calendars'][0]['id']])
+        for path, payload in [('google', {'edit': False}), ('discover', body), ('connect', selection)]:
+            response = client.post(PATH + '/' + path, headers=H, json=payload)
+            assert response.status_code == 503
+            assert response.json()['code'] == 'calendar_unavailable'
+        assert client.get(PATH, headers=H).json()['connections'] == []
 
 
 def test_discovery_is_private_single_use_and_view_access_cannot_publish(provider):
@@ -331,9 +353,10 @@ def ids(status, provider='google'):
     return {item['name']: item['id'] for item in linked(status, provider)['calendars']}
 
 
-def test_stored_google_consent_changes_the_shared_calendars(account_calendars):
+def test_stored_google_consent_changes_the_shared_calendars(account_calendars, monkeypatch):
     with client_for(None) as client:
         status = connect_google(client, True, ['Study'], 'Study')
+        monkeypatch.setenv('APP_ENV', 'production')
         assert list(ids(status)) == ['Study']
         assert ids(status)['Study'] not in ('abc', '') and 'names' not in linked(status)
         choices = post(client, 'choices', provider='google')
