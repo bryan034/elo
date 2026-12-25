@@ -24,7 +24,7 @@ const names = { dashboard: 'Home', cv: 'Skills Profile', 'career-goal': 'Career 
 const titles = { activity: 'Activity', premium: 'Accounts & Premium', overview: 'Overview', requests: 'Premium requests', users: 'User records', team: 'Team access' };
 const guidance = {
   activity: 'Verified accounts sharing workspace analytics. Dates use Singapore time. Account views are logged.',
-  premium: 'Find a verified account by name or email. Choose Grant Premium on a Free account, then select a duration or no expiry.',
+  premium: 'Search existing accounts by name or email. For someone who hasn’t signed up, use Premium by email.',
   requests: 'Review waitlist forms matched to a verified elo email. Only eligible requests can receive Premium here.',
   users: 'Open a profile to view saved records. Searches and record views are logged.',
   team: 'Invite a teammate with their verified elo email. They have 30 minutes to set up admin access.',
@@ -270,7 +270,7 @@ function performancePanel(traffic) {
   return panel;
 }
 
-function overview({ metrics: m, traffic: u }) {
+function overview({ metrics: m, traffic: u, umami_status }) {
   const first = m.daily[0].day;
   $('#fresh').textContent = shortDate(first) + ' – ' + shortDate(m.daily.at(-1).day) + ' · Updated ' + timestamp(m.end) + ' SGT · Refreshes every 5 minutes';
   const seconds = m.pages.reduce((sum, row) => sum + row.seconds, 0);
@@ -290,7 +290,19 @@ function overview({ metrics: m, traffic: u }) {
   if (u) traffic.append(node('p', 'Umami counts anonymous visitors separately from signed-in accounts.'),
     line('Anonymous visitors', u.visitors), line('Visits', u.visits), line('Page views', u.pageviews),
     line('Bounces', u.bounces), line('Bounce rate', percent(u.bounces, u.visits)));
-  else traffic.append(node('p', 'Umami unavailable. Check reporting access and refresh.', 'empty'));
+  else {
+    const issues = {
+      website: 'Set a valid Umami website ID in the deployment settings.',
+      credentials: 'Configure a read-only Umami API key or reporting login in the deployment settings.',
+      login: 'Umami rejected the reporting login. Check the username and password.',
+      two_factor: 'This Umami login requires two-factor authentication. Use a read-only API key for reporting.',
+      access: 'Check the API key, website ID and the reporting user’s access to the website’s team.',
+      unavailable: 'The portal couldn’t reach Umami. Check that the analytics service is running.',
+      invalid_report: 'Umami returned an unexpected report. Check the installed version.',
+    };
+    traffic.append(node('p', issues[umami_status] || 'Umami unavailable. Check reporting access and refresh.', 'empty'),
+      button('Retry Umami', refresh));
+  }
   return [stats, group('layout', activity(m), plans(m)),
     group('layout', group('stack', pages(m), performancePanel(u)), group('stack', interest, traffic)),
     group('notes', coverage, node('p', 'New accounts include verified accounts created during the period. The comparison uses the same number of days up to the same Singapore time.'))];
@@ -398,7 +410,20 @@ function premium({ rows, total, domains, emails = [] }) {
     }));
   }
   if (!rows.length) {
-    panel.append(node('p', 'Check the spelling and make sure the account email is verified.', 'empty'));
+    const email = search.toLowerCase();
+    if ($('#directory select').value === 'all' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      if (emails.some(rule => rule.email === email)) {
+        panel.append(node('p', 'Premium is already set up for this email. Access starts after verification.', 'empty'));
+      } else {
+        panel.append(node('p', 'You can grant Premium before signup. Access starts after email verification.', 'empty'),
+          button('Grant Premium by email', () => {
+            $('#email-grant input').value = email;
+            $('#email-grant').requestSubmit();
+          }));
+      }
+    } else {
+      panel.append(node('p', 'Check the spelling or use Premium by email for a future account.', 'empty'));
+    }
     if ($('#directory select').value !== 'all') {
       panel.append(button('Search all plans', () => {
         $('#directory select').value = 'all';

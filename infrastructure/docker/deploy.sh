@@ -3,10 +3,16 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
+prod_compose=(docker compose --project-name elo-production --env-file infrastructure/docker/.env
+  -f infrastructure/docker/compose.yaml -f infrastructure/docker/compose.production.yaml)
 elo_prod() {
-  docker compose --project-name elo-production --env-file infrastructure/docker/.env \
-    -f infrastructure/docker/compose.yaml -f infrastructure/docker/compose.production.yaml "$@"
+  "${prod_compose[@]}" "$@"
 }
+
+portal=$(elo_prod --profile admin ps --status running -q admin-portal)
+if [[ -n "$portal" ]]; then
+  prod_compose+=(--profile admin)
+fi
 
 elo_prod config --format json | python3 infrastructure/docker/check_production.py
 elo_prod --parallel 2 build
