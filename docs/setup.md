@@ -700,7 +700,7 @@ Set `NOTIFICATION_DB_PASSWORD` in `infrastructure/docker/.env` before starting o
 
 ## Optional calendar sync
 
-Calendar connections are off by default. The .ics export works independently. The production Compose override shows Google Calendar as "coming soon" and disables its Connect button; remove `NEXT_PUBLIC_GOOGLE_CALENDAR_COMING_SOON` from `compose.production.yaml` to offer it.
+Calendar connections are off by default. The .ics export works independently. Roadmap accepts new Google Calendar connections only with `APP_ENV=development`. The development Compose override sets this mode and enables Connect when the settings below are present. Production shows Google Calendar as "coming soon". Existing connections can still sync, change calendars and disconnect.
 Set the following in the private Docker configuration and rebuild Roadmap and the frontend. Use HTTPS outside local development.
 
 - Set `ROADMAP_CALENDAR_KEY` to a dedicated Fernet key generated with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` in the Roadmap environment. Keep it private and stable across restarts. Replacing it requires reconnecting calendars.

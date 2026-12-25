@@ -133,7 +133,7 @@ legend bottom
   NGINX blocks /internal/ and unknown /api/ paths.
   Eight services join both backend and database networks. Dashboard joins backend only.
   MongoDB runs init-profile.js on first startup. Other databases use one-shot initialisers.
-  Production UI disables new Google Calendar connections. Existing links can still sync.
+  Roadmap allows new Google Calendar connections only in development. Existing links can still sync.
   See service-api-dependencies.mmd for HTTP calls between services.
 endlegend
 @enduml
