@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
 import { EntryPage, questions } from '@/features/landing/entry-page';
+import { LandingIntro } from '@/features/landing/landing-intro';
 import '@/features/landing/landing.css';
 import { publicMetadata, OG_IMAGE_PATH, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from '@/lib/site';
 
@@ -38,6 +39,7 @@ export default async function Page() {
  const jsonLd = JSON.stringify(structuredData).replace(/</g, '\\u003c');
  return <>
   <script type="application/ld+json" nonce={nonce} dangerouslySetInnerHTML={{ __html: jsonLd }} />
+  <LandingIntro nonce={nonce}/>
   <EntryPage/>
  </>;
 }
