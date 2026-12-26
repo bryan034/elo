@@ -146,3 +146,42 @@ def test_real_reused_key_cannot_race_a_noop_and_changed_save():
         assert repo.current('alice')['version'] in (2,3)
     finally:
         client.drop_database(name);client.close()
+
+
+def test_admin_directory_filters_before_pagination(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from types import SimpleNamespace
+    from app.repositories.admin_records import search_users
+    from app.schemas.records import UserSearch
+
+    client = MongoClient(os.environ['MONGODB_TEST_URI'])
+    name = 'elo_test_' + uuid4().hex
+    try:
+        data = SimpleNamespace(accounts=client[name].accounts, live=False)
+        ids = [str(uuid4()) for _ in range(24)]
+        start = datetime(2026, 12, 1, 16, tzinfo=timezone.utc)
+        data.accounts.insert_many([
+            dict(id=key, name='Alex', email=f'user{i}@example.test', email_verified=i != 22,
+                 created_at=start + timedelta(days=i), account_type='free',
+                 **({'deletion': {}} if i == 23 else {}),
+                 **({'skills_profile': {'saved_at': start}} if i == 0 else {}))
+            for i, key in enumerate(ids)])
+        result = search_users(data, UserSearch())
+        assert result.total == 22 and len(result.rows) == 20
+        assert str(result.rows[0].account_id) == ids[21]
+        assert search_users(data, UserSearch(order='oldest', offset=20)).total == 22
+        assert search_users(data, UserSearch(has_skills=False)).total == 21
+        assert search_users(data, UserSearch(created_to='2026-12-01')).total == 0
+
+        def presence(section, candidates):
+            return set(candidates).intersection(ids[:2] if section == 'career' else ids[1:])
+
+        monkeypatch.setattr('app.repositories.admin_records.matching_accounts', presence)
+        result = search_users(data, UserSearch(search='aLEX', has_goal=True, has_cv=False))
+        assert [str(row.account_id) for row in result.rows] == ids[:1]
+        assert search_users(data, UserSearch(search='user0@', has_skills=True,
+                                             created_from='2026-12-02', created_to='2026-12-02')).total == 1
+        assert search_users(data, UserSearch(search='.*')).total == 0
+    finally:
+        client.drop_database(name)
+        client.close()

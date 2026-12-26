@@ -89,8 +89,14 @@
         <button class="primary">Show accounts</button>
       </form>
       <form method="post" id="lookup" class="panel filters" hidden>
-        <label>Name, email or account ID<input type="search" placeholder="Enter at least 2 characters" minlength="2" maxlength="254" autocomplete="off" required></label>
-        <button class="primary">Search records</button>
+        <label>Name, email or account ID<input type="search" placeholder="Search all accounts" maxlength="254" autocomplete="off"></label>
+        <label>Account created<select name="order"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>
+        <label>Created from<input name="created_from" type="date"></label>
+        <label>Created through<input name="created_to" type="date"></label>
+        <label>Career goal<select name="has_goal"><option value="">Any status</option><option value="yes">Goal set</option><option value="no">No goal</option></select></label>
+        <label>Skills Profile<select name="has_skills"><option value="">Any status</option><option value="yes">Saved</option><option value="no">Never saved</option></select></label>
+        <label>CV upload<select name="has_cv"><option value="">Any status</option><option value="yes">Uploaded</option><option value="no">No CV</option></select></label>
+        <div class="row"><button type="button" id="clear-users">Clear</button><button class="primary">Search records</button></div>
       </form>
       <form method="post" id="invite" class="panel filters" hidden>
         <label>Invite email<input type="email" placeholder="Verified elo email address" required></label>
@@ -98,25 +104,27 @@
         <label class="check"><input type="checkbox">Read user records</label>
         <button class="primary">Send invite</button>
       </form>
-      <section id="email-grants" class="panel" hidden>
-        <h2>Premium by email</h2>
-        <p>Enter an email even if the person hasn’t signed up. Premium starts when they verify this address and lasts until you revoke it. No email is sent.</p>
-        <form method="post" id="email-grant" class="filters">
-          <label>Exact email address<input type="email" placeholder="name@example.com" maxlength="254" autocomplete="off" required></label>
-          <button>Add email</button>
-        </form>
-        <div id="email-list"></div>
-      </section>
+      <div class="grant-panels">
+        <section id="email-grants" class="panel" hidden>
+          <h2>Premium by email</h2>
+          <p>Enter an email even if the person hasn’t signed up. Premium starts when they verify this address and lasts until you revoke it. No email is sent.</p>
+          <form method="post" id="email-grant" class="filters">
+            <label>Exact email address<input type="email" placeholder="name@example.com" maxlength="254" autocomplete="off" required></label>
+            <button>Add email</button>
+          </form>
+          <div id="email-list"></div>
+        </section>
+        <section id="domains" class="panel" hidden>
+          <h2>Premium for an organisation</h2>
+          <p>Give Premium to everyone with a verified email on this exact domain, including future accounts. Subdomains are excluded.</p>
+          <form method="post" id="domain" class="filters">
+            <label>Email domain<input placeholder="example.edu.sg" maxlength="254" autocomplete="off" required></label>
+            <button>Add domain</button>
+          </form>
+          <div id="rules-list"></div>
+        </section>
+      </div>
       <div id="content" aria-live="polite"></div>
-      <section id="domains" class="panel" hidden>
-        <h2>Premium for an organisation</h2>
-        <p>Give Premium to everyone with a verified email on this exact domain, including future accounts. Subdomains are excluded.</p>
-        <form method="post" id="domain" class="filters">
-          <label>Email domain<input placeholder="example.edu.sg" maxlength="254" autocomplete="off" required></label>
-          <button>Add domain</button>
-        </form>
-        <div id="rules-list"></div>
-      </section>
     </div>
   </main>
   <dialog aria-labelledby="confirm-title">

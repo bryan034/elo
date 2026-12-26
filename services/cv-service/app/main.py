@@ -106,7 +106,7 @@ def create_app(repository=None, profile_client=None, extractor=None, settings=No
     register_records(app, 'cv', lambda state: state.repository.collection,
                      ['display_name', 'file_name', 'file_type', 'operation.status',
                       'skills.name', 'version', 'created_at', 'updated_at'],
-                     filters={'deletion': {'$exists': False}})
+                     filters={'deletion': {'$exists': False}}, presence=True)
     app.include_router(conversation_router)
     app.include_router(router)
 
