@@ -5,10 +5,10 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.mail import normalize_email
-from app.schemas.records import AccountOrder
 
 
-class DirectoryQuery(AccountOrder):
+class DirectoryQuery(BaseModel):
+    order: Literal['email', 'newest', 'oldest'] = 'email'
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
     plan: Literal['all', 'premium', 'free']
     search: str = Field(default='', max_length=254, pattern=r'^[^\x00]*$')

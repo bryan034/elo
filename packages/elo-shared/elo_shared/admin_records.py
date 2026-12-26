@@ -43,11 +43,25 @@ def projected_page(collection, match, fields, offset, order='created_at'):
     return RecordPage(rows=rows, total=collection.count_documents(match))
 
 
-def register_records(app, prefix, collection, fields, *, filters=None):
-    @app.post(f'/internal/v1/{prefix}/admin/records')
-    def admin_records(query: RecordQuery, x_records_token: str = Header(default='')) -> RecordPage:
+class PresenceQuery(BaseModel):
+    account_ids: list[UUID] = Field(min_length=1, max_length=500)
+
+
+def register_records(app, prefix, collection, fields, *, filters=None, presence=False):
+    def authorize(x_records_token):
         secret = os.getenv('ADMIN_RECORDS_TOKEN', '')
         if len(secret) < 32 or not compare_digest(secret.encode(), x_records_token.encode()):
             raise HTTPException(404)
+
+    @app.post(f'/internal/v1/{prefix}/admin/records')
+    def admin_records(query: RecordQuery, x_records_token: str = Header(default='')) -> RecordPage:
+        authorize(x_records_token)
         match = {'user_id': str(query.account_id), **(filters or {})}
         return projected_page(collection(app.state), match, fields, query.offset)
+
+    if presence:
+        @app.post(f'/internal/v1/{prefix}/admin/presence')
+        def record_presence(query: PresenceQuery, x_records_token: str = Header(default='')) -> list[UUID]:
+            authorize(x_records_token)
+            match = {'user_id': {'$in': [str(key) for key in query.account_ids]}, **(filters or {})}
+            return collection(app.state).distinct('user_id', match)

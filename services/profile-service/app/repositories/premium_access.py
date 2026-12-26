@@ -7,7 +7,7 @@ from pymongo.errors import DuplicateKeyError
 
 from app.core.security import digest, now
 from app.domain.billing import singapore_date, trial_active
-from app.repositories.admin_records import SUMMARY, VISIBLE, account_order
+from app.repositories.admin_records import SUMMARY, VISIBLE
 from app.repositories.billing import OPEN_ENDED, premium_rules, rule_source
 from app.schemas.premium_access import Directory, DirectoryEntry, DomainRule, EmailRule
 
@@ -59,7 +59,8 @@ def directory(data, query):
     if query.search:
         term = re.compile(re.escape(query.search), re.IGNORECASE)
         match['$and'] = [{'$or': [{'name': term}, {'email': term}, {'id': query.search}]}]
-    rows = data.accounts.find(match, FIELDS).sort(account_order(query.sort)).skip(query.offset).limit(20)
+    key = ('email', 1) if query.order == 'email' else ('created_at', -1 if query.order == 'newest' else 1)
+    rows = data.accounts.find(match, FIELDS).sort([key, ('id', 1)]).skip(query.offset).limit(20)
     return Directory(rows=[entry(row, rules, at) for row in rows], total=data.accounts.count_documents(match),
                      domains=[DomainRule(domain=key, revision=value) for key, value in rules.items() if '@' not in key],
                      emails=[EmailRule(email=key, revision=value) for key, value in rules.items() if '@' in key])

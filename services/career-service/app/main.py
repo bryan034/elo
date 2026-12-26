@@ -195,7 +195,7 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
     register_records(app, 'career', lambda state: state.goal_store.goals,
                      ['role', 'company', 'field', 'employment_type',
                       'location', 'skills.name', 'version', 'created_at', 'updated_at'],
-                     filters={'record_type': 'goal'})
+                     filters={'record_type': 'goal'}, presence=True)
     app.add_middleware(AssessmentInputChanges)
     app.include_router(assessment_input_router)
     app.include_router(discovery_router)

@@ -666,6 +666,6 @@ def test_creation_order_precedes_pagination_in_both_lists(owner_directory):
     client = TestClient(profile, headers={'X-Admin-Token': os.environ['ADMIN_INTERNAL_TOKEN']})
     for path, query in [('premium', {'plan': 'all'}), ('users', {'search': 'user'})]:
         for sort, expected in [('oldest', 'user01'), ('newest', 'user20')]:
-            rows = client.post('/internal/v1/profile/admin/' + path, json=dict(query, sort=sort, offset=20)).json()['rows']
+            rows = client.post('/internal/v1/profile/admin/' + path, json=dict(query, order=sort, offset=20)).json()['rows']
             assert len(rows) == 2 and rows[0]['email'] == expected + '@example.test'
             assert rows[0]['created_at']

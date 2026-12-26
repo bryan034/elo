@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 from app.schemas.admin import BrowserErrors, Identity, Performance, Traffic, UmamiStatus
 
+from app.clients.waitlist import WAITLIST_ERRORS
 from app.schemas.analytics import Overview, Requests
 from app.schemas.accounts import Done
 from app.schemas.premium_access import Directory
@@ -19,7 +20,13 @@ def profile(client, path, *, params=None, body=None):
         if path in {'users', 'records'} and result.status_code >= 400:
             raise HTTPException(503, 'Records unavailable. Check the account and service access, then retry.')
         if result.status_code == 503 and path in {'requests', 'grant'}:
-            raise HTTPException(503, 'Waitlist unavailable. Check Profile and Google Forms access, then refresh.')
+            try:
+                detail = result.json().get('detail')
+            except (ValueError, AttributeError):
+                detail = None
+            if detail in WAITLIST_ERRORS.values():
+                raise HTTPException(503, detail)
+            raise HTTPException(503, 'Waitlist unavailable. Check Profile and refresh.')
         if path == 'premium-change' and result.status_code == 409:
             if body['action'] == 'add_email':
                 raise HTTPException(409, 'This address already has an email grant.')

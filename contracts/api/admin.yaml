@@ -1430,9 +1430,9 @@
           "search": {
             "type": "string",
             "maxLength": 254,
-            "minLength": 2,
-            "pattern": "^[^\\x00]+$",
-            "title": "Search"
+            "pattern": "^[^\\x00]*$",
+            "title": "Search",
+            "default": ""
           },
           "offset": {
             "type": "integer",
@@ -1441,22 +1441,75 @@
             "title": "Offset",
             "default": 0
           },
-          "sort": {
+          "created_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created From"
+          },
+          "created_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created To"
+          },
+          "has_goal": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Goal"
+          },
+          "has_cv": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Cv"
+          },
+          "has_skills": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Skills"
+          },
+          "order": {
             "type": "string",
             "enum": [
-              "email",
               "newest",
               "oldest"
             ],
-            "title": "Sort",
-            "default": "email"
+            "title": "Order",
+            "default": "newest"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "search"
-        ],
         "title": "UserSearch"
       },
       "UserSummary": {
@@ -1661,14 +1714,14 @@
             "title": "Offset",
             "default": 0
           },
-          "sort": {
+          "order": {
             "type": "string",
             "enum": [
               "email",
               "newest",
               "oldest"
             ],
-            "title": "Sort",
+            "title": "Order",
             "default": "email"
           }
         },

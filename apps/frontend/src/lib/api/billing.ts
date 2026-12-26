@@ -22,7 +22,7 @@ export type BillingView = {
 };
 
 export const MAX_WEEKS = 24;
-export const PREMIUM_WAITLIST_URL = 'https://forms.gle/Pc9BjouMPQhyDkLcA';
+export const PREMIUM_WAITLIST_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSetSMZIWT0m9z1WieAzH5e-Cp2BGzU-noGhVHmTVqjDDdRKjw/viewform';
 export const WAITLIST_WEEK_PRICE: WeekPrice = { unit_amount: 199, currency: 'sgd' };
 
 export type PurchaseInterest = { kind: 'week_tokens'; quantity: number } | { kind: 'premium_waitlist' };

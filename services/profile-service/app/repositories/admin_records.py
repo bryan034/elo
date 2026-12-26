@@ -1,10 +1,13 @@
 import re
-from datetime import timezone
+from datetime import datetime, time, timezone
+from itertools import batched
+from zoneinfo import ZoneInfo
 
 from bson import ObjectId
 from elo_shared.admin_records import RecordPage, projected_page
 from elo_shared.skills_profile import FIELDS
 
+from app.clients.admin_records import matching_accounts
 from app.domain.billing import effective_account_type
 from app.repositories.billing import rule_access, premium_rules, with_premium_rules
 from app.schemas.records import UserResults, UserSummary
@@ -33,15 +36,32 @@ def summary(account, live, last_active=None, active_days=0):
                        plan=effective_account_type(account, live), last_active=last_active, active_days=active_days)
 
 
-def account_order(sort):
-    key = ('email', 1) if sort == 'email' else ('created_at', -1 if sort == 'newest' else 1)
-    return [key, ('id', 1)]
-
-
 def search_users(data, query):
-    term = re.compile(re.escape(query.search), re.IGNORECASE)
-    match = {**VISIBLE, '$or': [{'name': term}, {'email': term}, {'id': query.search}]}
-    cursor = data.accounts.find(match, SUMMARY).sort(account_order(query.sort)).skip(query.offset).limit(20)
+    match = dict(VISIBLE)
+    if query.search:
+        term = re.compile(re.escape(query.search), re.IGNORECASE)
+        match['$or'] = [{'name': term}, {'email': term}, {'id': query.search}]
+    sgt = ZoneInfo('Asia/Singapore')
+    if query.created_from:
+        match['created_at'] = {'$gte': datetime.combine(query.created_from, time.min, sgt)}
+    if query.created_to:
+        match.setdefault('created_at', {})['$lte'] = datetime.combine(query.created_to, time.max, sgt)
+    if query.has_skills is not None:
+        match['skills_profile.saved_at'] = {'$ne': None} if query.has_skills else None
+    conditions = [('career', query.has_goal), ('cv', query.has_cv)]
+    if any(value is not None for _, value in conditions):
+        candidates = data.accounts.find(match, {'id': 1, '_id': 0})
+        matches = []
+        for batch in batched((row['id'] for row in candidates), 500):
+            ids = set(batch)
+            for section, required in conditions:
+                if required is not None and ids:
+                    present = set(map(str, matching_accounts(section, list(ids))))
+                    ids = ids & present if required else ids - present
+            matches.extend(ids)
+        match['id'] = {'$in': matches}
+    order = -1 if query.order == 'newest' else 1
+    cursor = data.accounts.find(match, SUMMARY).sort([('created_at', order), ('id', 1)]).skip(query.offset).limit(20)
     rules = premium_rules(data.accounts)
     rows = [summary({**row, 'rule_premium': rule_access(row, rules)}, data.live) for row in cursor]
     return UserResults(rows=rows, total=data.accounts.count_documents(match))
