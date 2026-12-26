@@ -74,7 +74,7 @@ def mail_settings(environment):
 def code_email_bodies(purpose, code):
     text = (
         f'Your elo {purpose} code is: {code}\n\n'
-        'Enter this six-digit code in elo to continue. This code expires in 10 minutes.\n\n'
+        'Enter this one-time code in elo within 10 minutes.\n\n'
         'If you did not request this code, you can ignore this email.\n'
         f'Need help? Contact {SUPPORT_EMAIL}.'
     )
@@ -88,9 +88,13 @@ def code_email_bodies(purpose, code):
         '<p style="margin:0 0 12px;font-size:14px;font-weight:600;letter-spacing:0.02em;color:#4b5563;">elo</p>'
         f'<p style="margin:0 0 16px;font-size:15px;line-height:1.5;">Your elo {safe_purpose} code is:</p>'
         '<div style="margin:0 0 18px;padding:14px 18px;background:#f3f4f6;border-radius:8px;'
-        f'font-size:28px;font-weight:700;letter-spacing:0.22em;text-align:center;color:#111827;">{safe_code}</div>'
+        'font-size:28px;font-weight:700;letter-spacing:0.22em;text-align:center;color:#111827;">'
+        '<span style="display:inline-block;white-space:nowrap;-webkit-user-select:all;user-select:all;">'
+        f'{safe_code}</span></div>'
         '<p style="margin:0 0 16px;font-size:14px;line-height:1.5;color:#374151;">'
-        'Enter this six-digit code in elo to continue. This code expires in 10 minutes.</p>'
+        'To copy the code, double-click it or press and hold it, then choose Copy.</p>'
+        '<p style="margin:0 0 16px;font-size:14px;line-height:1.5;color:#374151;">'
+        'Enter this one-time code in elo within 10 minutes.</p>'
         '<p style="margin:0;font-size:13px;line-height:1.5;color:#6b7280;">'
         'If you did not request this code, you can ignore this email. '
         f'Need help? Reply to this email or contact {SUPPORT_EMAIL}.</p>'
@@ -107,7 +111,7 @@ class SmtpMailer:
         self.send_code(destination, code, subject='Verify your elo account', purpose='verification')
 
     def send_password_reset(self, destination, code):
-        self.send_code(destination, code, subject='Reset your elo password', purpose='password reset')
+        self.send_code(destination, code, subject='Your elo password reset code', purpose='password reset')
 
     def send_expert_email_code(self, destination, code):
         self.send_code(destination, code, subject='Verify your email for your elo expert application',
