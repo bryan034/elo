@@ -8,7 +8,7 @@ from pymongo import MongoClient
 
 @pytest.fixture(params=['mongomock', 'mongodb'])
 def database(request):
-    """Every store test runs in CI's unit job on mongomock, and against real MongoDB when one is supplied."""
+    """Run every store test on mongomock and also on real MongoDB when supplied."""
     if request.param == 'mongomock':
         yield mongomock.MongoClient(tz_aware=True).jobs_test
         return

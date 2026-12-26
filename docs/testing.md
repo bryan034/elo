@@ -106,7 +106,8 @@ python -m pip install -e '.[test]'
 python -m pytest
 ```
 
-Each service's `tests/` directory is the pytest discovery root. Profile, CV and Career integration jobs start MongoDB; ordinary backend unit jobs do not.
+Each service's `tests/` directory is the pytest discovery root. Local unit tests
+do not need MongoDB. Set `MONGODB_TEST_URI` only for a disposable test database.
 
 ## Automation
 
@@ -116,7 +117,15 @@ Each service's `tests/` directory is the pytest discovery root. Profile, CV and 
 `main` waits its turn, so intermediate queued runs can still show as cancelled.
 New commits on a PR cancel its earlier runs.
 
-All nine backend suites run independently. Frontend jobs run TypeScript/unit
+The backend matrix runs each service independently. Profile, Career, Jobs and
+Socials run their complete suites once with disposable MongoDB. This includes
+their in-memory cases. Notification runs twice because the same fixture switches
+between a mock and a real database. Roadmap has a separate static analysis job.
+The other nine Vulture checks share one runner and run from their own service
+directories. A failed scan fails the job after every service has been checked.
+Tracked-file checks share one checkout.
+
+Frontend jobs run TypeScript/unit
 checks and Playwright browser tests against a production Next.js build. Unit
 and browser test discovery are separate.
 There are no path filters that could skip required jobs. The final `Test gate` fails
@@ -136,7 +145,7 @@ The `lint` job runs Ruff and the elo quick-fix rules over career-service
 `app/` code against a shrink-only baseline; new violations and fixed-but-unpruned
 baseline entries fail it. See [lint](../tools/lint/README.md).
 
-MongoDB-backed jobs (`profile-integration`, `analysis-integration` and
+MongoDB-backed jobs (the four database entries in `backend`, `analysis-integration` and
 `local-ui-integration`) use `mongo:8.2` on `ubuntu-22.04` for kernel compatibility.
 Verify the image starts on the replacement runner before changing that pin.
 See the [runner image inventory](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2204-Readme.md).
@@ -208,8 +217,8 @@ python -m pytest
 ```
 
 The provisioning command downloads the vocabulary used by the pinned tokenizer;
-reuse an already populated `TIKTOKEN_CACHE_DIR` when running offline. Both Career
-CI paths provision it into a disposable runner cache after dependency installation
+reuse an already populated `TIKTOKEN_CACHE_DIR` when running offline. The Career
+backend job provisions it into a disposable runner cache after dependency installation
 and before pytest. Do not collect Profile and Career together
 in one Python process because both use an `app` package. The shared Career harness
 clears inherited application database, provider and tracing settings before collection
@@ -229,8 +238,8 @@ no live key, external provider calls or billing are needed. Career and CV each
 validate the exported MongoDB schemas. Their `MONGODB_TEST_URI` tests create/drop
 random `elo_analysis_test_*` / `elo_cv_test_*` databases, checking real
 BSON, indexes, private ownership and idempotent/versioned writes. Use only a
-disposable MongoDB. The required `analysis-integration` CI matrix runs both suites
-against MongoDB; ordinary backend jobs skip only their database-dependent tests.
+disposable MongoDB. Career runs with MongoDB in the `backend` matrix. CV runs
+its database-dependent cases in `analysis-integration`.
 
 J08/J09 add fake-provider + real MongoDB flow tests, CV API ownership checks,
 component/browser adaptive chat and JD handoff checks, and a full-stack confirmed-goal reload
