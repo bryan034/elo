@@ -5,9 +5,9 @@ from app.schemas import OperationAccepted,Plan,PlannedRoadmap
 
 def test_published_contracts_match_the_running_service_models():
     root=Path(__file__).resolve().parents[3]/'contracts/api'
-    assert json.loads((root/'roadmap.yaml').read_text())==app.openapi()
-    assert json.loads((root/'models/roadmap.schema.json').read_text())==Plan.model_json_schema()
-    assert json.loads((root/'models/roadmap-plan.schema.json').read_text())==PlannedRoadmap.model_json_schema()
+    assert json.loads((root/'roadmap.yaml').read_text(encoding='utf-8'))==app.openapi()
+    assert json.loads((root/'models/roadmap.schema.json').read_text(encoding='utf-8'))==Plan.model_json_schema()
+    assert json.loads((root/'models/roadmap-plan.schema.json').read_text(encoding='utf-8'))==PlannedRoadmap.model_json_schema()
 
 def test_operation_routes_publish_the_shape_the_frontend_polls():
     paths=app.openapi()['paths']

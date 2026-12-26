@@ -2,6 +2,13 @@ import { expect, test, type Page } from '@playwright/test';
 import { gmailTestMailbox, gmailTestRecipient, gmailVerificationCode } from './gmail-inbox';
 export const TEST_PASSWORD='Synthetic passphrase 2026!';
 
+export async function skipFirstTour(page: Page) {
+ const skip = page.getByRole('button', { name: 'Skip tour', exact: true });
+ await skip.click();
+ await expect(skip).toBeHidden();
+ await expect(page).toHaveURL(/\/dashboard$/);
+}
+
 async function mailpitVerificationCode(page: Page, inbox: string, recipient: string) {
   let code: string | undefined;
   await expect.poll(async () => {

@@ -1,9 +1,7 @@
 """C07 repository invariants run against memory and disposable real MongoDB."""
-from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 import os
 from threading import RLock
-from threading import Event
 from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
@@ -11,11 +9,11 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from pymongo import MongoClient
-from pymongo.errors import AutoReconnect, DuplicateKeyError
-from app.domain.capabilities import CapabilityConflict, CapabilityLimit, revise_declarations, skill_id
+from pymongo.errors import DuplicateKeyError
+from app.domain.capabilities import CapabilityConflict
 from app.main import create_app
 from app.repositories.capabilities import CapabilityRepository
-from app.schemas.capabilities import CapabilityAttachment, CapabilityCreate
+from app.schemas.capabilities import CapabilityCreate
 
 
 def matches(document, query):
@@ -170,12 +168,6 @@ def test_api_auth_owner_input_rejection_limits_and_no_cv_dependency(client):
     assert client.post(path, headers=headers, json={**body, "user_id": "bob-id"}).status_code == 422
     assert client.post(path, headers=headers, json=body).json()["code"] == "matching_capability"
     assert client.get(path, headers=headers).json()["version"] == 1
-
-
-def attachment(declaration_id, **updates):
-    return CapabilityAttachment(expected_version=updates.pop("expected_version", 1),
-        mutation_id=updates.pop("mutation_id", "link-one"), declaration_id=declaration_id,
-        cv_match=updates.pop("cv_match", {"cv_id": "source-one", "item_id": "project-one", "cv_version": 8}), **updates)
 
 
 def source_item(fingerprint="a" * 64):

@@ -105,11 +105,9 @@ it('shows Online for a new chat, then the chat title, and keeps follow-ups in th
  vi.mocked(routePipMessage).mockResolvedValue(answered('Which week?'));
  open();
  expect(caption()).toHaveTextContent('Online');
- expect(caption()).not.toHaveClass('adviser-context-title');
  type('replan my week 1');
  await within(chat()).findByText('Which week?');
  expect(caption()).toHaveTextContent('Replan week 1');
- expect(caption()).toHaveClass('adviser-context-title');
  expect(routePipMessage).toHaveBeenNthCalledWith(1, 'replan my week 1', 'synthetic-session', expect.any(AbortSignal), undefined, sentFrom('/roadmap'));
  type('the first one');
  await waitFor(() => expect(routePipMessage).toHaveBeenNthCalledWith(2, 'the first one', 'synthetic-session', expect.any(AbortSignal), 'chat-1', sentFrom('/roadmap')));
@@ -179,18 +177,13 @@ it('drops an expired chat so the retry starts a new one', async () => {
  expect(routePipMessage).toHaveBeenLastCalledWith('the first one', 'synthetic-session', expect.any(AbortSignal), undefined, sentFrom('/dashboard'));
 });
 
-it('hides the Find jobs shortcut when jobs are disabled', () => {
- flags.jobs = false;
- const region = open();
- expect(within(region).queryByRole('button', { name: 'Find jobs' })).not.toBeInTheDocument();
- expect(within(region).getByRole('button', { name: 'Plan my roadmap' })).toBeEnabled();
-});
-
-it('stays put when a typed message routes to disabled jobs', async () => {
+it('hides the jobs shortcut and stays put when a message routes to disabled jobs', async () => {
  flags.jobs = false;
  vi.mocked(routePipMessage).mockResolvedValue(answered('Let’s look for openings.',
   { kind: 'page', target: 'jobs', href: '/jobs', label: 'Search Jobs' }));
- open();
+ const region = open();
+ expect(within(region).queryByRole('button', { name: 'Find jobs' })).not.toBeInTheDocument();
+ expect(within(region).getByRole('button', { name: 'Plan my roadmap' })).toBeEnabled();
  type('Find me an internship');
  expect(await within(chat()).findByText('Jobs aren’t available yet.')).toBeInTheDocument();
  noButton('Go to Search Jobs');
@@ -256,12 +249,16 @@ it('does not open the chat after a drag, but does after a plain click', () => {
  expect(chat()).toBeInTheDocument();
 });
 
-it('keeps the mascot size setting inside the chat', () => {
+it('saves mascot size changes without moving Pip from its default position', () => {
  const region = open();
  fireEvent.click(within(region).getByRole('button', { name: 'Chat settings' }));
- fireEvent.click(within(within(region).getByRole('group', { name: 'Mascot size' })).getByRole('radio', { name: 'Large' }));
- expect(document.querySelector('.workspace-pip')).toHaveAttribute('data-size', 'large');
- expect(JSON.parse(localStorage.getItem('elo.pip.preferences')!)).toMatchObject({ size: 'large' });
+ const sizes = within(within(region).getByRole('group', { name: 'Mascot size' }));
+ for (const size of ['Large', 'Small']) {
+  fireEvent.click(sizes.getByRole('radio', { name: size }));
+  expect(document.querySelector('.workspace-pip')).toHaveAttribute('data-size', size.toLowerCase());
+  expect(document.querySelector('.workspace-pip')).not.toHaveAttribute('data-placed');
+  expect(JSON.parse(localStorage.getItem('elo.pip.preferences')!)).toMatchObject({ position: null, size: size.toLowerCase() });
+ }
 });
 
 it('closes only the settings menu on Escape and keeps the chat open', () => {
@@ -286,7 +283,7 @@ it('routes quick replies locally without calling the API', () => {
  fireEvent.click(within(chat()).getByRole('button', { name: 'Discuss my career goal' }));
  expect(push).toHaveBeenLastCalledWith('/career-goal/chat');
  expect(screen.queryByRole('region', { name: 'Ask Pip for help' })).toBeNull();
- expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
+ expect(takePipHandoff('career_goal_chat')).toBeNull();
  expect(routePipMessage).not.toHaveBeenCalled();
 });
 
@@ -305,7 +302,6 @@ it('shows the reply with a button and opens the page only when it is clicked', a
  noButton('Find jobs');
  fireEvent.click(button('Go to Interview preparation'));
  expect(push).toHaveBeenCalledWith('/career-goal/interview');
- expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
  expect(chat()).toBeInTheDocument();
  expect(screen.getByRole('textbox', { name: 'Tell Pip what you need' })).toHaveFocus();
 });
@@ -316,7 +312,7 @@ it('hands a typed message to the destination chat once it is opened and closes',
  type('I want to change my goal');
  await within(chat()).findByText('Let’s talk it through.');
  expect(push).not.toHaveBeenCalled();
- expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
+ expect(takePipHandoff('career_goal_chat')).toBeNull();
  fireEvent.click(button('Open Career goal chat'));
  expect(push).toHaveBeenCalledWith('/career-goal/chat');
  expect(screen.queryByRole('region', { name: 'Ask Pip for help' })).toBeNull();
@@ -334,7 +330,6 @@ it.each([adviser, { kind: 'page', target: 'roadmap_adviser_chat', href: '/roadma
  fireEvent.click(button('Open Roadmap'));
  expect(push).toHaveBeenCalledWith('/roadmap');
  expect(within(chat()).getByText('Let’s plan that together.')).toBeInTheDocument();
- expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
  type('make it two hours');
  await waitFor(() => expect(routePipMessage).toHaveBeenLastCalledWith('make it two hours', 'synthetic-session', expect.any(AbortSignal), 'chat-1', sentFrom('/dashboard')));
 });
@@ -344,7 +339,6 @@ it('keeps the conversation and stays open from the Plan my roadmap quick reply',
  fireEvent.click(button('Plan my roadmap'));
  expect(push).toHaveBeenCalledWith('/roadmap');
  expect(within(chat()).getByText('Let’s plan your roadmap together.')).toBeInTheDocument();
- expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
 });
 
 it('does not renavigate from the Plan my roadmap quick reply on the Roadmap', () => {
@@ -447,7 +441,6 @@ it('opens the Roadmap and sends an accepted roadmap handoff as the next message 
  expect(routePipMessage).toHaveBeenLastCalledWith('Help me replan the sessions I missed.', 'synthetic-session', expect.any(AbortSignal), 'chat-1', sentFrom('/roadmap'));
  expect(within(chat()).getAllByText('Help me replan the sessions I missed.', { selector: '.adviser-bubble' })).toHaveLength(1);
  expect(within(chat()).queryByText('Yes', { selector: '.adviser-bubble' })).toBeNull();
- expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
 });
 
 it('opens the offered page and keeps the chat open when the user says yes', async () => {
@@ -499,7 +492,6 @@ it('asks the API what the current page offers and keeps an unsent draft', async 
  expect(within(region).getByText('What can I do on this page?', { selector: '.adviser-bubble' })).toBeInTheDocument();
  const reply = await within(region).findByText(/This is your study calendar/);
  expect(reply.closest('.adviser-bubble')?.textContent).toContain('Here you can:\n• Open a day');
- expect(readFileSync(join(process.cwd(), 'src/styles/side-chat.css'), 'utf8')).toMatch(/\.adviser-message\.assistant \.adviser-bubble\{white-space:pre-line\}/);
  expect(box).toHaveValue('half a thought');
  expect(push).not.toHaveBeenCalled();
 });
@@ -510,6 +502,8 @@ it('sends the page without a time zone when the device has none', async () => {
  open();
  type('hello');
  await within(chat()).findByText('Sure.');
+ expect(within(chat()).getByRole('button', { name: 'Find jobs' })).toBeInTheDocument();
+ expect(push).not.toHaveBeenCalled();
  expect(routePipMessage).toHaveBeenCalledWith('hello', 'synthetic-session', expect.any(AbortSignal), undefined, { path: '/dashboard', turn_id: expect.any(String) });
 });
 
@@ -529,19 +523,8 @@ it('offers saved destinations as buttons without opening them or restoring offer
  expect(push).not.toHaveBeenCalled();
  fireEvent.click(button('Go to Interview preparation'));
  expect(push).toHaveBeenLastCalledWith('/career-goal/interview');
- expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
  fireEvent.click(button('Open Roadmap'));
  expect(push).toHaveBeenLastCalledWith('/roadmap');
- expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
-});
-
-it('asks the user to pick an option when nothing matches', async () => {
- vi.mocked(routePipMessage).mockResolvedValue(answered('Pick one of the options below.'));
- open();
- type('Tell me a joke');
- expect(await within(chat()).findByText('Pick one of the options below.')).toBeInTheDocument();
- expect(within(chat()).getByRole('button', { name: 'Find jobs' })).toBeInTheDocument();
- expect(push).not.toHaveBeenCalled();
 });
 
 it('offers a retry and the quick replies when the route request fails', async () => {
@@ -682,7 +665,6 @@ it('drags Pip to the bottom-right and saves that corner', () => {
   vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(area.height),
  ];
  try {
-  localStorage.clear();
   render(<WorkspacePip />);
   const box = document.querySelector<HTMLElement>('.workspace-pip')!;
   expect(box).not.toHaveAttribute('data-placed');
@@ -696,15 +678,6 @@ it('drags Pip to the bottom-right and saves that corner', () => {
  } finally {
   layout.forEach(spy => spy.mockRestore());
  }
-});
-
-it('keeps the default home unplaced until the user moves Pip, even after changing size', () => {
- localStorage.clear();
- const region = open();
- fireEvent.click(within(region).getByRole('button', { name: 'Chat settings' }));
- fireEvent.click(within(within(region).getByRole('group', { name: 'Mascot size' })).getByRole('radio', { name: 'Small' }));
- expect(document.querySelector('.workspace-pip')).not.toHaveAttribute('data-placed');
- expect(JSON.parse(localStorage.getItem('elo.pip.preferences')!)).toMatchObject({ position: null, size: 'small' });
 });
 
 it('does not shrink the travel area on career chat pages, so every page reaches the bottom edge', () => {

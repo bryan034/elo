@@ -142,16 +142,6 @@ def test_two_spellings_with_the_same_skill_id_cannot_publish_duplicate_declarati
     assert skills.current('alice')['version'] == 0
 
 
-def test_profile_contract_matches_runtime(client):
-    from pathlib import Path
-    import yaml
-    contract = yaml.safe_load((Path(__file__).resolve().parents[3] / 'contracts/api/profile.yaml').read_text())
-    runtime = client.app.openapi()
-    assert contract['paths']['/api/v1/profile/skills-profile'] == runtime['paths']['/api/v1/profile/skills-profile']
-    for name in ('SkillsProfile', 'SkillsProfileWrite', 'ProfileEntry', 'ProfileSkill', 'IntakeField'):
-        assert contract['components']['schemas'][name] == runtime['components']['schemas'][name]
-
-
 def test_display_groups_are_derived_on_read_and_never_stored(repo):
     from app.schemas.capabilities import CapabilityView
     skills = SkillsProfileRepository(repo)

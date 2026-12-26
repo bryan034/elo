@@ -67,7 +67,11 @@ test('saved CVs keep the active CV and compose capability input through real ser
   const url = new URL(route.request().url()); url.searchParams.set('limit', '1');
   return route.continue({url:url.toString()});
  });
- await page.reload(); await openCvUploadPanel(page);
+ const activeCvRead = page.waitForResponse(response =>
+  response.request().method() === 'GET' && new URL(response.url()).pathname === `/api/v1/cv/${cvId}`);
+ await page.reload();
+ expect((await activeCvRead).status()).toBe(200);
+ await openCvUploadPanel(page);
  await expect(page.getByLabel('Selected CV', {exact:true})).toHaveText('Active CV: synthetic-cv.docx');
  await expectActiveCv(page, cvId);
  const menu = await openCvMenu(page);
@@ -76,6 +80,7 @@ test('saved CVs keep the active CV and compose capability input through real ser
  await expect(menu.locator(`[data-cv-id="${cvId}"]`)).toHaveCount(1);
  await expect(menu.locator('li').filter({has: page.locator(`[data-cv-id="${cvId}"]`)}).getByRole('menuitem', {name:/^Make active/})).toHaveCount(0);
  await page.keyboard.press('Escape');
+ await expect(menu).toBeHidden();
  await expectActiveCv(page, cvId);
 
  const otherContext = await browser.newContext({ baseURL: process.env.PROFILE_E2E_BASE_URL });

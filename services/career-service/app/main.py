@@ -130,7 +130,7 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
             app.state.decisions = decisions_client or DecisionsClient(ai_client)
             if app.state.research_store is not None:
                 app.state.research_store.policy=getattr(app.state.research_client,'cache_policy',app.state.research_store.policy)
-            app.state.workspace_store = WorkspaceStore(app.state.goal_store,app.state.review_store) if db is not None else None
+            app.state.workspace_store = WorkspaceStore(app.state.goal_store,app.state.review_store,app.state.research_store) if db is not None else None
             app.state.workflow = await run_in_threadpool(CareerWorkflow,app,db) if db is not None else None
             opportunity_settings=OpportunitySettings.from_env()
             opportunity_ai=opportunity_models(primary,context,model_settings,opportunity_settings,ai_client)

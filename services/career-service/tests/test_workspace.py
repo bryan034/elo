@@ -216,6 +216,13 @@ def test_edit_is_current_without_confirmation_and_new_jd_replaces_the_session(fl
     assert saved.status_code==200,saved.text
     second=wait(flow);assert second['current']['goal']['summary']=='Updated role interpretation.'
     assert second['session_id']==first['session_id'] and second['revision']>first['revision']
+    assert second['research_id']==first['research_id']
+    content=goal_content(second['current']['goal']);content['location']='London'
+    moved=client.patch(BASE+'/review',headers=headers(),json={'session_id':second['session_id'],'expected_version':second['revision'],'content':content})
+    assert moved.status_code==200,moved.text
+    updated=wait(flow)
+    assert updated['research_id']!=second['research_id']
+    assert sources.calls[-1][0].location=='London'
     assert ingest(flow,'Second role. SQL is required.').status_code==202
     replaced=wait(flow);assert replaced['session_id']!=first['session_id'] and replaced['current']['goal']['role']=='Second Analyst'
     stale=client.post(BASE+'/messages',headers=headers(),json={'session_id':first['session_id'],'expected_version':first['revision'],'message':'Old session'})

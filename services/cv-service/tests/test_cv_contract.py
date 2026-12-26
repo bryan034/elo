@@ -4,19 +4,19 @@ import json
 from pathlib import Path
 from uuid import uuid4
 import pytest
-from pydantic import ValidationError
+from app.main import create_app
 from app.domain.errors import Conflict
-from app.schemas.cv import CvDetail, ItemMutation
+from app.schemas.cv import CvDetail
 from tests.conftest import ready
 
 
 def fixture():
-    return json.loads((Path(__file__).parent / 'cv.json').read_text())
+    return json.loads((Path(__file__).parent / 'cv.json').read_text(encoding='utf-8'))
 
 
 def test_authoritative_cv_schema_describes_the_public_saved_cv_response():
     artifact = Path(__file__).resolve().parents[3] / 'contracts/api/models/cv.schema.json'
-    assert CvDetail.model_json_schema() == json.loads(artifact.read_text())
+    assert CvDetail.model_json_schema() == json.loads(artifact.read_text(encoding='utf-8'))
     value = CvDetail.model_validate(fixture())
     assert value.status == 'ready'
     assert value.skills[0].proficiency is None
@@ -24,56 +24,31 @@ def test_authoritative_cv_schema_describes_the_public_saved_cv_response():
     assert 'file_url' not in value.model_dump() and 'user_id' not in value.model_dump()
 
 
-def test_failure_diagnostics_openapi_matches_runtime(harness):
-    _, app, *_ = harness
-    artifact = Path(__file__).resolve().parents[3] / 'contracts/api/cv.yaml'
-    contract = json.loads(artifact.read_text())['components']['schemas']
-    for name in ('ErrorInfo', 'ExtractionMetadata', 'CvDetail', 'ReconciliationView', 'InterviewProgress', 'InterviewTopic', 'CvSummary', 'ProgressTask', 'ActiveQuestion', 'ConversationSend',
-                 'ChatAction', 'ChatMessage', 'SkillLevelInfo', 'SkillList', 'ListedSkill', 'SkillListSource'):
-        assert app.openapi()['components']['schemas'][name] == contract[name]
-
-
-def test_skill_list_route_matches_contract(harness):
-    _, app, *_ = harness
-    contract = json.loads((Path(__file__).resolve().parents[3] / 'contracts/api/cv.yaml').read_text())
-    assert contract['paths']['/api/v1/cv/skills'] == app.openapi()['paths']['/api/v1/cv/skills']
-
-
-def test_deletion_contract_matches_runtime(harness):
-    _, app, *_ = harness
-    artifact = Path(__file__).resolve().parents[3] / 'contracts/api/cv.yaml'
-    contract = json.loads(artifact.read_text())
-    runtime = app.openapi()
-    assert contract['paths']['/api/v1/cv/{cv_id}']['delete'] == runtime['paths']['/api/v1/cv/{cv_id}']['delete']
-    assert contract['components']['schemas']['CvDeletionResult'] == runtime['components']['schemas']['CvDeletionResult']
-
-
-def test_deletion_error_descriptions_are_stable_on_python_312(monkeypatch, harness):
+def test_deletion_error_descriptions_are_stable_on_python_312(monkeypatch):
     from http import HTTPStatus
-    from app.main import create_app
     monkeypatch.setattr(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, 'phrase', 'Request Entity Too Large')
     monkeypatch.setattr(HTTPStatus.UNPROCESSABLE_ENTITY, 'phrase', 'Unprocessable Entity')
-    app = create_app(settings=harness[1].state.settings)
+    app = create_app()
     responses = app.openapi()['paths']['/api/v1/cv/{cv_id}']['delete']['responses']
     assert responses['413']['description'] == 'Content Too Large'
     assert responses['422']['description'] == 'Unprocessable Content'
 
 
-@pytest.mark.parametrize('changes', [
-    {'user_id': 'not-uuid'}, {'file_url': 'https://public.test/cv.pdf'},
-    {'source_text': 'private raw CV'}, {'extraction_status': 'failed'},
-    {'expected_version': True},
-])
-def test_invalid_cv_write_controls_are_rejected(changes, harness):
+def test_invalid_cv_write_controls_are_rejected(harness, subtests):
     client, *_ = harness
     cv = ready(harness)
-    body = {'expected_version': cv['version'], 'mutation_id': str(uuid4()),
-            'action': 'update', 'title': 'A deliberate correction', **changes}
-    with pytest.raises(ValidationError): ItemMutation.model_validate(body)
-    before = client.get('/api/v1/cv/' + cv['id']).json()
-    result = client.patch('/api/v1/cv/' + cv['id'] + '/items/' + cv['items'][0]['id'], json=body)
-    assert result.status_code == 422
-    assert client.get('/api/v1/cv/' + cv['id']).json() == before
+    path = '/api/v1/cv/' + cv['id']
+    before = client.get(path).json()
+    for changes in [
+        {'user_id': 'not-uuid'}, {'file_url': 'https://public.test/cv.pdf'},
+        {'source_text': 'private raw CV'}, {'extraction_status': 'failed'}, {'expected_version': True},
+    ]:
+        with subtests.test(changes=changes):
+            body = {'expected_version': cv['version'], 'mutation_id': str(uuid4()),
+                    'action': 'update', 'title': 'A deliberate correction', **changes}
+            result = client.patch(path + '/items/' + cv['items'][0]['id'], json=body)
+            assert result.status_code == 422, result.text
+            assert client.get(path).json() == before
 
 
 def test_cv_repository_roundtrip_idempotency_and_private_owner_isolation(harness):
@@ -149,6 +124,6 @@ def test_saved_cv_response_maps_each_skill_to_a_display_group_without_changing_t
     assert 'skill_groups' not in value.skills[0].model_dump()
 
 
-def test_cv_openapi_matches_service(harness):
+def test_cv_openapi_matches_service():
     contract = Path(__file__).resolve().parents[3] / 'contracts/api/cv.yaml'
-    assert json.loads(contract.read_text()) == harness[1].openapi()
+    assert json.loads(contract.read_text(encoding='utf-8')) == create_app().openapi()

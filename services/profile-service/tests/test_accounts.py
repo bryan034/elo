@@ -1,6 +1,5 @@
 """Real-Mongo account/session regressions (also run in profile-integration CI)."""
 import os
-from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from secrets import token_urlsafe
 from unittest.mock import patch
@@ -8,7 +7,6 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from pymongo import MongoClient
-from pymongo.errors import AutoReconnect
 from app.domain.legal import PRIVACY_VERSION, TERMS_VERSION
 from app.main import create_app
 from app.repositories.accounts import AccountRepository, digest, now
@@ -164,17 +162,6 @@ def pending_account(client, email=None, password=PASSWORD):
     return body,verify,response.json()
 
 
-def legacy_reservation(client, repo, email=None):
-    """Represent a pre-fix persisted signup, including its still-pending OTP."""
-    body, proof, _ = pending_account(client, email=email)
-    flow = repo.flows.find_one({'_id': digest(body['flow_id'])})
-    account = {key: value for key, value in flow['registration_candidate'].items()
-               if key not in ('legal', 'marketing_emails')}
-    repo.accounts.insert_one(account)
-    repo.flows.update_one({'_id': flow['_id']}, {'$unset': {'registration_candidate': '', 'registration_replaces': ''}})
-    return account, body, proof
-
-
 def test_pending_account_requires_email_password_and_otp_before_private_session(setup):
     client,repo=setup
     body,verify,pending=pending_account(client)
@@ -263,43 +250,30 @@ def test_password_attempt_rate_limit_is_enforced_without_account_creation(setup)
 
 
 @pytest.mark.parametrize('mode', ['local_test', 'email', 'google'])
-@pytest.mark.parametrize('consent', [
-    None,
-    {**LEGAL, 'terms_version': '2000-01-01'},
-    {**LEGAL, 'privacy_version': '2000-01-01'},
-    {**LEGAL, 'marketing_emails': 'true'},
-    {key: LEGAL[key] for key in ('terms_version', 'privacy_version')},
-    {**LEGAL, 'accepted_at': '2000-01-01T00:00:00Z'},
-])
-def test_registration_without_current_consent_creates_nothing(setup, mode, consent):
+def test_registration_without_current_consent_creates_nothing(setup, mode, subtests):
     from dataclasses import replace
-    if mode == 'google' and consent is None:
-        pytest.skip('Google registration accepts the documents after sign-in')
     client, repo = setup
     google(client)
     client.app.state.auth_settings = replace(client.app.state.auth_settings, mode=mode)
-    attempt = begin(client)
-    with patch('app.core.auth.id_token.verify_oauth2_token', return_value=claims(attempt)):
-        fields = {'credential': 'verified'} if mode == 'google' else {}
-        response, _ = complete(client, attempt, legal=consent, **fields)
-    assert response.status_code == 422, response.text
-    assert repo.accounts.count_documents({}) == repo.sessions.count_documents({}) == 0
-    assert repo.flows.count_documents({'registration_candidate': {'$exists': True}}) == 0
-    assert repo.mailer.messages == []
-
-
-def enable_linkedin(client):
-    from dataclasses import replace
-    from app.core.linkedin import LinkedInSettings
-    settings = LinkedInSettings('client', 'server-secret', 'https://elo.example.test/linkedin-oauth.html')
-    client.app.state.auth_settings = replace(client.app.state.auth_settings, mode='google', google_client_id='test-client',
-                                             linkedin=settings)
-
-
-def start_linkedin(client, attempt):
-    response = client.post(BASE + '/auth/linkedin/start', json={k: attempt[k] for k in ('flow_id', 'attempt_id')})
-    assert response.status_code == 200 and 'server-secret' not in response.text
-    return {'state': response.json()['state'], 'code': 'synthetic-auth-code'}
+    invalid = [
+        {**LEGAL, 'terms_version': '2000-01-01'},
+        {**LEGAL, 'privacy_version': '2000-01-01'},
+        {**LEGAL, 'marketing_emails': 'true'},
+        {key: LEGAL[key] for key in ('terms_version', 'privacy_version')},
+        {**LEGAL, 'accepted_at': '2000-01-01T00:00:00Z'},
+    ]
+    if mode != 'google':
+        invalid.append(None)
+    for consent in invalid:
+        with subtests.test(consent=consent):
+            attempt = begin(client)
+            with patch('app.core.auth.id_token.verify_oauth2_token', return_value=claims(attempt)):
+                fields = {'credential': 'verified'} if mode == 'google' else {}
+                response, _ = complete(client, attempt, legal=consent, **fields)
+            assert response.status_code == 422, response.text
+            assert repo.accounts.count_documents({}) == repo.sessions.count_documents({}) == 0
+            assert repo.flows.count_documents({'registration_candidate': {'$exists': True}}) == 0
+            assert repo.mailer.messages == []
 
 
 def test_signed_in_devices_are_listed_and_other_sessions_can_be_signed_out(setup):

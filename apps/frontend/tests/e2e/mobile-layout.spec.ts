@@ -322,10 +322,14 @@ test('More opens a sheet with the remaining pages and returns focus when closed'
 test('the top bar names the page only once its heading has scrolled away', async ({ page }) => {
  await signIn(page);
  await page.goto('/dashboard');
+ const heading = page.getByRole('heading', { level: 1, name: /Welcome back/ });
+ await expect(heading).toBeInViewport();
+ await expect(page.locator('[data-tour-pending]')).toHaveCount(0);
  const title = page.locator('.workspace-topbar > strong');
  await expect(title).toHaveText('Home');
  await expect(title).toHaveCSS('opacity', '0');
  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+ await expect(heading).not.toBeInViewport();
  await expect(title).toHaveCSS('opacity', '1');
  await expect(page.locator('.workspace-topbar')).toBeInViewport();
 });
