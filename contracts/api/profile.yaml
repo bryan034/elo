@@ -332,6 +332,16 @@
         ],
         "parameters": [
           {
+            "name": "onboarding_draft",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Onboarding Draft"
+            }
+          },
+          {
             "name": "Idempotency-Key",
             "in": "header",
             "required": false,

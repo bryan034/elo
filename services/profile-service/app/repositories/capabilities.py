@@ -1,6 +1,6 @@
 """Atomic embedded account declarations, with recoverable mutation receipts.
 
-The account document is the authority; receipts hold immutable input/result snapshots.
+Receipts retain the candidate only until the account write is acknowledged.
 The last receipt is sealed before another mutation can publish.
 """
 import hashlib
@@ -36,7 +36,7 @@ class CapabilityRepository:
         last = account.get("capability_last_mutation")
         if last:
             self.receipts.update_one({"user_id": account["id"], "mutation_id": last},
-                                     {"$set": {"completed": True}})
+                                     {"$set": {"completed": True}, "$unset": {"declarations": ""}})
 
     def create(self, owner, request, validate_cv=lambda: None):
         def revise(account):

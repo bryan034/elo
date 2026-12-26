@@ -26,7 +26,10 @@ def test_draft_save_and_confirmed_declaration_publication_preserve_account(repo)
     skills = SkillsProfileRepository(repo)
     original = deepcopy(repo.account('alice'))
     experience = entry()
-    draft = skills.save('alice', write(entries=[experience]))
+    progress = write(entries=[experience])
+    draft = skills.save('alice', progress)
+    receipt = repo.receipts.find_one({'user_id': 'alice-id', 'mutation_id': 'skills-profile:' + str(progress.mutation_id)})
+    assert receipt['completed'] and 'values' not in receipt
     assert draft['status'] == 'draft' and draft['version'] == 1
     assert repo.current('alice')['declarations'] == []
     request = write(1, status='saved', entries=[experience])
@@ -39,6 +42,7 @@ def test_draft_save_and_confirmed_declaration_publication_preserve_account(repo)
     assert any(c['description'] == 'Frequency: Weekly' for c in declaration['contributions'])
     assert declaration['proficiency'] is declaration['independence'] is None
     assert skills.save('alice', request) == saved
+    assert skills.save('alice', progress) == saved
     assert skills.current('bob')['entries'] == []
     assert all(repo.account('alice')[key] == value for key, value in original.items())
     skills.save('alice', write(saved['version'], status='saved', entries=[experience]))

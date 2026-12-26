@@ -53,7 +53,11 @@ test('P09–P16 Google entry, OTP verification, initial setup, reload and logout
   }
   if(path.endsWith('/legal/acceptance')){expect(route.request().postDataJSON()).toEqual(versions);account.legal_acceptance_required=false;return route.fulfill({json:{...versions,legal_acceptance_required:false,accepted_at:new Date().toISOString()}});}
   if(path.endsWith('/auth/verify-email')){expect(route.request().postDataJSON().code).toBe('123456');return route.fulfill({json:account});}
-  if(route.request().method()==='PATCH'){profile={...profile,...route.request().postDataJSON(),version:profile.version+1};return route.fulfill({json:profile});}
+  if(route.request().method()==='PATCH'){
+   expect(new URL(route.request().url()).searchParams.get('onboarding_draft')).toBe('true');
+   profile={...profile,...route.request().postDataJSON(),version:profile.version+1};
+   return route.fulfill({json:profile});
+  }
   if(path.endsWith('/onboarding/complete')){profile={...profile,...route.request().postDataJSON(),version:profile.version+1,onboarding_complete:true};return route.fulfill({json:profile});}
   if(path.endsWith('/auth/logout')){ended=true;return route.fulfill({json:{ok:true}});}
   if(path.endsWith('/auth/session'))return route.fulfill({status:ended?401:200,json:ended?{detail:'Ended'}:account});

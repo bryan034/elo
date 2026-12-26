@@ -197,8 +197,10 @@ class auth_sessions["elo_profile.auth_sessions"] {
 }
 class profile_versions["elo_profile.profile_versions"] {
     +String owner
-    +Integer version
-    +Object profile [full snapshot]
+    +Integer version [history entry]
+    +Object profile [version is the API revision]
+    +Boolean onboarding_draft? [replaced until completion]
+    +String updated_at? [draft completion]
     +String mutation_id?
 }
 class premium_domains["elo_profile.premium_domains"] {
