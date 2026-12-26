@@ -122,3 +122,48 @@
  .landing-actions .btn { padding-inline: 18px; }
  .landing .brand-logo { width: 68px; }
 }
+
+script[data-play] + .landing::before, .landing-intro {
+ position: fixed;
+ inset: 0;
+ z-index: 100;
+}
+script[data-play] + .landing::before {
+ content: "";
+ background: var(--ink);
+ pointer-events: none;
+ animation: intro-dismiss 0s 1.5s forwards;
+}
+.landing-intro + .landing :is(.brand-logo, .access-welcome-pip) { opacity: 0; }
+.landing-intro svg { display: block; background: var(--mint-mist); }
+.landing-intro button {
+ position: absolute;
+ right: max(4%, env(safe-area-inset-right));
+ bottom: max(5%, env(safe-area-inset-bottom));
+ display: flex;
+ align-items: center;
+ gap: 10px;
+ padding: 0 20px;
+ min-height: 44px;
+ border: 1px solid var(--mint-line-strong);
+ border-radius: 100px;
+ background: var(--phone-glow);
+ color: var(--mint-mist);
+ font-size: 15px;
+ cursor: pointer;
+}
+.landing-intro button:hover { background: var(--forest); }
+.landing-intro button span { font-size: 22px; }
+.intro-trail, .intro-star { filter: drop-shadow(0 0 5px var(--mint)); }
+.intro-firefly { animation: intro-float 2.2s ease-in-out infinite alternate; }
+:root[data-theme="dark"] .landing-intro button { color: var(--ink); }
+@keyframes intro-float {
+ from { transform: translateY(8px); opacity: .35; }
+ to { transform: translateY(-35px); opacity: 1; }
+}
+@keyframes intro-dismiss { to { visibility: hidden; } }
+:root[data-theme="dark"] .intro-bay {
+ --ink: var(--snow);
+ --white: var(--forest-ink);
+ --forest: var(--phone-glow);
+}
