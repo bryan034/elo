@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { createLocalAccount, fillCurrentEmployment } from './account-helpers';
+import { createLocalAccount, fillCurrentEmployment, skipFirstTour } from './account-helpers';
 
 test('employed summary persists work details and development preview never changes them', async ({ page }, testInfo) => {
   const api = await createLocalAccount(page, 'Synthetic summary account');
@@ -7,9 +7,7 @@ test('employed summary persists work details and development preview never chang
   await fillCurrentEmployment(page);
   await page.getByRole('button', { name: 'No applicable previous education' }).click();
   await page.getByRole('button', { name: 'Enter elo', exact: true }).click();
-  await expect(page).toHaveURL(/\/career-goal$/);
-  await page.getByRole('button', {name:'Skip tour'}).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await skipFirstTour(page);
   await page.getByRole('link', { name: /^Open profile for / }).click();
   await expect(page.getByRole('heading', { name: 'Current employment' })).toBeVisible();
   await expect(page.getByText('Synthetic company', { exact: true })).toBeVisible();
@@ -90,10 +88,9 @@ for (const previouslyEmployed of [true, false]) {
     await expect(page.getByRole('heading', { name: 'Your last education path.' })).toBeVisible();
     await page.getByRole('button', { name: 'No applicable previous education' }).click();
     await page.getByRole('button', { name: 'Enter elo', exact: true }).click();
-    await expect(page).toHaveURL(/\/career-goal$/);
-    await page.getByRole('button', {name:'Skip tour'}).click();
-    await expect(page).toHaveURL(/\/dashboard$/);
+    await skipFirstTour(page);
     await page.goto('/profile');
+    await expect(page.getByRole('button', { name: /Edit profile/ })).toBeVisible();
     const saved = await (await api.get('/api/v1/profile')).json();
     expect(saved.previously_employed).toBe(previouslyEmployed);
     if (previouslyEmployed) {
@@ -129,9 +126,7 @@ test('never-employed graduate saves graduation year to MongoDB and can edit it a
   expect((await (await api.get('/api/v1/profile')).json()).education.graduation_year).toBe(2024);
   await page.getByRole('button', { name: 'No applicable named course / Skip', exact: true }).click();
   await page.getByRole('button', { name: 'Enter elo', exact: true }).click();
-  await expect(page).toHaveURL(/\/career-goal$/);
-  await page.getByRole('button', {name:'Skip tour'}).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await skipFirstTour(page);
   await page.goto('/profile');
   await expect(page.getByText('Year of graduation', { exact: true })).toBeVisible();
   await expect(page.getByText('2024', { exact: true })).toBeVisible();

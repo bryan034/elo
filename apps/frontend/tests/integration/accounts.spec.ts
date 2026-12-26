@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { createLocalAccount, fillCurrentEmployment } from './account-helpers';
+import { createLocalAccount, fillCurrentEmployment, skipFirstTour } from './account-helpers';
 
 test('P09–P12 register, switch A/B, restore history, revoke and protect back/reload', async ({ page }) => {
  await page.goto('/');
@@ -91,7 +91,7 @@ test('P13/P14 partial setup stays guarded and another tab observes completion',a
  await other.evaluate(value=>sessionStorage.setItem('elo.session',value!),stored);
  await other.goto('/onboarding');await expect(other.getByRole('button',{name:'Enter elo'})).toBeEnabled();
  await page.bringToFront();await expect(page.getByRole('button',{name:'Enter elo'})).toBeEnabled();
- await page.getByRole('button',{name:'Enter elo'}).click();await expect(page).toHaveURL(/\/career-goal$/);
+ await page.getByRole('button',{name:'Enter elo'}).click();await skipFirstTour(page);
  await other.bringToFront();await expect(other).toHaveURL(/\/career-goal$/);
  await other.goto('/onboarding');await expect(other).toHaveURL(/\/career-goal$/);
  await other.getByRole('navigation').getByRole('link',{name:'Home',exact:true}).click();

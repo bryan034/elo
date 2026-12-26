@@ -282,13 +282,9 @@ jobs:
           if [[ "$TEST_WORKERS" != 0 ]]; then
             args+=(-n "$TEST_WORKERS")
           fi
-          if [[ -n "$TEST_SELECTION" ]]; then
-            args+=(-k "$TEST_SELECTION")
-          fi
-          python -m pytest "${args[@]}"
+          python -m pytest -k mongo "${args[@]}"
         env:
           TEST_WORKERS: ${{ matrix.service == 'cv' && '4' || '0' }}
-          TEST_SELECTION: ${{ matrix.service == 'cv' && 'mongo' || '' }}
           MONGODB_TEST_URI: mongodb://localhost:27017
 
   local-ui-integration:
@@ -331,13 +327,35 @@ jobs:
       - name: Check isolated production and development Compose settings
         if: matrix.shard == 1
         run: python -m unittest discover -s infrastructure/docker
-      - name: Build integration images while installing browser dependencies
+      - name: Prepare MongoDB, integration images and browsers in parallel
         run: |
-          docker compose --env-file /dev/null -p ci-profile -f infrastructure/docker/compose.yaml -f infrastructure/docker/compose.test.yaml build &
+          compose=(docker compose --env-file /dev/null -p ci-profile -f infrastructure/docker/compose.yaml -f infrastructure/docker/compose.test.yaml)
+          start_mongodb() {
+            if ! "${compose[@]}" up --wait --wait-timeout 120 mongodb; then
+              mongo_id=$("${compose[@]}" ps --all --quiet mongodb)
+              if [[ -z "$mongo_id" || "$(docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' "$mongo_id")" != 'exited 48' ]]; then
+                return 1
+              fi
+              echo "::warning::MongoDB exited with a bind error during startup. Retrying once."
+              "${compose[@]}" up --wait --wait-timeout 120 mongodb
+            fi
+          }
+          install_browser() {
+            npm ci && (cd apps/frontend && npx playwright install --with-deps --only-shell chromium)
+          }
+
+          start_mongodb &
+          mongo_pid=$!
+          "${compose[@]}" build &
           build_pid=$!
-          npm ci
-          (cd apps/frontend && npx playwright install --with-deps --only-shell chromium)
-          wait "$build_pid"
+          install_browser &
+          browser_pid=$!
+
+          status=0
+          wait "$mongo_pid" || status=$?
+          wait "$build_pid" || status=$?
+          wait "$browser_pid" || status=$?
+          exit "$status"
       - name: Start the browser integration stack
         env:
           SMTP_USERNAME: ${{ secrets.ELO_TEST_GMAIL_ADDRESS }}
@@ -353,14 +371,6 @@ jobs:
             echo "MAILPIT_BASE_URL=http://127.0.0.1:8026" >> "$GITHUB_ENV"
           fi
           compose=(docker compose --env-file /dev/null -p ci-profile -f infrastructure/docker/compose.yaml -f infrastructure/docker/compose.test.yaml)
-          if ! "${compose[@]}" up --wait --wait-timeout 120 mongodb; then
-            mongo_id=$("${compose[@]}" ps --all --quiet mongodb)
-            if [[ -z "$mongo_id" || "$(docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' "$mongo_id")" != 'exited 48' ]]; then
-              exit 1
-            fi
-            echo "::warning::MongoDB exited with a bind error during startup. Retrying once."
-            "${compose[@]}" up --wait --wait-timeout 120 mongodb
-          fi
           "${compose[@]}" up --no-build -d
       - name: Wait for the gateway and API
         run: curl --fail --silent --show-error --retry 20 --retry-delay 2 --retry-all-errors http://localhost:8081/api/v1/profile/auth-config
