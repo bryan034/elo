@@ -566,7 +566,7 @@ function recordFilters(render) {
   text.placeholder = 'Keyword or record ID';
   text.value = filters.text;
   const type = node('select');
-  type.add(new Option('All types', 'all'));
+  type.add(new Option('All', 'all'));
   for (const [key, name] of Object.entries(sections)) type.add(new Option(name, key));
   type.value = filters.type;
   const days = node('select');

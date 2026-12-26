@@ -17,6 +17,13 @@ export async function profileApi<T>(path: string, init: RequestInit = {}, token?
   return response.json();
 }
 
+export function saveProfile<T>(token: string, body: string, mode: 'draft' | 'complete' | 'edit', key: string) {
+  if (mode === 'complete') {
+    return profileApi<T>('/onboarding/complete', { method: 'POST', body, headers: { 'Idempotency-Key': key } }, token);
+  }
+  return profileApi<T>(mode === 'draft' ? '?onboarding_draft=true' : '', { method: 'PATCH', body }, token);
+}
+
 export type LinkedInStart = { url: string; state: string };
 export type LinkedInCallback = { code: string; state: string };
 

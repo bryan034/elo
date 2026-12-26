@@ -16,7 +16,7 @@ ACCOUNT = ['provider', 'email_verified_at', 'premium_trial_through', 'admin_gran
            'billing.subscription_state', 'week_tokens.balance', 'capability_declarations.name',
            'declarations_version', 'skills_profile.status', 'skills_profile.saved_at', 'updated_at',
            'analytics_enabled', 'marketing_emails']
-PROFILE = ['version', 'profile.onboarding_completed_at', 'profile.occupational_status', 'profile.school_category',
+PROFILE = ['version', 'updated_at', 'profile.onboarding_completed_at', 'profile.occupational_status', 'profile.school_category',
            'profile.education.institution.name', 'profile.education.course', 'profile.education.study_year',
            'profile.education.institution.country_code', 'profile.education.graduation_year',
            'profile.previously_employed', 'profile.no_previous_education',
@@ -52,8 +52,9 @@ def profile_records(data, account, query):
         return projected_page(data.accounts, {**VISIBLE, 'id': account['id']}, ACCOUNT, query.offset)
     if query.section == 'skills':
         return skills_entries(data.accounts, account['id'], query.offset)
-    page = projected_page(data.accounts.database.profile_versions, {'owner': account['owner']},
-                          PROFILE, query.offset, 'version')
+    match = {'owner': account['owner'], 'profile.onboarding_complete': {'$ne': False},
+             'onboarding_draft': {'$ne': True}}
+    page = projected_page(data.accounts.database.profile_versions, match, PROFILE, query.offset, 'version')
     for row in page.rows:
         if ObjectId.is_valid(row['record_id']):
             row['created_at'] = ObjectId(row['record_id']).generation_time.isoformat()

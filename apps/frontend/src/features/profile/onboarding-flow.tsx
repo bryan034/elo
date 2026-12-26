@@ -2,7 +2,7 @@
 import { BrandLogo } from '@/components/ui/brand-logo';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { ApiError, confirmOnboardingName, profileApi } from '@/lib/api/profile';
+import { ApiError, confirmOnboardingName, profileApi, saveProfile } from '@/lib/api/profile';
 import { useProfile } from './profile-provider';
 import { EmploymentSuggestions } from './employment-suggestions';
 import { SchoolBrowser, suggestedCountry } from './school-browser';
@@ -102,10 +102,7 @@ export function OnboardingFlow({ preview = false }: { preview?: boolean }) {
     const body = JSON.stringify({ expected_version: latest.current.version, ...fields });
     if (!pending.current || pending.current.signature !== body) pending.current = { signature: body, key: crypto.randomUUID() };
     try {
-      const saved = await profileApi<Profile>(finish ? '/onboarding/complete' : '', {
-        method: finish ? 'POST' : 'PATCH', body,
-        ...(finish ? { headers: { 'Idempotency-Key': pending.current.key } } : {}),
-      }, token);
+      const saved = await saveProfile<Profile>(token, body, finish ? 'complete' : 'draft', pending.current.key);
       if (!alive.current || !setProfile(saved)) return;
       if (finish && account) markTourPending(account.id);
       latest.current = saved; pending.current = null;

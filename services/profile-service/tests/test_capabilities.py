@@ -55,6 +55,8 @@ class MemoryCollection:
                 if matches(row, query):
                     before = deepcopy(row)
                     row.update(deepcopy(update["$set"]))
+                    for key in update.get("$unset", {}):
+                        row.pop(key, None)
                     return SimpleNamespace(matched_count=1, modified_count=int(row != before))
             return SimpleNamespace(matched_count=0, modified_count=0)
 
@@ -108,6 +110,8 @@ def test_before_cv_fields_versions_and_account_preservation(repo):
     before = repo.account("alice")
     saved = repo.create("alice", payload())
     assert saved["user_id"] == "alice-id" and saved["version"] == 1
+    receipt = repo.receipts.find_one({"user_id": "alice-id", "mutation_id": "add-one"})
+    assert receipt["completed"] and "declarations" not in receipt
     row = saved["declarations"][0]
     assert row["provenance"] == "user_declared" and row["attached_to"] is None
     assert row["proficiency"] is row["experience_months"] is row["independence"] is None
