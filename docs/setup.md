@@ -690,9 +690,9 @@ Blank `UMAMI_WEBSITE_ID` keeps analytics off. The gateway publishes only the tra
 
 The [private portal](production.md#private-admin-portal) reads aggregate reports directly from the self-hosted Umami service. Set `UMAMI_WEBSITE_ID` to the website UUID. Give a dedicated reporting user view-only access to the team that owns that website. Signing in to Umami alone does not grant access to a different user's personal website.
 
-Sign in as the reporting user and create a key under [Settings → API keys](https://docs.umami.is/docs/api/authentication). Put it in `UMAMI_REPORT_API_KEY` in the private deployment settings. Only the portal receives this key. The key takes precedence over the existing `UMAMI_REPORT_USER` and `UMAMI_REPORT_PASSWORD` login, which works for accounts without two-factor authentication. Keep two-factor authentication enabled when using a key.
+Self-hosted Umami includes API keys without a paid subscription. Open the dashboard (locally at http://127.0.0.1:3001 by default), sign in as the reporting user, open the profile menu and choose **Create key** under [Settings → API keys](https://docs.umami.is/docs/api/authentication). Copy the key when shown. If lost, create a replacement and revoke the old key. Put it in `UMAMI_REPORT_API_KEY` in the private deployment settings. Only the portal receives this key. The key takes precedence over the existing `UMAMI_REPORT_USER` and `UMAMI_REPORT_PASSWORD` login, which works for accounts without two-factor authentication. Keep two-factor authentication enabled when using a key.
 
-Recreate the portal after changing settings. In **Admin → Overview → Website traffic**, use **Retry Umami** after correcting team permissions or restoring the service. Reports can show zero visits on a connected site. Changing the website ID also requires rebuilding the frontend for event collection.
+Recreate the portal after changing settings. Website traffic, browser timings and error reports share these credentials. In **Admin → Overview → Website traffic**, use **Retry Umami** after correcting team permissions or restoring the service. Reports can show zero visits on a connected site. Changing the website ID also requires rebuilding the frontend for event collection.
 
 ## Network
 

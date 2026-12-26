@@ -140,9 +140,11 @@ function line(title, value) {
 }
 
 function activity(m, end = m.daily.length) {
+  if (!m.daily.length) return group('panel activity', node('h2', 'Daily activity'),
+    node('p', 'Activity for these dates has expired. Daily totals are kept for 37 days.'));
   const days = m.daily.slice(Math.max(0, end - 30), end);
   const panel = group('panel activity', group('row', node('h2', 'Daily activity'),
-    node('span', 'Regular in the last 7 days · ' + number(m.regular))));
+    node('span', 'Regular in the final 7 days · ' + number(m.regular))));
   if (!m.active) {
     panel.append(node('p', 'No activity recorded in this period.', 'empty'));
     return panel;
@@ -208,7 +210,7 @@ function pages(m) {
   const panel = group('panel', node('h2', 'Workspace usage'),
     node('p', 'Share of active accounts that visited each section and average visible time per visitor.'));
   if (!m.pages.length) {
-    panel.append(node('p', 'No page activity recorded for this period.', 'empty'));
+    panel.append(node('p', m.daily.length ? 'No page activity recorded for this period.' : 'Page activity for these dates has expired.', 'empty'));
     return panel;
   }
   const table = node('table');
@@ -284,27 +286,29 @@ function performancePanel(traffic) {
 }
 
 function overview({ metrics: m, traffic: u, umami_status }) {
-  const first = m.daily[0].day;
+  const first = m.start || m.daily[0].day;
   const last = m.daily.at(-1);
+  const end = last?.day || period.end;
+  const usage = value => last ? number(value) : '—';
   const all = m.previous_signups === null;
-  const historical = last.day !== today();
+  const historical = end !== today();
   const format = period.days === 'custom' || all ? fullDate : shortDate;
-  $('#fresh').textContent = format(first) + ' – ' + format(last.day) + ' · Through ' + timestamp(m.end) + ' SGT · Refreshes every 5 minutes';
+  $('#fresh').textContent = format(first) + ' – ' + format(end) + ' · Through ' + timestamp(m.end) + ' SGT · Refreshes every 5 minutes';
   const seconds = m.pages.reduce((sum, row) => sum + row.seconds, 0);
   const stats = group('panel metrics',
     metric('New accounts', number(m.signups), all ? 'All time' : m.previous_signups ? number(m.previous_signups) + ' in prior period' : 'None in prior period'),
-    metric('Active accounts', number(m.active), number(last.active) + (historical ? ' active on ' + shortDate(last.day) : ' active today')),
-    metric('Repeat visitors', percent(m.repeat_users, m.active), m.repeat_users ? number(m.repeat_users) + ' active on 2+ days' : 'Active on 2+ days'),
+    metric('Active accounts', usage(m.active), last ? number(last.active) + (historical ? ' active on ' + shortDate(end) : ' active today') : 'Outside retention period'),
+    metric('Repeat visitors', last ? percent(m.repeat_users, m.active) : '—', m.repeat_users ? number(m.repeat_users) + ' active on 2+ days' : 'Active on 2+ days'),
     metric('Avg. visible time', m.active ? duration(seconds / m.active) : '—', 'Per active account'));
-  const coverage = node('p', 'Usage reflects accounts sharing analytics. ' + (m.first_day
+  const coverage = node('p', 'Usage covers the last 37 days for accounts sharing analytics. ' + (m.first_day
     ? 'Recorded activity starts on ' + fullDate(m.first_day) + '.' : 'No activity recorded yet.'));
   const interest = group('panel', node('h2', 'Purchase interest'),
     node('p', 'Link clicks show interest. They don’t confirm a form submission or a payment.'),
     line('Accounts opening the Premium waitlist', m.waitlist_clickers),
-    line('Accounts opening Buy a week', m.clickers),
-    line('Buy a week clicks', m.clicks), line('Week purchase attempts', m.week_interest));
+    line('Accounts opening Buy a week', usage(m.clickers)),
+    line('Buy a week clicks', usage(m.clicks)), line('Week purchase attempts', m.week_interest));
   const traffic = group('panel', node('h2', 'Website traffic'));
-  if (u) traffic.append(node('p', 'Umami counts anonymous visitors separately from signed-in accounts.'),
+  if (u) traffic.append(node('p', 'Umami reports retained traffic separately from signed-in accounts.'),
     line('Anonymous visitors', u.visitors), line('Visits', u.visits), line('Page views', u.pageviews),
     line('Bounces', u.bounces), line('Bounce rate', percent(u.bounces, u.visits)));
   else {

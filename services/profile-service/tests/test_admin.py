@@ -654,6 +654,12 @@ def test_custom_and_all_time_reports(owner_directory, monkeypatch):
     assert result['daily'][0]['day'] == '2026-12-08'
     assert result['signups'] == 4 and result['previous_signups'] is None
     assert result['clicks'] == 4 and result['week_interest'] == 1
+    account('early@example.test', created_at=at.replace(year=2025))
+    result = client.get(path, params={'days': 'all'}).json()
+    assert result['signups'] == 5 and len(result['daily']) == 37
+    old = dict(days='custom', start='2025-12-01', end='2025-12-31')
+    result = client.get(path, params=old).json()
+    assert result['signups'] == 1 and result['daily'] == []
 
 
 def test_creation_order_precedes_pagination_in_both_lists(owner_directory):
