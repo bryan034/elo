@@ -139,7 +139,8 @@ function line(title, value) {
   return group('row line', node('span', title), node('strong', typeof value === 'number' ? number(value) : value));
 }
 
-function activity(m) {
+function activity(m, end = m.daily.length) {
+  const days = m.daily.slice(Math.max(0, end - 30), end);
   const panel = group('panel activity', group('row', node('h2', 'Daily activity'),
     node('span', 'Regular in the last 7 days · ' + number(m.regular))));
   if (!m.active) {
@@ -154,7 +155,8 @@ function activity(m) {
   const current = node('strong');
   readout.append(current, activeCount, regularCount);
   let selectedDay, selectedDate;
-  m.daily.forEach(({ day, active, regular }, index) => {
+  const drill = button('View active accounts', () => show('activity', selectedDate));
+  days.forEach(({ day, active, regular }, index) => {
     const bar = group('bar');
     const segment = node('i');
     bar.style.height = active / high * 100 + '%';
@@ -167,7 +169,8 @@ function activity(m) {
       selectedDay = column;
       selectedDate = day;
       column.setAttribute('aria-pressed', 'true');
-      current.textContent = date;
+      current.textContent = m.daily.length > 30 ? fullDate(day) : date;
+      drill.hidden = day < addDays(-29);
       activeCount.textContent = active ? number(active) + ' active' : 'None active';
       regularCount.textContent = regular ? number(regular) + ' regular' : 'None regular';
     }
@@ -178,17 +181,23 @@ function activity(m) {
       if (event.key === 'ArrowLeft') column.previousElementSibling?.focus();
       if (event.key === 'ArrowRight') column.nextElementSibling?.focus();
     };
-    if (m.daily.length <= 7 && active) bar.append(node('b', number(active)));
+    if (days.length <= 7 && active) bar.append(node('b', number(active)));
     column.append(bar);
-    const tick = Math.round(index * 6 / (m.daily.length - 1));
-    if (index === Math.round(tick * (m.daily.length - 1) / 6)) {
+    const tick = Math.round(index * 6 / Math.max(1, days.length - 1));
+    if (index === Math.round(tick * (days.length - 1) / 6)) {
       column.append(node('small', date, tick % 2 ? 'minor' : ''));
     }
     chart.append(column);
-    if (index === m.daily.length - 1) selectDay();
+    if (index === days.length - 1) selectDay();
   });
   if (!$('[data-tab=activity]').hidden) {
-    panel.append(button('View active accounts', () => show('activity', selectedDate)));
+    panel.append(drill);
+  }
+  if (m.daily.length > 30) {
+    const controls = group('row');
+    if (end > 30) controls.append(button('Earlier days', () => panel.replaceWith(activity(m, end - 30))));
+    if (end < m.daily.length) controls.append(button('Later days', () => panel.replaceWith(activity(m, end + 30))));
+    panel.append(controls);
   }
   panel.append(readout, chart,
     node('p', 'Regular accounts are part of the daily total. They visited on at least 3 of the past 7 days.'));
@@ -248,7 +257,11 @@ function plans(m) {
 
 function performancePanel(traffic) {
   const panel = group('panel', node('h2', 'App performance'));
-  const timing = traffic?.performance;
+  if (!traffic) {
+    panel.append(node('p', 'Browser timings unavailable. Connect Umami under Website traffic to load timings and browser errors.'));
+    return panel;
+  }
+  const timing = traffic.performance;
   if (timing?.count) {
     const time = ({ p75 }) => {
       if (!p75) return '—';
@@ -272,11 +285,15 @@ function performancePanel(traffic) {
 
 function overview({ metrics: m, traffic: u, umami_status }) {
   const first = m.daily[0].day;
-  $('#fresh').textContent = shortDate(first) + ' – ' + shortDate(m.daily.at(-1).day) + ' · Updated ' + timestamp(m.end) + ' SGT · Refreshes every 5 minutes';
+  const last = m.daily.at(-1);
+  const all = m.previous_signups === null;
+  const historical = last.day !== today();
+  const format = period.days === 'custom' || all ? fullDate : shortDate;
+  $('#fresh').textContent = format(first) + ' – ' + format(last.day) + ' · Through ' + timestamp(m.end) + ' SGT · Refreshes every 5 minutes';
   const seconds = m.pages.reduce((sum, row) => sum + row.seconds, 0);
   const stats = group('panel metrics',
-    metric('New accounts', number(m.signups), m.previous_signups ? number(m.previous_signups) + ' in prior period' : 'None in prior period'),
-    metric('Active accounts', number(m.active), m.daily.at(-1).active ? number(m.daily.at(-1).active) + ' active today' : 'None active today'),
+    metric('New accounts', number(m.signups), all ? 'All time' : m.previous_signups ? number(m.previous_signups) + ' in prior period' : 'None in prior period'),
+    metric('Active accounts', number(m.active), number(last.active) + (historical ? ' active on ' + shortDate(last.day) : ' active today')),
     metric('Repeat visitors', percent(m.repeat_users, m.active), m.repeat_users ? number(m.repeat_users) + ' active on 2+ days' : 'Active on 2+ days'),
     metric('Avg. visible time', m.active ? duration(seconds / m.active) : '—', 'Per active account'));
   const coverage = node('p', 'Usage reflects accounts sharing analytics. ' + (m.first_day
@@ -293,7 +310,7 @@ function overview({ metrics: m, traffic: u, umami_status }) {
   else {
     const issues = {
       website: 'Set a valid Umami website ID in the deployment settings.',
-      credentials: 'Configure a read-only Umami API key or reporting login in the deployment settings.',
+      credentials: 'In self-hosted Umami, open Settings → API keys as a viewer. Set UMAMI_REPORT_API_KEY or a reporting login, then recreate the admin portal.',
       login: 'Umami rejected the reporting login. Check the username and password.',
       two_factor: 'This Umami login requires two-factor authentication. Use a read-only API key for reporting.',
       access: 'Check the API key, website ID and the reporting user’s access to the website’s team.',
@@ -305,7 +322,7 @@ function overview({ metrics: m, traffic: u, umami_status }) {
   }
   return [stats, group('layout', activity(m), plans(m)),
     group('layout', group('stack', pages(m), performancePanel(u)), group('stack', interest, traffic)),
-    group('notes', coverage, node('p', 'New accounts include verified accounts created during the period. The comparison uses the same number of days up to the same Singapore time.'))];
+    group('notes', coverage, node('p', 'New accounts include verified accounts created during the period. Plan totals reflect current accounts.'))];
 }
 
 function confirmation(email, title, explanation, label, action, grant = false) {
@@ -439,12 +456,13 @@ function premium({ rows, total, domains, emails = [] }) {
     profile.className = 'profile-link';
     const details = group('identity', profile);
     if (item.name) details.append(node('small', item.email));
+    if (item.created_at) details.append(node('small', 'Joined ' + timestamp(item.created_at) + ' SGT'));
     const plan = group('access', node('span', free ? 'Free' : 'Premium', free ? 'plan free' : 'plan'));
     if (source) plan.append(node('small', source));
     const action = item.source === 'subscription' ? node('span', 'Managed in Stripe', 'managed')
       : button(free ? 'Grant Premium' : 'Revoke Premium', () => changePremium(item.email, free ? 'grant' : 'revoke',
         { account_id: item.account_id, revision: item.revision }), free);
-    panel.append(group('line account', details, plan, action));
+    panel.append(group(free ? 'line account' : 'line account paid', details, plan, action));
   }
   $('#email-list').replaceChildren(...emails.map(rule => group('row line', node('strong', rule.email),
     button('Remove email', () => changePremium(rule.email, 'remove_email', rule)))));
@@ -516,8 +534,9 @@ function userList({ rows, total, counts }) {
   if (!rows.length) panel.append(node('p', counts ? 'No recorded activity for this window.' : 'No verified accounts found.', 'empty'));
   for (const user of rows) {
     const details = group('identity', node('strong', user.name || user.email), node('small', user.email));
+    if (user.created_at) details.append(node('small', 'Joined ' + timestamp(user.created_at) + ' SGT'));
     if (counts) details.append(node('small', 'Last active ' + fullDate(user.last_active) + ' · ' + user.active_days + ' of the last 7 days'));
-    panel.append(group('row line', details, group('row', node('span', user.plan, 'plan ' + user.plan),
+    panel.append(group(user.plan === 'premium' ? 'row line paid' : 'row line', details, group('row', node('span', user.plan, 'plan ' + user.plan),
       button('View records', () => openProfile(user)))));
   }
   return [...panels, panel, pagination(total, offset, 20, next => { offset = next; refresh(); })];
@@ -529,7 +548,7 @@ function recordHeader(access, activity) {
     node('small', 'Account ID · ' + selected.account_id));
   if (selected.created_at) details.append(node('small', 'Joined ' + timestamp(selected.created_at) + ' SGT'));
   if (selected.plan) details.append(node('span', selected.plan, 'plan ' + selected.plan));
-  const summary = group('panel stack', group('row', details, access), activity);
+  const summary = group(selected.plan === 'premium' ? 'panel stack paid' : 'panel stack', group('row', details, access), activity);
   return group('stack', group('row', back), summary);
 }
 
@@ -556,7 +575,7 @@ async function userRecords(id) {
     return;
   }
   $('#content').replaceChildren(node('p', 'Loading…'));
-  const result = await api('users', { search, offset });
+  const result = await api('users', { search, offset, ...ordering('#lookup') });
   if (id === revision) $('#content').replaceChildren(...userList(result));
 }
 
@@ -720,9 +739,16 @@ function team(rows) {
   return [panel];
 }
 
+function ordering(form) {
+  const sort = $(form + ' [name=sort]').value;
+  return sort === 'email' ? {} : { sort };
+}
+
+let period = { days: $('#range').value };
+
 async function refresh() {
   const id = ++revision;
-  const query = { overview: '?days=' + $('#range').value, requests: '?' + new URLSearchParams({ offset, search }), team: '' };
+  const query = { overview: '?' + new URLSearchParams(period), requests: '?' + new URLSearchParams({ offset, search }), team: '' };
   $('#refresh').disabled = true;
   notify();
   try {
@@ -755,7 +781,7 @@ async function refresh() {
       const plan = $('#directory select').value;
       $('#content').replaceChildren(node('p', 'Loading accounts…'));
       $('#email-grants').hidden = $('#domains').hidden = true;
-      const result = await api('premium', { plan, search, offset });
+      const result = await api('premium', { plan, search, offset, ...ordering('#directory') });
       if (id !== revision) return;
       if (!result.rows.length && offset) {
         offset = 0;
@@ -785,6 +811,7 @@ function show(next, day = today()) {
   $('#heading').textContent = titles[tab];
   $('#fresh').textContent = guidance[tab] || '';
   $('#range').hidden = tab !== 'overview';
+  $('#custom').hidden = tab !== 'overview' || $('#range').value !== 'custom';
   selected = null;
   offset = 0;
   search = '';
@@ -954,7 +981,28 @@ $('#logout').onclick = async () => {
   catch { signedOut(); notify('Could not confirm sign-out. Refresh and try again.', true); }
 };
 $('#refresh').onclick = refresh;
-$('#range').onchange = () => show('overview');
+$('#range').onchange = () => {
+  if ($('#range').value === 'custom') {
+    $('#custom').hidden = false;
+    $('#from').max = $('#through').max = today();
+    $('#from').value = period.start || addDays(-6);
+    $('#through').value = period.end || today();
+    $('#from').oninput();
+    $('#from').focus();
+    return;
+  }
+  period = { days: $('#range').value };
+  show('overview');
+};
+$('#from').oninput = () => { $('#through').min = $('#from').value; };
+handle('#custom', async () => {
+  period = { days: 'custom', start: $('#from').value, end: $('#through').value };
+  await refresh();
+});
+$('#directory [name=sort]').onchange = () => $('#directory').requestSubmit();
+$('#lookup [name=sort]').onchange = () => {
+  if ($('#lookup input').value) $('#lookup').requestSubmit();
+};
 $('#cancel').onclick = () => $('dialog').close();
 window.addEventListener('focus', () => {
   if ($('#workspace').hidden) return;

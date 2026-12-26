@@ -9,7 +9,11 @@ from pydantic import BaseModel, ConfigDict, Field
 Purpose = Literal['support', 'safety', 'profile']
 
 
-class UserSearch(BaseModel):
+class AccountOrder(BaseModel):
+    sort: Literal['email', 'newest', 'oldest'] = 'email'
+
+
+class UserSearch(AccountOrder):
     purpose: Purpose = 'profile'
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
     search: str = Field(min_length=2, max_length=254, pattern=r'^[^\x00]+$')

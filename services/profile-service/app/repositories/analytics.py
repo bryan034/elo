@@ -81,10 +81,30 @@ class Analytics:
             rows.append(summary(account, self.live, last[identifier], days[identifier]))
         return UserResults(rows=rows, total=counts[query.cohort], counts=counts)
 
-    def overview(self, days):
+    def overview(self, days, first=None, last=None):
         at = now()
         today = singapore_date(at)
-        start = datetime.combine(today - timedelta(days=days - 1), time.min, SGT)
+        earliest = self.activity.find_one({}, {'day': 1}, sort=[('day', 1)])
+        all_time = days == 'all'
+        if days == 'custom':
+            if not first or not last or not date(1970, 1, 1) <= first <= last <= today:
+                raise HTTPException(422, 'Choose a valid date range ending today or earlier.')
+            if last < today:
+                at = datetime.combine(last, time.max, SGT)
+        elif first or last:
+            raise HTTPException(422, 'Dates require a custom period.')
+        elif all_time:
+            first = min(today, date.fromisoformat(earliest['day'])) if earliest else today
+            for collection, match in ((self.accounts, VISIBLE), (self.interest, {})):
+                row = collection.find_one({**match, 'created_at': {'$type': 'date'}},
+                                          {'created_at': 1}, sort=[('created_at', 1)])
+                if row:
+                    first = min(first, singapore_date(row['created_at'].replace(tzinfo=timezone.utc)))
+        else:
+            first = today - timedelta(days=int(days) - 1)
+        last = last or today
+        days = (last - first).days + 1
+        start = datetime.combine(first, time.min, SGT)
         paid = {'billing.subscription_state': 'active'}
         if self.live is not None:
             paid['billing.livemode'] = self.live
@@ -94,7 +114,7 @@ class Analytics:
         visits = defaultdict(set)
         users, clicks = Counter(), Counter()
         pages, seconds = defaultdict(set), Counter()
-        for row in self.activity.find({'day': {'$gte': dates[0].isoformat(), '$lte': today.isoformat()}}):
+        for row in self.activity.find({'day': {'$gte': dates[0].isoformat(), '$lte': last.isoformat()}}):
             user = row['account_id']
             visits[row['day']].add(user)
             if row['day'] < start.date().isoformat():
@@ -111,13 +131,12 @@ class Analytics:
             regular = {user for user, count in window.items() if count >= 3}
             active = visits[dates[index].isoformat()]
             daily.append(dict(day=dates[index], active=len(active), regular=len(regular & active)))
-        earliest = self.activity.find_one({}, {'day': 1}, sort=[('day', 1)])
         return dict(
             start=start, end=at, first_day=earliest and earliest['day'], daily=daily, regular=len(regular),
             accounts=self.accounts.count_documents(verified), premium=self.accounts.count_documents({**verified, **premium}),
             subscriptions=self.accounts.count_documents({**verified, **paid}),
             signups=self.accounts.count_documents({**verified, 'created_at': {'$gte': start, '$lte': at}}),
-            previous_signups=self.accounts.count_documents({**verified, 'created_at': {
+            previous_signups=None if all_time else self.accounts.count_documents({**verified, 'created_at': {
                 '$gte': start - timedelta(days=days), '$lte': at - timedelta(days=days)}}),
             repeat_users=sum(count >= 2 for count in users.values()),
             waitlist_clickers=next(self.interest.aggregate([

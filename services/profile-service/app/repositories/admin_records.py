@@ -33,10 +33,15 @@ def summary(account, live, last_active=None, active_days=0):
                        plan=effective_account_type(account, live), last_active=last_active, active_days=active_days)
 
 
+def account_order(sort):
+    key = ('email', 1) if sort == 'email' else ('created_at', -1 if sort == 'newest' else 1)
+    return [key, ('id', 1)]
+
+
 def search_users(data, query):
     term = re.compile(re.escape(query.search), re.IGNORECASE)
     match = {**VISIBLE, '$or': [{'name': term}, {'email': term}, {'id': query.search}]}
-    cursor = data.accounts.find(match, SUMMARY).sort([('email', 1), ('id', 1)]).skip(query.offset).limit(20)
+    cursor = data.accounts.find(match, SUMMARY).sort(account_order(query.sort)).skip(query.offset).limit(20)
     rules = premium_rules(data.accounts)
     rows = [summary({**row, 'rule_premium': rule_access(row, rules)}, data.live) for row in cursor]
     return UserResults(rows=rows, total=data.accounts.count_documents(match))

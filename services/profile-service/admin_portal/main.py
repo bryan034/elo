@@ -1,7 +1,7 @@
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Literal
+from typing import Annotated
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
@@ -18,7 +18,7 @@ from admin_portal.access import (
 from admin_portal.entry import DEVELOPMENT, WORKSPACES, SESSION, access, identify
 from admin_portal.reports import profile, traffic
 from app.schemas.admin import Invitation, RecordPermission, Removal, Report
-from app.schemas.analytics import Approval, EmailApproval, Requests
+from app.schemas.analytics import Approval, EmailApproval, ReportingPeriod, Requests
 from app.schemas.accounts import Done
 from app.schemas.premium_access import AccessChange, Directory, DirectoryQuery
 from app.schemas.records import ActivitySearch, RecordSelection, UserSearch, UserRecords, UserResults
@@ -107,10 +107,10 @@ def logout(request: Request, response: Response, member=Depends(current)):
 
 
 @app.get('/api/overview', dependencies=[Depends(current)])
-def overview(request: Request, days: Literal['7', '14', '30']) -> Report:
+def overview(request: Request, period: Annotated[ReportingPeriod, Query()]) -> Report:
     http = request.app.state.http
-    report = profile(http, 'overview', params={'days': days})
-    stats, status = traffic(http, report)
+    report = profile(http, 'overview', params=period.model_dump(mode='json', exclude_none=True))
+    stats, status = traffic(http, report, all_time=period.days == 'all')
     return Report(metrics=report, traffic=stats, umami_status=status)
 
 
