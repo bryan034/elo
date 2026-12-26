@@ -1,22 +1,28 @@
+import type { LegalVersions } from '@/lib/api/legal';
+
 export type LegalDocumentId = 'terms' | 'privacy';
 export type LegalBlock = string | { list: string[]; ordered?: boolean } | { table: { head: string[]; rows: string[][] } };
 export type LegalDocumentText = { title: string; intro: LegalBlock[]; sections: { heading: string; blocks: LegalBlock[] }[] };
 
-export const LEGAL_UPDATED = '20 December 2026';
+/** Versions of the text below. Must match services/profile-service/app/domain/legal.py. */
+export const LEGAL_VERSIONS: LegalVersions = { terms_version: '2026-12-25-free-release', privacy_version: '2026-12-25-free-release' };
+export const LEGAL_UPDATED = '25 December 2026';
 export const LEGAL_CONTACT = 'elosupportsg@gmail.com';
 
 export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
   terms: {
     title: 'Terms of Service',
     intro: [
-      'These beta terms are a contract between you and elo’s Support Team ("elo", "we", "us"). You agree to them by opening them and ticking the box when you create your account. Our Privacy Policy explains how we handle your personal data.',
+      'These terms are a contract between you and elo’s Support Team ("elo", "we", "us"). Please read these terms before you tick the box to agree. We ask you to do this when you register or first sign in and when the terms change. If you accepted our beta terms, this version replaces them when you accept it. Our Privacy Policy explains how we handle your personal data.',
     ],
     sections: [
-      { heading: '1. A free beta', blocks: [
+      { heading: '1. elo is free', blocks: [
         { list: [
-          'elo is in a free closed beta for invited users. **We collect no money during the beta.** We do not charge fees, take payments or ask for card details.',
-          'Paid features, such as Premium and extra roadmap weeks, are not active. We expect to add them after the beta. Free and Premium plans stay, but Premium cannot be bought during the beta.',
-          '**These terms apply only to the beta.** When it ends, we will publish new terms and a new privacy policy, with at least 5 days\' notice. You will need to open and accept both to keep using elo. You do not have to accept them, and you will never be charged unless you agree to paid terms first.',
+          'elo is open to the public and free to use. **We collect no money.** We do not charge fees, take payments or ask for card details.',
+          'elo has a Free plan and a Premium plan. Premium and extra roadmap weeks cannot be bought. We may offer paid features later.',
+          '**Free Premium:** we may give an account Premium at no charge, for example after a request through our Premium form, or because of the email address or organisation it is registered with. We decide who receives it. It needs no card, never turns into a paid plan by itself and never leads to a charge. It may have an end date, and we may end it. Your account then returns to the Free plan and your saved work stays.',
+          'If a welcome message in elo said we would tell you before your free Premium ends, or before any payment is required, we will.',
+          '**You will never be charged unless you agree to paid terms first.** Before we introduce paid features, we will publish new terms and a new privacy policy, with at least 5 days\' notice. You will need to open and accept both to keep using elo. You do not have to accept them.',
           'If a company takes over elo, these terms will pass to it, and we will tell you at least 5 days before.',
         ] },
       ] },
@@ -31,9 +37,9 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
       ] },
       { heading: '3. What elo provides', blocks: [
         'elo helps you prepare for a career goal. It includes Skills Profile, Career Goal, Evaluation, Roadmap, Jobs, Network and the Pip helper.',
-        'This is a beta. Features may be incomplete, change often, stop working or be removed without notice, and elo may be unavailable at times. Data may be lost; keep your own copies of your CV and anything else important. We may end the beta, or elo, at any time.',
+        'elo is still being developed. Features may be incomplete, change often, stop working or be removed without notice, and elo may be unavailable at times. Data may be lost; keep your own copies of your CV and anything else important. We may end elo at any time.',
         'While your analytics choice is on, elo measures how the signed-in workspace is used, on its own server in Singapore and without cookies, as section 4 of the Privacy Policy explains. You can switch this off in Settings.',
-        'Free accounts have the limits shown in elo, such as one CV upload and one new career goal each month, and one roadmap week each month. We may change these limits.',
+        'Free accounts have the limits shown in elo, such as one CV upload, one new career goal, one roadmap week and three quizzes each month. Some Network features, such as finding and messaging experts, need Premium. We may change these limits.',
       ] },
       { heading: '4. AI-generated content', blocks: [
         { list: [
@@ -98,7 +104,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
         'elo works with services we do not control, including Google, LinkedIn, Apple, AI providers, employers\' job sites and meeting services. Their own terms apply to your use of them, and we are not responsible for them.',
       ] },
       { heading: '12. No warranties', blocks: [
-        'elo is a free beta provided "as is" and "as available", with all faults. To the fullest extent the law allows, we make no promises of any kind about elo, including that it will be available, uninterrupted, secure, error-free, accurate, or fit for any purpose, or that your data will not be lost. Nothing in these terms removes rights you have under Singapore consumer protection law that cannot be removed.',
+        'elo is provided free of charge, "as is" and "as available", with all faults. To the fullest extent the law allows, we make no promises of any kind about elo, including that it will be available, uninterrupted, secure, error-free, accurate, or fit for any purpose, or that your data will not be lost. Nothing in these terms removes rights you have under Singapore consumer protection law that cannot be removed.',
       ] },
       { heading: '13. No liability', blocks: [
         { list: [
@@ -113,14 +119,14 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
         'You agree to cover our reasonable losses and costs, including legal costs, from claims by others that arise from your content, your breach of these terms, your misuse of elo, or your dealings with experts or other users.',
       ] },
       { heading: '15. Changes to these terms', blocks: [
-        'During the beta, we will give at least 5 days\' notice of material changes by email or in elo. If you do not agree, you can stop using elo before they take effect. When the beta ends, these terms end and section 1 applies.',
+        'We will give at least 5 days\' notice of material changes by email or in elo. You will need to open and accept the new version to keep using elo, and it applies to you only once you accept it. If you do not agree, you can sign out or delete your account on the acceptance screen.',
       ] },
       { heading: '16. Disputes and governing law', blocks: [
         'Singapore law governs these terms. Please contact us first, and we will try to resolve the issue within 30 days. If we cannot, the courts of Singapore have jurisdiction, including the Small Claims Tribunals where they apply.',
       ] },
       { heading: '17. General', blocks: [
         { list: [
-          'These terms and the Privacy Policy are the whole agreement between you and elo about the beta.',
+          'These terms and the Privacy Policy are the whole agreement between you and elo.',
           'If part of these terms cannot be enforced, the rest still applies.',
           'If we do not enforce a term straight away, we can still enforce it later.',
           'We may transfer these terms to a company that takes over elo, after 5 days\' notice. You may not transfer them.',
@@ -135,23 +141,24 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
   privacy: {
     title: 'Privacy Policy',
     intro: [
-      'This policy applies only to elo\'s free beta. It explains what personal data elo collects, why, who receives it, how long we keep it and the choices you have. In short: we use your information to run elo for you, we do not sell it, we collect no money from you, and your data is not used to train AI models.',
+      'This policy explains what personal data elo collects, why, who receives it, how long we keep it and the choices you have. In short: we use your information to run elo for you, we do not sell it, we collect no money from you, and your data is not used to train AI models.',
     ],
     sections: [
       { heading: '1. Who we are', blocks: [
-        'elo is in a free closed beta for invited users. During the beta, elo is provided by its Support Team ("elo", "we", "us"). We are responsible for your personal data under Singapore\'s Personal Data Protection Act 2012 (PDPA).',
+        'elo is open to the public and free to use. It is provided by its Support Team ("elo", "we", "us"). We are responsible for your personal data under Singapore\'s Personal Data Protection Act 2012 (PDPA).',
         'Our Data Protection Officer is Bryan. Contact: elosupportsg@gmail.com.',
-        '**This policy ends with the beta.** When the beta ends, we will publish a new privacy policy. You will need to open it and accept it before you can keep using elo. If a company takes over elo, we will tell you at least 5 days before it does.',
+        'If you accepted our beta privacy policy, this policy replaces it once you accept this one. If a company takes over elo, we will tell you at least 5 days before it does.',
       ] },
-      { heading: '2. No payments in the beta', blocks: [
-        'elo collects no money during the beta. We do not ask for, collect or store card or bank details. Paid features, such as Premium and extra roadmap weeks, are not active. We expect to add paid features after the beta, under new documents you will need to accept first. Free and Premium plans stay, but Premium cannot be bought during the beta.',
+      { heading: '2. No payments, and free Premium', blocks: [
+        'elo collects no money. We do not ask for, collect or store card or bank details. Premium and extra roadmap weeks cannot be bought. If we add paid features, it will be under new documents you will need to accept first.',
+        '**Free Premium.** We may give an account Premium at no charge. We record that you have it, how it was given and its end date, if there is one. We may also add an email address, or an organisation\'s email domain, so that a verified account using it gets Premium. We may add an email address before its owner has an elo account. We use an address added this way only to give and manage free Premium.',
       ] },
       { heading: '3. Information we collect', blocks: [
         'We collect what you give us, what elo creates as you use it, and technical and usage information. Each feature collects only what it needs.',
         { table: {
           head: ['Information', 'Examples', 'When'],
           rows: [
-            ['Account', 'Name, email address, password (stored only in hashed form), your confirmation that you are 13 or older, the versions of these documents you accepted and when, your marketing choice, and the provider identifier, verified email and suggested display name if you use Google or LinkedIn sign-in', 'When you register or sign in'],
+            ['Account', 'Name, email address, password (stored only in hashed form), your confirmation that you are 13 or older, the versions of these documents you accepted and when, your marketing choice, your plan and any free Premium, and the provider identifier, verified email and suggested display name if you use Google or LinkedIn sign-in', 'When you register or sign in'],
             ['Background and planning', 'Whether you study or work; school, course, year and graduation year; employer, role and industry; target application date; weekly study hours; periods when you have less time', 'During setup and when you edit your profile'],
             ['CVs and skills', 'CV files you upload; the work history, education, projects, skills and dates we extract from them; your answers in CV review chats; skills, experience and interests you add yourself; your self-ratings', 'When you use Skills Profile'],
             ['Career goal and research', 'Your target role, employer and field; job descriptions you paste, upload or link; your goal and discovery chats; the research and evaluations we produce for your goal', 'When you use Career Goal and Evaluation'],
@@ -161,10 +168,11 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
             ['Network (18 and over)', 'Your optional profile photo, headline, work history, visibility choice and saved profiles. Members: connection and booking requests, your question, messages, private prep and notes, and any reports. Experts: your application, verified email, LinkedIn profile, public bio, experience, skills, availability and meeting links', 'When you use Network'],
             ['Pip helper', 'Your messages to Pip, its replies, and the page you asked from', 'When you chat with Pip'],
             ['Usage analytics', 'Pages you view, buttons and links you click, time on each page and in elo overall, referring site, device and browser details, approximate location worked out from your IP address (the address itself is not stored), page performance and browser errors. See section 4', 'In the signed-in workspace while analytics is on. It starts off if you tell us you are in secondary school'],
+            ['Interest in paid features', 'That you chose to buy extra roadmap weeks and how many, or opened the Premium form, and when', 'When you use those buttons, whether or not analytics is on'],
             ['Technical', 'Session and theme cookies, IP address, device time zone, and server logs of requests and errors', 'Whenever you use elo'],
           ],
         } },
-        'We do not use advertising cookies, cross-site tracking or ad tracking during the beta.',
+        'We do not use advertising cookies, cross-site tracking or ad tracking.',
         '**NRIC numbers and personal details.** elo checks each CV for Singapore NRIC and FIN numbers when you upload it. If it finds one, it rejects the file without storing it, so remove the number and upload a new copy. Before any AI processing, we also mask NRIC and FIN numbers, email addresses, phone numbers, card and passport numbers, dates of birth and street addresses that we detect in what you upload or type. Detection can miss unusual formats. Please leave out anything else your CV does not need, such as your photo, date of birth, health or religion. Do not include referees\' names or contact details unless the referee has agreed.',
       ] },
       { heading: '4. Usage analytics, cookies and browser storage', blocks: [
@@ -182,7 +190,8 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
           'an anonymous visit identifier that Umami derives from a hash. It is not linked to your account, email or name, and we do not send your account ID to Umami.',
         ] },
         'Analytics never collects session recordings, heatmaps, keystrokes, typed text or form values, your CV, goals or chat messages. It is not used for advertising, profiling or automated decisions, and it is not sold or shared.',
-        'We use analytics to understand how people use elo, find what is confusing or broken, and improve its speed and reliability. Only the Support Team can see it, through a restricted dashboard that requires a separate sign-in and an authenticator code. Anonymous Umami events are deleted automatically after 12 months. We cannot single them out for early deletion. Separately, elo keeps daily page totals and extra-week button clicks with your account ID for up to 37 days to count returning users and calculate time per user. These totals are removed when you delete your account. If you submit the Premium waitlist form, elo matches the email you enter in Google Forms to your verified account. Authorised staff see the matching email and submission date to review access. Opening the form is recorded separately and does not submit a request.',
+        'We use analytics to understand how people use elo, find what is confusing or broken, and improve its speed and reliability. Only the Support Team can see it, through a restricted dashboard that requires a separate sign-in and an authenticator code. Anonymous Umami events are deleted automatically after 12 months. We cannot single them out for early deletion. Separately, elo keeps daily page totals and extra-week button clicks with your account ID for up to 37 days to count returning users and calculate time per user. Authorised staff can see which accounts were active and on which days. These totals are removed when you delete your account.',
+        '**Interest in paid features.** When you choose to buy extra roadmap weeks or open the Premium form, elo records that with your account ID so we can understand demand. Nothing is bought. This record is separate from your analytics choice and is kept until you delete your account. If you submit the Premium form, elo matches the email you enter in Google Forms to your verified account. Authorised staff see the matching email and submission date to review access. Your answer stays in Google Forms, and deleting your elo account does not remove it. Email us if you want it removed.',
         '**Cookies and browser storage.** Umami sets no cookies. elo uses only the cookies it needs to work: a session cookie that keeps you signed in and a theme cookie that remembers light or dark mode. Authorised staff also use separate access and session cookies for the admin portal. elo also keeps some working state in your browser\'s storage, such as tour progress, study timers and unsent drafts; it stays on your device. We do not use advertising or cross-site tracking cookies.',
       ] },
       { heading: '5. How we use your information', blocks: [
@@ -193,7 +202,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
           '**Research your goal:** search public web sources about your target role and employer. Searches are built from your goal and the question you asked, not from your CV.',
           '**Network:** use your career goal to suggest experts and members who have shared relevant experience. We never publish your CV automatically. When you book, the expert sees your display name, your question and the booked time.',
           '**Sync your calendar, if you connect one:** plan around your busy times, and add the study sessions you choose to export.',
-          '**Apply beta limits:** apply the usage limits shown in elo.',
+          '**Apply plan limits:** apply the usage limits shown in elo, review Premium requests and give free Premium.',
           '**Improve elo:** use analytics to see which pages and features are used, where people get stuck, and how fast and reliable elo is. We use it only to improve elo, never for advertising (see section 4).',
           '**Keep elo safe:** limit abuse, verify experts\' email and LinkedIn profile, review reports and investigate misuse.',
           '**Fix problems:** diagnose failures from service logs.',
@@ -201,9 +210,9 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
           '**Meet legal duties:** keep records the law requires and respond to lawful requests.',
         ] },
         'We do not sell your personal data. We do not use your CVs, chats or other content to train AI models, and our AI providers are not permitted to train on it.',
-        '**Consent.** When you create an account, you open this policy and tick a box to consent to the uses listed above. If you are under 18, you also confirm that a parent or guardian agrees. Optional features, such as calendar sync and expert chats, ask again when you turn them on. Marketing email is a separate, unticked choice and is never required.',
+        '**Consent.** Please read this policy before you tick the box to consent to the uses listed above. We ask for your consent when you register or first sign in and when the policy changes. If you are under 18, you also confirm that a parent or guardian agrees. Optional features, such as calendar sync and expert chats, ask again when you turn them on. Marketing email is a separate, unticked choice and is never required.',
         'Usage analytics is covered by the consent you give when you create an account, and you can withdraw it at any time by switching analytics off in Settings. The PDPA also allows some uses without consent: we rely on its business improvement exception for analytics only as a fallback, and on its legitimate interests exception only to keep elo secure and to prevent fraud and abuse.',
-        '**Withdrawing consent.** The way to withdraw consent to elo using your personal data is to delete your account: use Delete account in Settings, which deletes your data straight away, or email our Data Protection Officer from your account\'s email address and we will delete it within 20 working days. Your copy in our backup is replaced within 30 days. elo cannot run without this data, so we cannot keep your account once you withdraw. Usage analytics and marketing email are separate choices: you can switch each off at any time in Settings without deleting your account.',
+        '**Withdrawing consent.** To withdraw consent for the data we need to run your account, choose Delete account in Settings or on the acceptance screen. You can also email our Data Protection Officer from the email address on your account. We will complete email requests within 20 working days. Section 9 explains what we delete and what stays. You can switch off usage analytics and marketing emails separately in Settings at any time without deleting your account.',
       ] },
       { heading: '6. How elo uses AI', blocks: [
         'elo uses AI models (large language models) to:',
@@ -255,12 +264,15 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
             ['Evaluations and roadmaps', 'Until you delete them, the CV or goal they were made from, or your account'],
             ['Profile, goal, saved jobs and expert chat records', 'Until you delete them or your account'],
             ['Usage analytics', 'Anonymous Umami events for 12 months. Account-linked daily totals for up to 37 days, or until you delete your account'],
+            ['Free Premium', 'The record on your account, until you delete your account. An email address we added, until we remove it or the account using it is deleted. You can ask us to remove yours.'],
+            ['Interest in paid features', 'Until you delete your account. Answers in Google Forms, until we remove them; you can ask us to.'],
+            ['In-app notifications', 'Your newest 200, until you clear them or delete your account'],
             ['Server logs', '30 days'],
             ['Backups', 'One backup, made every 30 days and replacing the previous one. Deleted data can remain in it for up to 30 days.'],
             ['Inactive accounts', 'Deleted after 2 years without sign-in, after 30 days\' email warning'],
           ],
         } },
-        'Deleting a CV or goal also deletes the evaluations and roadmaps made from it. elo warns you before this happens. When you delete your account in Settings, we delete your data in every part of elo straight away; the copy in our backup is replaced within 30 days. If you ask us by email instead, we finish within 20 working days and confirm by email. We keep only records the law requires, and a short record of the deletion: a random account ID, how old the account was, whether it had Premium, when it was deleted and any feedback you choose to leave. That record does not include your name or email.',
+        'Deleting a CV or goal also deletes the evaluations and roadmaps made from it. elo warns you before this happens. When you delete your account in the app, we delete your account and its data straight away, with the exceptions listed here. If you ask us by email instead, we finish within 20 working days and confirm by email. The backup copy is replaced within 30 days. Deleting your account does not remove responses from Google Forms. Email us to have those removed. We also keep records required by law and a short record of the deletion. It includes a random account ID, how old the account was, whether it had Premium, when it was deleted and any feedback you choose to leave. That record does not include your name or email.',
       ] },
       { heading: '10. How we protect it', blocks: [
         { list: [
@@ -280,11 +292,11 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
           '**Withdraw consent:** see section 5.',
           '**Marketing:** opt in or out at any time in Settings, or with the unsubscribe link.',
           '**Analytics:** switch it off at any time in Settings. Collection stops from then on; account-linked usage totals expire after 37 days and anonymous Umami events after 12 months.',
-          '**Deletion:** delete CVs, goals, saved jobs and calendar connections in the app. To delete your account, use Delete account in Settings: it permanently deletes your account and its data straight away. You can also email elosupportsg@gmail.com from your account\'s email address, and we finish within 20 working days.',
+          '**Deletion:** delete CVs, goals, saved jobs and calendar connections in the app. Choose Delete account in Settings or on the acceptance screen to delete your account permanently. Section 9 explains the exceptions. You can also email elosupportsg@gmail.com from your account\'s email address, and we finish within 20 working days.',
           '**Copy of your data:** ask us for a copy of the data you gave us.',
           '**Complaints:** contact our Data Protection Officer first. You may also complain to Singapore\'s Personal Data Protection Commission (PDPC).',
         ] },
-        'Requests are free during the beta.',
+        'We do not charge for these requests.',
       ] },
       { heading: '12. Users under 18', blocks: [
         'elo is for people aged 13 and over. We cannot verify your age, so we rely on what you tell us. If you are 13 to 17:',
@@ -299,9 +311,9 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocumentText> = {
       { heading: '13. Data breaches', blocks: [
         'We assess a suspected breach within 30 days. We notify the PDPC within 3 calendar days of deciding that a breach is notifiable: when it is likely to cause significant harm, or affects 500 or more people. If a breach is likely to cause you significant harm, we will tell you as soon as practicable, at or after the time we notify the PDPC.',
       ] },
-      { heading: '14. Changes and the end of the beta', blocks: [
-        'During the beta, we will post changes here with a new date. For material changes, we will email you or tell you in elo at least 5 days before they take effect.',
-        'When the beta ends, this policy ends with it. We will email you at least 5 days before. To keep using elo, you will need to open and accept the new privacy policy and terms; elo will ask you when you next sign in. We will not use your data under the new terms until you accept them. If you do not want to, you can delete your account in Settings, and otherwise the 2-year inactive-account rule applies.',
+      { heading: '14. Changes to this policy', blocks: [
+        'We will post changes here with a new date. For material changes, we will email you or tell you in elo at least 5 days before they take effect. Before we introduce paid features, we will email you at least 5 days before.',
+        'To keep using elo after a material change, you will need to open and accept the new privacy policy and terms. We may ask you while you are signed in or when you next sign in. We will not use your data under the new versions until you accept them. If you do not agree, you can sign out or delete your account on the acceptance screen. If you keep your account, the 2-year inactive-account rule still applies.',
       ] },
       { heading: '15. Contact us', blocks: [
         'Data Protection Officer: Bryan. Email: elosupportsg@gmail.com.',

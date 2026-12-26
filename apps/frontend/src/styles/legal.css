@@ -8,8 +8,6 @@
 .legal-optional{color:var(--slate)}
 .legal-link{display:inline;padding:0;border:0;background:none;color:var(--forest);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 
-.legal-title{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
-.legal-beta{padding:2px 10px;border:1px solid var(--mint-line);border-radius:999px;background:var(--mint-mist);color:var(--forest);font-size:12px;font-weight:600}
 .legal-version{margin-top:4px;color:var(--slate);font-size:12.5px}
 
 .legal-doc{color:var(--ink);font-size:14px;line-height:1.7;overflow-wrap:break-word}

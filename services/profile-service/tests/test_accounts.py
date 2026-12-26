@@ -283,9 +283,67 @@ def test_registration_without_current_consent_creates_nothing(setup, mode, conse
         fields = {'credential': 'verified'} if mode == 'google' else {}
         response, _ = complete(client, attempt, legal=consent, **fields)
     assert response.status_code == 422, response.text
+    if consent and (consent.get('terms_version') != TERMS_VERSION or consent.get('privacy_version') != PRIVACY_VERSION):
+        assert 'Reload' in response.json()['detail']
     assert repo.accounts.count_documents({}) == repo.sessions.count_documents({}) == 0
     assert repo.flows.count_documents({'registration_candidate': {'$exists': True}}) == 0
     assert repo.mailer.messages == []
+
+
+BETA = {'terms_version': '2026-12-15-beta-network', 'privacy_version': '2026-12-17-beta-analytics'}
+CURRENT = {'terms_version': TERMS_VERSION, 'privacy_version': PRIVACY_VERSION}
+
+
+@pytest.mark.parametrize('stored', [
+    BETA,
+    {**CURRENT, 'privacy_version': BETA['privacy_version']},
+    {**CURRENT, 'terms_version': BETA['terms_version']},
+    None,
+])
+def test_an_older_acceptance_is_replaced_only_by_accepting_both_current_versions(setup, stored):
+    client, repo = setup
+    account, headers, _, _ = register(client)
+    accepted_at = (now() - timedelta(days=1)).replace(tzinfo=None, microsecond=0)
+    before = {**stored, 'accepted_at': accepted_at} if stored else None
+    repo.accounts.update_one({'id': account['id']},
+                             {'$set': {'legal': before}} if before else {'$unset': {'legal': ''}})
+
+    def saved():
+        return repo.accounts.find_one({'id': account['id']}).get('legal')
+
+    def required():
+        return client.get(BASE + '/auth/session', headers=headers).json()['legal_acceptance_required']
+
+    assert required() is True
+    for stale in (BETA, {**CURRENT, 'terms_version': BETA['terms_version']}, {**CURRENT, 'privacy_version': BETA['privacy_version']}):
+        assert client.post(BASE + '/legal/acceptance', json=stale, headers=headers).status_code == 409
+    assert saved() == before
+    assert required() is True
+
+    response = client.post(BASE + '/legal/acceptance', json=CURRENT, headers=headers)
+    assert response.status_code == 200, response.text
+    assert response.json()['legal_acceptance_required'] is False
+    first = saved()
+    assert {key: first[key] for key in CURRENT} == CURRENT and first['accepted_at'] > accepted_at
+    assert required() is False
+    assert client.post(BASE + '/legal/acceptance', json=CURRENT, headers=headers).status_code == 200
+    assert saved() == first
+
+
+def test_a_sign_up_started_on_older_documents_must_accept_the_current_ones(setup):
+    client, repo = setup
+    attempt = begin(client)
+    body = {'flow_id': attempt['flow_id'], 'attempt_id': attempt['attempt_id'], 'session_token': token_urlsafe(32),
+            'email': uuid4().hex + '@example.test', 'password': PASSWORD, 'legal': {**BETA, 'marketing_emails': False}}
+    with patch('app.repositories.accounts.is_current', return_value=True):
+        pending = client.post(BASE + '/auth/complete', json=body)
+    assert pending.status_code == 200, pending.text
+    verified = client.post(BASE + '/auth/verify-email', json={
+        **{key: body[key] for key in ('flow_id', 'attempt_id', 'session_token')},
+        'challenge_id': pending.json()['challenge_id'], 'code': repo.mailer.messages[-1][1]})
+    assert verified.status_code == 200, verified.text
+    assert verified.json()['legal_acceptance_required'] is True
+    assert repo.accounts.find_one({'id': verified.json()['id']})['legal']['terms_version'] == BETA['terms_version']
 
 
 def enable_linkedin(client):

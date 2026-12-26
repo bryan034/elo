@@ -4,18 +4,17 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.api.v1.privacy import SIGNED_OUT, stores
 from app.core.auth import current_owner
 from app.core.security import now
-from app.domain.legal import acceptance, acceptance_required, is_current
+from app.domain.legal import OUTDATED_DOCUMENTS, acceptance, acceptance_required, is_current
 from app.schemas.legal import LegalAcceptanceView, LegalVersions
 
 router = APIRouter(prefix="/api/v1/profile/legal", tags=["Legal acceptance"])
-OUTDATED = "These documents changed. Reload to read the latest versions."
 
 
 @router.post("/acceptance", response_model=LegalAcceptanceView,
-             responses={401: {"description": SIGNED_OUT}, 409: {"description": OUTDATED}})
+             responses={401: {"description": SIGNED_OUT}, 409: {"description": OUTDATED_DOCUMENTS}})
 def accept(data: LegalVersions, owner: Annotated[str, Depends(current_owner)], store=Depends(stores)):
     if not is_current(data.terms_version, data.privacy_version):
-        raise HTTPException(409, OUTDATED)
+        raise HTTPException(409, OUTDATED_DOCUMENTS)
     accounts, _ = store
     account = accounts.find_one({"owner": owner})
     if not account:

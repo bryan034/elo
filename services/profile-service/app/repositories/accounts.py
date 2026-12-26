@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 from app.domain.billing import effective_account_type, premium_acc_access, week_token_balance
-from app.domain.legal import acceptance, acceptance_required, is_current
+from app.domain.legal import OUTDATED_DOCUMENTS, acceptance, acceptance_required, is_current
 from dataclasses import replace as replace_fields
 from app.core.linkedin import for_browser_host, verify_linkedin
 from app.core.mail import normalize_email
@@ -149,9 +149,11 @@ class AccountRepository:
 
     def authenticate(self, data, flow, settings, verify, source):
         federated = data.credential is not None or data.linkedin is not None
-        if flow['intent'] == 'register' and (data.legal or not federated) and not (
-                data.legal and is_current(data.legal.terms_version, data.legal.privacy_version)):
-            raise HTTPException(422, CONSENT_REQUIRED)
+        if flow['intent'] == 'register':
+            if not data.legal and not federated:
+                raise HTTPException(422, CONSENT_REQUIRED)
+            if data.legal and not is_current(data.legal.terms_version, data.legal.privacy_version):
+                raise HTTPException(422, OUTDATED_DOCUMENTS)
         if federated:
             if data.email is not None or data.password is not None or data.name is not None:
                 raise HTTPException(422, 'Choose one sign-in method.')

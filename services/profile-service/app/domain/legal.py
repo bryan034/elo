@@ -1,7 +1,8 @@
 from datetime import datetime
 
-PRIVACY_VERSION = "2026-12-17-beta-analytics"
-TERMS_VERSION = "2026-12-15-beta-network"
+PRIVACY_VERSION = "2026-12-25-free-release"
+TERMS_VERSION = "2026-12-25-free-release"
+OUTDATED_DOCUMENTS = "These documents changed. Reload to read the latest versions."
 
 
 def is_current(terms_version: str, privacy_version: str) -> bool:

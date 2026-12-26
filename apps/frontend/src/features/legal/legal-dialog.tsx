@@ -2,13 +2,11 @@
 import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Cross } from '@/components/ui/premium-plans';
-import { useProfile } from '@/features/profile/profile-provider';
 import { legalDocuments, type LegalDocumentId } from './documents';
 import { LegalDocument, LegalVersionLine } from './legal-document';
 import '@/styles/legal.css';
 
 export function LegalDialog({ doc, onClose }: { doc: LegalDocumentId; onClose: () => void }) {
- const { legalVersions } = useProfile();
  const titleId = useId();
  const dialog = useRef<HTMLDivElement>(null);
  const close = useRef<HTMLButtonElement>(null);
@@ -32,8 +30,8 @@ export function LegalDialog({ doc, onClose }: { doc: LegalDocumentId; onClose: (
    }}>
    <header className="legal-dialog-head">
     <div>
-     <div className="legal-title"><h2 id={titleId}>{title}</h2><span className="legal-beta">Beta</span></div>
-     <LegalVersionLine version={legalVersions?.[`${doc}_version`]}/>
+     <h2 id={titleId}>{title}</h2>
+     <LegalVersionLine doc={doc}/>
     </div>
     <button ref={close} type="button" className="legal-dialog-close" aria-label="Close" onClick={onClose}><Cross/></button>
    </header>
