@@ -148,6 +148,107 @@ def test_real_reused_key_cannot_race_a_noop_and_changed_save():
         client.drop_database(name);client.close()
 
 
+@pytest.fixture
+def profiles():
+    with MongoClient(os.environ["MONGODB_TEST_URI"], serverSelectionTimeoutMS=5000) as client:
+        database = client["elo_test_" + uuid4().hex]
+        try:
+            yield ProfileRepository(database)
+        finally:
+            client.drop_database(database.name)
+
+
+def admin_history(profiles):
+    from types import SimpleNamespace
+    from app.repositories.admin_records import profile_records
+    data = SimpleNamespace(accounts=profiles.collection.database.accounts)
+    return profile_records(data, {"owner": "alice"}, SimpleNamespace(section="profile", offset=0))
+
+
+def test_setup_resumes_one_draft_and_publishes_one_profile_before_later_edits(profiles):
+    from fastapi.testclient import TestClient
+    from app.core.auth import current_owner
+    from app.main import create_app
+
+    app = create_app(profiles)
+    app.dependency_overrides[current_owner] = lambda: "alice"
+    base = "/api/v1/profile"
+    progress = base + "?onboarding_draft=true"
+    finish = base + "/onboarding/complete"
+    key = {"Idempotency-Key": "finish"}
+    with TestClient(app) as client:
+        assert client.patch(progress, json={"expected_version": 0, "occupational_status": "student",
+                                            "school_category": "university"}).status_code == 200
+        draft = profiles.latest("alice")
+        assert client.patch(progress, json={"expected_version": 1, "education": {
+            "institution": {"kind": "custom", "name": "Synthetic University"}}}).status_code == 200
+        app.state.repository = ProfileRepository(profiles.collection.database)
+        resumed = client.get(base).json()
+        assert resumed["version"] == 2 and resumed["education"]["institution"]["name"] == "Synthetic University"
+        assert client.get(base + "/versions/2").status_code == 404
+        assert client.post(finish, headers=key, json={"expected_version": 2, "education": {"course": "Math"}}).status_code == 422
+        assert client.patch(progress, json={"expected_version": 2, "weekly_hours": 5}).status_code == 422
+        assert admin_history(profiles).total == 0 and profiles.collection.count_documents({}) == 1
+
+        body = {"expected_version": 2, "education": {"study_year": 1, "course": "Math"}}
+        saved = client.post(finish, headers=key, json=body).json()
+        assert saved["version"] == 3 and saved["onboarding_complete"]
+        assert profiles.latest("alice")["_id"] == draft["_id"]
+        assert profiles.collection.count_documents({}) == 1
+        page = admin_history(profiles)
+        assert page.total == 1 and page.rows[0]["version"] == 1
+        assert page.rows[0]["updated_at"] == saved["onboarding_completed_at"]
+        assert client.patch(progress, json={"expected_version": 3, "education": {"study_year": 2}}).status_code == 409
+        change = {"expected_version": 3, "education": {"study_year": 2, "course": "Physics"}}
+        edited = client.patch(base, json=change).json()
+        assert edited["version"] == 4 and edited["current_study_year"] == 2
+        assert client.patch(base, json={**change, "expected_version": 4}).json() == edited
+        assert client.post(finish, headers=key, json=body).json() == edited
+        assert client.get(base + "/versions/3").json() == saved
+        assert client.get(base + "/versions/4").json() == edited
+        assert profiles.collection.count_documents({}) == 2
+        assert [(row["version"], row["profile.education.course"]) for row in admin_history(profiles).rows] == [(2, "Physics"), (1, "Math")]
+
+
+def test_concurrent_setup_edits_and_completion_cannot_replace_a_newer_answer(profiles, monkeypatch):
+    from threading import Barrier
+    profiles.save_progress("alice", ProfilePatch(expected_version=0, occupational_status="national_service"))
+    original = profiles.collection.replace_one
+    barrier = Barrier(2, timeout=5)
+    def together(*args, **kwargs):
+        barrier.wait()
+        return original(*args, **kwargs)
+    monkeypatch.setattr(profiles.collection, "replace_one", together)
+    def save(finish):
+        try:
+            if finish:
+                return profiles.finish_onboarding("alice", ProfilePatch(expected_version=1, no_previous_education=True), "finish")
+            return profiles.save_progress("alice", ProfilePatch(expected_version=1, school_category="university"))
+        except VersionConflict:
+            return None
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(save, [True, False]))
+    assert results.count(None) == 1
+    assert profiles.current("alice") == next(result for result in results if result)
+    assert profiles.current("alice")["version"] == 2
+    assert profiles.collection.count_documents({}) == 1
+
+
+def test_earlier_setup_answers_remain_readable_but_do_not_fill_admin_history(profiles):
+    profiles.update("alice", ProfilePatch(expected_version=0, occupational_status="national_service"))
+    profiles.update("alice", ProfilePatch(expected_version=1, no_previous_education=True))
+    patch = ProfilePatch(expected_version=2, no_previous_education=True)
+    completed = profiles.finish_onboarding("alice", patch, "original")
+    profiles.update("alice", ProfilePatch(expected_version=3, weekly_hours=10), "hours")
+    profiles.finish_onboarding("bob", ProfilePatch(expected_version=0, occupational_status="national_service",
+                                                 no_previous_education=True), "original")
+    page = admin_history(profiles)
+    assert page.total == 2 and [row["version"] for row in page.rows] == [4, 3]
+    assert profiles.version("alice", 1)["onboarding_complete"] is False
+    assert profiles.version("alice", 3) == completed
+    assert profiles.collection.count_documents({"owner": "alice"}) == 4
+
+
 def test_admin_directory_filters_before_pagination(monkeypatch):
     from datetime import datetime, timedelta, timezone
     from types import SimpleNamespace

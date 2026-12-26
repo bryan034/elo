@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState, useRef, type FormEvent } from 'react';
-import { ApiError, profileApi } from '@/lib/api/profile';
+import { ApiError, profileApi, saveProfile } from '@/lib/api/profile';
 import { PlanningPreferences } from './planning-preferences';
 import { useProfile } from './profile-provider';
 import { PageSkeleton, PageTitle } from '@/components/ui/workspace-ui';
@@ -120,9 +120,8 @@ function ProfileEditor({ initialSetup = false, onSaved, onCancel }: FormProps) {
         const signature=JSON.stringify(body);
         if(!pending.current||pending.current.signature!==signature)pending.current={signature,key:crypto.randomUUID()};
         checkBackground.current = !finish;
-        const updated=await profileApi<Profile>(finish?'/onboarding/complete':'',{
-          method:finish?'POST':'PATCH',body:signature,...(finish?{headers:{'Idempotency-Key':pending.current.key}}:{}),
-        },token);
+        const mode = finish ? 'complete' : initialSetup ? 'draft' : 'edit';
+        const updated = await saveProfile<Profile>(token, signature, mode, pending.current.key);
         checkBackground.current = false;
         if(!setProfile(updated))return;
         pending.current=null;setEditor(editorFrom(updated.education));setInstitutionDirty(false);setConfirmed(false);setConflict(false);

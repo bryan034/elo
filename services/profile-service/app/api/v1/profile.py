@@ -102,8 +102,13 @@ MutationKey = Annotated[str | None, Header(alias="Idempotency-Key", min_length=1
 
 @router.patch("", response_model=ProfileView)
 def patch_profile(patch: ProfilePatch, owner: Annotated[str, Depends(current_owner)],
-                  idempotency_key: MutationKey = None, repo=Depends(repository)):
-    if patch.model_fields_set & {"application_date", "weekly_hours", "time_zone"}:
+                  idempotency_key: MutationKey = None, onboarding_draft: bool = False, repo=Depends(repository)):
+    planning = patch.model_fields_set & {"application_date", "weekly_hours", "time_zone"}
+    if onboarding_draft:
+        if planning:
+            raise HTTPException(422, "Save planning preferences separately from setup.")
+        return write_result(lambda: repo.save_progress(owner, patch))
+    if planning:
         key = request_key(idempotency_key)
         return write_result(lambda: repo.update(owner, patch, mutation_id=key))
     return write_result(lambda: repo.update(owner, patch))

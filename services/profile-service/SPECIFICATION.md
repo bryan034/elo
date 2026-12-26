@@ -219,11 +219,11 @@ The owner directory accepts `all`, `free` and `premium` plans and case-insensiti
   mastery, synonym equivalence or independent evidence. Different source IDs with
   the same skill identity do not increase confidence by counting repetitions.
 - An account compare-and-set enforces the declaration revision and last mutation
-  marker. Durable `capability_mutations` reserves owner/key/fingerprint and stores
-  immutable input-derived snapshots. The last committed receipt is sealed before
-  another mutation publishes, allowing replay after a crash between account write
-  and receipt acknowledgement on standalone MongoDB without transactions.
-  Historical snapshots are operational history; current reads use the account.
+  marker. Durable `capability_mutations` reserves the owner, key and fingerprint.
+  A pending receipt holds the candidate until acknowledgement so a crash between
+  the account write and acknowledgement is recoverable on standalone MongoDB.
+  Sealing the receipt removes the candidate declarations or Skills Profile payload
+  while keeping the replay metadata. Current reads use the account.
 - Retrying the same key/body returns the latest declarations without reverting
   subsequent edits. Different bodies sharing a key return 409. No-ops reserve and
   acknowledge their keys without incrementing the effective declaration version.
@@ -302,8 +302,11 @@ The owner directory accepts `all`, `free` and `premium` plans and case-insensiti
 - Private data is owner-scoped through a revocable elo session. Google ID
   tokens are accepted only during nonce-bound account access, never directly on
   private profile endpoints. Development accounts also require explicit sign-in.
-- Changed saves create immutable full documents in `profile_versions`. The unique
-  owner/version boundary prevents stale or overlapping concurrent writes.
+- Each changed standalone save appends one immutable snapshot in `profile_versions`.
+  The unique owner and top-level `version` identify a history entry. The nested
+  `profile.version` is the API revision used for concurrency and version lookups.
+  It advances on changed draft answers too, so saved revisions can have gaps.
+  Existing snapshots keep their original numbers.
 - All writes use `expected_version`; stale writes return 409. Validation errors
   return 422 and storage failures 503. Failed/stale UI saves retain drafts.
 - Planning writes additionally require an `Idempotency-Key` of 1–128 letters,
@@ -463,9 +466,14 @@ The owner directory accepts `all`, `free` and `premium` plans and case-insensiti
   can edit `/profile` voluntarily. Loading, expired authentication and unavailable
   profile storage are distinct. Outages offer retry instead of assuming no profile.
   Arbitrary return URLs are ignored.
-- `POST /onboarding/complete` uses `expected_version` and an `Idempotency-Key` and
-  atomically appends fields plus completion in one immutable snapshot. A partial
-  PATCH/Save progress never marks completion. Retries return the canonical latest
+- Setup sends `PATCH /api/v1/profile?onboarding_draft=true` for each answer.
+  The first changed answer opens one resumable draft. Later answers replace it
+  only when the owner, draft marker and API revision match. Planning preferences
+  are saved separately. Completed profiles reject further draft writes.
+- `POST /onboarding/complete` uses `expected_version` and an `Idempotency-Key` to
+  atomically finalize the draft or insert one completed snapshot for direct setup.
+  Admin history excludes drafts and earlier explicitly incomplete setup records.
+  Existing records remain in storage. Retries return the canonical latest
   owner profile; concurrent stale writes conflict and cannot overwrite newer fields
   or downgrade completion. Ordinary later edits preserve initial completion.
 - Students need occupational status, school category, an institution and a positive

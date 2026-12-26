@@ -29,7 +29,8 @@ class SkillsProfileRepository:
     def seal(self, account):
         last = account.get('skills_profile_last_mutation')
         if last:
-            self.receipts.update_one({'user_id': account['id'], 'mutation_id': last}, {'$set': {'completed': True}})
+            self.receipts.update_one({'user_id': account['id'], 'mutation_id': last},
+                                     {'$set': {'completed': True}, '$unset': {'values': ''}})
 
     def save(self, owner, request):
         body = request.model_dump(mode='json')
