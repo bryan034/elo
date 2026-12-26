@@ -16,7 +16,14 @@ def research_thread_id(owner,session,run):
 INPUT_LEASE_SECONDS=75
 
 class WorkspaceStore:
-    def __init__(self,goals,reviews):self.goals,self.reviews,self.rows=goals,reviews,goals.state
+    def __init__(self,goals,reviews,research):
+        self.goals,self.reviews,self.research,self.rows=goals,reviews,research,goals.state
+
+    def can_reuse_research(self,row,goal):
+        workspace=row['workspace']
+        if workspace.get('phase')!='ready' or not same_target(goal,workspace.get('revision',0)):return False
+        identifier=workspace.get('research_id')
+        return identifier is None or identifier in self.research.current_links(row,goal)
 
     def row(self,owner):
         row=self.rows.find_one({'_id':owner}) or {};workspace=row.get('workspace',{})
@@ -30,7 +37,7 @@ class WorkspaceStore:
         if goal and workspace.get('review_id')==str(goal['_id']) and goal['version']>workspace.get('revision',0):
             changes={'workspace.revision':goal['version'],'selected_review':{'id':str(goal['_id']),'version':goal['version']},'dependent_results_need_review':True}
             stored=self.goals.goals.find_one({'_id':goal['_id'],'user_id':owner})
-            if workspace.get('phase')!='ready' or not stored or not same_target(load_goal(stored),workspace.get('revision',0)):
+            if not stored or not self.can_reuse_research(row,load_goal(stored)):
                 changes.update({'workspace.run_id':str(ObjectId()),'workspace.research_id':None,
                     'workspace.phase':'research_pending','workspace.error':None,'workspace.error_code':None,'workspace.retry_after':None,'workspace.limit_scope':None,'workspace.provider':None})
             repair={'_id':owner,'version':row['version'],'goal_id':goal['_id'],'workspace.revision':workspace.get('revision',0),
@@ -100,7 +107,7 @@ class WorkspaceStore:
             payload,new_target=self.goals.persist_target(candidate,source)
             goal=load_goal(payload)
         stamp=now()
-        keep_research=not new_target and workspace.get('review_id')==goal.id and not input_key and workspace.get('phase')=='ready'
+        keep_research=not new_target and workspace.get('review_id')==goal.id and not input_key and self.can_reuse_research(row,goal)
         research={k:workspace[k] for k in ('research_id','coverage','phase','error','retry_after','run_id') if k in workspace} if keep_research else {}
         workspace={**({} if input_key else workspace),'session_id':session,'kind':'jd' if review.target_type=='specific_job' else 'exploration',
             'review_id':goal.id,'revision':goal.version,'research_id':None,'coverage':[],'phase':'research_pending','error':None,'retry_after':None,

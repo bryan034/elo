@@ -39,19 +39,33 @@ class ResearchStore:
 
     def linked(self,owner,goal_id,*,current=False,goal_version=None):
         row=self.state.find_one({'_id':owner}) or {}
+        if not current:return row.get('research_links',{}).get(goal_id,[])
+        return self.current_links(row,self.goal(owner,goal_id,goal_version))
+
+    def current_links(self,row,goal):
+        goal_id=goal.id
         linked=row.get('research_links',{}).get(goal_id,[])
-        if not current:return linked
-        goal=self.goal(owner,goal_id,goal_version);keys=self.context_keys(goal)
+        keys=self.context_keys(goal)
         metadata=row.get('research_link_meta',{}).get(goal_id,{})
+        workspace=row.get('workspace',{})
         result=[]
         for identifier in linked:
             meta=metadata.get(identifier,{})
-            if meta.get('target_revision',1 if meta.get('goal_version',1)==goal.version else 0)!=goal.target_revision:continue
+            if 'target_revision' in meta:
+                if meta['target_revision']!=goal.target_revision:continue
+            elif goal.target_revision!=1 or not same_target(goal,meta.get('goal_version',1)):
+                continue
             context_key=meta.get('context_key')
             if context_key is None:
                 old=self.records.database.interview_research.find_one({'_id':ObjectId(identifier)},{'context_key':1}) or {}
                 context_key=old.get('context_key')
-            if context_key in keys:result.append(identifier)
+            if context_key in keys:
+                result.append(identifier)
+            elif workspace.get('review_id')==goal_id and identifier==workspace.get('research_id'):
+                # Skill and requirement edits can keep the attached report without changing the shared cache key.
+                record=self.records.get_research(identifier)
+                if record and record.model_copy(update={'details_fingerprint':None}).context_key in keys:
+                    result.append(identifier)
         return result
 
     def read(self,owner,goal_id,research_id=None,*,current=False,goal_version=None):
