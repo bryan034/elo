@@ -492,8 +492,15 @@ The browser integration suite sends OTPs to aliases of a dedicated Gmail account
 ## Legal acceptance and marketing consent
 
 `app/domain/legal.py` holds the current terms and privacy versions, published by
-`auth-config`. Completing a `register` attempt requires `legal` with both current
-versions and `marketing_emails`; anything else is 422 and creates no account.
+`auth-config`. The web app submits the versions bundled with its documents.
+Before changing Profile's versions, retire frontend builds that copy the IDs
+from `auth-config`. Those builds could submit new IDs while showing old text.
+A session refresh can replace an open workspace with the acceptance screen,
+so remind users to save drafts before the switch.
+
+Email registration requires `legal` with both current versions and
+`marketing_emails`. Missing or invalid consent returns 422 and creates no
+account. An outdated version also returns 422 and asks the user to reload.
 Google and LinkedIn registrations may omit `legal`: the account is created with no
 acceptance recorded, so `legal_acceptance_required` is true and the web app shows the
 acceptance gate after sign-in. A stale or malformed `legal` is still 422. The choice is held with the pending registration and stored on the account as

@@ -12,6 +12,7 @@ import { authorizeLinkedIn, SignInCancelled } from '@/lib/auth/linkedin-sign-in'
 import { GoogleSignIn } from '@/lib/auth/google-sign-in';
 import { LinkedInIcon } from './provider-icons';
 import type { LegalChoice } from '@/lib/api/legal';
+import { LEGAL_VERSIONS } from '@/features/legal/documents';
 import { errorText } from '@/lib/errors';
 import { meetsPasswordRules, PasswordRules } from './password-rules';
 import { startPage } from '@/lib/preferences';
@@ -50,7 +51,7 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
  useEffect(() => () => popup.current?.abort(), []);
  const consented = consent.terms && consent.privacy && !!legalVersions;
  const legal = useRef<LegalChoice>(undefined);
- legal.current = intent === 'register' && consented ? { ...legalVersions, marketing_emails: marketing } : undefined;
+ legal.current = intent === 'register' && consented ? { ...LEGAL_VERSIONS, marketing_emails: marketing } : undefined;
  useEffect(() => {
   if (pathname!==accessPath) return;
   const handoff = pendingEmail;
