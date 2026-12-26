@@ -77,8 +77,9 @@ npm run test --workspace apps/frontend
 ```
 
 For local browser verification, select the specs or individual cases that cover
-the changed behavior. Install Chromium with `npx playwright install chromium`
-if it is missing. From the root:
+the changed behavior. For the default headless runs, install the same shell
+as CI with `npx playwright install --only-shell chromium` if it is missing.
+Use `npx playwright install chromium` when you need a headed browser. From the root:
 
 ```sh
 npm run test:e2e --workspace apps/frontend -- tests/e2e/career-goal.spec.ts
