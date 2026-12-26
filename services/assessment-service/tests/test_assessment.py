@@ -6,7 +6,6 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from elo_shared.runtime import MemoryStore, Problem, Upstream, Model, begin
-from elo_shared.skills import resolve
 from app.domain import aggregate, validate_batch
 from app.schemas import Batch, Generate, SkillBatch, SkillRelevanceBatch
 from app.main import create_app
@@ -55,12 +54,6 @@ class Interpreter:
 def workspace_version(client):
     """The workspace version from a read that never starts an evaluation."""
     return client.get('/api/v1/assessments/operation',headers=H).json()['version']
-def until(client,condition):
-    for _ in range(200):
-        state=client.get('/api/v1/assessments/current',headers=H).json()
-        if condition(state):return state
-        time.sleep(.01)
-    raise AssertionError('the evaluation state did not change')
 def finish(client):
     for _ in range(100):
         response=client.get('/api/v1/assessments/current',headers=H);assert response.status_code==200,response.text
@@ -128,42 +121,6 @@ def test_http_auth_and_model_error_privacy(monkeypatch):
             with pytest.raises(Problem) as error:await Model(client,'ASSESSMENT').generate(Batch,'Assess.',{})
             assert 'private' not in error.value.detail
     asyncio.run(run())
-
-
-class FailingRequirements:
-    """Synthetic model whose requirement comparison still fails after its automatic retry when `fails(refs)` holds."""
-    configured=True
-    def __init__(self,fails,error=('The adviser could not produce a valid response.',502,'model_output')):
-        self.fails=fails;self.error=error;self.calls=[]
-    async def generate(self,schema,instructions,context):
-        if issubclass(schema, SkillBatch):return judge(context)
-        refs=[r['ref'] for r in context['requirements']];self.calls.append(refs)
-        if self.fails(refs,len(self.calls)):raise Problem(*self.error)
-        return Batch(outcomes=[{'requirement_ref':ref,'components':[{'dimension':'capability','status':'uncertain','explanation':'No relevant evidence.','evidence_refs':[]}],
-            'recommendation':None,'mapping_method':'unresolved','mapping_reason':'Unmapped synthetic skill.'} for ref in refs])
-
-
-def nine_skills():
-    sources=Sources()
-    sources.goal['skills']=[{**sources.goal['skills'][0],'item_id':'req'+str(i),'name':'Synthetic skill '+str(i)} for i in range(9)]
-    return sources
-
-
-def start(client):
-    client.post('/api/v1/assessments',json={'expected_version':0,'mutation_id':str(uuid4()),'allow_partial':True},headers=H)
-    return finish(client)
-
-
-PATH='/api/v1/assessments/dashboard-source'
-
-
-def create_result(client):
-    response=client.post('/api/v1/assessments',headers=H,json={
-        'expected_version':0,'mutation_id':str(uuid4()),'allow_partial':True})
-    assert response.status_code==202
-    state=finish(client)
-    assert state['result']
-    return state
 
 
 def test_manual_only_assessment_publishes_a_versioned_result_without_cv():

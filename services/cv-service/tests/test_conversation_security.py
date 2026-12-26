@@ -127,20 +127,22 @@ def test_side_question_preserves_facts_and_pending_topic(harness, text):
     assert app.state.interpreter.calls == 0
 
 
-@pytest.mark.parametrize('fields', [
-    {'text': 'a' * 4001}, {'text': ' '}, {'text': 'hidden\x00control'},
-    {'text': 'hello', 'user_id': 'owner-b'}, {'text': 'hello', 'command': 'delete_everything'},
-    {'text': 'hello', 'expected_revision': True},
-])
-def test_invalid_message_input_never_appends_or_calls_provider(harness, fields):
+def test_invalid_message_input_never_appends_or_calls_provider(harness, subtests):
     client, app, *_ = harness
     chat = open_chat(client)
     app.state.conversations.provider = Router()
-    response = client.post(PREFIX + '/' + chat['id'] + '/messages', json={
-        'mutation_id': str(uuid4()), 'expected_revision': chat['revision'], **fields})
-    assert response.status_code == 422, response.text
-    assert client.get(PREFIX + '/' + chat['id']).json() == chat
-    assert app.state.conversations.provider.calls == []
+    path = PREFIX + '/' + chat['id']
+    for fields in [
+        {'text': 'a' * 4001}, {'text': ' '}, {'text': 'hidden\x00control'},
+        {'text': 'hello', 'user_id': 'owner-b'}, {'text': 'hello', 'command': 'delete_everything'},
+        {'text': 'hello', 'expected_revision': True},
+    ]:
+        with subtests.test(fields=str(fields)[:60]):
+            response = client.post(path + '/messages', json={
+                'mutation_id': str(uuid4()), 'expected_revision': chat['revision'], **fields})
+            assert response.status_code == 422, response.text
+            assert client.get(path).json() == chat
+            assert app.state.conversations.provider.calls == []
 
 
 def test_router_does_not_receive_another_saved_cv(harness):

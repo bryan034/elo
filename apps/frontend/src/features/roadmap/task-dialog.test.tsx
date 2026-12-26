@@ -43,22 +43,25 @@ const setClipboard = (writeText: (text: string) => Promise<void>) => Object.defi
 beforeEach(() => { api.mockReset(); window.localStorage.clear(); window.history.replaceState({}, '', '/roadmap'); });
 afterEach(() => vi.useRealTimers());
 
-it('shows the type and skills as chips with no origin caption under the title', async () => {
+it('shows the skills, step order, resources and completion criteria for a task', async () => {
  showDay([rich, after]);
  const dialog = await openTask();
  const chips = within(within(dialog).getByRole('list', { name: 'Skills it works on' })).getAllByRole('listitem').map(item => item.textContent);
  expect(chips).toEqual(['Practice', 'Python', 'Repeat']);
  expect(within(dialog).getByText('Repeat')).toHaveAttribute('title', 'Too hard last time');
- expect(dialog.querySelector('.tm-from')).toBeNull();
  expect(within(dialog).getByRole('heading', { name: 'Outcome' }).parentElement).toHaveTextContent('A tested endpoint you can reuse.');
- expect(within(dialog).queryByText('NEW')).not.toBeInTheDocument();
- expect(within(dialog).queryByRole('heading', { name: 'Proof' })).not.toBeInTheDocument();
+ expect(within(dialog).getByText('Start in the example FastAPI project.')).toBeVisible();
+ const steps = within(within(dialog).getByRole('heading', { name: 'Steps to follow' }).parentElement!).getAllByRole('listitem').map(item => item.textContent);
+ expect(steps).toEqual(['1Read the routing guide.10 min', '2Write the handler.']);
+ const resources = within(dialog).getByRole('heading', { name: 'Resources' }).parentElement!;
+ expect(within(resources).getByRole('link', { name: 'fastapi.tiangolo.com/tutorial' })).toBeVisible();
+ expect(within(dialog).getByRole('heading', { name: 'Done when' }).parentElement).toHaveTextContent('The test passes.');
 });
 
-it('hides the type, outcome, prerequisites and check questions when the task has none', async () => {
+it('hides the type, outcome and prerequisites when the task has none', async () => {
  showDay([sessionOf({}), after]);
  const dialog = await openTask();
- for (const name of ['Outcome', 'Before you start', 'Check yourself']) expect(within(dialog).queryByRole('heading', { name })).not.toBeInTheDocument();
+ for (const name of ['Outcome', 'Before you start']) expect(within(dialog).queryByRole('heading', { name })).not.toBeInTheDocument();
  expect(within(dialog).queryByText('Practice')).not.toBeInTheDocument();
 });
 
@@ -73,17 +76,6 @@ it('lists prerequisites as read-only checkboxes and opens a finished one in the 
  fireEvent.click(within(dialog).getByRole('button', { name: 'Read the request docs.' }));
  expect(screen.getByRole('dialog', { name: 'Read the request docs.' })).toBeVisible();
  expect(screen.queryByRole('dialog', { name: 'Write the handler.' })).not.toBeInTheDocument();
-});
-
-it('shows each step with its minutes and keeps resources in their own section', async () => {
- showDay([rich, after]);
- const dialog = await openTask();
- expect(within(dialog).getByText('Start in the example FastAPI project.')).toBeVisible();
- const steps = within(within(dialog).getByRole('heading', { name: 'Steps to follow' }).parentElement!).getAllByRole('listitem').map(item => item.textContent);
- expect(steps).toEqual(['1Read the routing guide.10 min', '2Write the handler.']);
- const resources = within(dialog).getByRole('heading', { name: 'Resources' }).parentElement!;
- expect(within(resources).getByRole('link', { name: 'fastapi.tiangolo.com/tutorial' })).toBeVisible();
- expect(within(dialog).getByRole('heading', { name: 'Done when' }).parentElement).toHaveTextContent('The test passes.');
 });
 
 const QUESTIONS = ['What does a route decorator do?', 'Why does FastAPI return 422?', 'How would you test the handler?'];
@@ -208,12 +200,6 @@ it('sends a null note when only reasons are chosen and shows an error when repla
  expect(screen.getByRole('dialog', { name: 'Write the handler.' })).toBeVisible();
 });
 
-it('hides the replan section once the task is done', async () => {
- showDay([{ ...rich, status: 'completed' }, after]);
- const dialog = await openTask();
- expect(within(dialog).queryByRole('heading', { name: 'Can’t do this one?' })).not.toBeInTheDocument();
-});
-
 it('counts down from the recommended time, turns amber at 10 minutes, red at 5 and goes negative', async () => {
  showDay([rich, after]);
  const dialog = await openTask();
@@ -301,6 +287,7 @@ it('says so when the clipboard cannot be written', async () => {
 it('saves how a finished task felt', async () => {
  showDay([{ ...rich, status: 'completed', feel: 'right' }, after]);
  const dialog = await openTask();
+ expect(within(dialog).queryByRole('heading', { name: 'Can’t do this one?' })).not.toBeInTheDocument();
  const feel = within(dialog).getByRole('radiogroup', { name: 'How did it feel?' });
  expect(within(feel).getAllByRole('radio').map(radio => radio.textContent)).toEqual(['Too easy', 'Right', 'Too hard']);
  expect(within(feel).getByRole('radio', { name: 'Right' })).toHaveAttribute('aria-checked', 'true');

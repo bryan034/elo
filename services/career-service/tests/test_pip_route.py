@@ -1,29 +1,23 @@
 """Pip's workspace helper: page guides, live facts, whitelisted destinations and the keyword fallback (synthetic data)."""
 import asyncio
 import json
-import os
 from types import SimpleNamespace as NS
-from uuid import uuid4
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from pymongo import MongoClient
 from elo_shared.persona import CHAT_FORMAT, PIP_VOICE
 from app.ai.adapter import AIAdapter
 from app.ai.config import AISettings
 from app.ai.contracts import AIInput, Message
 from app.ai.errors import AIError
 from app.ai.pip_route import PipRoute
-from app.clients.decisions import DecisionsClient, DecisionsError
-from app.confirmation.service import CvConfirmationService
-from app.dev_sample import save_sample_goal
+from app.clients.decisions import DecisionsClient
 from app.repositories.pip_chats import PipChatNotFound
 from app.domain.pip_pages import PAGES, help_reply
 from app.main import create_app
-from app.schemas.cv_confirmation import ConfirmCvGoal
 from app.schemas.pip import DESTINATIONS, PipTarget
-from app.workflows import pip_context, pip_route
-from tests.pip_upstreams import Services, session, today, workspace
+from app.workflows import pip_route
+from tests.pip_upstreams import Services
 
 OWNER = '11111111-1111-4111-8111-111111111111'
 ROUTE = '/api/v1/career/pip/route'
@@ -239,13 +233,6 @@ def test_the_model_sees_live_data_read_with_the_owner_token():
     assert all(request.headers['authorization'] == AUTH['Authorization'] for request in services.requests)
     zones = [request.url.params['time_zone'] for request in services.requests if 'roadmaps' in request.url.path]
     assert zones == ['Asia/Singapore']
-
-
-def facts_for(services, goal_store=None, time_zone=None):
-    state = NS(goal_store=goal_store, cv=services.clients()['cv_client'], roadmap=services.clients()['roadmap_client'],
-        jobs=services.clients()['jobs_client'])
-    request = NS(app=NS(state=state), headers={'authorization': AUTH['Authorization']})
-    return asyncio.run(pip_context.gather_facts(request, OWNER, 'premium', time_zone))
 
 
 def test_networking_shows_the_upgrade_dialog_for_free_but_application_and_inbox_stay_available(monkeypatch):

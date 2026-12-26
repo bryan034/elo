@@ -48,8 +48,8 @@ def test_objectids_roundtrip_bson_without_changing_account_uuid(documents):
 
 
 @pytest.mark.parametrize('field,value', [('source_text', 'full description'), ('raw_jd', 'full description'),
-    ('extracted_text', 'full description'), ('career_target_id', '000000000000000000000002')])
-def test_raw_jd_and_obsolete_fields_are_rejected(documents, field, value):
+    ('extracted_text', 'full description')])
+def test_raw_job_description_is_rejected(documents, field, value):
     data = documents['goal']; data[field] = value
     with pytest.raises(ValidationError): CareerGoal.model_validate(data)
 

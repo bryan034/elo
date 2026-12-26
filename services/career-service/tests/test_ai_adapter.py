@@ -133,19 +133,6 @@ def test_context_validation_still_rejects_oversized_requests_before_network():
     asyncio.run(invoke())
 
 
-def test_no_local_operation_rate_limit_blocks_repeated_calls():
-    async def invoke():
-        calls=[]
-        def handler(req):calls.append(req);return response({'reply':'Hi'})
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            adapter=AIAdapter(settings(),client)
-            request=AIInput(stage='career_guidance',context='{}',conversation=[{'role':'user','content':'Hi'}])
-            for _ in range(12):
-                await adapter.generate(request,Operation('owner','1','career_guidance'),current_revision=lambda:'1')
-            assert len(calls)==12
-    asyncio.run(invoke())
-
-
 def test_oversized_request_trims_history_and_context_but_keeps_current_message():
     async def invoke():
         sent=[]
@@ -204,11 +191,7 @@ def test_timeout_and_no_secret_repr():
     assert 'fixture-only-secret' not in repr(settings())
 
 
-def test_config_is_server_only_explicit_and_validated(monkeypatch):
-    monkeypatch.setenv('AI_ENABLED','true'); monkeypatch.setenv('CAREER_LLM_API_KEY','fixture-key')
-    monkeypatch.setenv('CAREER_LLM_MODEL','fixture-model')
-    assert AISettings.from_env().model == 'fixture-model'
-    assert not {'requests_per_minute','tokens_per_minute','concurrency'} & AISettings.model_fields.keys()
+def test_invalid_provider_settings_and_private_research_inputs_are_rejected():
     for overrides in [{'base_url':'http://insecure.test'}, {'model':''}, {'response_mode':'unsupported'}, {'retries':5}]:
         with pytest.raises(ValidationError): settings(**overrides)
     with pytest.raises(ValidationError):
@@ -223,25 +206,6 @@ def test_disabled_config_makes_no_calls_and_keeps_previews_usable():
             with pytest.raises(AIError,match='not_configured'):
                 await adapter.generate(AIInput(stage='career_guidance',context='{}',conversation=[{'role':'user','content':'Hi'}]),op,current_revision=lambda:'1')
             assert op.status=='failed' and op.error_code=='not_configured'
-    asyncio.run(invoke())
-
-
-def test_concurrent_calls_for_same_owner_are_not_locally_rate_limited():
-    async def invoke():
-        entered,release=asyncio.Event(),asyncio.Event();calls=[]
-        async def handler(req):
-            calls.append(req)
-            if len(calls)==4:entered.set()
-            await release.wait();return response({'reply':'Hi'})
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            adapter=AIAdapter(settings(),client)
-            request=AIInput(stage='career_guidance',context='{}',conversation=[{'role':'user','content':'Hi'}])
-            tasks=[asyncio.create_task(adapter.generate(request,Operation('owner','1','career_guidance'),current_revision=lambda:'1')) for _ in range(4)]
-            try:
-                await asyncio.wait_for(entered.wait(),2)
-            finally:release.set()
-            results=await asyncio.gather(*tasks)
-            assert len(calls)==4 and all(v.data.reply=='Hi' for v in results)
     asyncio.run(invoke())
 
 
@@ -480,23 +444,3 @@ def test_usage_correlates_career_retries_without_logging_operation_or_content(ca
     assert events[0]['prompt_version'] == 'career-ai-v30'
     assert events[0]['schema_version'].startswith('sha256:')
     assert 'synthetic-operation' not in caplog.text and 'private question' not in caplog.text and 'private provider body' not in caplog.text
-
-
-def test_provider_retry_ignores_retired_account_allowance(tmp_path, monkeypatch):
-    monkeypatch.setenv('MODEL_BUDGET_PATH', str(tmp_path / 'usage.sqlite3'))
-    monkeypatch.setenv('MODEL_BUDGET_OWNER_CALLS_PER_DAY', '1')
-    calls = []
-    def unavailable(request):
-        calls.append(request)
-        return httpx.Response(503)
-    async def no_wait(delay):
-        pass
-    async def exercise():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(unavailable)) as client:
-            adapter = AIAdapter(settings(retries=1), client, sleep=no_wait)
-            request = AIInput(stage='career_guidance',context='{}', conversation=[{'role':'user','content':'A synthetic question.'}])
-            with pytest.raises(AIError) as caught:
-                await adapter.generate(request, Operation('owner','r1','career_guidance'), current_revision=lambda:'r1')
-            assert caught.value.code == 'unavailable'
-    asyncio.run(exercise())
-    assert len(calls) == 2

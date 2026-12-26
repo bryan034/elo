@@ -13,7 +13,7 @@ BROWSER = {'X-Elo-Browser': '1'}
 
 def test_full_profile_contract_matches_generated_openapi():
     contract = Path(__file__).resolve().parents[3] / 'contracts/api/profile.yaml'
-    assert json.loads(contract.read_text()) == create_app().openapi()
+    assert json.loads(contract.read_text(encoding='utf-8')) == create_app().openapi()
 
 
 class Accounts:

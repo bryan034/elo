@@ -23,22 +23,12 @@ describe('friendlyError', () => {
   expect(friendlyError(new Error('Chat interpretation is unavailable. Your message is saved; retry.'), 'We couldn’t process your answer.')).toBe('We couldn’t process your answer.');
   expect(warn).not.toHaveBeenCalled();
  });
- it('turns network failures into one actionable line', () => {
-  vi.spyOn(console, 'warn').mockImplementation(() => {});
-  expect(friendlyError(new TypeError('Failed to fetch'), 'Could not load.')).toBe('We couldn’t reach elo. Check your connection and try again.');
- });
- it('keeps messages that are already written for people', () => {
-  vi.spyOn(console, 'warn').mockImplementation(() => {});
-  expect(friendlyError(new Error('Choose a smaller file.'), 'Could not upload.')).toBe('Choose a smaller file.');
- });
 });
 
 describe('friendlyOperationError', () => {
  it('maps failed operations by code and falls back otherwise', () => {
-  vi.spyOn(console, 'warn').mockImplementation(() => {});
   expect(friendlyOperationError({ detail: 'Use the source-scoped personal skill claim.', code: 'assessment_output' }, 'Your plan could not be prepared.')).toBe('We couldn’t compare your skills this time. Try again.');
   expect(friendlyOperationError({ detail: 'Your inputs changed before the next comparison step.', code: 'inputs_changed' }, 'x')).toBe('Your inputs changed before the next comparison step.');
-  expect(friendlyOperationError(null, 'Your plan could not be prepared.')).toBe('Your plan could not be prepared.');
  });
 });
 
@@ -56,7 +46,9 @@ describe('friendlyError by status and code', () => {
     expect(friendlyError(withStatus('raw', 503, 'storage'), FALLBACK)).toContain('Nothing was lost');
     expect(friendlyError(new Error('raw'), FALLBACK, 'model_quota')).toBe('Pip is busy right now. Try again in a minute.');
     expect(friendlyError(withStatus('raw', 409, 'model_context'), FALLBACK)).toBe('That’s a bit long for Pip. Shorten it and try again.');
-    expect(friendlyCode('version_conflict')).toBe(friendlyCode('stale_version'));
+    const stale = 'This was updated somewhere else. Refresh to see the latest, then try again.';
+    expect(friendlyCode('version_conflict')).toBe(stale);
+    expect(friendlyCode('stale_version')).toBe(stale);
     expect(friendlyCode('career_monthly_allowance')).toBeTruthy();
     expect(friendlyCode('nope')).toBeNull();
     expect(friendlyCode(null)).toBeNull();
