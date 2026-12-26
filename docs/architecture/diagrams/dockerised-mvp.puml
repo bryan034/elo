@@ -76,8 +76,8 @@ Gateway --> Portal : Optional /admin/ with live membership check
 Portal --> Profile : Session validation, reporting and grants
 cloud "Google Forms" as Forms
 Profile --> Forms : Read waitlist submissions
-Profile --> CV : Private record summaries
-Profile --> Career : Private record summaries
+Profile --> CV : Private record summaries and presence checks
+Profile --> Career : Private record summaries and presence checks
 Profile --> Assessment : Private record summaries
 Profile --> Roadmap : Private record summaries
 Profile --> Jobs : Private record summaries
