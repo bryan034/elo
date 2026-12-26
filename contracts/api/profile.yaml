@@ -6917,9 +6917,9 @@
           "search": {
             "type": "string",
             "maxLength": 254,
-            "minLength": 2,
-            "pattern": "^[^\\x00]+$",
-            "title": "Search"
+            "pattern": "^[^\\x00]*$",
+            "title": "Search",
+            "default": ""
           },
           "offset": {
             "type": "integer",
@@ -6927,13 +6927,76 @@
             "minimum": 0.0,
             "title": "Offset",
             "default": 0
+          },
+          "created_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created From"
+          },
+          "created_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created To"
+          },
+          "has_goal": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Goal"
+          },
+          "has_cv": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Cv"
+          },
+          "has_skills": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Skills"
+          },
+          "order": {
+            "type": "string",
+            "enum": [
+              "newest",
+              "oldest"
+            ],
+            "title": "Order",
+            "default": "newest"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "search"
-        ],
         "title": "UserSearch"
       },
       "UserSummary": {

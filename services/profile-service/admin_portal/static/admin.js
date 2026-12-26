@@ -516,6 +516,7 @@ function userList({ rows, total, counts }) {
   if (!rows.length) panel.append(node('p', counts ? 'No recorded activity for this window.' : 'No verified accounts found.', 'empty'));
   for (const user of rows) {
     const details = group('identity', node('strong', user.name || user.email), node('small', user.email));
+    if (!counts) details.append(node('small', 'Joined ' + timestamp(user.created_at) + ' SGT'));
     if (counts) details.append(node('small', 'Last active ' + fullDate(user.last_active) + ' · ' + user.active_days + ' of the last 7 days'));
     panel.append(group('row line', details, group('row', node('span', user.plan, 'plan ' + user.plan),
       button('View records', () => openProfile(user)))));
@@ -551,12 +552,12 @@ function recordCard(row, section) {
 }
 
 async function userRecords(id) {
-  if (!search) {
-    $('#content').replaceChildren();
-    return;
+  const query = { search, offset };
+  for (const [key, value] of new FormData($('#lookup'))) {
+    if (value && value !== 'newest') query[key] = key.startsWith('has_') ? value === 'yes' : value;
   }
-  $('#content').replaceChildren(node('p', 'Loading…'));
-  const result = await api('users', { search, offset });
+  $('#content').replaceChildren(node('p', 'Loading accounts…'));
+  const result = await api('users', query);
   if (id === revision) $('#content').replaceChildren(...userList(result));
 }
 
@@ -747,8 +748,7 @@ async function refresh() {
       return;
     }
     if (tab === 'users') {
-      if (!search) await api('me');
-      if (id === revision) await userRecords(id);
+      await userRecords(id);
       return;
     }
     if (tab === 'premium') {
@@ -890,6 +890,16 @@ handle('#activity', async () => {
 $('#activity select').onchange = () => {
   $('#activity input').disabled = $('#activity select').value !== 'day';
   $('#activity').requestSubmit();
+};
+$('#clear-users').onclick = () => {
+  $('#lookup').reset();
+  $('#lookup').requestSubmit();
+};
+$('#lookup').onchange = event => {
+  if (event.target.type !== 'search') $('#lookup').requestSubmit();
+};
+$('#lookup input').oninput = event => {
+  if (!event.target.value && search) $('#lookup').requestSubmit();
 };
 handle('#lookup', async () => {
   offset = 0;

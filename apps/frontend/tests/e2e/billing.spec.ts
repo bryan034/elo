@@ -335,7 +335,7 @@ for (const premium of [false, true]) test(`the weekly check-in for ${premium ? '
 test('with payments off, links the upgrade popup to the waitlist form and records week token clicks', async ({ page, context }) => {
   const interest: unknown[] = [];
   await signIn(page, { status: () => ({ ...freeView(), enabled: false, week_price: null }), checkout: () => checkoutUrl, paymentsEnabled: false, interest });
-  await context.route('https://forms.gle/**', route => route.fulfill({ body: 'Synthetic waitlist form' }));
+  await context.route('https://docs.google.com/forms/**', route => route.fulfill({ body: 'Synthetic waitlist form' }));
   await page.goto('/profile/billing');
   await expect(page.getByRole('button', { name: 'Continue to Stripe Checkout' })).toHaveCount(0);
   await expect(page.getByText('Online billing is currently unavailable.')).toHaveCount(0);
@@ -343,7 +343,7 @@ test('with payments off, links the upgrade popup to the waitlist form and record
   const popup = page.waitForEvent('popup');
   await page.getByRole('button', { name: 'Upgrade to Premium' }).click();
   await page.getByRole('dialog').getByRole('link', { name: 'Upgrade to Premium' }).click();
-  await expect(await popup).toHaveURL('https://forms.gle/Pc9BjouMPQhyDkLcA');
+  await expect(await popup).toHaveURL('https://docs.google.com/forms/d/e/1FAIpQLSetSMZIWT0m9z1WieAzH5e-Cp2BGzU-noGhVHmTVqjDDdRKjw/viewform');
   await page.getByRole('dialog').getByRole('button', { name: 'Not now' }).click();
   await page.getByRole('button', { name: '+ Buy a week' }).click();
   const dialog = page.getByRole('dialog', { name: 'Buy week tokens' });

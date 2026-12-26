@@ -52,3 +52,39 @@ def test_unconfigured_forms_cannot_grant(monkeypatch):
     with pytest.raises(HTTPException) as caught:
         waitlist()
     assert caught.value.status_code == 503
+
+
+def test_editor_url_and_waitlist_email_question(monkeypatch):
+    from contextlib import nullcontext
+
+    forms = Forms()
+    forms.questions[0]['title'] = 'Email?'
+    forms.pages[None] = {'responses': [answer('alex@example.test', 11)]}
+    monkeypatch.setenv('WAITLIST_FORM_ID', 'https://docs.google.com/forms/d/synthetic/edit#responses')
+    monkeypatch.setenv('WAITLIST_SERVICE_ACCOUNT_JSON', json.dumps({'private_key': 'fake\\nkey'}))
+
+    def credentials(info, scopes):
+        assert info['private_key'] == 'fake\nkey'
+        assert scopes
+        return object()
+
+    monkeypatch.setattr('app.clients.waitlist.Credentials.from_service_account_info', credentials)
+    monkeypatch.setattr('app.clients.waitlist.AuthorizedSession', lambda *_args, **_kwargs: nullcontext(forms))
+    assert list(waitlist()) == ['alex@example.test']
+    forms.questions.append({**forms.questions[0], 'title': 'Email'})
+    with pytest.raises(HTTPException, match='exactly one'):
+        waitlist()
+
+
+def test_portal_only_forwards_known_waitlist_errors(monkeypatch):
+    import httpx
+    from admin_portal.reports import profile
+    from app.clients.waitlist import WAITLIST_ERRORS
+
+    monkeypatch.setenv('ADMIN_INTERNAL_TOKEN', 'synthetic')
+    for message in (WAITLIST_ERRORS['disabled'], 'sensitive provider error'):
+        with httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(503, json={'detail': message}))) as client:
+            with pytest.raises(HTTPException) as error:
+                profile(client, 'requests')
+            assert (error.value.detail == message) == (message == WAITLIST_ERRORS['disabled'])
+            assert 'sensitive' not in error.value.detail

@@ -107,4 +107,4 @@ Private `DELETE /internal/v1/cv/account` (called by Profile) erases the owner's 
 
 ## Private admin reports
 
-`POST /internal/v1/cv/admin/records` returns visible saved CV metadata and skill names for one account to Profile. It requires a separate records token and has no public gateway route.
+`POST /internal/v1/cv/admin/records` returns visible saved CV metadata and skill names for one account to Profile. `POST /internal/v1/cv/admin/presence` returns only the requested account IDs with a visible saved CV. Both require a separate records token and have no public gateway route.

@@ -355,4 +355,4 @@ Private `DELETE /internal/v1/career/account` (called by Profile) erases the owne
 
 ## Private admin reports
 
-`POST /internal/v1/career/admin/records` returns the current goal and target skills for one account to Profile. It requires a separate records token and has no public gateway route.
+`POST /internal/v1/career/admin/records` returns the current goal and target skills for one account to Profile. `POST /internal/v1/career/admin/presence` returns only the requested account IDs with a current goal. Both require a separate records token and have no public gateway route.
