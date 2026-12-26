@@ -126,8 +126,18 @@ All nine Python images share a BuildKit layer for the dependencies declared by
 The build tools come from the shared package's `build-system.requires`. Keep the
 service build requirements in sync so packaging can run offline after source
 changes. Career also reuses its Chromium and tokenizer layers across source edits.
-The frontend keeps npm downloads in a BuildKit cache across lockfile changes.
+The frontend keeps npm downloads and the Next.js build cache in separate
+BuildKit mounts. Rebuilds on the same builder can reuse compiler work. The
+Next.js cache stays out of the runtime image and allows one writer at a time.
+The production dependency layer is pruned once per dependency change, so
+source edits reuse it. Generated host TypeScript files do not invalidate the
+source layer.
 A fresh builder still needs network access to populate these caches.
+
+On a memory-constrained host, finish an image build before starting a separate
+VM rehearsal or a second full-stack check. When agents share a Docker daemon,
+assign the combined stack run to one worktree and run focused tests in the
+others. Measure guest memory separately from host memory and swap.
 
 Recreate containers after changing runtime settings. Restart the affected API
 for JSON or data snapshot changes. Uvicorn's default watcher tracks Python files.
