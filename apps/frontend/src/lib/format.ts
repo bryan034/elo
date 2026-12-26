@@ -1,24 +1,23 @@
 const toDate = (value: string | Date) => value instanceof Date ? value : /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T12:00:00Z`) : new Date(value);
 const dateOnly = (value: string | Date) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 
-function parts(value: string | Date, options: Intl.DateTimeFormatOptions) {
+const dateFields = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' } as const;
+const calendarDate = new Intl.DateTimeFormat('en-GB', { ...dateFields, timeZone: 'UTC' });
+
+function parts(value: string | Date) {
  const date = toDate(value);
  if (Number.isNaN(date.getTime())) return null;
- const zone = dateOnly(value) ? { timeZone: 'UTC' } : {};
- const field = (option: Intl.DateTimeFormatOptions) => date.toLocaleDateString('en-GB', { ...option, ...zone });
- return {
-  weekday: options.weekday ? field({ weekday: options.weekday }) : '',
-  day: field({ day: 'numeric' }), month: field({ month: 'short' }), year: field({ year: 'numeric' }),
- };
+ const formatter = dateOnly(value) ? calendarDate : new Intl.DateTimeFormat('en-GB', dateFields);
+ return Object.fromEntries(formatter.formatToParts(date).map(part => [part.type, part.value]));
 }
 
 export function formatDate(value: string | Date): string {
- const p = parts(value, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+ const p = parts(value);
  return p ? `${p.weekday}, ${p.day} ${p.month} ${p.year}` : String(value);
 }
 
 export function formatDayMonthYear(value: string | Date): string {
- const p = parts(value, { day: 'numeric', month: 'short', year: 'numeric' });
+ const p = parts(value);
  return p ? `${p.day} ${p.month} ${p.year}` : String(value);
 }
 
