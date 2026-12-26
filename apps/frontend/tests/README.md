@@ -10,13 +10,14 @@ From the repository root:
 ```sh
 npm ci
 npm run test --workspace apps/frontend
-npx playwright install chromium
-npm run test:e2e --workspace apps/frontend
+npx playwright install --only-shell chromium
+npm run test:e2e --workspace apps/frontend -- tests/e2e/career-goal.spec.ts
 ```
 
-When browser tests exist, Playwright builds and starts Next.js automatically on port 3000. Stop any existing
-server on that port first. Chromium is the initial browser target. No production
-credentials are required by this configuration.
+Group related specs in one command so they share a single Next.js build on
+port 3000. The default headless runs use Chromium Headless Shell, as do both
+CI suites. For headed debugging, install the full browser with
+`npx playwright install chromium`. No production credentials are required.
 
 The separate `playwright.integration.config.ts` runs `tests/integration/` against
 `PROFILE_E2E_BASE_URL`. It requires a disposable Docker local-test stack and writes

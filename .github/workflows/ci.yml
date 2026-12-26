@@ -105,7 +105,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps --only-shell chromium
         working-directory: apps/frontend
       - run: npm run test:e2e --workspace apps/frontend -- --shard "${{ matrix.shard }}/2"
         env:
@@ -351,7 +351,7 @@ jobs:
           docker compose --env-file /dev/null -p ci-profile -f infrastructure/docker/compose.yaml -f infrastructure/docker/compose.test.yaml build &
           build_pid=$!
           npm ci
-          (cd apps/frontend && npx playwright install --with-deps chromium)
+          (cd apps/frontend && npx playwright install --with-deps --only-shell chromium)
           wait "$build_pid"
       - name: Start the browser integration stack
         env:
