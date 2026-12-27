@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { formatLevel } from '@/features/assessment/levels';
-import { NotesEditor } from './notes-editor';
+import { NotesEditor, notesProblem } from './notes-editor';
 import { addDays, weekdayName } from './roadmap-calendar';
 import { clashWith, currentSession, earliestTaskStart, isDone, onDay, toMinutes } from './roadmap-day';
 import { DEFAULT_TASK_TITLE, RatingScale, SkillPicker, isDirty, resourceUrl, titleFits, titleWords } from './task-form';
@@ -150,6 +150,7 @@ function ExistingTask({ context, editor, session }: { context: ViewContext; edit
  const deleteButton = useRef<HTMLButtonElement>(null);
  const done = isDone(session);
  const dirty = isDirty(draft, base);
+ const invalidNotes = !!notesProblem(draft.notes);
  const others = onDay(sessions, draft.date).filter(item => item.id !== session.id);
  const clash = clashWith(others, draft.time, draft.minutes);
  const current = currentSession(sessions, today, nowMinute)?.id === session.id;
@@ -181,13 +182,14 @@ function ExistingTask({ context, editor, session }: { context: ViewContext; edit
  const foot = <>
   <Gains gains={session.skill_gains} done={done} />
   <div className="tm-actions">
+   {invalidNotes && <p role="alert" className="rv-clash">Check your notes before saving.</p>}
    {editor.problem && <p role="alert" className="rv-clash">{editor.problem}</p>}
    <button ref={deleteButton} className="rv-btn sm danger" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete task</button>
    {done ? <>
     <button className="rv-btn sm" type="button" disabled={busy} onClick={() => void actions.setDone(session, false)}>Mark not done</button>
     <button className="rv-btn sm pri" type="button" disabled={busy} onClick={close}>Done</button>
    </> : <>
-    <button className="rv-btn sm pri" type="button" disabled={busy} onClick={() => void markDone()}>{marking ? 'Marking done…' : 'Mark done'}</button>
+    <button className="rv-btn sm pri" type="button" disabled={busy || invalidNotes} onClick={() => void markDone()}>{marking ? 'Marking done…' : 'Mark done'}</button>
    </>}
   </div>
  </>;
@@ -213,7 +215,7 @@ function ExistingTask({ context, editor, session }: { context: ViewContext; edit
    <h3 className="tm-lab">Your notes</h3>
    <NotesEditor label={`Notes for ${base.title}`} value={base.notes} disabled={busy} onDraft={notes => editor.change({ notes })} />
    <CheckYourself session={session} actions={actions} panel={panel} setPanel={setPanel} />
-   {!done && <Replan session={session} disabled={busy} onReplan={replan} />}
+   {!done && <Replan session={session} disabled={busy || invalidNotes} onReplan={replan} />}
   </div>
  </Shell>
  {confirmDelete && <DeleteTaskDialog title={session.title} busy={deleting} disabled={busy} error={deleteError} trigger={deleteButton} cancel={() => { setConfirmDelete(false); setDeleteError(''); }} confirm={() => void deleteTask()} />}
@@ -239,8 +241,9 @@ export function NewTask({ context, editor, adding, confirming }: {
  const elapsed = draft.time !== null && toMinutes(draft.time) < earliest;
  const words = titleWords(draft.title);
  const resourcesValid = draft.resources.every(validResource);
- const ready = titleFits(draft.title) && !elapsed && resourcesValid && !frozen && !editor.busy;
- const status = !titleFits(draft.title) ? 'Use at most 11 words and 160 characters' : elapsed ? 'Choose a later time or Anytime' : !resourcesValid ? 'Check your resource links' : 'Ready to add';
+ const invalidNotes = !!notesProblem(draft.notes);
+ const ready = titleFits(draft.title) && !elapsed && resourcesValid && !invalidNotes && !frozen && !editor.busy;
+ const status = !titleFits(draft.title) ? 'Use at most 11 words and 160 characters' : elapsed ? 'Choose a later time or Anytime' : !resourcesValid ? 'Check your resource links' : invalidNotes ? 'Check your notes' : 'Ready to add';
  const close = () => editor.leaveNew(editor.cancelNew);
  const setStep = (index: number, value: string) => change({ steps: draft.steps.map((step, at) => at === index ? value : step) });
  const foot = <>

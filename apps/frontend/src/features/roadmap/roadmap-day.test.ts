@@ -1,9 +1,18 @@
 import { expect, it } from 'vitest';
-import { blackoutOn, blockedOutDay, earliestTaskStart, isOverdue, spacedSpanText, timeRange } from './roadmap-day';
+import { blackoutOn, blockedOutDay, earliestTaskStart, isOverdue, nextFree, spacedSpanText, timeRange } from './roadmap-day';
 import { config } from '../../../tests/fixtures/roadmap-workspace';
 import type { BlackoutRule } from './types';
 
 const rule = (overrides: Partial<BlackoutRule>): BlackoutRule => ({ frequency: 'once', start_date: '2030-01-09', end_date: null, interval: 1, weekdays: [], start_time: null, end_time: null, ...overrides });
+
+it('offers the next free time in saved study blocks without legacy flags', () => {
+ const day = '2030-01-07';
+ const settings = config({ blocks: [{ day: 0, start_time: '09:00', duration_minutes: 120 }], blackouts: [] });
+ expect(nextFree(settings, day, [], 30)).toBe('09:00');
+ settings.blackouts = [rule({ start_date: day, start_time: '09:00', end_time: '09:15' })];
+ const booked = { start_time: '09:15', duration_minutes: 30 } as Parameters<typeof nextFree>[2][number];
+ expect(nextFree(settings, day, [booked], 30)).toBe('09:45');
+});
 
 it('repeats blackouts the way the roadmap service does', () => {
  expect(blackoutOn(rule({}), '2030-01-09')).toBe(true);

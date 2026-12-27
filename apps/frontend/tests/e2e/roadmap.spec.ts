@@ -482,6 +482,46 @@ test('creates an active roadmap without review, keeps progress and settings, and
  expect(requests.some(p=>p.includes('/months')||p==='/planner/generate'||p==='/planner/roll-forward')).toBe(false);
 });
 
+test('keeps long task notes intact and refuses oversized drafts', async ({ page }) => {
+ await page.clock.setFixedTime(new Date('2030-01-09T01:00:00Z'));
+ await signIn(page);
+ const plan = roadmap({ assignments: [] });
+ const task: Session = {
+  id: 'session-1', task_id: 'task-1', title: 'Review API tests', instructions: 'Check the routes.',
+  completion_criterion: 'The tests pass.', date: '2030-01-09', start_time: '19:00', duration_minutes: 30,
+  status: 'scheduled', missed: false, origin: 'generated', milestone_key: null, skills: [],
+ };
+ const state = workspace({ planner: { ...initial().planner, active: plan, active_review: review(plan), active_sessions: [task] } });
+ let saves = 0;
+ await page.route('**/api/v1/roadmaps/**', route => {
+  if (route.request().url().endsWith('/planner/sessions/save')) {
+   saves++;
+   state.version++;
+   task.notes = route.request().postDataJSON().changes.notes;
+  }
+  return route.fulfill({ json: state });
+ });
+ await page.goto('/roadmap?view=day&date=2030-01-09');
+ const open = page.getByRole('button', { name: task.title, exact: true });
+ await open.click();
+ const dialog = page.getByRole('dialog', { name: task.title });
+ const notes = dialog.getByRole('textbox', { name: 'Notes for ' + task.title });
+ const close = dialog.getByRole('button', { name: 'Close' });
+ await notes.fill('word '.repeat(4000) + 'x');
+ await expect(notes).toHaveAttribute('aria-invalid', 'true');
+ await close.click();
+ await expect(dialog.getByText(/20,000 characters/)).toBeVisible();
+ expect(saves).toBe(0);
+ const corrected = 'word '.repeat(500) + 'end';
+ await notes.fill(corrected);
+ await expect(notes).toHaveAttribute('aria-invalid', 'false');
+ await close.click();
+ await expect(dialog).toBeHidden();
+ expect(saves).toBe(1);
+ await open.click();
+ await expect(notes).toHaveText(corrected);
+});
+
 test('opens Now on mobile and saves notes written with the bullet shortcut', async ({ page }) => {
  await page.setViewportSize({ width: 390, height: 844 });
  await page.clock.setFixedTime(new Date('2030-01-09T11:15:00Z'));

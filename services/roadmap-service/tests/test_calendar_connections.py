@@ -1,7 +1,9 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from types import SimpleNamespace
+from urllib.parse import parse_qs
 
+import httpx
 import pytest
 from cryptography.fernet import Fernet
 from elo_shared.runtime import MemoryStore, Store
@@ -105,6 +107,29 @@ def connect(client, edit=False):
         choices = post(client, 'discover', **APPLE)
     key = choices['calendars'][0]['id']
     return post(client, 'connect', ticket=choices['ticket'], selected=[key], destination=key if edit else None)
+
+
+@pytest.mark.parametrize('status', [200, 400])
+def test_deletion_sends_only_the_google_refresh_token_and_survives_rejection(google, monkeypatch, status):
+    calls = []
+
+    async def session(service, path, token):
+        assert path == '/api/v1/profile/auth/session'
+        return {'id': OWNER}
+
+    async def revoke(url, *, data):
+        request = httpx.Request('POST', url, data=data)
+        calls.append(parse_qs(request.content.decode()))
+        return httpx.Response(status, request=request)
+
+    with client_for(None) as client:
+        connect(client, edit=True)
+        state = client.app.state
+        monkeypatch.setattr(state.upstream, 'read', session)
+        monkeypatch.setattr(state.calendar_http, 'post', revoke)
+        result = client.delete('/internal/v1/roadmaps/account', headers=H)
+        assert result.status_code == 204, result.text
+        assert calls == [{'token': ['synthetic-refresh']}]
 
 
 @pytest.mark.parametrize('environment', ['production', 'staging', None])
