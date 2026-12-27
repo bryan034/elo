@@ -35,7 +35,7 @@ def test_safety_precedes_routing_in_one_call(decisions, answers, category, sourc
     assert verdict.safety.blocked and (verdict.safety.category, verdict.safety.source) == (category, source)
     assert not verdict.plan_next_week and not verdict.outside_access
     [payload] = calls
-    assert payload['prompt_cache_key'] == 'roadmap-pip-decisions-v2'
+    assert payload['prompt_cache_key'] == 'roadmap-pip-decisions-v3'
     assert {q['name'] for q in payload['questions']} == {
         'next_week_request', 'curation_access', EXPLICIT_CONTENT, LEGAL_ADVICE}
     assert 'content_safety_blocked service=roadmap' in caplog.text and message not in caplog.text
