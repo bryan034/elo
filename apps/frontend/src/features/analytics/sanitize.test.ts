@@ -42,7 +42,7 @@ describe('analytics sanitizer', () => {
   ['event', { name: 'Open profile for Sam Tan', data: { label: 'mail sam@example.com 123456', seconds: 12000 } }],
   ['performance', { lcp: 1200, cls: 0.01 }],
   ['error', { name: 'TypeError', message: 'Sam Tan sam@example.com', stack: 'at /cv/123456' }],
- ])('scrubs a %s payload', (_type, extra) => {
+ ])('scrubs a %s payload', (type, extra) => {
   const clean = sanitizePayload({
    website: 'site', id: 'account-1', title: 'Sam Tan | elo', url: `${origin}/cv/123456?q=1`,
    referrer: 'https://mail.example/inbox/7', ...extra,
@@ -50,8 +50,8 @@ describe('analytics sanitizer', () => {
   expect(clean).toMatchObject({ website: 'site', url: '/cv/:id', title: '/cv/:id', referrer: 'https://mail.example' });
   expect(clean).not.toHaveProperty('id');
   expect(JSON.stringify(clean)).not.toMatch(/Sam Tan|sam@|123456/);
-  if ('seconds' in Object(clean.data)) expect(clean.data).toMatchObject({ seconds: 12000 });
-  if ('lcp' in clean) expect(clean.lcp).toBe(1200);
+  if (type === 'event') expect(clean.data).toMatchObject({ seconds: 12000 });
+  if (type === 'performance') expect(clean.lcp).toBe(1200);
  });
 
  it.each(['/', '/login', '/register', '/forgot-password', '/onboarding', '/privacy'])('drops anything from %s', path => {

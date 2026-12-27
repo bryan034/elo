@@ -1,6 +1,4 @@
-from app.schemas.jd import JDExtraction
 """Synthetic end-to-end discovery: real Mongo/graphs, no CV/provider/network calls."""
-import asyncio
 import json
 import os
 import time
@@ -10,15 +8,13 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from pymongo import MongoClient
-from bson import ObjectId
 from app.main import create_app
 from app.ai.errors import AIError
 from app.schemas.discovery import Scope,Decision,Directions,Suggestion,Plan,Listings,MarketSummary,Listing,Requirement,RecommendedSkill,ConversationMemory,SourceAssessment,SourceAssessments,DiscoveryUnderstanding,DiscoveryAnswer
-from app.schemas.analysis import Generation,CareerGoal
+from app.schemas.analysis import Generation
 from app.schemas.discovery import DiscoverySource as ResearchSource
-from app.repositories.goals import now,GoalStore
-from app.workflows.discovery import aggregate,validated_listings
-from app.domain.discovery_readiness import REQUIRED_FIELDS
+from app.repositories.goals import now
+from tests.api_views import goal_content
 
 OWNER='11111111-1111-4111-8111-111111111111'
 BASE='/api/v1/career/discoveries'
@@ -157,6 +153,13 @@ def test_free_discovery_can_save_its_first_goal_and_reopen_its_start_request(flo
         json={'expected_version':saved['version'],'area':'Backend Engineering'})
     assert replacement.status_code==429 and replacement.json()['code']=='career_monthly_allowance'
     assert current(flow)['version']==saved['version']
+    workspace=client.get('/api/v1/career/workspace',headers=headers()).json()
+    goal=workspace['current']['goal']
+    assert workspace['phase']=='ready' and workspace['research_id'] is None
+    edited=client.patch('/api/v1/career/workspace/review',headers=headers(),json={'session_id':workspace['session_id'],
+        'expected_version':goal['version'],'content':{**goal_content(goal),'summary':'Updated discovery summary.'}})
+    assert edited.status_code==200,edited.text
+    assert edited.json()['phase']=='ready' and edited.json()['research_id'] is None
 
 def wait(flow,row,status='review'):
     for _ in range(200):
@@ -283,25 +286,6 @@ def test_restart_deletes_the_chat_and_goal_then_opens_an_isolated_empty_chat(flo
     request,context=[v for v in flow[2].contexts if v[0].stage=='discovery_turn'][-1]
     assert context['previous']=={} and context['memory']=={} and context['facts']==[]
     assert all('problem solving' not in message.content for message in request.conversation)
-
-
-def replacement_provider(flow, *, fail_quota_once=False):
-    original=flow[3].collect_discovery_query
-    quota=False
-    async def collect(context,query):
-        nonlocal quota
-        if 'alternative employers' not in query:return await original(context,query)
-        flow[3].calls.append(query)
-        if fail_quota_once and not quota:
-            from app.clients.search_sources import SourceRateLimit
-            quota=True
-            raise SourceRateLimit(1,'openai')
-        return [ResearchSource(source_id=f'replacement-{i}',platform='employer',
-            url=f'https://example.test/jobs/{i}',company=f'Employer {i}',
-            title=f'Employer {i} · Software Engineer',
-            evidence=f'Employer {i} Software Engineer Singapore. SQL is required. Python preferred. Build APIs.')
-            for i in range(10,15)]
-    flow[3].collect_discovery_query=collect
 
 
 def test_current_restores_private_transcript_from_database_in_another_app_instance(flow):

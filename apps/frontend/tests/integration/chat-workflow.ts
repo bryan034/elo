@@ -30,13 +30,17 @@ export async function setupChatScenario(page: Page) {
   return {account, cvId, targetId: target.id};
 }
 
+async function waitForPip(page: Page) {
+  await expect(page.getByRole('status', {name: 'Pip is thinking', exact: true})).toHaveCount(0, {timeout: 35_000});
+}
+
 export async function sendChat(page: Page, text: string) {
   const composer = page.getByRole('textbox', {name: 'Message Pip', exact: true});
-  await expect(page.getByRole('status', {name: 'Pip is thinking', exact: true})).toHaveCount(0, {timeout: 35_000});
+  await waitForPip(page);
   await expect(composer).toBeEnabled(); await composer.fill(text);
   await page.getByRole('button', {name: 'Send message', exact: true}).click();
   await expect(composer).toBeEnabled(); await expect(composer).toHaveValue('');
-  await expect(page.getByRole('status', {name: 'Pip is thinking', exact: true})).toHaveCount(0, {timeout: 35_000});
+  await waitForPip(page);
 }
 
 export async function readChat(account: ChatAccount, cvId: string | null): Promise<CvConversation> {
@@ -92,7 +96,7 @@ export async function chatWorkflow(page: Page, scenario: Awaited<ReturnType<type
   await chapter('7. Save only the intended change', 'Python changes from six months to three. Earlier statements remain in history, and the independent Power BI fact stays intact.', chat);
 
   await expect.poll(async () => (await readChat(account, cvId)).messages.flatMap(message => message.actions).some(action => action.status === 'pending'), {timeout: 35_000}).toBe(false);
-  await expect(page.getByRole('status', {name: 'Pip is thinking', exact: true})).toHaveCount(0, {timeout: 35_000});
+  await waitForPip(page);
   const beforeReload = await readChat(account, cvId);
   await page.reload();
   await expect(page.getByRole('textbox', {name: 'Message Pip', exact: true})).toBeEnabled();
@@ -104,6 +108,7 @@ export async function chatWorkflow(page: Page, scenario: Awaited<ReturnType<type
   await expect(chat.getByRole('button', {name: 'Skip this question', exact: true})).toBeEnabled();
   const beforeSkip = await readCv(), skippedQuestion = (await readChat(account, cvId)).active_question!;
   await chat.getByRole('button', {name: 'Skip this question', exact: true}).click();
+  await waitForPip(page);
   await expect.poll(async () => (await readCv()).clarifications.find(question => question.id === skippedQuestion.id)?.status).toBe('skipped');
   const skipped = await readCv();
   expect(skipped.effective_version).toBe(beforeSkip.effective_version);

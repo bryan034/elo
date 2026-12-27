@@ -4,22 +4,17 @@ import asyncio
 import json
 import os
 import re
-import threading
 import time
-from datetime import timedelta
 from uuid import uuid4
 import httpx
 import pytest
-from bson import ObjectId
 from fastapi.testclient import TestClient
 from pymongo import MongoClient
 from app.main import create_app
 from app.ai.opportunity_contracts import FIELD_GUIDANCE
-from app.clients.search_sources import SUMMARY_LABEL,SourceAPIs
-from app.repositories.research_budget import ResearchLimit
+from app.clients.search_sources import SourceAPIs
 from app.repositories.goals import now
 from app.schemas.opportunity import CATEGORIES,FIELDS
-from app.workflows.opportunity.domain import public_opportunity
 from app.workflows.opportunity.engine import OpportunityEngine
 from app.workflows.opportunity.store import OpportunityStore
 from tests.test_workspace import AI,OWNER,OTHER,headers,BASE,ingest
@@ -113,12 +108,6 @@ def research(flow,finished=True):
     pytest.fail('Research did not finish: '+str(value))
 
 
-def workspace_updates(flow):
-    for _ in range(100):
-        yield flow[0].get(BASE,headers=headers()).json()
-        time.sleep(.02)
-
-
 def refresh(flow,category=None,key=None):
     workspace,_,path=research(flow)
     return flow[0].post(path,headers=headers(key),json={'expected_version':workspace['current']['goal']['version'],
@@ -183,9 +172,32 @@ def test_a_singapore_goal_searches_from_singapore(opportunity_flow):
         if request.stage=='jd_extraction':result.data.location='Singapore'
         return result
     flow[2].generate=located
-    ingest(flow);research(flow)
+    ingest(flow);workspace,_,_=research(flow)
     tool=flow[3].requests[0]['tools'][0]
     assert tool['user_location']['country']=='SG' and 'location: Singapore' in flow[3].requests[0]['input']
+    original=workspace['research_id']
+    link=f"research_link_meta.{workspace['current']['goal']['_id']}.{original}.target_revision"
+    assert flow[1].career_state.update_one({'_id':OWNER},{'$unset':{link:''}}).modified_count==1
+    def edit(**changes):
+        goal=workspace['current']['goal']
+        response=flow[0].patch(BASE+'/review',headers=headers(),json={'session_id':workspace['session_id'],
+            'expected_version':goal['version'],'content':{**goal_content(goal),**changes}})
+        assert response.status_code==200,response.text
+        return response.json()
+    workspace=edit(summary='A clearer summary.')
+    assert workspace['phase']=='ready' and workspace['research_id']==original
+    skills=workspace['current']['goal']['skills']
+    extra={**skills[0],'item_id':None,'skill_id':None,'name':'Python','evidence':'Python is required.'}
+    workspace=edit(skills=[*skills,extra])
+    assert workspace['phase']=='ready' and workspace['research_id']==original
+    summary=flow[0].post(BASE+'/summary',headers=headers(),json={'session_id':workspace['session_id'],
+        'expected_version':workspace['revision'],'research_id':original})
+    assert summary.status_code==200,summary.text
+    assert len(flow[3].requests)==5
+    edit(location='London')
+    moved,_,_=research(flow)
+    assert moved['phase']=='ready' and moved['research_id'] and moved['research_id']!=original
+    assert len(flow[3].requests)==10 and 'location: London' in flow[3].requests[-1]['input']
 
 
 def test_the_request_holds_only_public_details_and_skill_names(opportunity_flow):
