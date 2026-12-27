@@ -264,6 +264,13 @@ def test_mail_cli_check_reports_ok_and_hides_secrets_on_failure(monkeypatch, cap
         assert _cli(['--check']) == 0
     assert 'SMTP OK (host=smtp.resend.com, port=587, security=starttls, noop=250).' in capsys.readouterr().out
 
+    ok_smtp.noop.return_value = (500, b'secret-token-value rejected')
+    with patch('app.core.mail.smtplib.SMTP', return_value=ok_smtp):
+        assert _cli(['--check']) == 1
+    result = capsys.readouterr()
+    assert 'SMTP OK' not in result.out and 'smtp_code=500' in result.err
+    assert 'secret-token-value' not in result.err
+
     bad_smtp = MagicMock()
     bad_smtp.__enter__.return_value = bad_smtp
     bad_smtp.login.side_effect = smtplib.SMTPAuthenticationError(535, b'secret-token-value rejected')

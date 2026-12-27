@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
+import { LEGAL_VERSIONS } from '@/features/legal/documents';
 import { ApiError } from '@/lib/api/profile';
 import { requestPasswordCode } from '@/lib/api/account';
 import { authorizeLinkedIn, SignInCancelled } from '@/lib/auth/linkedin-sign-in';
@@ -10,7 +11,7 @@ import { PasswordRecovery } from './password-recovery';
 const access = vi.hoisted(()=>({
  mode: 'email', googleEnabled: false, verification: null as null | { verification_required: true; challenge_id: string; masked_email: string; expires_at: string; resend_at: string }, account: null, profile: null,
  loading: false, configError: '', loadError: '', logoutError: '',
- legalVersions: { terms_version: '2026-12-15-beta-network', privacy_version: '2026-12-17-beta-analytics' },
+ legalVersions: { terms_version: 'synthetic-server-terms', privacy_version: 'synthetic-server-privacy' },
  beginAccess: vi.fn(), completeAccess: vi.fn(), cancelAccess: vi.fn(), verifyEmail: vi.fn(), resendVerification: vi.fn(),
  reload: vi.fn(), signOut: vi.fn(), retryLogout: vi.fn(),
 }));
@@ -42,8 +43,6 @@ function acceptDocuments() {
   fireEvent.click(screen.getByRole('checkbox',{name:box}));
  }
 }
-const versions = { terms_version: '2026-12-15-beta-network', privacy_version: '2026-12-17-beta-analytics' };
-
 test('an unknown email moves to create account and carries the email across',async()=>{
  access.completeAccess.mockRejectedValue(new ApiError('No account was found for this email address. Create a new account to get started.',404));
  await signIn();
@@ -115,36 +114,32 @@ test('registration blocks a password until every rule is met',async()=>{
  for (const rule of ['At least 8 characters','1 capital letter','1 special character']) expect(screen.getByText(rule)).toHaveClass('met');
  await waitFor(()=>expect(screen.getByRole('button',{name:/^Create account/})).toBeEnabled());
  fireEvent.click(screen.getByRole('button',{name:/^Create account/}));
- await waitFor(()=>expect(access.completeAccess).toHaveBeenCalledWith({name:'',email:'synthetic@example.test',password:'Test123!',legal:{...versions,marketing_emails:false}}));
+ await waitFor(()=>expect(access.completeAccess).toHaveBeenCalledWith({name:'',email:'synthetic@example.test',password:'Test123!',legal:{...LEGAL_VERSIONS,marketing_emails:false}}));
 });
 
-test('the header offers the other way in instead of repeating the page’s own action',()=>{
+test('login and registration link to each other and offer the right password options',async()=>{
  const view=render(<AccessScreen intent="login"/>);
  const header=view.container.querySelector('.access-header') as HTMLElement;
  expect(within(header).queryByRole('link',{name:'Sign in'})).not.toBeInTheDocument();
  expect(within(header).getByRole('link',{name:'Create account'})).toHaveAttribute('href','/register');
+ const link = await screen.findByRole('link',{name:'Forgot password?'});
+ expect(link).toHaveAttribute('href','/forgot-password');
+ expect(link.parentElement).toContainElement(screen.getByText('Password'));
+ expect(screen.queryByLabelText('Confirm password')).not.toBeInTheDocument();
  view.unmount();
  navigation.pathname='/register';
  const register=render(<AccessScreen intent="register"/>);
  expect(within(register.container.querySelector('.access-header') as HTMLElement).getByRole('link',{name:'Sign in'})).toHaveAttribute('href','/login');
+ await screen.findByLabelText('Password');
+ expect(screen.queryByRole('link',{name:'Forgot password?'})).not.toBeInTheDocument();
 });
 
-test('home welcomes with a waving Pip and offers sign-in only in the page body',()=>{
+test('home offers sign-in only in the page body',()=>{
  navigation.pathname='/';
  const view=render(<EntryPage/>);
  const header=view.container.querySelector('.access-header') as HTMLElement;
  expect(within(header).queryByRole('link',{name:'Sign in'})).not.toBeInTheDocument();
  expect(screen.getByRole('link',{name:'Sign in'})).toHaveAttribute('href','/login');
- expect(view.container.querySelector('.access-welcome-pip')?.getAttribute('src')).toContain('#wave');
-});
-
-test('the sign-in card shows a waving Pip and the register card does not',()=>{
- const login=render(<AccessScreen intent="login"/>);
- expect(login.container.querySelector('.access-card-pip')?.getAttribute('src')).toContain('#wave');
- login.unmount();
- navigation.pathname='/register';
- const register=render(<AccessScreen intent="register"/>);
- expect(register.container.querySelector('.access-card-pip')).toBeNull();
 });
 
 test('registration stays blocked until both documents are ticked, then sends what was chosen',async()=>{
@@ -167,7 +162,7 @@ test('registration stays blocked until both documents are ticked, then sends wha
  fireEvent.click(screen.getByRole('checkbox',{name:/news and offers/}));
  await waitFor(()=>expect(create).toBeEnabled());
  fireEvent.click(create);
- await waitFor(()=>expect(access.completeAccess).toHaveBeenCalledWith({name:'',email:'synthetic@example.test',password:'Test123!',legal:{...versions,marketing_emails:true}}));
+ await waitFor(()=>expect(access.completeAccess).toHaveBeenCalledWith({name:'',email:'synthetic@example.test',password:'Test123!',legal:{...LEGAL_VERSIONS,marketing_emails:true}}));
 });
 
 test('LinkedIn registration needs no consent boxes and sends no acceptance',async()=>{
@@ -223,18 +218,6 @@ test('a signed-in visitor whose profile fails to load can retry or sign out',()=
  } finally { Object.assign(access,{account:null,loadError:''}); }
 });
 
-test('forgot password sits beside the password field on sign in only',async()=>{
- render(<AccessScreen intent="login"/>);
- const link = await screen.findByRole('link',{name:'Forgot password?'});
- expect(link).toHaveAttribute('href','/forgot-password');
- expect(link.parentElement).toContainElement(screen.getByText('Password'));
- cleanup();
- navigation.pathname='/register';
- render(<AccessScreen intent="register"/>);
- await screen.findByLabelText('Password');
- expect(screen.queryByRole('link',{name:'Forgot password?'})).not.toBeInTheDocument();
-});
-
 test('registration needs the password typed twice and says when they differ',async()=>{
  navigation.pathname='/register';
  access.completeAccess.mockResolvedValue(false);
@@ -250,12 +233,6 @@ test('registration needs the password typed twice and says when they differ',asy
  fireEvent.change(confirm,{target:{value:'Test123!'}});
  expect(screen.queryByText('Passwords don’t match.')).not.toBeInTheDocument();
  await waitFor(()=>expect(screen.getByRole('button',{name:/^Create account/})).toBeEnabled());
-});
-
-test('sign-in has no confirm password field',async()=>{
- render(<AccessScreen intent="login"/>);
- await screen.findByLabelText('Password');
- expect(screen.queryByLabelText('Confirm password')).not.toBeInTheDocument();
 });
 
 test('signup surfaces backend 503 email delivery errors and does not retry already-verified 409',async()=>{

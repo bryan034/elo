@@ -196,6 +196,14 @@ no API key or download.
 
 ## Stripe Premium billing
 
+Use the original Stripe account and mode for cleanup of interrupted customer
+creation. Profile needs permission to search, retrieve and delete customers.
+It defers cleanup while billing is disabled. [Stripe customer search](https://docs.stripe.com/api/customers/search)
+can lag behind writes. Profile checks again for a day when the original
+creation response is missing. Investigate repeated `Billing cleanup deferred`
+warnings before changing billing credentials or enabling checkout. Keep
+customer identifiers and credentials out of support logs.
+
 Use a Stripe sandbox and a separate elo database to try the full flow. Leave
 all `STRIPE_*` values blank to run elo with billing disabled.
 

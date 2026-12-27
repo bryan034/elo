@@ -17,6 +17,55 @@ def evaluated(client):
     return state
 
 
+@pytest.mark.parametrize('background', [False, True])
+def test_failed_requirement_edit_keeps_the_previous_comparison_and_can_retry(background):
+    class Researched(Sources):
+        async def read(self, service, path, token, params=None):
+            response = await super().read(service, path, token, params)
+            if service == 'career':
+                response['research'] = {'_id': 'report', 'version': 1, 'research_status': 'no_findings'}
+            return response
+
+    class Unavailable(Interpreter):
+        offline = False
+
+        async def generate(self, schema, instructions, context):
+            if self.offline:
+                raise Problem('Unavailable', 502, 'model_provider')
+            return await super().generate(schema, instructions, context)
+
+    sources, model = Researched(), Unavailable()
+    with TestClient(create_app(MemoryStore(), sources, model)) as client:
+        saved = evaluated(client)
+        assert saved['evaluation']['completeness'] == 'complete'
+        sources.goal['skills'][0].update(version=2, evidence='Python required for automation')
+        sources.goal['version'] += 1
+        changed = client.get('/api/v1/assessments/current', headers=H).json()
+        assert [change['ref'] for change in changed['evaluation']['goal_changes']] == ['job:req1']
+
+        def refresh():
+            version = client.get('/api/v1/assessments/operation', headers=H).json()['version']
+            if background:
+                start = client.post('/api/v1/assessments', headers=H, json={
+                    'expected_version': version, 'mutation_id': str(uuid4()), 'allow_partial': True})
+                assert start.status_code == 202, start.text
+                return finish(client)['operation']['status']
+            return client.post('/api/v1/assessments/requirements/refresh', headers=H,
+                               json={'expected_version': version}).status_code
+
+        model.offline = True
+        assert refresh() == ('failed' if background else 502)
+        failed = client.get('/api/v1/assessments/current', headers=H).json()
+        assert failed['result'] == saved['result']
+        assert failed['evaluation']['goal_changes'] == changed['evaluation']['goal_changes']
+        model.offline = False
+        assert refresh() == ('succeeded' if background else 200)
+        current = client.get('/api/v1/assessments/current', headers=H).json()
+        assert current['result']['id'] != saved['result']['id']
+        assert [gap['ref'] for gap in current['result']['job_skill_gaps']] == ['job:req1']
+        assert current['evaluation']['goal_changes'] == []
+
+
 def test_status_reuses_saved_result_and_reports_partial_research_without_staleness():
     model=Interpreter()
     with TestClient(create_app(MemoryStore(),Sources(),model)) as client:

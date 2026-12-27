@@ -1,4 +1,4 @@
-import {fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {DevTools} from './dev-tools';
 let accountType:'free'|'premium'|undefined;let enabled=true;let pathname='/dashboard';
@@ -18,8 +18,7 @@ it('shows the current plan and switches to the other one',async()=>{
  expect(screen.getByRole('region',{name:'Development tools'})).toHaveTextContent('Account: Free');
  fireEvent.click(screen.getByRole('button',{name:'Switch to Premium'}));
  await waitFor(()=>expect(reload).toHaveBeenCalled());
- const [url,init]=fetch.mock.calls.find(([target])=>target==='/api/v1/profile/dev/account-type')!;
- expect(url).toBe('/api/v1/profile/dev/account-type');
+ const [,init]=fetch.mock.calls.find(([target])=>target==='/api/v1/profile/dev/account-type')!;
  expect(init.method).toBe('PUT');expect(JSON.parse(init.body)).toEqual({account_type:'premium'});
 });
 
@@ -39,18 +38,13 @@ it('starts afresh by resetting every service and forgetting this browser’s pen
  sessionStorage.setItem('elo-career-extraction','{"owner":"synthetic-id"}');
  render(<DevTools/>);
  fireEvent.click(screen.getByRole('button',{name:'Start afresh'}));
+ expect(screen.getByRole('button',{name:'Yes, delete everything'})).toBeVisible();
+ expect(screen.queryByRole('button',{name:/only$/})).not.toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:'Yes, delete everything'}));
  await waitFor(()=>expect(assign).toHaveBeenCalledWith('/dashboard'));
  expect(urls(fetch).sort()).toEqual(['assessments','career','cv','jobs','profile','roadmaps'].map(prefix=>`/api/v1/${prefix}/dev/reset`));
  expect(localStorage.getItem('elo.job-apply-visits.synthetic-id')).toBeNull();
  expect(sessionStorage.getItem('elo-career-extraction')).toBeNull();
-});
-
-it('offers only the full reset on a page without its own data',()=>{
- render(<DevTools/>);
- fireEvent.click(screen.getByRole('button',{name:'Start afresh'}));
- expect(screen.getByRole('button',{name:'Yes, delete everything'})).toBeVisible();
- expect(screen.queryByRole('button',{name:/only$/})).not.toBeInTheDocument();
 });
 
 it('resets only the Skills Profile services on the CV page and keeps other browser memory',async()=>{
@@ -168,9 +162,9 @@ it.each([['reviewer','/chats-socials?tab=review'],['member','/chats-socials']])(
 
 it('hides the view switch when Socials development routes are unavailable',async()=>{
  vi.stubGlobal('fetch',vi.fn().mockImplementation(async()=>new Response('',{status:404})));
- render(<DevTools/>);
+ await act(async()=>{render(<DevTools/>);});
  await screen.findByRole('button',{name:'Switch to Premium'});
- await waitFor(()=>expect(fetch).toHaveBeenCalled());
+ expect(fetch).toHaveBeenCalled();
  expect(screen.queryByRole('group',{name:'View as'})).not.toBeInTheDocument();
 });
 

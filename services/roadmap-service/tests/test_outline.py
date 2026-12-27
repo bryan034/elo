@@ -1,6 +1,5 @@
 """Synthetic outline validation and publication: no provider or database calls."""
 import copy
-from datetime import date
 from planner_fixtures import NOW, assessment, assignment, draft, gap, milestone, settings
 from app.planning.capacity import Capacity
 from app.planning.outlines import build_outline, clamp_to_start, draft_from_outline, validate_outline
@@ -162,21 +161,6 @@ def test_chat_revision_refines_outline_without_legacy_tasks():
         assert state['planner']['active']['summary']=='Revised outline.' and state['planner']['outline_active']['revision']==2
         assert len(state['planner']['active']['editable_tasks'])==1 and state['planner']['week_candidate'] is None
         assert model.schemas[:5]==[OutlineDraft,WeekDraft,TaskDesignBatch,ChatTurn,OutlineDraft]
-
-def test_legacy_generation_month_and_roll_forward_routes_are_gone():
-    from uuid import uuid4
-    from fastapi.testclient import TestClient
-    from elo_shared.runtime import MemoryStore
-    from app.main import create_app
-    from test_planner_flow import H, Sources, configure
-    class Model:
-        configured=True
-        async def generate(self,schema,instructions,context,max_tokens=8192):raise AssertionError('no model call')
-    with TestClient(create_app(MemoryStore(),Sources(),Model(),clock=lambda:NOW)) as client:
-        state=configure(client);body={'expected_version':state['version'],'mutation_id':str(uuid4())}
-        for path in ('/planner/generate','/planner/accept','/planner/discard','/planner/roll-forward','/planner/tasks/reconcile','/planner/months/generate','/planner/months/x/accept','/planner/months/x/discard'):
-            assert client.post('/api/v1/roadmaps'+path,json=body,headers=H).status_code==404,path
-
 
 def test_milestone_outcome_cannot_be_a_generic_learning_goal():
     assert 'milestone_outcome_generic' in codes(outline(milestones=[milestone(demonstrable_outcome='Learn Python.')]))

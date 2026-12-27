@@ -91,7 +91,10 @@ async def revoke_google(app, owner):
     record = await thread(app.state.calendars.records.load, owner)
     if link := record.get('google'):
         try:
-            await revoke(app.state.calendar_http, unseal(owner, 'google', link['credentials']))
+            credentials = unseal(owner, 'google', link['credentials'])
+            token = credentials.get('refresh_token') if isinstance(credentials, dict) else None
+            if isinstance(token, str) and token:
+                await revoke(app.state.calendar_http, token)
         except (Problem, httpx.HTTPError):
             log.warning('Google Calendar access could not be revoked.')
 

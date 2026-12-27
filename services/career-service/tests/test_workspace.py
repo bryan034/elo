@@ -85,6 +85,34 @@ def flow(request):
 def ingest(flow,text='SQL is required.',key=None):return flow[0].post(BASE+'/jd',headers=headers(key),json={'text':text})
 
 
+@pytest.mark.parametrize('uppercase', [False, True])
+def test_replacement_survives_delayed_delete_cleanup_and_replay(flow, monkeypatch, uppercase):
+    client, db, _, _ = flow
+    original = ingest(flow).json()['current']
+    store = client.app.state.workspace_store.goals
+    finish = store.finish_delete
+    replacements = []
+
+    def replace_before_cleanup(owner, goal_id):
+        monkeypatch.setattr(store, 'finish_delete', finish)
+        response = ingest(flow, 'Second job: SQL is required.')
+        assert response.status_code == 202, response.text
+        replacements.append(response.json()['current']['goal'])
+        return finish(owner, goal_id)
+
+    monkeypatch.setattr(store, 'finish_delete', replace_before_cleanup)
+    goal_id = original['goal']['_id']
+    db.sub_skill_fills.insert_one({'_id': goal_id, 'owner': OWNER})
+    request = (OWNER, str(uuid4()), goal_id.upper() if uppercase else goal_id, original['selection_version'])
+    deleted = store.delete_current(*request)
+    replacement, = replacements
+    assert deleted['goal'] and deleted['goal'].id == replacement['_id']
+    assert replacement['_id'] != original['goal']['_id']
+    assert store.delete_current(OWNER, request[1], goal_id, request[3])['goal'].id == replacement['_id']
+    assert db.sub_skill_fills.find_one({'_id': goal_id}) is None
+    assert db.career_goals.count_documents({'user_id': OWNER, 'record_type': 'goal'}) == 1
+
+
 @pytest.mark.parametrize('flow',[None,'free','premium'],indirect=True)
 def test_account_plan_allows_a_first_goal_and_replay(flow,request):
     client,_,_,_=flow
@@ -216,6 +244,13 @@ def test_edit_is_current_without_confirmation_and_new_jd_replaces_the_session(fl
     assert saved.status_code==200,saved.text
     second=wait(flow);assert second['current']['goal']['summary']=='Updated role interpretation.'
     assert second['session_id']==first['session_id'] and second['revision']>first['revision']
+    assert second['research_id']==first['research_id']
+    content=goal_content(second['current']['goal']);content['location']='London'
+    moved=client.patch(BASE+'/review',headers=headers(),json={'session_id':second['session_id'],'expected_version':second['revision'],'content':content})
+    assert moved.status_code==200,moved.text
+    updated=wait(flow)
+    assert updated['research_id']!=second['research_id']
+    assert sources.calls[-1][0].location=='London'
     assert ingest(flow,'Second role. SQL is required.').status_code==202
     replaced=wait(flow);assert replaced['session_id']!=first['session_id'] and replaced['current']['goal']['role']=='Second Analyst'
     stale=client.post(BASE+'/messages',headers=headers(),json={'session_id':first['session_id'],'expected_version':first['revision'],'message':'Old session'})

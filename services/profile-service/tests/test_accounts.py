@@ -3,12 +3,12 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from secrets import token_urlsafe
+from threading import Barrier
 from unittest.mock import patch
 from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from pymongo import MongoClient
-from pymongo.errors import AutoReconnect
 from app.domain.legal import PRIVACY_VERSION, TERMS_VERSION
 from app.main import create_app
 from app.repositories.accounts import AccountRepository, digest, now
@@ -22,7 +22,14 @@ class CaptureMailer:
     def send_otp(self,email,code): self.messages.append((email,code))
 
 BASE = '/api/v1/profile'
-LEGAL = {'terms_version': TERMS_VERSION, 'privacy_version': PRIVACY_VERSION, 'marketing_emails': False}
+PREVIOUS = {'terms_version': 'older-terms', 'privacy_version': 'older-privacy'}
+CURRENT = {'terms_version': TERMS_VERSION, 'privacy_version': PRIVACY_VERSION}
+LEGAL = {**CURRENT, 'marketing_emails': False}
+STALE_VERSIONS = [
+    PREVIOUS,
+    {**CURRENT, 'privacy_version': PREVIOUS['privacy_version']},
+    {**CURRENT, 'terms_version': PREVIOUS['terms_version']},
+]
 
 @pytest.fixture
 def setup(monkeypatch):
@@ -164,17 +171,6 @@ def pending_account(client, email=None, password=PASSWORD):
     return body,verify,response.json()
 
 
-def legacy_reservation(client, repo, email=None):
-    """Represent a pre-fix persisted signup, including its still-pending OTP."""
-    body, proof, _ = pending_account(client, email=email)
-    flow = repo.flows.find_one({'_id': digest(body['flow_id'])})
-    account = {key: value for key, value in flow['registration_candidate'].items()
-               if key not in ('legal', 'marketing_emails')}
-    repo.accounts.insert_one(account)
-    repo.flows.update_one({'_id': flow['_id']}, {'$unset': {'registration_candidate': '', 'registration_replaces': ''}})
-    return account, body, proof
-
-
 def test_pending_account_requires_email_password_and_otp_before_private_session(setup):
     client,repo=setup
     body,verify,pending=pending_account(client)
@@ -263,43 +259,149 @@ def test_password_attempt_rate_limit_is_enforced_without_account_creation(setup)
 
 
 @pytest.mark.parametrize('mode', ['local_test', 'email', 'google'])
-@pytest.mark.parametrize('consent', [
-    None,
-    {**LEGAL, 'terms_version': '2000-01-01'},
-    {**LEGAL, 'privacy_version': '2000-01-01'},
-    {**LEGAL, 'marketing_emails': 'true'},
-    {key: LEGAL[key] for key in ('terms_version', 'privacy_version')},
-    {**LEGAL, 'accepted_at': '2000-01-01T00:00:00Z'},
-])
-def test_registration_without_current_consent_creates_nothing(setup, mode, consent):
+def test_registration_without_current_consent_creates_nothing(setup, mode, subtests):
     from dataclasses import replace
-    if mode == 'google' and consent is None:
-        pytest.skip('Google registration accepts the documents after sign-in')
     client, repo = setup
     google(client)
     client.app.state.auth_settings = replace(client.app.state.auth_settings, mode=mode)
+    invalid = [
+        {**LEGAL, 'terms_version': '2000-01-01'},
+        {**LEGAL, 'privacy_version': '2000-01-01'},
+        {**LEGAL, 'marketing_emails': 'true'},
+        {key: LEGAL[key] for key in ('terms_version', 'privacy_version')},
+        {**LEGAL, 'accepted_at': '2000-01-01T00:00:00Z'},
+    ]
+    if mode != 'google':
+        invalid.append(None)
+    for consent in invalid:
+        with subtests.test(consent=consent):
+            attempt = begin(client)
+            with patch('app.core.auth.id_token.verify_oauth2_token', return_value=claims(attempt)):
+                fields = {'credential': 'verified'} if mode == 'google' else {}
+                response, _ = complete(client, attempt, legal=consent, **fields)
+            assert response.status_code == 422, response.text
+            if consent and any(consent[key] != value for key, value in CURRENT.items()):
+                assert 'Reload' in response.json()['detail']
+            assert repo.accounts.count_documents({}) == repo.sessions.count_documents({}) == 0
+            assert repo.flows.count_documents({'registration_candidate': {'$exists': True}}) == 0
+            assert repo.mailer.messages == []
+
+
+def test_an_account_that_accepted_the_displayed_versions_keeps_its_consent_on_refresh(setup):
+    client, repo = setup
+    account, headers, _, _ = register(client)
+    assert account['legal_acceptance_required'] is False
+    stored = repo.accounts.find_one({'id': account['id']})['legal']
+    assert {key: stored[key] for key in CURRENT} == CURRENT
+    session = client.get(BASE + '/auth/session', headers=headers)
+    assert session.status_code == 200 and session.json()['legal_acceptance_required'] is False
+    assert repo.accounts.find_one({'id': account['id']})['legal'] == stored
+
+
+@pytest.mark.parametrize('stored', [*STALE_VERSIONS, None])
+def test_an_older_acceptance_is_replaced_only_by_accepting_both_current_versions(setup, stored):
+    client, repo = setup
+    account, headers, _, _ = register(client)
+    accepted_at = (now() - timedelta(days=1)).replace(tzinfo=None, microsecond=0)
+    before = {**stored, 'accepted_at': accepted_at} if stored else None
+    repo.accounts.update_one({'id': account['id']},
+                             {'$set': {'legal': before}} if before else {'$unset': {'legal': ''}})
+
+    def saved():
+        return repo.accounts.find_one({'id': account['id']}).get('legal')
+
+    def required():
+        return client.get(BASE + '/auth/session', headers=headers).json()['legal_acceptance_required']
+
+    assert required() is True
+    for stale in STALE_VERSIONS:
+        rejected = client.post(BASE + '/legal/acceptance', json=stale, headers=headers)
+        assert rejected.status_code == 409 and 'Reload' in rejected.json()['detail']
+        assert saved() == before
+    assert required() is True
+
+    response = client.post(BASE + '/legal/acceptance', json=CURRENT, headers=headers)
+    assert response.status_code == 200, response.text
+    assert response.json()['legal_acceptance_required'] is False
+    first = saved()
+    assert {key: first[key] for key in CURRENT} == CURRENT and first['accepted_at'] > accepted_at
+    assert required() is False
+    assert client.post(BASE + '/legal/acceptance', json=CURRENT, headers=headers).status_code == 200
+    assert saved() == first
+
+
+@pytest.mark.parametrize('stage', ['write', 'read'])
+@pytest.mark.parametrize('change', ['replacement', 'deletion'])
+def test_consent_cannot_cross_a_reused_owner_or_account_deletion(setup, monkeypatch, stage, change):
+    client, repo = setup
+    account, headers, _, _ = register(client)
+    accounts = client.app.state.capabilities.accounts
+    identity = {'id': account['id']}
+    accounts.update_one(identity, {'$unset': {'legal': ''}})
+    update = accounts.update_one
+    replacement = str(uuid4())
+
+    def change_account():
+        if change == 'deletion':
+            update(identity, {'$set': {'deletion': {'retry_hash': 'synthetic'}}})
+        else:
+            previous = accounts.find_one_and_delete(identity)
+            previous.pop('_id')
+            previous['id'] = replacement
+            if stage == 'read':
+                previous['legal']['accepted_at'] = now() - timedelta(days=7)
+            accounts.insert_one(previous)
+
+    def change_during_acceptance(*args, **kwargs):
+        if stage == 'write':
+            change_account()
+        result = update(*args, **kwargs)
+        if stage == 'read':
+            change_account()
+        return result
+
+    monkeypatch.setattr(accounts, 'update_one', change_during_acceptance)
+    response = client.post(BASE + '/legal/acceptance', json=CURRENT, headers=headers)
+    assert response.status_code == 401
+    if stage == 'write':
+        assert 'legal' not in repo.accounts.find_one({'id': replacement if change == 'replacement' else account['id']})
+
+
+def test_two_tabs_accepting_together_report_the_same_persisted_time(setup):
+    client, repo = setup
+    account, headers, _, _ = register(client)
+    repo.accounts.update_one({'id': account['id']}, {'$unset': {'legal': ''}})
+    ready = Barrier(2, timeout=5)
+    start = now().replace(microsecond=0)
+
+    def simultaneous_times():
+        return start + timedelta(seconds=ready.wait())
+
+    with patch('app.api.v1.legal.now', side_effect=simultaneous_times), ThreadPoolExecutor(2) as pool:
+        requests = [pool.submit(client.post, BASE + '/legal/acceptance', json=CURRENT, headers=headers)
+                    for _ in range(2)]
+        replies = [request.result() for request in requests]
+    assert all(reply.status_code == 200 for reply in replies)
+    saved = repo.accounts.find_one({'id': account['id']})['legal']['accepted_at']
+    assert {reply.json()['accepted_at'] for reply in replies} == {saved.isoformat() + 'Z'}
+
+
+def test_a_sign_up_started_on_older_documents_must_accept_the_current_ones(setup):
+    client, repo = setup
     attempt = begin(client)
-    with patch('app.core.auth.id_token.verify_oauth2_token', return_value=claims(attempt)):
-        fields = {'credential': 'verified'} if mode == 'google' else {}
-        response, _ = complete(client, attempt, legal=consent, **fields)
-    assert response.status_code == 422, response.text
-    assert repo.accounts.count_documents({}) == repo.sessions.count_documents({}) == 0
-    assert repo.flows.count_documents({'registration_candidate': {'$exists': True}}) == 0
-    assert repo.mailer.messages == []
-
-
-def enable_linkedin(client):
-    from dataclasses import replace
-    from app.core.linkedin import LinkedInSettings
-    settings = LinkedInSettings('client', 'server-secret', 'https://elo.example.test/linkedin-oauth.html')
-    client.app.state.auth_settings = replace(client.app.state.auth_settings, mode='google', google_client_id='test-client',
-                                             linkedin=settings)
-
-
-def start_linkedin(client, attempt):
-    response = client.post(BASE + '/auth/linkedin/start', json={k: attempt[k] for k in ('flow_id', 'attempt_id')})
-    assert response.status_code == 200 and 'server-secret' not in response.text
-    return {'state': response.json()['state'], 'code': 'synthetic-auth-code'}
+    body = {'flow_id': attempt['flow_id'], 'attempt_id': attempt['attempt_id'], 'session_token': token_urlsafe(32),
+            'email': uuid4().hex + '@example.test', 'password': PASSWORD, 'legal': {**PREVIOUS, 'marketing_emails': False}}
+    with patch.multiple('app.domain.legal', TERMS_VERSION=PREVIOUS['terms_version'],
+                        PRIVACY_VERSION=PREVIOUS['privacy_version']):
+        pending = client.post(BASE + '/auth/complete', json=body)
+    assert pending.status_code == 200, pending.text
+    verified = client.post(BASE + '/auth/verify-email', json={
+        **{key: body[key] for key in ('flow_id', 'attempt_id', 'session_token')},
+        'challenge_id': pending.json()['challenge_id'], 'code': repo.mailer.messages[-1][1]})
+    assert verified.status_code == 200, verified.text
+    assert verified.json()['legal_acceptance_required'] is True
+    saved = repo.accounts.find_one({'id': verified.json()['id']})['legal']
+    assert {key: saved[key] for key in CURRENT} == PREVIOUS
 
 
 def test_signed_in_devices_are_listed_and_other_sessions_can_be_signed_out(setup):

@@ -18,6 +18,8 @@ class users["elo_profile.accounts (logical users)"] {
     +String premium_welcome? [pending or seen, invited accounts]
     +String premium_welcome_version? [uat or thanks]
     +StripeBilling billing?
+    +BillingClosure billing_closing?
+    +PendingCustomer billing_customer_pending?
     +WeekTokens week_tokens? [extra roadmap weeks]
     +String premium_acc_access? [exclusive end date, Singapore YYYY-MM-DD]
     +Object legal? [terms_version, privacy_version, accepted_at]
@@ -27,6 +29,16 @@ class users["elo_profile.accounts (logical users)"] {
     +CapabilityDeclaration[] capability_declarations
     +Integer declarations_version
     +SkillsProfile skills_profile? [manual_intake]
+}
+
+class BillingCleanup["elo_profile.billing_cleanup"] {
+    +UUID _id [erased account]
+    +Boolean livemode
+    +String email_digest
+    +String customer_id?
+    +Date next_attempt
+    +Date check_until
+    +String claim?
 }
 
 class cvs["elo_ingestion.cvs"] {
@@ -245,6 +257,7 @@ class purchase_interest["elo_profile.purchase_interest"] {
     +String kind [week_tokens or premium_waitlist or premium_request]
     +Integer quantity?
     +Date created_at
+    +Date expires_at? [TTL until account check succeeds]
 }
 class product_feedback["elo_profile.product_feedback (synthetic demo)"] {
     +UUID _id [receipt]
@@ -402,6 +415,10 @@ class career_research_usage["elo_career.career_research_usage"] {
     +Integer tokens
 }
 
+class CareerErasure["elo_career.account_erasures"] {
+  string _id [domain-separated account digest]
+  datetime expires_at [TTL, 24 hours]
+}
 class career_state["elo_career.career_state"] {
     +String last_goal_month?
     +GoalDeletionReceipt goal_deletion?
@@ -599,6 +616,7 @@ class expert_email_challenges["elo_profile.expert_email_challenges"] {
 class MemberProfile["elo_socials.member_profiles"] {
   string _id
   string account_id
+  datetime publish_by?
   int version
   string name
   string headline
@@ -610,6 +628,7 @@ class MemberProfile["elo_socials.member_profiles"] {
 }
 class SocialsApplication["elo_socials.expert_applications"] {
   string _id
+  datetime publish_by?
   string status
   int version
   ExpertDetails details?
@@ -640,6 +659,12 @@ class SocialsExpert["elo_socials.experts"] {
 class SavedExpert["elo_socials.saved_experts"] {
   string member_id
   string expert_id
+  string expert_account_id?
+  datetime publish_by?
+}
+class AccountErasure["elo_socials.account_erasures"] {
+  string _id [domain-separated account digest]
+  datetime expires_at [TTL, one hour]
 }
 class SocialConnection["elo_socials.connections"] {
   uuid _id
@@ -648,8 +673,10 @@ class SocialConnection["elo_socials.connections"] {
   string expert_account_id
   string member_name
   bool peer?
+  bool erasing?
+  datetime publish_by?
   uuid channel
-  string status
+  string status [submitting during first write]
   int version
   uuid mutation_id
   string payload
@@ -657,6 +684,7 @@ class SocialConnection["elo_socials.connections"] {
 class DirectMessage["elo_socials.direct_messages"] {
   ObjectId _id
   uuid channel
+  string pending_connection?
   string sender
   uuid mutation_id
   string text
@@ -670,18 +698,20 @@ class SocialsSchedule["elo_socials.schedules"] {
   date date
   int version
   array slots
+  bool check_holds?
 }
 class SocialsWallet["elo_socials.wallets"] {
   string _id
   bool enabled
   int version
-  array bookings
+  SocialBooking[] bookings
   object receipts
 }
 class SocialsReport["elo_socials.reports"] {
   uuid _id
   uuid booking_id
   string reporter_id
+  datetime publish_by?
   uuid mutation_id
   datetime created_at
 }

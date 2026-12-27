@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from elo_shared.runtime import Problem, digest
@@ -38,8 +39,9 @@ def replayed(row, command):
 
 
 class Network:
-    def __init__(self, database, profiles):
+    def __init__(self, database, profiles, erasures):
         self.profiles = profiles
+        self.erasures = erasures
         self.saved = database.saved_experts
         self.connections = database.connections
         self.experts = database.experts
@@ -48,16 +50,20 @@ class Network:
     def delete_account(self, account_id, listing_ids):
         involved = {'$or': [{'member_id': account_id}, {'expert_account_id': account_id},
                             {'expert_id': {'$in': listing_ids}}]}
-        channels = [identifier for row in self.connections.find(involved)
-                    for identifier in (row.get('channel', row['_id']), *row.get('past_channels', ()))]
+        self.connections.update_many(involved, {'$set': {'status': 'withdrawn', 'erasing': True}, '$inc': {'version': 1}})
+        closing = {**involved, 'erasing': True}
+        channels = [identifier for row in self.connections.find(closing)
+                    for identifier in (row['_id'], row.get('channel', row['_id']), *row.get('past_channels', ()))]
         self.messages.delete_many({'channel': {'$in': channels}})
-        self.connections.delete_many(involved)
+        self.connections.delete_many(closing)
         self.saved.delete_many({'$or': [{'member_id': account_id}, {'expert_id': {'$in': listing_ids}}]})
 
     def ensure_indexes(self):
         for collection in (self.saved, self.connections):
             collection.create_index([('member_id', 1), ('expert_id', 1)], unique=True)
         self.connections.create_index([('expert_account_id', 1), ('status', 1)])
+        self.connections.create_index('publish_by', sparse=True)
+        self.saved.create_index('publish_by', sparse=True)
         self.connections.create_index('peer_pair', sparse=True, unique=True)
         legacy = {'peer': True, 'status': {'$in': ['connected', 'pending']}, 'peer_pair': {'$exists': False}}
         for row in self.connections.find(legacy).sort([('status', 1), ('_id', 1)]):
@@ -77,8 +83,8 @@ class Network:
                     'members': [], 'saved_members': [], 'connected_members': []}
 
         visible = {expert['_id'] for expert in experts}
-        saved = self.saved.distinct('expert_id', {'member_id': account_id})
-        outgoing = self.connections.find({'member_id': account_id})
+        saved = self.saved.distinct('expert_id', {'member_id': account_id, 'publish_by': {'$exists': False}})
+        outgoing = self.connections.find({'member_id': account_id, 'status': {'$ne': 'submitting'}})
         connections = [view(row) for row in outgoing if row['expert_id'] in visible or row.get('peer')]
         connected = [item.expert_id for item in connections
                      if item.status in ('pending', 'connected') and is_member_id(item.expert_id)]
@@ -89,23 +95,33 @@ class Network:
             'saved_expert_ids': [key for key in saved if key in visible],
         }
 
-    def save(self, member_id, expert_id, saved):
-        match = {'member_id': member_id, 'expert_id': expert_id}
+    def save(self, member_id, target, saved, publish_by):
+        match = {'member_id': member_id, 'expert_id': target['_id']}
         if saved:
+            row = {**match, 'expert_account_id': target['account_id'], 'publish_by': publish_by}
             try:
-                self.saved.insert_one(dict(match))
+                self.saved.insert_one(row)
             except DuplicateKeyError:
-                pass
+                row = self.saved.find_one(match)
+            if row is None or not self.erasures.publish(self.saved, row, member_id, row.get('expert_account_id')):
+                raise conflict()
         else:
             self.saved.delete_one(match)
         return {'saved': saved}
 
-    def change(self, account, target, command):
+    def change(self, account, target, command, publish_by):
         if command.action == 'request':
             require_accepting(target)
+            if self.erasures.active(account['id'], target['account_id']) or publish_by <= datetime.now(UTC):
+                raise conflict()
         pair = {'member_id': account['id'], 'expert_id': target['_id']}
         for _ in range(RETRIES):
             previous = self.connections.find_one(pair)
+            if previous and previous.get('erasing'):
+                raise conflict()
+            if previous and previous['status'] == 'submitting':
+                if not self.finish_invitation(previous):
+                    raise conflict()
             row = dict(previous) if previous else {
                 **pair, '_id': str(uuid4()), 'expert_account_id': target['account_id'],
                 'peer': is_member_id(target['_id']),
@@ -122,19 +138,38 @@ class Network:
                 if 'channel' in row:
                     row['past_channels'] = [*row.get('past_channels', []), row['channel']]
                 row.update(member_name=account['name'][:120], status='pending', channel=str(uuid4()))
+                if previous is None:
+                    row.update(status='submitting', publish_by=publish_by)
             elif command.action == 'withdraw' and row['status'] == 'pending':
                 row['status'] = 'withdrawn'
                 row.pop('peer_pair', None)
             else:
                 raise conflict()
             if save_revision(self.connections, previous, row):
+                if row['status'] == 'submitting' and not self.finish_invitation(row):
+                    raise conflict()
                 return view(row)
         raise busy()
+
+    def finish_invitation(self, row):
+        match = {'_id': row['_id'], 'version': row['version'], 'status': 'submitting'}
+        if self.erasures.active(row['member_id'], row['expert_account_id']) or row['publish_by'] <= datetime.now(UTC):
+            self.connections.delete_one(match)
+            return False
+        result = self.connections.update_one(match, {'$set': {'status': 'pending'}, '$unset': {'publish_by': ''}})
+        row['status'] = 'pending'
+        row.pop('publish_by')
+        return bool(result.matched_count or self.connections.find_one({**match, 'status': 'pending'}, {'_id': 1}))
+
+    def recover(self):
+        self.erasures.recover(self.saved, 'member_id', 'expert_account_id')
+        for row in self.connections.find({'publish_by': {'$exists': True}, 'status': 'submitting'}):
+            self.finish_invitation(row)
 
     def decide(self, account_id, connection_id, command, peer_access):
         for _ in range(RETRIES):
             previous = self.connections.find_one({'_id': str(connection_id), 'expert_account_id': account_id})
-            if previous is None:
+            if previous is None or previous['status'] == 'submitting':
                 raise Problem('Connection request not found.', 404, 'connection_not_found')
             if previous.get('peer') and not peer_access:
                 raise Problem('Networking access is required.', 403, 'access_required')

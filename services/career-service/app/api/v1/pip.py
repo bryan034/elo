@@ -20,7 +20,8 @@ async def chats(request: Request, account=Depends(owner)):
     return await pip_chat.recent(request, account)
 
 
-@router.put('/records', response_model=PipChatSummary, responses=MISSING_CHAT)
+@router.put('/records', response_model=PipChatSummary, responses={**MISSING_CHAT,
+    413: {'model': ImportErrorView, 'description': 'The chat record exceeds the 1 MiB request body limit.'}})
 async def record(body: PipChatRecord, request: Request, account=Depends(owner)):
     return await pip_chat.record(request, account, body)
 

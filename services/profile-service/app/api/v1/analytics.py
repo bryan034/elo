@@ -39,8 +39,7 @@ def activity(event: Activity, request: Request, account: Annotated[dict, Depends
     profile = request.app.state.repository.current(account['owner']) if account.get('analytics_enabled') is None else None
     if not present_privacy(account, profile)['analytics_enabled']:
         return Done(ok=False)
-    Analytics(request.app.state.accounts).record(account['id'], event)
-    return Done(ok=True)
+    return Done(ok=Analytics(request.app.state.accounts).record(account['id'], event))
 
 
 @router.post('/internal/v1/profile/admin/identity', dependencies=[Depends(reporting)])

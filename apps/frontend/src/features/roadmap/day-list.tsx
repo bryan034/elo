@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { clashWith, earliestTaskStart, isDone, isOverdue, listOrder, nextFree, onDay, shortLength, timeRange, toMinutes, type WeekLock } from './roadmap-day';
 import { SkillLine } from './skill-gains';
+import { notesProblem } from './notes-editor';
 import { RatingScale, UnsavedDialog, blankDraft, changesOf, draftOf, isDirty, newSessionOf, type SkillOption, type TaskDraft } from './task-form';
 import { FeelScale } from './task-sections';
 import type { TaskAnswer, TaskAskTurn, TaskCheckGrade, TaskCheckQuestions } from '@/lib/api/roadmap';
@@ -83,7 +84,7 @@ export function useTaskEditor(context: ViewContext) {
   open(ordered[target].id);
  };
  async function save(allowOverlap = false, then?: () => void) {
-  if (!editing || !session || busy) return false;
+  if (!editing || !session || busy || notesProblem(editing.draft.notes)) return false;
   const changes = changesOf(editing.draft, editing.base, session);
   setBusy(true); setProblem('');
   const saved = Object.keys(changes).length ? await actions.saveSession(session.id, changes, allowOverlap) : true;
@@ -93,7 +94,7 @@ export function useTaskEditor(context: ViewContext) {
   return true;
  }
  async function add(allowOverlap: boolean) {
-  if (!adding || busy) return;
+  if (!adding || busy || notesProblem(adding.draft.notes)) return;
   setBusy(true); setProblem('');
   const saved = await actions.addSession(newSessionOf(adding.draft), allowOverlap);
   setBusy(false);

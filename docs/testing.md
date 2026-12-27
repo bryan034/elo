@@ -6,6 +6,25 @@ The profile slice has component, browser and API tests plus real MongoDB integra
 Career has preview/AI/contract/workflow tests; CV has parser, saved-operation, interpretation, owner/mutation, conversation and handoff tests. Only the unimplemented Review service may pass with an empty suite. Implemented services must collect tests.
 See [application setup](setup.md) and the affected service README for setup and service details.
 
+## Good tests
+
+These are regression checks to preserve when consolidating tests. A replacement
+should still fail for the original defect. The links identify the affected
+suites and the change that fixed each problem.
+
+| What to protect | Evidence |
+| --- | --- |
+| [CV picker Escape](../apps/frontend/tests/integration/cv.spec.ts) after focus moves, and [upload access](../apps/frontend/tests/integration/cv-chat.spec.ts) during a blocked Evaluation | [#102](https://github.com/bryan034/elo/pull/102), [#181](https://github.com/bryan034/elo/pull/181) |
+| [Career previews](../apps/frontend/tests/integration/career-goal.spec.ts) with AI disabled, [prep-only research and reduced motion](../apps/frontend/tests/e2e/career-goal.spec.ts) | [#222](https://github.com/bryan034/elo/pull/222), [#190](https://github.com/bryan034/elo/pull/190), [#382](https://github.com/bryan034/elo/pull/382) |
+| [Pip's accessible name](../apps/frontend/tests/e2e/roadmap.spec.ts), [mobile tooltip bounds](../apps/frontend/tests/e2e/cv.spec.ts) and [chat height](../apps/frontend/tests/e2e/chat-height.spec.ts) | [#155](https://github.com/bryan034/elo/pull/155), [#238](https://github.com/bryan034/elo/pull/238), [#346](https://github.com/bryan034/elo/pull/346) |
+| [Public Compose settings](../services/career-service/tests/test_environment_contract.py) match deployed inputs | [#305](https://github.com/bryan034/elo/pull/305) |
+| [Evaluation freshness](../apps/frontend/src/features/assessment/comparison.test.tsx) keeps stale or updating skill matches out of the UI | [#245](https://github.com/bryan034/elo/pull/245) |
+| [Workspace reads during goal replacement](../services/career-service/tests/test_workspace.py) preserve the active session and replay | [805d14e4](https://github.com/bryan034/elo/commit/805d14e4) |
+| [Career research after an edit](../services/career-service/tests/test_workspace.py) survives a summary change and refreshes for a new location | The [synthetic extraction journey](../apps/frontend/tests/integration/career-extraction-flow.spec.ts) exposed a 409 on reload when a London goal reused Singapore research. |
+| [Opportunity research](../services/career-service/tests/test_opportunity.py) and [confirmed Discovery goals](../services/career-service/tests/test_discovery.py) avoid unnecessary searches | A skill edit triggered five new provider requests. A summary edit started research on a goal with no attached report. |
+| [Current Evaluation](../services/roadmap-service/tests/test_generation_evaluation.py), [first-week consent and replay](../services/roadmap-service/tests/test_first_week_consent.py), [practice update ordering](../services/roadmap-service/tests/test_practice_sync.py) | [9f77a8e5](https://github.com/bryan034/elo/commit/9f77a8e5), [bf7476d6](https://github.com/bryan034/elo/commit/bf7476d6), [66c18f2c](https://github.com/bryan034/elo/commit/66c18f2c) |
+| [Profile cleanup after losing the session](../services/profile-service/tests/test_account_deletion.py), [publication](../services/socials-service/tests/test_applications.py) and [booking recovery](../services/socials-service/tests/test_bookings.py) during erasure | [2a9af9b5](https://github.com/bryan034/elo/commit/2a9af9b5), [89cc0273](https://github.com/bryan034/elo/commit/89cc0273), [3d2246fa](https://github.com/bryan034/elo/commit/3d2246fa) |
+
 ## Synthetic feedback
 
 Follow the [Profile demo guide](../services/profile-service/FEEDBACK.md) for
@@ -29,7 +48,7 @@ workspace response and adviser opening, then returns through Profile to edit the
 
 Preserve checks for distinct behavior and boundaries, including cross-service contracts. If a UI journey is replaced, retain its useful ownership, draft, retry and validation assertions against the new flow. Do not weaken or remove valid failures to obtain a pass. Historical discovery totals and earlier passing logs are not evidence for the current merged tree; report exact current results separately.
 
-Profile's test extra includes PyYAML for the published YAML contract comparisons.
+Profile compares the published UTF-8 OpenAPI document with the complete generated schema.
 The goal-confirmation browser journey holds the concurrent workspace refresh while
 checking the stale-revision guard, then releases it after the explicit reload.
 This preserves the guard assertions without racing the normal focus refresh.
@@ -129,17 +148,20 @@ Frontend jobs run TypeScript/unit
 checks and Playwright browser tests against a production Next.js build. Unit
 and browser test discovery are separate.
 There are no path filters that could skip required jobs. The final `Test gate` fails
-if any test job fails, is cancelled, or is skipped. Browser reports and failure
+if any test job fails, is cancelled, or is skipped. Fixture browser reports and failure
 traces are uploaded for seven days; use synthetic data because artifacts may contain
 page content. CI uses four pytest workers for both CV suites and the Career
-MongoDB suite. MongoDB tests use separate disposable databases per test. The CV
-MongoDB job runs only the `mongo` repository cases (`-k mongo`); `Backend tests
-(cv)` runs the rest, so the two jobs together cover the whole CV suite once.
+MongoDB suite. The MongoDB suites isolate test data in disposable databases.
+The CV and Notification MongoDB jobs select only cases with the `mongo`
+fixture ID (`-k mongo`). The backend jobs cover the memory variants and the
+checks that use neither store. Run Notification with `MONGODB_TEST_URI` set
+to exercise its real store. Leave it unset for the in-memory variant.
 The fixture browser tests run in two shards, each against its own production
 build; the `Frontend browser tests` check passes only when both shards pass.
-Each of the three full-stack Playwright shards builds its own disposable stack
-while installing browser dependencies. Each stack runs one browser worker. CV
-uploads in those tests retry a gateway 429 until the per-IP upload bucket
+Each of the three full-stack Playwright shards starts its disposable MongoDB,
+builds service images and installs browser dependencies in parallel. All three
+must succeed before the remaining services start. Each stack runs one browser
+worker. CV uploads retry a gateway 429 until the per-IP upload bucket
 refills, instead of sleeping a fixed interval before every upload.
 The `lint` job runs Ruff and the elo quick-fix rules over career-service
 `app/` code against a shrink-only baseline; new violations and fixed-but-unpruned
@@ -269,9 +291,9 @@ conflicts and immutable history. Career MongoDB tests use random
 automatic save → reload → latest goal, including mobile layout. External AI
 remains mocked; these checks do not establish live-model semantic accuracy.
 
-The Local UI and MongoDB job uploads `local-ui-integration-results` for seven days,
-including retained failure traces and error context. Its Career preview journey
-keeps AI disabled: it asserts `/workspace/jd` returns a running 202 operation, then
+The Local UI and MongoDB job logs service failures and keeps browser tracing disabled.
+Its Career preview journey runs with AI disabled and checks that
+`/workspace/jd` returns a running 202 operation, then
 the owner-scoped operation poll returns `503/not_configured`. The UI shows a fixed
 disabled-AI alert, preserves retry controls and disables chat; no review is saved. It does
 not depend on introductory wording or use live provider credentials.

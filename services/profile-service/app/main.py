@@ -1,6 +1,6 @@
 import logging
 import os
-from anyio import CapacityLimiter
+from anyio import CapacityLimiter, create_task_group, sleep, to_thread
 from contextlib import asynccontextmanager
 from typing import Annotated
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
@@ -40,6 +40,12 @@ from app.schemas.accounts import AccountTypeChange
 logger = logging.getLogger(__name__)
 
 
+async def retry_billing_cleanup(billing):
+    while True:
+        await to_thread.run_sync(billing.retry_cleanup)
+        await sleep(60)
+
+
 def create_app(repository=None, accounts=None, mailer=None, capabilities=None):
     @asynccontextmanager
     async def lifespan(app):
@@ -71,7 +77,13 @@ def create_app(repository=None, accounts=None, mailer=None, capabilities=None):
                                   if feedback_enabled() and app.state.accounts is not None else None)
             app.state.billing = (BillingService(BillingRepository(app.state.accounts.accounts), StripeBilling(stripe))
                                  if stripe else None)
-            yield
+            async with create_task_group() as workers:
+                if app.state.billing:
+                    workers.start_soon(retry_billing_cleanup, app.state.billing)
+                try:
+                    yield
+                finally:
+                    workers.cancel_scope.cancel()
         finally:
             if client is not None:
                 client.close()

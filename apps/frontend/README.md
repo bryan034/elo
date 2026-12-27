@@ -59,18 +59,20 @@ A walkthrough of up to seven steps covering Career Goal, Skills Profile, Evaluat
 
 ## Terms and privacy consent
 
-Document text lives in `src/features/legal/documents.ts`; the accepted version strings come from Profile's `auth-config`. On `/register` each required box stays locked until its document has been opened in the in-page dialog, and the news and offers box is optional and unticked. Google and LinkedIn sign-up send no consent; the new account lands on the acceptance screen. When a session reports `legal_acceptance_required`, the workspace and setup are replaced by a screen that records acceptance through `POST /legal/acceptance`.
+The web app displays and submits the version IDs bundled with the text in `src/features/legal/documents.ts`. Profile publishes its current IDs in `auth-config` and rejects stale versions. Keep the text and IDs in sync with Profile’s `app/domain/legal.py`. See the [release checks](../../docs/production.md#changing-the-terms-or-privacy-policy) before changing either document.
+
+Email registration requires both checkboxes. Users can read the documents in dialogs without leaving the form. Opening the dialogs is optional. The news and offers box starts unticked. Google and LinkedIn users who registered without consent are asked to accept after sign-in. When a session reports `legal_acceptance_required`, the workspace or setup is replaced by a screen where users can accept through `POST /api/v1/profile/legal/acceptance`, sign out or delete their account.
 
 ## Usage analytics
 
 `src/features/analytics` loads the self-hosted Umami tracker from `/analytics/script.js`, inside the signed-in workspace only. It loads when `NEXT_PUBLIC_UMAMI_WEBSITE_ID` (read at build time; blank turns analytics off) is set and the account's `analytics_enabled` choice is on.
 
-It records page views, visible time per page (`page-time`), visible time per session (`session-time`, sent every 5 minutes while the tab is visible and when it is hidden or closed), clicks on buttons, links and tabs (the event name is the button's label), Core Web Vitals and uncaught errors. Before anything is sent, URLs lose their query, hash and ID segments, and text loses the account name, emails and long numbers. `identify` is never used.
+It records page views, visible time per page (`page-time`), visible time per session (`session-time`, sent every 5 minutes while the tab is visible and when it is hidden or closed), clicks on buttons, links and tabs (with fixed event names), Core Web Vitals and uncaught errors. Before anything is sent, URLs lose their query, hash and ID segments, and text loses the account name, emails and long numbers. `identify` is never used.
 
 After privacy acceptance, the same analytics choice also controls daily account totals in Profile. Only a workspace section, visible seconds and a Buy a week flag go to `POST /api/v1/profile/activity`. Profile checks eligibility again. Direct Premium requests use billing interest independently of analytics. The external form link records a separate waitlist click.
 
 - Code that changes the choice calls `announceAnalyticsChoice(enabled)` from `features/analytics/choice`; `savePrivacySettings` already does.
-- A click label is `data-analytics`, else `aria-label` up to the first `: `, else the visible text. Give a control `data-analytics` when its label holds user content, and wrap user-written regions in `data-analytics-ignore`.
+- Clicks use fixed actions from `src/features/analytics/click-label.ts` or the control type. To distinguish a new action, add a constant `data-analytics` label to that list and the control. Never derive events from visible text, accessible names or user data. Wrap regions that should send no clicks in `data-analytics-ignore`.
 
 ## Profile and authentication
 

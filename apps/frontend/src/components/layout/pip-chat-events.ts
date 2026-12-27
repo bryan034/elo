@@ -2,6 +2,7 @@ import { savePipChatRecord, type PipChatRecord, type PipChatSummary } from '@/li
 
 const openEvent = 'elo:pip-open';
 const changedEvent = 'elo:pip-chats-changed';
+const saveFailedEvent = 'elo:pip-chat-save-failed';
 const shownEvent = 'elo:pip-shown';
 const pageChatEvent = 'elo:page-side-chat-opened';
 
@@ -46,10 +47,24 @@ export function onPipChatsChanged(listener: () => void) {
  return () => window.removeEventListener(changedEvent, listener);
 }
 
+export function onPipChatSaveFailed(listener: () => void) {
+ window.addEventListener(saveFailedEvent, listener);
+ return () => window.removeEventListener(saveFailedEvent, listener);
+}
+
+function limitCharacters(value: string, limit: number) {
+ return value.length <= limit ? value : Array.from(value).slice(0, limit).join('');
+}
+
 export async function recordPipChat(token: string, record: PipChatRecord) {
  try {
-  await savePipChatRecord({ ...record, title: record.title.slice(0, 120), subject: record.subject?.slice(0, 160),
-   messages: record.messages?.filter(message => message.content.trim()).slice(-20).map(message => ({ ...message, content: message.content.slice(0, 4000) })) }, token);
+  await savePipChatRecord({
+   ...record, title: limitCharacters(record.title, 120), subject: record.subject && limitCharacters(record.subject, 160),
+   messages: record.messages?.filter(message => message.content.trim()).slice(-20)
+    .map(message => ({ ...message, content: limitCharacters(message.content, 4000) })),
+  }, token);
   notifyPipChatsChanged();
- } catch {}
+ } catch {
+  window.dispatchEvent(new Event(saveFailedEvent));
+ }
 }

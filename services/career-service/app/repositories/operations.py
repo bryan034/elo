@@ -2,6 +2,7 @@
 from copy import deepcopy
 from datetime import datetime, timezone
 from bson.codec_options import CodecOptions
+from app.repositories.account_deletion import guard_admission
 
 ACTIVE = ('running', 'repairing', 'waiting_quota')
 
@@ -17,15 +18,21 @@ class MongoOperationStore:
     def ensure_indexes(self):
         self.rows.create_index([('user_id', 1), ('created_at', 1)])
         self.rows.create_index([('expires_at', 1)], expireAfterSeconds=0)
+        self.rows.database.account_erasures.create_index('expires_at', expireAfterSeconds=0)
 
-    def get(self, owner, id):
-        return self.rows.find_one({'_id': id, 'user_id': owner, 'expires_at': {'$gt': stamp()}})
+    def get(self, owner, id, *, projection=None):
+        return self.rows.find_one({'_id': id, 'user_id': owner, 'expires_at': {'$gt': stamp()}}, projection)
+
+    def exists(self, owner, id):
+        return self.get(owner, id, projection={'_id': 1}) is not None
 
     def owned(self, owner):
         return list(self.rows.find({'user_id': owner, 'expires_at': {'$gt': stamp()}}).sort('created_at', 1))
 
     def insert(self, record):
-        self.rows.insert_one(deepcopy(record))
+        inserted = {'_id': record['_id'], 'worker': record['worker']}
+        with guard_admission(self.rows, record['user_id'], inserted, record['expires_at']):
+            self.rows.insert_one(deepcopy(record))
 
     def update(self, id, changes, *, worker=None):
         """With `worker`, write only while that worker still holds the record."""
@@ -50,6 +57,9 @@ class MemoryOperationStore:
     def get(self, owner, id):
         row = self.rows.get(id)
         return deepcopy(row) if row and row['user_id'] == owner and row['expires_at'] > stamp() else None
+
+    def exists(self, owner, id):
+        return self.get(owner, id) is not None
 
     def owned(self, owner):
         rows = (row for row in self.rows.values() if row['user_id'] == owner and row['expires_at'] > stamp())

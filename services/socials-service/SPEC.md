@@ -250,7 +250,13 @@ document owns all the slots for one expert and Singapore date. Slot claims
 advance the slot version. To resolve an expired open slot, the service
 closes it with a Mongo clock check before releasing the hold.
 The in-process worker retries unfinished claims, overdue decisions, and
-pending releases when the process restarts. It uses Socials data alone.
+pending releases when the process restarts. A claim sets `check_holds`
+on its schedule in the same write. Each pass checks up to 128 flagged
+schedules and advances through another page of 128 schedules in ID order,
+including older holds without a flag. The scan wraps around and starts
+again on restart. Recovery compares the holds with booking IDs in Socials
+wallets. If a claim committed after the wallet was erased, recovery
+releases the slot only if it still has that same hold.
 
 The expert sees the member's display name, question, and booked time.
 The member controls their private prep and notes. The member's Career goal
@@ -265,6 +271,39 @@ Private `DELETE /internal/v1/socials/account` erases the owner's member
 profile and photo, listing, application, bookings, connections, messages and
 reports. Upcoming chats of other members with a departed expert are
 cancelled and the expert's name and link removed.
+
+Before cleanup, Socials records an erasure marker in `account_erasures`.
+It stores only a namespaced SHA-256 digest of the account ID as `_id` and a
+UTC `expires_at` date. Each deletion attempt sets a one-hour window, longer
+than the gateway's 45-second Socials timeout and the five-second MongoDB
+operation timeout. Queries ignore expired markers. MongoDB's TTL index
+removes them asynchronously.
+
+Socials sets a one-hour `publish_by` deadline before authentication so
+delayed requests cannot outlive an erasure marker. A new member profile,
+including one created by a first read, and a first expert application
+draft check the owner after insertion and before any further edits.
+New bookmarks, reports and first invitations stay hidden until the
+request or the recovery worker checks for erasure after insertion.
+Invitations and bookmarks check both participants. A bookmark temporarily
+stores `expert_account_id` for that check. Reports check the reporter.
+Successful checks remove the temporary fields. Recovery discards
+unverified records after the deadline.
+
+A member's first booking also checks for erasure before claiming the slot.
+If a check fails, publication waits for recovery. Before another wallet edit,
+including expert removal, the service discards an expired first submission
+and any matching receipt and hold. A wallet containing only that initial
+write is removed. Later independent bookings remain intact.
+An erased member's wallet and holds are removed.
+Booking retries stop if the member's wallet was deleted during the
+request. Deletion deactivates the expert listing before checking bookings. A
+submission that lands after the wallet scan checks for the departed
+expert again during finalisation or recovery. Connections close before
+the service removes messages from all current and past channels, including
+legacy channels identified by connection ID. New messages stay hidden
+until the sender or recovery worker confirms the channel is still open.
+If it has closed, the pending message is removed.
 
 ## Verification
 

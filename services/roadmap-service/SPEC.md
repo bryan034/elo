@@ -454,6 +454,10 @@ receipts: `add`, `save`, `move` and `skip`. Timed and anytime tasks are supporte
 Names, done-when criteria, chosen Skills Profile/plan skills, notes and optional
 confidence/difficulty self-ratings persist on editable tasks. Original generated
 wording is retained for restoration. Notes and ratings never change assessed skills.
+The task editor preserves long formatted text across runs of up to 2,000 characters.
+Drafts beyond the document limits of 300 blocks or 20,000 characters stay in the editor
+for correction. Replanning a task targets the accepted week of the selected session.
+Without a session, it targets the earliest planned date.
 `free-times` and `backlog-plan` calculate proposals without persisting them; only an
 explicit move applies a proposal. Moves are validated together against the saved
 schedule and capacity. Checkpoint reached timestamps are explicit user reports,
@@ -469,6 +473,8 @@ including swaps, without retaining the old slots as false conflicts.
 
 Anytime tasks consume their day/week effort budget without occupying invented clock
 times. Weekly analytics count only segments belonging to the week being summarised.
+New tasks that depend on carried work wait for its last rescheduled session and break.
+If the work is deferred, dropped or only partly scheduled, those tasks stay unplaced.
 Split work retains notes on the original portion and records a linked remainder;
 dependents require that remainder before the complete prerequisite is considered done.
 Unfinished-work overflow fails explicitly rather than silently omitting tasks.

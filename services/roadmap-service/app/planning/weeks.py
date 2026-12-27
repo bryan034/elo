@@ -420,8 +420,12 @@ def arrange(config,now,existing,start,end,routines,carryover,tasks,feedback=None
         if not schedule:
             entry.update(action='defer',adjusted=True,reason='Kept in your backlog: no free study time this week can hold it.');continue
         entry['schedule']=schedule;carried+=minutes
-    ends=saved_ends(existing,config);results={};needed={ident for task in tasks for ident in task['prerequisites']}
-    drafted={task['id'] for task in tasks};reasons={} if reasons is None else reasons
+    ends=saved_ends(existing,config)
+    results={entry['task_id']:entry['schedule'] if entry['action']=='carry' else [] for entry in carryover}
+    for ident,schedule in results.items():
+        if schedule:ends[ident]=max(slot_end(slot,config) for slot in schedule)
+    needed={ident for task in tasks for ident in task['prerequisites']}
+    drafted={task['id'] for task in tasks}|set(results);reasons={} if reasons is None else reasons
     for task in [*(task for task in tasks if task['id'] in needed),*sorted((task for task in tasks if task['id'] not in needed),key=lambda task:(mixed and not focused(task),rank(task),-task['estimated_minutes']))]:
         blocked=next((ident for ident in task['prerequisites'] if ident in drafted and not results.get(ident)),None)
         after=max((ends[ident] for ident in task['prerequisites'] if ident in ends),default=None)

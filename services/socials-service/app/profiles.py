@@ -50,24 +50,28 @@ def card(row, targets=None):
 
 
 class Profiles:
-    def __init__(self, database):
+    def __init__(self, database, erasures):
         self.records = database.member_profiles
         self.experts = database.experts
+        self.erasures = erasures
 
     def ensure_indexes(self):
         self.records.create_index('account_id', unique=True)
+        self.records.create_index('publish_by', sparse=True)
         self.records.create_index([('discoverable', 1), ('match_keys', 1)])
 
-    def own(self, account, command=None):
+    def own(self, account, publish_by, command=None):
         owner = {'account_id': account['id']}
         row = self.records.find_one(owner)
         if row is None:
-            row = {**owner, '_id': 'member_' + uuid4().hex, 'version': 0, 'discoverable': False,
+            row = {**owner, '_id': 'member_' + uuid4().hex, 'version': 0, 'discoverable': False, 'publish_by': publish_by,
                    'headline': '', 'experiences': [], 'photo': None, 'name': account['name']}
             try:
                 self.records.insert_one(row)
             except DuplicateKeyError:
                 row = self.records.find_one(owner)
+        if row is None or not self.erasures.publish(self.records, row, account['id']):
+            raise Problem('Your profile has changed. Refresh it before saving.', 409, 'profile_changed')
         if command is None and row['name'] != account['name']:
             self.records.update_one({'_id': row['_id']}, {'$set': {'name': account['name']}})
             row = {**row, 'name': account['name']}

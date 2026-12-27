@@ -33,6 +33,7 @@ class Messages:
         self.profiles = database.member_profiles
 
     def ensure_indexes(self):
+        self.messages.create_index('pending_connection', sparse=True)
         self.messages.create_index([('channel', 1), ('_id', -1)])
         self.messages.create_index([('channel', 1), ('sender', 1), ('mutation_id', 1)], unique=True)
         self.messages.create_index('channel', unique=True, partialFilterExpression={'introduction': True})
@@ -55,7 +56,7 @@ class Messages:
                 {'_id': {'$in': peers}}, {'name': 1, 'account_id': 1},
             )})
         summaries = {item['_id']: item for item in self.messages.aggregate([
-            {'$match': {'channel': {'$in': [channel(row) for row in rows]}}},
+            {'$match': {'channel': {'$in': [channel(row) for row in rows]}, 'pending_connection': {'$exists': False}}},
             {'$sort': {'channel': 1, '_id': -1}},
             {'$group': {'_id': '$channel', 'latest': {'$first': '$$ROOT'},
                         'unread': {'$addToSet': {'$cond': ['$read', None, '$sender']}}}},
@@ -96,7 +97,7 @@ class Messages:
 
     def page(self, participant, before):
         row, viewer = participant
-        criteria = {'channel': channel(row)}
+        criteria = {'channel': channel(row), 'pending_connection': {'$exists': False}}
         if before:
             criteria['_id'] = {'$lt': ObjectId(before)}
         messages = list(self.messages.find(criteria).sort('_id', -1).limit(PAGE_SIZE + 1))
@@ -114,10 +115,13 @@ class Messages:
             if pending and viewer != 'member':
                 raise Problem('Accept this connection before replying.', 409, 'connection_pending')
             stamp = datetime.now(UTC)
-            message = {**key, 'text': command.text, 'sent_at': stamp.replace(microsecond=stamp.microsecond // 1000 * 1000),
+            message = {**key, 'pending_connection': row['_id'], 'text': command.text,
+                       'sent_at': stamp.replace(microsecond=stamp.microsecond // 1000 * 1000),
                        'introduction': pending, 'read': False}
             try:
                 self.messages.insert_one(message)
+                if not self.finish_send(message):
+                    raise missing()
                 if notify:
                     sender = row['member_name'] if viewer == 'member' else row['listing_name'] or 'Your contact'
                     notify(message_sent(row, viewer, sender, message))
@@ -128,7 +132,26 @@ class Messages:
                     raise Problem('Wait for your request to be accepted.', 409, 'connection_pending') from None
         if existing['text'] != command.text:
             raise Problem('This message has changed. Try sending again.', 409, 'mutation_reused')
+        if 'pending_connection' in existing and not self.finish_send(existing):
+            raise missing()
         return message_view(existing, viewer)
+
+    def finish_send(self, message):
+        """Publish only if the original channel is still open after the message insert."""
+        key = {'_id': message['_id'], 'pending_connection': message['pending_connection']}
+        row = self.connections.find_one({'_id': message['pending_connection'],
+                                         'status': {'$in': ['pending', 'connected']}}, {'channel': 1})
+        if row is None or channel(row) != message['channel']:
+            self.messages.delete_one(key)
+            return False
+        return self.messages.update_one(
+            {'_id': message['_id']}, {'$unset': {'pending_connection': ''}},
+        ).matched_count == 1
+
+    def recover(self):
+        pending = self.messages.find({'pending_connection': {'$exists': True}}, {'channel': 1, 'pending_connection': 1})
+        for message in pending:
+            self.finish_send(message)
 
     def mark_read(self, participant, command):
         row, viewer = participant

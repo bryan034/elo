@@ -11,6 +11,7 @@ from app.schemas import Slot, SlotCreate
 
 SINGAPORE = ZoneInfo('Asia/Singapore')
 RETRIES = 12
+CHECK_BATCH = 128
 
 
 def busy():
@@ -63,9 +64,11 @@ class Schedules:
     def __init__(self, collection, experts):
         self.collection = collection
         self.experts = experts
+        self.checked_through = None
 
     def ensure_indexes(self):
         self.collection.create_index('slots.id', unique=True)
+        self.collection.create_index('check_holds', sparse=True)
         self.collection.create_index([('expert_id', 1), ('date', 1)])
 
     def find(self, slot_id):
@@ -178,6 +181,7 @@ class Schedules:
                     return False
                 continue
             next_slot['held_by'] = booking['id']
+            updated['check_holds'] = True
             if save_revision(self.collection, schedule, updated, condition={'$gt': [starts_at, '$$NOW']}):
                 return True
             next_slot['held_by'] = None
@@ -185,6 +189,32 @@ class Schedules:
             if save_revision(self.collection, schedule, updated, condition={'$lte': [starts_at, '$$NOW']}):
                 return False
         raise busy()
+
+    def release_orphans(self, wallets):
+        """Check fresh claims first and sweep one page of older holds even when the flag is absent."""
+        fields = {'version': 1, 'check_holds': 1, 'slots.id': 1, 'slots.held_by': 1}
+        pending = self.collection.find({'check_holds': True}, fields).limit(CHECK_BATCH)
+        remaining = {'_id': {'$gt': self.checked_through}} if self.checked_through else {}
+        page = list(self.collection.find(remaining, fields).sort('_id', 1).limit(CHECK_BATCH))
+        schedules = {row['_id']: row for row in (*page, *pending)}
+        holds = {slot['held_by'] for row in schedules.values() for slot in row['slots'] if slot['held_by']}
+        if holds:
+            owners = wallets.find({'bookings.id': {'$in': list(holds)}}, {'bookings.id': 1, 'bookings.status': 1})
+            statuses = {b['id']: b['status'] for owner in owners for b in owner['bookings'] if b['id'] in holds}
+        else:
+            statuses = {}
+        for row in schedules.values():
+            submitting = False
+            for slot in row['slots']:
+                booking_id = slot['held_by']
+                if booking_id and booking_id not in statuses:
+                    self.release({'id': booking_id, 'slot_id': slot['id']})
+                elif statuses.get(booking_id) == 'submitting':
+                    submitting = True
+            if row.get('check_holds') and not submitting:
+                self.collection.update_one({'_id': row['_id'], 'version': row['version']},
+                                           {'$unset': {'check_holds': ''}})
+        self.checked_through = page[-1]['_id'] if len(page) == CHECK_BATCH else None
 
     def release(self, booking):
         for _ in range(RETRIES):

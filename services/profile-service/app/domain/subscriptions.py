@@ -1,8 +1,10 @@
 import logging
+from datetime import timezone
 from time import time
 from uuid import uuid4
 
 from fastapi import HTTPException
+from pymongo.errors import PyMongoError
 from stripe import StripeError
 
 from elo_shared.plans import account_type
@@ -13,6 +15,7 @@ from app.domain.billing import (
     effective_account_type, premium_acc_access, trial_active, week_token_balance,
 )
 from app.repositories.billing import BillingRepository, WeekTokenRepository, with_premium_rules
+from app.repositories.billing_cleanup import BillingCleanup, email_digest
 from app.schemas.billing import BillingView
 
 logger = logging.getLogger(__name__)
@@ -24,15 +27,64 @@ class BillingService:
     def __init__(self, repository: BillingRepository, stripe: StripeBilling):
         self.repository = repository
         self.stripe = stripe
+        self.cleanup = BillingCleanup(repository.accounts.database)
+        self.cleanup.ensure_indexes()
 
-    def account(self, owner: str):
-        account = self.repository.by_owner(owner)
-        if not account:
+    def account(self, authenticated: dict):
+        account = self.repository.by_owner(authenticated['owner'])
+        if not account or 'deletion' in account or account['id'] != authenticated['id']:
             raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
-        billing = account.get('billing')
-        if billing and billing['livemode'] is not self.stripe.settings.livemode:
+        billing = account.get('billing') or account.get('billing_customer_pending')
+        closing = account.get('billing_closing')
+        if ((closing and closing['expires_at'].replace(tzinfo=timezone.utc) > now())
+                or (billing and billing.get('livemode') is not self.stripe.settings.livemode)):
             raise HTTPException(503, 'Payments aren’t available right now. Try again in a few minutes.')
         return account
+
+    def ensure_customer(self, account):
+        livemode = self.stripe.settings.livemode
+        customer = None
+        if pending := account.get('billing_customer_pending'):
+            customer = self.stripe.find_customer(account['id'], account['email'])
+            if pending.get('customer_id') and pending['customer_id'] != customer:
+                raise BillingProviderError('Could not confirm the pending customer.')
+        if not customer:
+            if not self.repository.reserve_customer(account, livemode):
+                return
+            customer = self.stripe.create_customer(account['id'], account['email'])
+        if self.repository.link_customer(account['id'], customer, livemode):
+            return
+        if not self.repository.remember_customer(account['id'], customer, livemode):
+            self.cleanup.schedule(account, livemode, customer)
+            self.clean_one(account['id'])
+
+    def clean_one(self, account_id=None):
+        job = self.cleanup.claim(self.stripe.settings.livemode, account_id)
+        if job is None:
+            return False
+        if not self.cleanup.ready(job):
+            return True
+        customer = job.get('customer_id') or self.stripe.search_customer(job['_id'])
+        if customer:
+            email = self.stripe.cleanup_email(customer, job['_id'])
+            if email is not None and email_digest(job['_id'], email) != job['email_digest']:
+                raise BillingProviderError('Could not confirm the original billing email.')
+            if not self.cleanup.confirm(job, customer):
+                return True
+            if email is not None:
+                self.stripe.delete_customer(customer)
+        self.cleanup.complete(job)
+        return True
+
+    def retry_cleanup(self, account_id=None):
+        for _ in range(1 if account_id else 10):
+            try:
+                if not self.clean_one(account_id):
+                    return
+            except (StripeError, BillingProviderError, PyMongoError) as exc:
+                logger.warning('Billing cleanup deferred (%s).', type(exc).__name__)
+                if isinstance(exc, PyMongoError):
+                    return
 
     def sync(self, customer: str):
         livemode = self.stripe.settings.livemode
@@ -63,8 +115,8 @@ class BillingService:
             except (StripeError, BillingProviderError) as exc:
                 logger.warning('Extra week checkout reconcile failed (%s).', type(exc).__name__)
 
-    def status(self, owner: str) -> BillingView:
-        account = self.account(owner)
+    def status(self, authenticated: dict) -> BillingView:
+        account = self.account(authenticated)
         billing = account.get('billing', {})
         if billing:
             self.reconcile_week_checkouts(account)
@@ -80,18 +132,17 @@ class BillingService:
                            week_tokens=week_token_balance(account), premium_acc_access=premium_acc_access(account),
                            week_price=self.stripe.week_price(), subscription=subscription)
 
-    def buy_weeks(self, owner: str, quantity: int) -> str:
+    def buy_weeks(self, authenticated: dict, quantity: int) -> str:
         price_id = self.stripe.settings.week_price_id
         if not price_id or self.stripe.week_price() is None:
             raise HTTPException(503, 'Extra weeks can’t be bought right now. Try again later.')
         for _ in range(3):
-            account = self.account(owner)
+            account = self.account(authenticated)
             if effective_account_type(account, self.stripe.settings.livemode) == 'premium':
                 raise HTTPException(409, 'Premium already includes every week — nothing to buy.')
             billing = account.get('billing')
             if not billing:
-                customer = self.stripe.create_customer(account['id'], account['email'])
-                self.repository.link_customer(account['id'], customer, self.stripe.settings.livemode)
+                self.ensure_customer(account)
                 continue
             if len(billing.get('week_checkouts', [])) >= MAX_PENDING_WEEK_CHECKOUTS:
                 raise HTTPException(503, 'You have an unfinished checkout. Complete it, or try again in about 30 minutes.')
@@ -114,14 +165,13 @@ class BillingService:
             self.repository.release_free_override(account['id'], session_id)
         return url
 
-    def checkout(self, owner: str) -> str:
+    def checkout(self, authenticated: dict) -> str:
         for _ in range(5):
-            account = self.account(owner)
+            account = self.account(authenticated)
             self.check_premium_access(account)
             billing = account.get('billing')
             if not billing:
-                customer = self.stripe.create_customer(account['id'], account['email'])
-                self.repository.link_customer(account['id'], customer, self.stripe.settings.livemode)
+                self.ensure_customer(account)
                 continue
 
             customer = billing['customer_id']
@@ -153,8 +203,8 @@ class BillingService:
                 return self.checkout_url(current, session_id, url)
         raise HTTPException(503, 'Checkout didn’t open. Try again.')
 
-    def set_cancellation(self, owner: str, cancel: bool) -> BillingView:
-        account = self.account(owner)
+    def set_cancellation(self, authenticated: dict, cancel: bool) -> BillingView:
+        account = self.account(authenticated)
         billing = account.get('billing')
         active = (self.stripe.active_subscriptions(billing['customer_id'], account['id']) if billing else [])
         if not active:
@@ -162,10 +212,10 @@ class BillingService:
         for subscription in active:
             if cancellation_scheduled(subscription) is not cancel:
                 self.stripe.set_cancellation(subscription, cancel)
-        return self.status(owner)
+        return self.status(authenticated)
 
-    def portal(self, owner: str) -> str:
-        billing = self.account(owner).get('billing')
+    def portal(self, authenticated: dict) -> str:
+        billing = self.account(authenticated).get('billing')
         if not billing:
             raise HTTPException(409, 'You don’t have a subscription yet.')
         return self.stripe.create_portal(billing['customer_id'])

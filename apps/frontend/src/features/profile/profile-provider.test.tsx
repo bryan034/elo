@@ -310,26 +310,22 @@ test('an epoch change is checked before a delayed storage notification can arriv
  expect(screen.getByTestId('account')).toHaveTextContent('signed out');expect(field).not.toBeInTheDocument();
 });
 
-test('background tabs do not poll sessions and there is no inactivity logout',async()=>{
- const field=await openDraft();await startPollingClock();vi.spyOn(document,'visibilityState','get').mockReturnValue('hidden');
+test('a hidden tab pauses polling and revalidates on return without losing an edited draft',async()=>{
+ const field=await openDraft();
+ await startPollingClock();
+ const visibility=vi.spyOn(document,'visibilityState','get').mockReturnValue('hidden');
+ fireEvent(document,new Event('visibilitychange'));
  const validations=requests.filter(url=>url.endsWith('/auth/session')).length;
  await act(async()=>{await vi.advanceTimersByTimeAsync(6*60_000);});
  expect(requests.filter(url=>url.endsWith('/auth/session'))).toHaveLength(validations);
- expect(screen.getByTestId('account')).toHaveTextContent('Synthetic');expect(field).toBeVisible();expect(field).toHaveValue('My unfinished explanation');
-});
-
-test('ordinary tab switches revalidate without clearing the profile or remounting drafts',async()=>{
- render(<ProfileProvider><Probe/><input aria-label="Draft" defaultValue="Unsaved work"/></ProfileProvider>);
- await waitFor(()=>expect(screen.getByTestId('loading')).toHaveTextContent('false'));
- fireEvent.click(screen.getByText('Create',{exact:true}));
- await waitFor(()=>expect(screen.getByTestId('profile')).toHaveTextContent('Private course'));
- Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});
- fireEvent(document,new Event('visibilitychange'));
- expect(screen.getByTestId('profile')).toHaveTextContent('Private course');
+ expect(screen.getByTestId('account')).toHaveTextContent('Synthetic');
+ expect(screen.getByTestId('profile')).toHaveTextContent('Newer confirmed course');
  expect(screen.getByTestId('loading')).toHaveTextContent('false');
- Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});
- fireEvent(document,new Event('visibilitychange'));
- await act(async()=>{});
- expect(screen.getByTestId('profile')).toHaveTextContent('Private course');
- expect(screen.getByLabelText('Draft')).toHaveValue('Unsaved work');
+ visibility.mockReturnValue('visible');
+ await act(async()=>{fireEvent(document,new Event('visibilitychange'));});
+ expect(requests.filter(url=>url.endsWith('/auth/session'))).toHaveLength(validations+1);
+ expect(screen.getByTestId('profile')).toHaveTextContent('Newer confirmed course');
+ expect(screen.getByTestId('loading')).toHaveTextContent('false');
+ expect(field).toBeVisible();
+ expect(field).toHaveValue('My unfinished explanation');
 });

@@ -37,12 +37,39 @@ class WeeklyTime {
     +Integer weekday
     +String time
 }
+class SocialBooking {
+    +UUID id
+    +String expert_id
+    +String expert_account_id
+    +Date starts_at
+    +Integer duration_minutes
+    +String status
+    +Date publish_by? [first submission only]
+    +String question
+    +String notes
+    +String meeting_url?
+    +String slot_id
+    +Integer slot_version
+    +Boolean release_pending
+}
+SocialsWallet *-- SocialBooking : bookings
 SocialsExpert *-- WeeklyTime : weekly
 SocialsExpert *-- ExpertAction : settings_change
 SocialsApplication *-- ExpertDetails : details
 SocialsApplication *-- EmailChallenge : challenge
 SocialsApplication *-- ExpertAction : last_action or decision
 note for ExpertDetails "Only public listing fields and canonical skill IDs are copied on approval. Email, qualifications and optional phone remain private."
+class BillingClosure {
+    +String claim
+    +Date expires_at
+}
+
+class PendingCustomer {
+    +Boolean livemode
+    +Date started_at
+    +String customer_id? [received during deletion]
+}
+
 class StripeBilling {
     +String customer_id
     +Boolean livemode
@@ -557,6 +584,8 @@ class users["elo_profile.accounts"] {
     +Boolean feedback_erasing?
     +AdminGrant admin_grant?
     +StripeBilling billing?
+    +BillingClosure billing_closing?
+    +PendingCustomer billing_customer_pending?
     +WeekTokens week_tokens?
     +CapabilityDeclaration[] capability_declarations
     +Integer declarations_version
@@ -622,6 +651,8 @@ CvItem *-- Evidence : bounded excerpts
 cv_conversations *-- ChatMessage : retained bounded segments
 ChatMessage *-- ChatAction : independent outcomes and exact retries
 users *-- StripeBilling : billing
+users *-- BillingClosure : billing_closing
+users *-- PendingCustomer : billing_customer_pending
 users *-- WeekTokens : week_tokens
 users *-- CapabilityDeclaration : Profile-owned manual evidence
 CapabilityDeclaration *-- Contribution : preserves explanations

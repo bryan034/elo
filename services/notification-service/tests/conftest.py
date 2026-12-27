@@ -33,13 +33,12 @@ class Sessions:
         return {'id': account_id, 'email_verified': True}
 
 
-@pytest.fixture(scope='session')
-def notification_database():
-    uri = os.getenv('MONGODB_TEST_URI')
-    if not uri:
+@pytest.fixture(scope='session', params=['mongo' if os.getenv('MONGODB_TEST_URI') else 'memory'])
+def notification_database(request):
+    if request.param == 'memory':
         yield mongomock.MongoClient(tz_aware=True)['elo_notification_test']
         return
-    with MongoClient(uri, tz_aware=True, serverSelectionTimeoutMS=5000) as mongo:
+    with MongoClient(os.environ['MONGODB_TEST_URI'], tz_aware=True, serverSelectionTimeoutMS=5000) as mongo:
         database = mongo[f'elo_notification_test_{uuid4().hex}']
         try:
             yield database

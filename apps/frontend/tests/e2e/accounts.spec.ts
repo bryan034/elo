@@ -7,6 +7,47 @@ async function acceptLegalDocuments(page: Page) {
  }
 }
 
+test('registration submits the versions displayed even if Profile advertises newer documents', async ({ page }) => {
+ const reload = 'These documents changed. Reload to read the latest versions.';
+ const errors: string[] = [];
+ page.on('pageerror', error => errors.push(error.message));
+ await page.route('**/api/v1/profile/auth-config', route => route.fulfill({
+  json: { mode: 'email', terms_version: 'new-terms', privacy_version: 'new-privacy' },
+ }));
+ await page.route('**/api/v1/profile/school-categories', route => route.fulfill({ json: [] }));
+ await page.route('**/api/v1/profile/auth/attempts', route => route.fulfill({ json: { nonce: 'synthetic' } }));
+ await page.route('**/api/v1/profile/auth/complete', route => route.fulfill({ status: 422, json: { detail: reload } }));
+ const documents = [
+  ['terms', 'Terms of Service', versions.terms_version],
+  ['privacy', 'Privacy Policy', versions.privacy_version],
+ ] as const;
+ for (const [path, , version] of documents) {
+  await page.goto('/' + path);
+  await expect(page.getByText('Version ' + version, { exact: false })).toBeVisible();
+ }
+ await page.setViewportSize({ width: 390, height: 844 });
+ await page.goto('/register');
+ for (const [, title, version] of documents) {
+  const button = page.getByRole('button', { name: title });
+  await button.click();
+  const dialog = page.getByRole('dialog', { name: title });
+  await expect(dialog).toContainText('Version ' + version);
+  expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(button).toBeFocused();
+ }
+ await page.getByLabel('Email address').fill('reader@example.test');
+ await page.getByLabel('Password', { exact: true }).fill('Synthetic passphrase 2026!');
+ await page.getByLabel('Confirm password', { exact: true }).fill('Synthetic passphrase 2026!');
+ await acceptLegalDocuments(page);
+ const submitted = page.waitForRequest('**/api/v1/profile/auth/complete');
+ await page.getByRole('button', { name: 'Create account', exact: true }).click();
+ expect((await submitted).postDataJSON().legal).toEqual({ ...versions, marketing_emails: false });
+ await expect(page.getByRole('main').getByRole('alert')).toContainText(reload);
+ await expect(page).toHaveURL(/\/register$/);
+ expect(errors).toEqual([]);
+});
+
 test('dark entry actions change colour on hover and keep readable labels', async ({ page, baseURL }) => {
  await page.context().addCookies([{ name: 'elo-theme', value: 'dark', url: baseURL! }]);
  await page.route('**/api/v1/profile/school-categories', route => route.fulfill({ json: [] }));
