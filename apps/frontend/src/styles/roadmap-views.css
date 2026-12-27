@@ -19,10 +19,12 @@
 .rv-btn.danger{color:var(--build-ink)}
 .rv-btn:disabled{opacity:.45;cursor:not-allowed}
 .rv-badge{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--fill);color:var(--on-fill);font-size:12px;font-weight:600;box-sizing:border-box}
-.rv-tabs{display:inline-flex;flex-wrap:wrap;gap:4px;padding:6px;background:var(--white);border:1px solid var(--line);border-radius:999px;align-self:flex-start}
-.rv-tab{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border:0;border-radius:999px;background:transparent;color:var(--slate);font:inherit;font-size:15px;font-weight:500;cursor:pointer}
+.rv-tabs{display:flex;flex-wrap:nowrap;gap:4px;max-width:100%;padding:6px;overflow-x:auto;scrollbar-width:none;background:var(--white);border:1px solid var(--line);border-radius:999px;align-self:flex-start}
+.rv-tabs::-webkit-scrollbar{display:none}
+.rv-tab{flex:none;display:inline-flex;align-items:center;white-space:nowrap;min-height:44px;padding:0 20px;border:0;border-radius:999px;background:transparent;color:var(--slate);font:inherit;font-size:15px;font-weight:500;cursor:pointer}
 .rv-tab:hover{color:var(--ink)}
 .rv-tab[aria-current=page]{background:var(--fill);color:var(--on-fill)}
+@media (max-width:1180px){.rv-tab{padding:0 14px}}
 .rv-backlog-count{display:inline-grid;place-items:center;margin-inline-start:8px;min-width:22px;width:max-content;aspect-ratio:1;padding:0 4px;box-sizing:border-box;border-radius:50%;background:var(--black);color:var(--on-fill);font-size:12px;font-weight:600;line-height:1}
 .rv-cols{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
 .rv-main{flex:999 1 520px;min-width:0}
@@ -212,6 +214,7 @@ textarea.rv-input{min-height:48px;resize:vertical}
 .rv-month-locked{margin-bottom:8px}
 .rv-month-locks{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:4px 0}
 .rv-month{min-width:760px;border:1px solid var(--line);border-radius:12px;overflow:clip}
+@media (max-width:1180px){.rv-month{min-width:640px}}
 .rv-month-head{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));background:var(--snow);border-bottom:1px solid var(--line)}
 .rv-month-head span{padding:8px;font-size:12px;font-weight:600;color:var(--slate)}
 .rv-month-week{border-bottom:1px solid var(--line)}

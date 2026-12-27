@@ -124,6 +124,10 @@
  .wo-area,.wo-xs,.wo-hist,.wo-hx{gap:6px}
  .wo-val{font-size:10.5px}
 }
+@media (max-width:480px){
+ .wo-prio li{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}
+ .wo-prio .wo-name{grid-column:1/-1}
+}
 @media (prefers-reduced-motion:reduce){
  .wo-chev svg{transition:none}
 }
