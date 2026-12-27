@@ -205,7 +205,7 @@ def test_a_page_help_question_gets_the_fixed_guide_and_the_next_offer(monkeypatc
     payload = json.loads(request.content)
     assert str(request.url) == 'https://api.openai.com/v1/decisions'
     assert request.headers['authorization'] == 'Bearer fixture-decisions-secret'
-    assert payload['model'] == 'gpt-6-luna' and payload['prompt_cache_key'] == 'career-pip-decisions-v4'
+    assert payload['model'] == 'gpt-6-luna' and payload['prompt_cache_key'] == 'career-pip-decisions-v5'
     assert payload['input'] == [{'role': 'user', 'type': 'message', 'content': [{'type': 'input_json', 'data': {
         'latest_user_message': 'Apa yang boleh saya buat di sini?',
         'current_page': {'label': 'Calendar', 'summary': page.summary}}}]}]

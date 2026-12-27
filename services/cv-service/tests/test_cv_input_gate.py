@@ -134,7 +134,7 @@ def test_standalone_safety_masks_text_and_context_and_reports_content_free_usage
         verdict = client.evaluate_safety('Private request at test@example.org', context={'contact': 'test@example.org'})
     assert verdict.blocked and verdict.category == LEGAL_ADVICE
     request, = requests
-    assert request['prompt_cache_key'] == 'cv-safety-v1'
+    assert request['prompt_cache_key'] == 'cv-safety-v2'
     assert [q['name'] for q in request['questions']] == [EXPLICIT_CONTENT, LEGAL_ADVICE]
     assert sent_input(request) == {'latest_user_message': 'Private request at [EMAIL]', 'context': {'contact': '[EMAIL]'}}
     assert '"stage":"cv_content_safety"' in caplog.text
@@ -189,8 +189,8 @@ def test_interview_always_enforces_safety_without_changing_question_or_cv(
     expected = [] if mode == 'off' else ['message_kind', 'prompt_injection']
     assert [q['name'] for q in request['questions']] == [*expected, EXPLICIT_CONTENT, LEGAL_ADVICE]
     if mode != 'off':
-        assert request['prompt_cache_key'] == 'cv-interview-gate-v2'
-        assert '"prompt_version":"cv-decisions-2"' in caplog.text
+        assert request['prompt_cache_key'] == 'cv-interview-gate-v3'
+        assert '"prompt_version":"cv-decisions-3"' in caplog.text
     assert caplog.text.count(f'content_safety_blocked service=cv surface=cv_interview category={category} source={source}') == 1
     assert text not in caplog.text and 'failed_open=True' not in caplog.text
 
