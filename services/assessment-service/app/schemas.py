@@ -374,6 +374,7 @@ class SkillChatReply(Contract):
     evidence_targets:list[EvidenceTarget]=Field(default_factory=list)
     reply:str
     evidence:str|None
+    saved:bool=False
 class SkillLevelChange(Contract):
     before:float|None
     after:float|None

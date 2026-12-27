@@ -9,8 +9,8 @@ import { PremiumDialog } from '@/components/ui/premium-dialog';
 import * as billingApi from '@/lib/api/billing';
 import * as socials from '@/lib/api/socials';
 import { onWorkspaceChanged } from '@/lib/workspace-events';
-import { notifyPageSideChatOpened } from './pip-chat-events';
-import { CareerApiError, deletePipChat, readPipChat, routePipMessage, type PipChat, type PipDestination, type PipOffer, type PipRoute } from '@/lib/api/career';
+import { notifyPageSideChatOpened, recordPipChat } from './pip-chat-events';
+import { CareerApiError, deletePipChat, readPipChat, routePipMessage, savePipChatRecord, type PipChat, type PipDestination, type PipOffer, type PipRoute } from '@/lib/api/career';
 
 const flags = vi.hoisted(() => ({ jobs: true }));
 vi.mock('@/lib/feature-flags', () => ({ featureFlags: flags }));
@@ -21,7 +21,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn() }
 vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ token: 'synthetic-session' }) }));
 const device = vi.hoisted(() => ({ zone: 'Asia/Singapore' as string | null }));
 vi.mock('@/features/profile/planning-preferences', () => ({ deviceTimeZone: () => { if (!device.zone) throw new Error('No time zone'); return device.zone; } }));
-vi.mock('@/lib/api/career', async original => ({ ...await original<typeof import('@/lib/api/career')>(), routePipMessage: vi.fn(), readPipChat: vi.fn(), deletePipChat: vi.fn() }));
+vi.mock('@/lib/api/career', async original => ({ ...await original<typeof import('@/lib/api/career')>(), routePipMessage: vi.fn(), readPipChat: vi.fn(), deletePipChat: vi.fn(), savePipChatRecord: vi.fn() }));
 const saved = { id: 'chat-1', kind: 'helper' as const, href: null, title: 'Replan week 1', created_at: '2026-12-01T02:00:00Z', updated_at: '2026-12-01T02:00:00Z' };
 const answered = (reply: string, destination: PipRoute['destination'] = null, offer: PipOffer | null = null): PipRoute => ({ reply, destination, offer, chat: saved, actions: [] });
 const sentFrom = (path: string) => ({ path, time_zone: 'Asia/Singapore', turn_id: expect.any(String) });
@@ -126,6 +126,24 @@ it('starts a new chat from the menu', async () => {
  expect(within(chat()).queryByText('Which week?')).toBeNull();
  type('something else');
  await waitFor(() => expect(routePipMessage).toHaveBeenLastCalledWith('something else', 'synthetic-session', expect.any(AbortSignal), undefined, sentFrom('/dashboard')));
+});
+
+it('keeps whole Unicode characters when applying Pip history limits', async () => {
+ const title = 'A' + '🌱'.repeat(119);
+ const subject = 'B' + '🌱'.repeat(159);
+ const content = 'C' + '🌱'.repeat(3999);
+ await recordPipChat('synthetic-session', { kind: 'skill', title, subject, messages: [{ role: 'user', content: content + '!' }] });
+ expect(savePipChatRecord).toHaveBeenCalledWith({ kind: 'skill', title, subject, messages: [{ role: 'user', content }] }, 'synthetic-session');
+});
+
+it('reports a failed history save without displaying the private exchange or provider details', async () => {
+ render(<WorkspacePip />);
+ vi.mocked(savePipChatRecord).mockRejectedValueOnce(new Error('Private provider detail'));
+ await act(async () => {
+  await recordPipChat('synthetic-session', { kind: 'skill', title: 'Private skill', messages: [{ role: 'user', content: 'Private question' }] });
+ });
+ expect(screen.getByRole('status')).toHaveTextContent('Couldn’t save this conversation to Pip chats.');
+ expect(screen.queryByText(/Private/)).toBeNull();
 });
 
 it('deletes the saved chat from the menu after confirming and says so', async () => {

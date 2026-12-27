@@ -4729,6 +4729,11 @@
               }
             ],
             "title": "Evidence"
+          },
+          "saved": {
+            "type": "boolean",
+            "title": "Saved",
+            "default": false
           }
         },
         "additionalProperties": false,

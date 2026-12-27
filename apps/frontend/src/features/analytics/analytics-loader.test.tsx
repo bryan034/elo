@@ -17,6 +17,27 @@ afterEach(() => {
  document.getElementById('elo-umami')?.remove();
 });
 
+test('click events use fixed actions and never report workspace text or accessible names', async () => {
+ vi.stubEnv('NEXT_PUBLIC_UMAMI_WEBSITE_ID', 'synthetic-site');
+ window.history.replaceState(null, '', '/roadmap');
+ const track = vi.fn();
+ window.umami = { track };
+ const view = render(<>
+  <AnalyticsLoader/>
+  <button aria-label="Disconnect private calendar">Calendar</button>
+  <button><strong>Private project</strong> Completion criterion</button>
+  <a href="#preview" onClick={event => event.preventDefault()}>Private sender <span>Message preview</span></a>
+  <button data-analytics="Switch CV">Private CV title</button>
+  <button data-analytics="Private name">Private label</button>
+  <button data-analytics-ignore>Ignored</button>
+ </>);
+ await act(async () => {});
+ for (const control of view.container.querySelectorAll('button, a')) fireEvent.click(control);
+ const clicks = track.mock.calls.filter(([name]) => typeof name === 'string');
+ expect(clicks.map(([name]) => name)).toEqual(['Button', 'Button', 'Link', 'Switch CV', 'Button']);
+ expect(JSON.stringify(clicks)).not.toMatch(/private|criterion|preview|ignored/i);
+});
+
 test('sends section totals and week clicks without identifiers and stops immediately on opt-out', async () => {
  vi.stubEnv('NEXT_PUBLIC_UMAMI_WEBSITE_ID', 'synthetic-site');
  vi.useFakeTimers();

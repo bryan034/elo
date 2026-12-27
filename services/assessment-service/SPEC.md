@@ -181,6 +181,9 @@ and rebuilds the skill batches because their positional keys may have changed.
 for explicit content and requests for legal advice immediately after authentication. A block
 or a Decisions refusal returns a fixed reply with null `evidence` without running the chat
 model or saving either turn. Questions about legal careers remain in scope.
+Assessment returns `saved: true` after storing an allowed exchange. Only confirmed exchanges
+are copied into Pip history. Pending, failed and blocked exchanges stay out of later history
+updates, including when the panel closes.
 
 Decisions uses `ASSESSMENT_DECISIONS_MODEL` (default `gpt-6-luna`), `ASSESSMENT_DECISIONS_BASE_URL`
 (default `https://api.openai.com/v1`) and `ASSESSMENT_DECISIONS_TIMEOUT_SECONDS` (default 5,
@@ -380,6 +383,10 @@ checks source fingerprints during processing and before publication.
 
 
 ## Career goal refinements
+
+Both direct and background requirement refreshes need a comparison for every added or edited
+requirement. When a provider fails or omits a comparison, the refresh fails and keeps the
+previous result and outstanding changes available for retry.
 
 Assessment pins the goal ID, target revision and per-skill versions. Within the same target, comparison changes are reported as added, edited or removed requirements. A job skill whose live target level or sub-skill targets differ from the saved goal snapshot is reported as edited even when its pinned version is unchanged, so a recalibrated Career target refreshes only that requirement. The saved evaluation stays current when the remaining inputs still match. The planning hash stays stable through these refinements. The exact input hash changes on a skill revision, including expectations written by research.
 
