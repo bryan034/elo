@@ -138,6 +138,42 @@ class ProductionTest(unittest.TestCase):
                 services['admin-portal']['environment']['UMAMI_REPORT_API_KEY'] = ''
                 self.assertIn('Configure read-only Umami reporting for the admin portal.', list(check(model)))
 
+    def test_running_portal_upgrade_warns_only_for_missing_umami_settings(self):
+        model = render('production', COMPOSE_PROFILES='admin', ELO_DOMAIN='elocareers.com',
+                       ADMIN_OWNER_EMAIL='owner@example.test', ADMIN_INTERNAL_TOKEN='a' * 64,
+                       PORTAL_DB_PASSWORD='synthetic-password-only-PORTAL_DB')
+
+        def deploy():
+            return subprocess.run(['bash', '-c', """
+                docker() {
+                    case "$*" in
+                        *" ps "*) echo portal-id ;;
+                        *" config --format json"*) cat ;;
+                        *" build") echo building ;;
+                    esac
+                }
+                source ./deploy.sh
+            """], cwd=DOCKER, input=json.dumps(model), capture_output=True, text=True)
+
+        self.assertIn('Configure read-only Umami reporting for the admin portal.', list(check(model)))
+        result = deploy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('building', result.stdout)
+        self.assertIn('::warning::', result.stderr)
+        self.assertIn('UMAMI_WEBSITE_ID', result.stderr)
+        self.assertIn('UMAMI_REPORT_API_KEY', result.stderr)
+        self.assertNotIn('a' * 64, result.stderr)
+
+        portal = model['services']['admin-portal']['environment']
+        portal['UMAMI_WEBSITE_ID'] = '4338880d-ab38-4e9d-b262-1404b2af8eec'
+        portal['ADMIN_INTERNAL_TOKEN'] = 'b' * 64
+        result = deploy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn('building', result.stdout)
+        self.assertNotIn('UMAMI_WEBSITE_ID', result.stderr)
+        self.assertIn('UMAMI_REPORT_API_KEY', result.stderr)
+        self.assertIn('dedicated reporting token', result.stderr)
+
     def test_linkedin_settings_are_profile_only_and_match_the_public_callback(self):
         model = render('production', LINKEDIN_CLIENT_ID='synthetic-id', LINKEDIN_CLIENT_SECRET='synthetic-secret',
                        LINKEDIN_REDIRECT_URI='https://app.example.org/linkedin-oauth.html')
