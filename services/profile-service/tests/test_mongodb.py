@@ -286,3 +286,54 @@ def test_admin_directory_filters_before_pagination(monkeypatch):
     finally:
         client.drop_database(name)
         client.close()
+
+
+def test_cleanup_verifies_backup_preserves_saves_and_keeps_latest_unfinished_answer(profiles):
+    from app.compact_history import candidates, compact, inventory
+    from cryptography.fernet import Fernet
+
+    database = profiles.collection.database
+    for owner in ("finished", "partial"):
+        profiles.update(owner, ProfilePatch(expected_version=0, occupational_status="national_service"))
+        profiles.update(owner, ProfilePatch(expected_version=1, no_previous_education=True))
+    finished = profiles.finish_onboarding("finished", ProfilePatch(expected_version=2, no_previous_education=True), "finish")
+    edited = profiles.update("finished", ProfilePatch(expected_version=3, weekly_hours=10), "hours")
+    profiles.save_progress("new", ProfilePatch(expected_version=0, occupational_status="employed"))
+    profiles.update("planning", ProfilePatch(expected_version=0, occupational_status="employed", weekly_hours=12), "plan")
+    profiles.collection.insert_one({"owner": "legacy", "version": 1, "profile": {"version": 1}})
+    receipts = database.capability_mutations
+    for key, completed in [("skills", True), ("pending", False)]:
+        receipts.insert_one({"mutation_id": key, "completed": completed, "values": {"skills_profile": {"version": 2}}})
+    receipts.insert_one({"mutation_id": "manual", "completed": True, "declarations": [{"name": "SQL"}]})
+    before = {owner: profiles.current(owner) for owner in ("finished", "partial", "new", "planning", "legacy")}
+    cipher = Fernet(Fernet.generate_key())
+    backup = []
+    preview = inventory(candidates(database), lambda data: backup.append(cipher.encrypt(data)))
+    expected = preview.pop("digest")
+    assert preview == {"superseded": 3, "resume": 1, "receipts": 2}
+    with pytest.raises(ValueError):
+        compact(database, map(cipher.decrypt, backup[:-1]), expected)
+    assert inventory(candidates(database))["digest"] == expected
+    assert compact(database, map(cipher.decrypt, backup), expected) == preview
+    assert list(candidates(database)) == []
+    assert {owner: profiles.current(owner) for owner in before} == before
+    assert profiles.version("finished", 3) == finished
+    assert profiles.update("finished", ProfilePatch(expected_version=3, weekly_hours=10), "hours") == edited
+    assert profiles.collection.count_documents({"owner": "finished"}) == 2
+    assert "values" in receipts.find_one({"mutation_id": "pending"})
+    assert "values" not in receipts.find_one({"mutation_id": "skills"})
+    assert "declarations" not in receipts.find_one({"mutation_id": "manual"})
+    profiles.finish_onboarding("partial", ProfilePatch(expected_version=2, no_previous_education=True), "submit")
+    assert profiles.collection.count_documents({"owner": "partial"}) == 1
+
+
+def test_cleanup_aborts_if_setup_progress_changed_after_preview(profiles):
+    from app.compact_history import candidates, compact, inventory
+
+    profiles.update("alice", ProfilePatch(expected_version=0, occupational_status="national_service"))
+    archive = []
+    preview = inventory(candidates(profiles.collection.database), archive.append)
+    profiles.update("alice", ProfilePatch(expected_version=1, no_previous_education=True))
+    with pytest.raises(ValueError):
+        compact(profiles.collection.database, archive, preview["digest"])
+    assert profiles.collection.count_documents({}) == 2

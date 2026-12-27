@@ -736,3 +736,18 @@ cannot be overwritten. Namespaced `skills-profile:` receipts reuse the existing
 `capability_mutations` operational ledger; publication acknowledgement loss replays
 the exact stored candidate. Stale revisions require reconciliation, never blind
 replacement. Unrelated account, authentication and planning fields are preserved.
+
+### Optional legacy history cleanup
+
+Run `python -m app.compact_history` inside Profile to preview eligible setup
+versions and completed mutation payloads. The default mode only prints counts
+and a digest. Deploy draft support first and pause writes during cleanup.
+
+Pass a Fernet key on the first line of standard input with `--backup` and
+save the encrypted output securely, separate from the key. To apply, supply
+`--apply PREVIEW_DIGEST` with the key followed by the encrypted backup on
+standard input. The command checks the backup and live records against the
+preview, removes superseded setup answers, marks the latest eligible unfinished
+answer as a draft, and clears completed retry payloads. Each write checks the
+original record. An interruption can leave partial progress. Retain the original
+backup and repeat preview and backup before retrying.
