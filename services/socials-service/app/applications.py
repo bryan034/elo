@@ -58,13 +58,15 @@ def review_view(row):
 
 
 class Applications:
-    def __init__(self, database):
+    def __init__(self, database, erasures):
         self.records = database.expert_applications
         self.experts = database.experts
+        self.erasures = erasures
 
     def ensure_indexes(self):
         self.records.create_index([('status', 1), ('submitted_at', 1), ('_id', 1)])
         self.records.create_index('expires_at', expireAfterSeconds=0)
+        self.records.create_index('publish_by', sparse=True)
         self.experts.create_index('publication_id', sparse=True)
 
     def listing(self, account_id):
@@ -82,7 +84,7 @@ class Applications:
                 return status
             if not listing.get('verified'):
                 return application_view({'version': 0}, status)
-        fields = {'status': 1, 'version': 1, 'expires_at': 1} if summary else None
+        fields = {'status': 1, 'version': 1, 'expires_at': 1, 'publish_by': 1} if summary else None
         row = self.current(account_id, fields)
         if not listing:
             status = 'submitted' if row['status'] == 'approving' else row['status']
@@ -93,7 +95,7 @@ class Applications:
         if row and row.get('expires_at') and row['expires_at'] <= datetime.now(UTC):
             self.records.delete_one({'_id': account_id, 'expires_at': row['expires_at'], 'version': row['version']})
             row = self.records.find_one({'_id': account_id}, fields)
-        if row and row['status'] == 'assigning':
+        if row and (row['status'] == 'assigning' or not self.erasures.publish(self.records, row, account_id)):
             raise changed()
         if row and row.get('expert_id') and row['details'].get('mobile'):
             inactive = {'_id': row['expert_id'], 'account_id': account_id, 'active': False,
@@ -163,6 +165,8 @@ class Applications:
             updated.pop('expires_at', None)
         new = not previous['version']
         if save_revision(self.records, None if new else previous, updated, initial_version=time_ns() // 1_000_000):
+            if new and not self.erasures.publish(self.records, updated, previous['_id']):
+                raise changed()
             if new and self.listing(previous['_id']):
                 self.records.delete_one({'_id': previous['_id'], 'version': updated['version']})
                 raise assignment_conflict()
@@ -171,10 +175,12 @@ class Applications:
             return self.read(previous['_id'])
         raise changed()
 
-    def draft(self, account_id, command):
+    def draft(self, account_id, command, publish_by):
         row = self.prepare(account_id, command, ('none', 'draft', 'declined'))
         if row is None:
             return self.read(account_id)
+        if not row['version']:
+            row['publish_by'] = publish_by
         details = command.details.model_dump()
         old = row.get('details', {})
         if any(old.get(key) != details[key] for key in ('work_email', 'organisation')):
@@ -298,6 +304,7 @@ class Applications:
             self.experts.update_one(target, {'$set': {'active': True}, '$unset': {'publication_id': ''}})
 
     def recover(self):
+        self.erasures.recover(self.records, '_id')
         for row in self.records.find({'status': 'approving'}):
             try:
                 self.publish(row)

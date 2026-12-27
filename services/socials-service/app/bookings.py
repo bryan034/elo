@@ -10,6 +10,7 @@ from pymongo.errors import DuplicateKeyError
 
 from app.applications import Applications
 from app.dev_roles import DevRoles
+from app.erasures import Erasures
 from app.listings import Listings, expert_view, require_accepting
 from app.matching import match_experts
 from app.messages import Messages
@@ -59,6 +60,7 @@ def advance_booking(wallet, booking_id, status):
     updated = deepcopy(wallet)
     booking = get_booking(updated, booking_id)
     booking.update(status=status, version=booking['version'] + 1)
+    booking.pop('publish_by', None)
     if status in ('declined', 'expired'):
         booking['release_pending'] = True
     return updated, booking
@@ -70,18 +72,20 @@ def order_by_time(bookings):
 
 class Socials:
     def __init__(self, database):
-        self.profiles = Profiles(database)
-        self.network = Network(database, self.profiles)
+        self.erasures = Erasures(database)
+        self.profiles = Profiles(database, self.erasures)
+        self.network = Network(database, self.profiles, self.erasures)
         self.messages = Messages(database)
         self.wallets = database.wallets
         self.experts = database.experts
-        self.applications = Applications(database)
+        self.applications = Applications(database, self.erasures)
         self.schedules = Schedules(database.schedules, self.experts)
         self.listings = Listings(self.experts, self.schedules, self.profiles)
         self.reports = database.reports
         self.dev_roles = DevRoles(database, self.experts)
 
     def ensure_indexes(self):
+        self.erasures.ensure_indexes()
         self.profiles.ensure_indexes()
         self.network.ensure_indexes()
         self.messages.ensure_indexes()
@@ -94,6 +98,7 @@ class Socials:
         self.schedules.ensure_indexes()
         self.reports.create_index([('reporter_id', 1), ('mutation_id', 1)], unique=True)
         self.reports.create_index('created_at')
+        self.reports.create_index('publish_by', sparse=True)
 
     def put_expert(self, expert_id, command):
         if is_member_id(expert_id):
@@ -122,7 +127,22 @@ class Socials:
 
     def delete_account(self, account_id):
         """Erase the member's own records and listing, and remove them from other people's chats."""
+        self.erasures.start(account_id)
         self.applications.records.delete_one({'_id': account_id})
+        self.experts.update_many({'account_id': account_id}, {'$set': {'active': False}})
+        self.erase_wallet(account_id)
+        listings = [expert['_id'] for expert in self.experts.find({'account_id': account_id}, {'_id': 1})]
+        profile = self.profiles.records.find_one({'account_id': account_id}, {'_id': 1})
+        self.network.delete_account(account_id, listings + ([profile['_id']] if profile else []))
+        self.profiles.records.delete_one({'account_id': account_id})
+        self.schedules.collection.delete_many({'expert_id': {'$in': listings}})
+        self.experts.delete_many({'account_id': account_id})
+        for row in list(self.wallets.find({'bookings.expert_account_id': account_id}, {'_id': 1})):
+            self.forget_expert(row['_id'], account_id)
+        self.reports.delete_many({'reporter_id': account_id})
+        self.dev_roles.roles.delete_one({'_id': account_id})
+
+    def erase_wallet(self, account_id):
         for _ in range(RETRIES):
             wallet = self.wallets.find_one({'_id': account_id})
             if wallet is None:
@@ -133,29 +153,47 @@ class Socials:
                 break
         else:
             raise busy()
-        for row in list(self.wallets.find({'bookings.expert_account_id': account_id}, {'_id': 1})):
-            self.forget_expert(row['_id'], account_id)
-        listings = [expert['_id'] for expert in self.experts.find({'account_id': account_id}, {'_id': 1})]
-        profile = self.profiles.records.find_one({'account_id': account_id}, {'_id': 1})
-        self.network.delete_account(account_id, listings + ([profile['_id']] if profile else []))
-        self.profiles.records.delete_one({'account_id': account_id})
-        self.schedules.collection.delete_many({'expert_id': {'$in': listings}})
-        self.experts.delete_many({'account_id': account_id})
-        self.reports.delete_many({'reporter_id': account_id})
-        self.dev_roles.roles.delete_one({'_id': account_id})
+
+    def writable_wallet(self, query, *, check_owner=False):
+        """Discard an unverified first insert before another edit can turn it into permanent history."""
+        for _ in range(RETRIES):
+            wallet = self.wallets.find_one(query)
+            if wallet and check_owner and self.erasures.active(wallet['_id']):
+                self.erase_wallet(wallet['_id'])
+                return None
+            if not wallet or not wallet['bookings']:
+                return wallet
+            first = wallet['bookings'][0]
+            if not first.get('publish_by') or first['publish_by'] > datetime.now(UTC):
+                return wallet
+            if wallet['version'] == 1:
+                removed = self.wallets.delete_one({
+                    '_id': wallet['_id'], 'version': 1, 'bookings.id': first['id'],
+                }).deleted_count
+            else:
+                updated = deepcopy(wallet)
+                updated['bookings'].pop(0)
+                updated['receipts'] = {key: entry for key, entry in updated['receipts'].items()
+                                       if entry.get('booking_id') != first['id']}
+                removed = save_revision(self.wallets, wallet, updated)
+            if removed:
+                self.schedules.release(first)
+        raise busy()
 
     def forget_expert(self, member_id, expert_account_id):
         """Cancel a member's upcoming chats with a departed expert, and drop the expert's details."""
         for _ in range(RETRIES):
-            previous = self.wallets.find_one({'_id': member_id})
+            previous = self.writable_wallet({'_id': member_id}, check_owner=True)
             if previous is None:
                 return
             updated = deepcopy(previous)
             for booking in updated['bookings']:
                 if booking['expert_account_id'] != expert_account_id:
                     continue
-                if booking['status'] in ('submitting', 'requested', 'accepted') and booking['starts_at'] > datetime.now(UTC):
+                if booking['status'] == 'submitting' or (
+                        booking['status'] in ('requested', 'accepted') and booking['starts_at'] > datetime.now(UTC)):
                     booking.update(status='declined', release_pending=False, version=booking['version'] + 1)
+                    booking.pop('publish_by', None)
                 booking.update(expert_name='Deleted account', meeting_url=None)
             if updated == previous or save_revision(self.wallets, previous, updated):
                 return
@@ -163,7 +201,7 @@ class Socials:
 
     def set_access(self, account_id, command):
         for _ in range(RETRIES):
-            previous = self.wallets.find_one({'_id': account_id})
+            previous = self.writable_wallet({'_id': account_id})
             wallet = deepcopy(previous) if previous else new_wallet(account_id)
             key, payload, existing = mutation_key(wallet, 'access', command)
             if existing is not None:
@@ -236,11 +274,15 @@ class Socials:
         expert = self.expert(expert_id, member_id=account['id'])
         return [view_slot(slot) for slot in order_by_time(slot for _, slot in self.schedules.open_slots([expert]))]
 
-    def request_chat(self, account, command, notify=None):
+    def request_chat(self, account, command, publish_by, notify=None):
         self.require_network(account)
         account_id = account['id']
-        for _ in range(RETRIES):
-            previous = self.wallets.find_one({'_id': account_id})
+        if self.erasures.active(account_id) or publish_by <= datetime.now(UTC):
+            raise missing_booking()
+        for attempt in range(RETRIES):
+            previous = self.writable_wallet({'_id': account_id})
+            if attempt and previous is None:
+                raise missing_booking()
             updated = deepcopy(previous) if previous else new_wallet(account_id)
             key, payload, existing = mutation_key(updated, 'request', command)
             if existing is not None:
@@ -263,6 +305,8 @@ class Socials:
                 'notes': '', 'member_name': account['name'][:120], 'slot_id': slot['id'],
                 'slot_version': command.slot_version, 'release_pending': False,
             }
+            if previous is None:
+                booking['publish_by'] = publish_by
             updated['bookings'].append(booking)
             updated['receipts'][key] = {'payload': payload, 'booking_id': booking_id}
             if save_revision(self.wallets, previous, updated):
@@ -275,12 +319,17 @@ class Socials:
     def finish_submission(self, owner_id, booking_id):
         claimed = None
         for _ in range(RETRIES):
-            wallet = self.wallets.find_one({'_id': owner_id, 'bookings.id': booking_id})
+            wallet = self.writable_wallet({'_id': owner_id, 'bookings.id': booking_id}, check_owner=True)
             if wallet is None and claimed is not None:
                 self.schedules.release(claimed)
             booking = get_booking(wallet, booking_id)
             if booking['status'] != 'submitting':
                 return booking
+            if self.erasures.active(booking['expert_account_id']) or self.experts.find_one(
+                {'account_id': booking['expert_account_id']}, {'_id': 1},
+            ) is None:
+                self.forget_expert(owner_id, booking['expert_account_id'])
+                return get_booking(self.wallets.find_one({'_id': owner_id}), booking_id)
             claimed = booking if self.schedules.claim(booking) else None
             status = 'requested' if claimed else 'slot_unavailable'
             updated, published = advance_booking(wallet, booking_id, status)
@@ -309,7 +358,7 @@ class Socials:
 
     def decision(self, account_id, booking_id, command, notify=None):
         for _ in range(RETRIES):
-            wallet = self.wallets.find_one({'bookings.id': booking_id})
+            wallet = self.writable_wallet({'bookings.id': booking_id})
             if wallet is None:
                 raise missing_booking()
             booking = get_booking(wallet, booking_id)
@@ -342,7 +391,7 @@ class Socials:
 
     def finish_release(self, owner_id, booking_id):
         for _ in range(RETRIES):
-            wallet = self.wallets.find_one({'_id': owner_id})
+            wallet = self.writable_wallet({'_id': owner_id})
             updated = deepcopy(wallet)
             booking = get_booking(updated, booking_id)
             if not booking['release_pending']:
@@ -355,7 +404,7 @@ class Socials:
 
     def follow_up(self, account_id, booking_id, command):
         for _ in range(RETRIES):
-            wallet = self.wallets.find_one({'_id': account_id, 'bookings.id': booking_id})
+            wallet = self.writable_wallet({'_id': account_id, 'bookings.id': booking_id})
             if wallet is None:
                 raise missing_booking()
             updated = deepcopy(wallet)
@@ -371,7 +420,7 @@ class Socials:
                 return booking_view(booking)
         raise busy()
 
-    def report(self, account_id, booking_id, command):
+    def report(self, account_id, booking_id, command, publish_by):
         wallet = self.wallets.find_one({'bookings.id': booking_id})
         if wallet is None:
             raise missing_booking()
@@ -381,24 +430,33 @@ class Socials:
         identity = {'reporter_id': account_id, 'mutation_id': str(command.mutation_id)}
         row = {
             **identity, '_id': str(uuid4()), 'booking_id': booking_id,
-            'reason': command.reason, 'created_at': datetime.now(UTC),
+            'reason': command.reason, 'created_at': datetime.now(UTC), 'publish_by': publish_by,
         }
         try:
             self.reports.insert_one(row)
         except DuplicateKeyError:
             row = self.reports.find_one(identity)
+            if row is None:
+                raise missing_booking() from None
             if (row['booking_id'], row['reason']) != (booking_id, command.reason):
                 raise Problem('Something went wrong saving this. Refresh the page and try again.', 409, 'mutation_reused')
+        if not self.erasures.publish(self.reports, row, account_id):
+            raise missing_booking()
         return ReportReceipt(id=row['_id'])
 
     def report_queue(self):
         return [
             Report(id=row['_id'], **{key: row[key] for key in ('booking_id', 'reporter_id', 'reason', 'created_at')})
-            for row in self.reports.find().sort('created_at', -1).limit(100)
+            for row in self.reports.find({'publish_by': {'$exists': False}}).sort('created_at', -1).limit(100)
         ]
 
     def recover(self):
         self.applications.recover()
+        self.network.recover()
+        self.messages.recover()
+        self.erasures.recover(self.profiles.records, 'account_id')
+        self.erasures.recover(self.reports, 'reporter_id')
+        self.schedules.release_orphans(self.wallets)
         now = datetime.now(UTC)
         for wallet in self.wallets.find({'$or': [
             {'bookings.status': 'submitting'},

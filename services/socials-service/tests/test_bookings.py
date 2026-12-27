@@ -332,6 +332,310 @@ def test_decline_and_accept_race_settles_once(stack):
     assert workspace(client)['experts'][0]['open_slots'] == int(status == 'declined')
 
 
+@pytest.mark.parametrize('interrupted', [False, True])
+def test_a_late_first_wallet_cannot_claim_a_slot_for_a_deleted_member(stack, monkeypatch, interrupted):
+    client, store, database, _ = stack
+    expert(client)
+    offer = slot(client)
+    insert = store.wallets.insert_one
+
+    def erase_before_insert(wallet):
+        store.delete_account(OWNER)
+        result = insert(wallet)
+        if interrupted:
+            raise AutoReconnect('Synthetic interruption after wallet insert')
+        return result
+
+    monkeypatch.setattr(store.wallets, 'insert_one', erase_before_insert)
+    response = call(client, 'POST', '/bookings', body=request_body(offer))
+    Socials(database).recover()
+    assert database.wallets.find_one({'_id': OWNER}) is None
+    assert store.schedules.find(offer['id'])[1]['held_by'] is None
+    assert response.status_code == (503 if interrupted else 404)
+
+
+def expire_window(monkeypatch):
+    class Later(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.now(tz) + timedelta(hours=2)
+
+    for module in ('bookings', 'network', 'erasures'):
+        monkeypatch.setattr(f'app.{module}.datetime', Later)
+
+
+def test_first_wallet_cannot_publish_if_its_erasure_lookup_outlasts_the_marker(stack, monkeypatch):
+    client, store, database, _ = stack
+    expert(client)
+    offer = slot(client)
+    insert = store.wallets.insert_one
+    check = store.erasures.active
+
+    def delayed(*ids):
+        expire_window(monkeypatch)
+        return check(*ids)
+
+    def deleted_before_insert(row):
+        store.delete_account(OWNER)
+        result = insert(row)
+        monkeypatch.setattr(store.erasures, 'active', delayed)
+        return result
+
+    monkeypatch.setattr(store.wallets, 'insert_one', deleted_before_insert)
+    response = call(client, 'POST', '/bookings', body=request_body(offer))
+    Socials(database).recover()
+    assert database.wallets.find_one({'_id': OWNER}) is None
+    assert store.schedules.find(offer['id'])[1]['held_by'] is None
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize('kind', ['booking', 'invitation'])
+def test_requests_paused_during_authentication_cannot_outlive_the_erasure_window(stack, monkeypatch, kind):
+    client, store, database, upstream = stack
+    expert(client)
+    offer = slot(client)
+    authenticate = upstream.account
+
+    async def paused(token):
+        account = await authenticate(token)
+        store.delete_account(OWNER)
+        expire_window(monkeypatch)
+        assert not store.erasures.active(OWNER)
+        return account
+
+    monkeypatch.setattr(upstream, 'account', paused)
+    if kind == 'booking':
+        response = call(client, 'POST', '/bookings', body=request_body(offer))
+    else:
+        response = call(client, 'POST', f'/experts/{DIRECTORY_ID}/connection', body={
+            'mutation_id': key(), 'action': 'request', 'expected_version': 0,
+        })
+    Socials(database).recover()
+    assert database.wallets.find_one({'_id': OWNER}) is None
+    assert database.connections.find_one({'member_id': OWNER}) is None
+    assert store.schedules.find(offer['id'])[1]['held_by'] is None
+    assert response.status_code in (401, 404, 409)
+
+
+@pytest.mark.parametrize('interrupted', [False, True])
+def test_report_commit_after_erasure_does_not_keep_the_reporter_or_reason(stack, monkeypatch, interrupted):
+    client, store, database, _ = stack
+    expert(client)
+    booking = ok(call(client, 'POST', '/bookings', body=request_body(slot(client))))
+    insert = store.reports.insert_one
+
+    def deleted_before_insert(report):
+        store.delete_account(OWNER)
+        result = insert(report)
+        if interrupted:
+            raise AutoReconnect('Lost acknowledgement after report insertion')
+        return result
+
+    monkeypatch.setattr(store.reports, 'insert_one', deleted_before_insert)
+    response = call(client, 'POST', f'/bookings/{booking["id"]}/reports', body={
+        'mutation_id': key(), 'reason': 'Private report',
+    })
+    assert ok(call(client, 'GET', '/operator/reports', OPERATOR)) == []
+    Socials(database).recover()
+    assert not database.reports.count_documents({})
+    assert response.status_code == (503 if interrupted else 404)
+
+
+def test_recovery_publishes_interrupted_bookmark_and_report_for_live_accounts(stack, monkeypatch):
+    client, store, database, _ = stack
+    expert(client)
+    booking = ok(call(client, 'POST', '/bookings', body=request_body(slot(client))))
+    report_path = f'/bookings/{booking["id"]}/reports'
+    report = {'mutation_id': key(), 'reason': 'Review this booking'}
+
+    def interrupt(collection):
+        insert = collection.insert_one
+
+        def lose_ack(row):
+            insert(row)
+            raise AutoReconnect('Lost acknowledgement')
+
+        monkeypatch.setattr(collection, 'insert_one', lose_ack)
+
+    interrupt(store.network.saved)
+    interrupt(store.reports)
+    assert call(client, 'PUT', f'/experts/{DIRECTORY_ID}/saved', body={'saved': True}).status_code == 503
+    assert call(client, 'POST', report_path, body=report).status_code == 503
+    assert workspace(client)['saved_expert_ids'] == []
+    assert ok(call(client, 'GET', '/operator/reports', OPERATOR)) == []
+    restarted = Socials(database)
+    restarted.recover()
+    restarted.recover()
+    assert workspace(client)['saved_expert_ids'] == [DIRECTORY_ID]
+    assert 'expert_account_id' not in database.saved_experts.find_one({'member_id': OWNER})
+    [row] = ok(call(client, 'GET', '/operator/reports', OPERATOR))
+    assert row['reason'] == report['reason']
+    assert ok(call(client, 'POST', report_path, body=report)) == {'id': row['id']}
+
+
+def test_expert_cleanup_does_not_keep_a_late_first_wallet_of_an_erased_member(stack, monkeypatch):
+    client, store, database, _ = stack
+    expert(client)
+    offer = slot(client)
+    insert = store.wallets.insert_one
+
+    def erase_both(wallet):
+        store.delete_account(OWNER)
+        insert(wallet)
+        store.delete_account(EXPERT)
+        raise AutoReconnect('Synthetic interruption after wallet insert')
+
+    monkeypatch.setattr(store.wallets, 'insert_one', erase_both)
+    assert call(client, 'POST', '/bookings', body=request_body(offer)).status_code == 503
+    Socials(database).recover()
+    assert database.wallets.find_one({'_id': OWNER}) is None
+    assert store.schedules.find(offer['id'])[1] is None
+
+
+def test_expert_cleanup_discards_an_expired_first_wallet_before_anonymizing_live_bookings(stack, monkeypatch):
+    client, store, database, _ = stack
+    expert(client)
+    offer = slot(client)
+    live = ok(call(client, 'POST', '/bookings', OTHER, request_body(slot(client, hour=6))))
+    insert = store.wallets.insert_one
+
+    def interrupt_late_insert(wallet):
+        store.delete_account(OWNER)
+        insert(wallet)
+        raise AutoReconnect('Synthetic interruption after wallet insert')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store.wallets, 'insert_one', interrupt_late_insert)
+        assert call(client, 'POST', '/bookings', body=request_body(offer)).status_code == 503
+    past = datetime.now(UTC) - timedelta(hours=2)
+    database.account_erasures.update_many({}, {'$set': {'expires_at': past}})
+    database.wallets.update_one({'_id': OWNER}, {'$set': {'bookings.0.publish_by': past}})
+    restarted = Socials(database)
+    restarted.delete_account(EXPERT)
+    restarted.recover()
+    assert database.wallets.find_one({'_id': OWNER}) is None
+    retained, = database.wallets.find_one({'_id': OTHER})['bookings']
+    assert (retained['id'], retained['status'], retained['expert_name']) == (live['id'], 'declined', 'Deleted account')
+
+
+def test_expiring_a_first_submission_preserves_a_later_booking_in_the_same_wallet(stack, monkeypatch):
+    client, store, database, _ = stack
+    expert(client)
+    first = slot(client)
+    first_request = request_body(first)
+    later = slot(client, hour=6)
+    later_request = request_body(later)
+    claim = store.schedules.claim
+
+    def interrupt_after_claim(booking):
+        assert claim(booking)
+        raise AutoReconnect('Synthetic interruption before publishing')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store.schedules, 'claim', interrupt_after_claim)
+        assert call(client, 'POST', '/bookings', body=first_request).status_code == 503
+    current = ok(call(client, 'POST', '/bookings', body=later_request))
+    past = datetime.now(UTC) - timedelta(hours=2)
+    database.wallets.update_one({'_id': OWNER}, {'$set': {'bookings.0.publish_by': past}})
+    ok(decide(client, current, 'accept'))
+    wallet = database.wallets.find_one({'_id': OWNER})
+    retained, = wallet['bookings']
+    assert (retained['id'], retained['status']) == (current['id'], 'accepted')
+    assert first_request['mutation_id'] not in wallet['receipts']
+    assert later_request['mutation_id'] in wallet['receipts']
+    assert store.schedules.find(first['id'])[1]['held_by'] is None
+    assert store.schedules.find(later['id'])[1]['held_by'] == current['id']
+
+
+def test_a_booking_retry_cannot_recreate_the_deleted_members_wallet(stack, monkeypatch):
+    client, store, database, _ = stack
+    expert(client)
+    set_access(client)
+    offer = slot(client)
+    replace = store.wallets.replace_one
+
+    def erase_before_commit(predicate, wallet):
+        monkeypatch.setattr(store.wallets, 'replace_one', replace)
+        store.delete_account(OWNER)
+        return replace(predicate, wallet)
+
+    monkeypatch.setattr(store.wallets, 'replace_one', erase_before_commit)
+    response = call(client, 'POST', '/bookings', body=request_body(offer))
+    store.recover()
+    assert database.wallets.find_one({'_id': OWNER}) is None
+    assert store.schedules.find(offer['id'])[1]['held_by'] is None
+    assert response.status_code == 404
+
+
+def test_unverified_first_booking_cannot_claim_a_slot_or_publish_after_the_erasure_window(stack, monkeypatch):
+    client, store, database, _ = stack
+    expert(client)
+    offer = slot(client)
+    insert = store.wallets.insert_one
+
+    def unavailable(*args):
+        raise AutoReconnect('Synthetic erasure check failure')
+
+    def interrupt_after_insert(wallet):
+        result = insert(wallet)
+        monkeypatch.setattr(store.erasures, 'active', unavailable)
+        return result
+
+    monkeypatch.setattr(store.wallets, 'insert_one', interrupt_after_insert)
+    assert call(client, 'POST', '/bookings', body=request_body(offer)).status_code == 503
+    assert store.schedules.find(offer['id'])[1]['held_by'] is None
+    past = datetime.now(UTC) - timedelta(hours=2)
+    database.wallets.update_one({'_id': OWNER}, {'$set': {'bookings.0.publish_by': past}})
+    Socials(database).recover()
+    assert database.wallets.find_one({'_id': OWNER}) is None
+    assert store.schedules.find(offer['id'])[1]['held_by'] is None
+
+
+@pytest.mark.parametrize('interrupted', [False, True])
+def test_an_in_flight_request_cannot_retain_a_deleted_experts_details(stack, monkeypatch, interrupted):
+    client, store, database, _ = stack
+    expert(client)
+    command = request_body(slot(client))
+    insert = store.wallets.insert_one
+
+    def delete_before_commit(wallet):
+        store.delete_account(EXPERT)
+        result = insert(wallet)
+        if interrupted:
+            raise AutoReconnect('Synthetic interruption after wallet insert')
+        return result
+
+    monkeypatch.setattr(store.wallets, 'insert_one', delete_before_commit)
+    response = call(client, 'POST', '/bookings', body=command)
+    store.recover()
+    booking, = database.wallets.find_one({'_id': OWNER})['bookings']
+    assert (booking['expert_name'], booking['status'], booking['meeting_url']) == ('Deleted account', 'declined', None)
+    assert response.status_code == (503 if interrupted else 200)
+    assert ok(call(client, 'POST', '/bookings', body=command))['expert_name'] == 'Deleted account'
+
+
+def test_an_expert_cannot_take_a_new_booking_during_cleanup(stack, monkeypatch):
+    client, store, database, _ = stack
+    expert(client)
+    command = request_body(slot(client))
+    cleanup = store.network.delete_account
+    replies = []
+
+    def try_to_book(account_id, listing_ids):
+        response = call(client, 'POST', '/bookings', body=command)
+        replies.append(response.status_code)
+        if response.is_success:
+            decide(client, response.json(), 'accept')
+        cleanup(account_id, listing_ids)
+
+    monkeypatch.setattr(store.network, 'delete_account', try_to_book)
+    store.delete_account(EXPERT)
+    store.recover()
+    assert database.wallets.count_documents({'bookings.expert_name': 'Rao'}) == 0
+    assert database.wallets.count_documents({'bookings.status': 'accepted'}) == 0
+    assert replies == [404]
+
+
 def test_recovery_worker_retries_after_an_unexpected_failure(stack, monkeypatch, caplog):
     _, store, _, _ = stack
     calls = []
@@ -388,6 +692,81 @@ def test_recovery_continues_when_an_account_is_erased_during_submission(stack, m
     assert store.schedules.find(offers[OWNER]['id'])[1]['held_by'] is None
     assert workspace(client, OTHER)['bookings'][0]['status'] == 'requested'
     store.recover()
+
+
+def test_recovery_releases_orphaned_claim_after_member_erasure_and_lost_acknowledgement(stack, monkeypatch):
+    client, store, database, _ = stack
+    expert(client)
+    lost = slot(client)
+    requested = slot(client, hour=6)
+    accepted = slot(client, hour=8)
+    pending = ok(call(client, 'POST', '/bookings', OTHER, request_body(requested)))
+    confirmed = ok(call(client, 'POST', '/bookings', OTHER, request_body(accepted)))
+    ok(decide(client, confirmed, 'accept'))
+    claim = store.schedules.claim
+
+    def erase_before_claim(booking):
+        store.delete_account(OWNER)
+        assert claim(booking)
+        raise AutoReconnect('Synthetic interruption after claim')
+
+    monkeypatch.setattr(store.schedules, 'claim', erase_before_claim)
+    assert call(client, 'POST', '/bookings', body=request_body(lost)).status_code == 503
+    assert database.wallets.find_one({'_id': OWNER}) is None
+    assert store.schedules.find(lost['id'])[1]['held_by'] is not None
+    restarted = Socials(database)
+    restarted.recover()
+    restarted.recover()
+    assert store.schedules.find(lost['id'])[1]['held_by'] is None
+    assert store.schedules.find(requested['id'])[1]['held_by'] == pending['id']
+    assert store.schedules.find(accepted['id'])[1]['held_by'] == confirmed['id']
+    assert [item['id'] for item in ok(call(client, 'GET', f'/experts/{DIRECTORY_ID}/slots', OTHER))] == [lost['id']]
+
+
+def test_recovery_prioritises_new_claims_and_eventually_checks_unmarked_legacy_holds(stack, monkeypatch):
+    client, store, database, _ = stack
+    expert(client)
+    offer = slot(client)
+    booking = ok(call(client, 'POST', '/bookings', body=request_body(offer)))
+    monkeypatch.setattr('app.schedules.CHECK_BATCH', 1)
+    for name in ('a', 'b'):
+        database.schedules.insert_one({'_id': name, 'version': 1, 'slots': [
+            {'id': name, 'version': 1, 'held_by': key()},
+        ]})
+    database.wallets.delete_one({'_id': OWNER})
+    assert store.schedules.find(offer['id'])[1]['held_by'] == booking['id']
+    restarted = Socials(database)
+    restarted.recover()
+    assert restarted.schedules.find(offer['id'])[1]['held_by'] is None
+    assert restarted.schedules.find('a')[1]['held_by'] is None
+    assert restarted.schedules.find('b')[1]['held_by'] is not None
+    restarted.recover()
+    assert restarted.schedules.find('b')[1]['held_by'] is None
+
+
+def test_a_claim_committed_while_recovery_is_checking_keeps_its_priority(stack, monkeypatch):
+    client, store, database, _ = stack
+    expert(client)
+    first, second = slot(client), slot(client, hour=6)
+    first_booking = ok(call(client, 'POST', '/bookings', body=request_body(first)))
+    read = store.wallets.find
+
+    def book_while_checking(*args, **kwargs):
+        monkeypatch.setattr(store.wallets, 'find', read)
+        ok(call(client, 'POST', '/bookings', OTHER, request_body(second)))
+        return read(*args, **kwargs)
+
+    monkeypatch.setattr(store.wallets, 'find', book_while_checking)
+    store.schedules.release_orphans(store.wallets)
+    schedule, _ = store.schedules.find(first['id'])
+    assert schedule['check_holds']
+    database.wallets.delete_one({'_id': OTHER})
+    store.recover()
+    store.recover()
+    schedule, slot_one = store.schedules.find(first['id'])
+    assert slot_one['held_by'] == first_booking['id']
+    assert store.schedules.find(second['id'])[1]['held_by'] is None
+    assert 'check_holds' not in schedule
 
 
 def test_recovery_releases_a_missing_booking_after_the_wallet_scan(stack, monkeypatch):

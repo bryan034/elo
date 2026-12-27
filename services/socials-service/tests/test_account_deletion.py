@@ -1,6 +1,100 @@
 from datetime import UTC, datetime, timedelta
 
+import pytest
+from pymongo.errors import AutoReconnect
+
 from app.bookings import Socials, new_wallet
+from tests.test_applications import APPLY, DETAILS, mutation
+from tests.test_bookings import OWNER, call, expire_window, ok, stack
+
+
+@pytest.mark.parametrize('operation', ['read_profile', 'save_profile', 'save_draft'])
+@pytest.mark.parametrize('when', ['before_insert', 'lost_ack', 'expired_auth'])
+def test_first_profile_or_application_cannot_recreate_erased_data(stack, monkeypatch, operation, when):
+    client, store, database, upstream = stack
+    records = store.applications.records if operation == 'save_draft' else store.profiles.records
+    insert = records.insert_one
+    authenticate = upstream.account
+
+    def late_insert(row):
+        store.delete_account(OWNER)
+        result = insert(row)
+        if when == 'lost_ack':
+            raise AutoReconnect('Lost acknowledgement after first insert')
+        return result
+
+    async def paused(token):
+        account = await authenticate(token)
+        store.delete_account(OWNER)
+        expire_window(monkeypatch)
+        assert not store.erasures.active(OWNER)
+        return account
+
+    if when == 'expired_auth':
+        monkeypatch.setattr(upstream, 'account', paused)
+    else:
+        monkeypatch.setattr(records, 'insert_one', late_insert)
+    if operation == 'save_draft':
+        response = call(client, 'PUT', APPLY, body=mutation(0, details=DETAILS))
+    elif operation == 'save_profile':
+        response = call(client, 'PUT', '/profile', body={
+            'headline': 'Private headline', 'photo': None, 'experiences': [], 'discoverable': True,
+            'adult_attested': True, 'expected_version': 0,
+        })
+    else:
+        response = call(client, 'GET', '/profile')
+    restarted = Socials(database)
+    restarted.recover()
+    restarted.recover()
+    assert database.member_profiles.find_one({'account_id': OWNER}) is None
+    assert database.expert_applications.find_one({'_id': OWNER}) is None
+    assert response.status_code == (503 if when == 'lost_ack' else 409)
+
+
+def test_live_profile_and_first_draft_survive_a_lost_insert_acknowledgement(stack, monkeypatch):
+    client, store, database, _ = stack
+    command = mutation(0, details=DETAILS)
+    for records, method, path, body in [
+        (store.profiles.records, 'GET', '/profile', None),
+        (store.applications.records, 'PUT', APPLY, command),
+    ]:
+        insert = records.insert_one
+
+        def lose_ack(row):
+            insert(row)
+            raise AutoReconnect('Lost acknowledgement after first insert')
+
+        with monkeypatch.context() as patch:
+            patch.setattr(records, 'insert_one', lose_ack)
+            assert call(client, method, path, body=body).status_code == 503
+    before = database.member_profiles.find_one({'account_id': OWNER})
+    Socials(database).recover()
+    assert ok(call(client, 'GET', '/profile'))['id'] == before['_id']
+    draft = ok(call(client, 'GET', APPLY))
+    assert draft['details']['mobile'] == DETAILS['mobile']
+    assert ok(call(client, 'PUT', APPLY, body=command)) == draft
+    assert 'publish_by' not in database.member_profiles.find_one({'account_id': OWNER})
+    assert 'publish_by' not in database.expert_applications.find_one({'_id': OWNER})
+
+
+def test_erasure_markers_expire_and_store_only_a_digest_and_deadline(socials_database):
+    database = socials_database
+    database.account_erasures.delete_many({})
+    store = Socials(database)
+    store.ensure_indexes()
+    before = datetime.now(UTC).replace(microsecond=0)
+    store.delete_account('departing-member')
+    store.delete_account('departing-member')
+    marker, = database.account_erasures.find()
+    assert set(marker) == {'_id', 'expires_at'}
+    assert len(bytes.fromhex(marker['_id'])) == 32
+    assert before + timedelta(hours=1) <= marker['expires_at'] <= datetime.now(UTC) + timedelta(hours=1)
+    ttl = database.account_erasures.index_information()['expires_at_1']
+    assert ttl['expireAfterSeconds'] == 0
+    assert store.erasures.active('other-member', 'departing-member')
+    assert not store.erasures.active('other-member')
+    database.account_erasures.update_one({'_id': marker['_id']}, {'$set': {'expires_at': before}})
+    assert not store.erasures.active('departing-member')
 
 
 def booking(expert_account, status, days):

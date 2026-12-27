@@ -1,5 +1,10 @@
+from datetime import UTC, datetime, timedelta
 from threading import Event
 
+import pytest
+from pymongo.errors import AutoReconnect
+
+from app.bookings import Socials
 from tests.test_bookings import (
     DIRECTORY_ID, EXPERT, OPERATOR, OTHER, OWNER, call, expert, key, ok, race, set_access, stack, workspace,
 )
@@ -23,6 +28,183 @@ def peer_path(client, actor):
                                        'description': 'Worked on software.'}],
     }))
     return f"/experts/{profile['id']}/connection"
+
+
+@pytest.mark.parametrize('departing', [OWNER, OTHER])
+@pytest.mark.parametrize('interrupted', [False, True])
+def test_a_late_first_invitation_cannot_outlive_either_participant(stack, monkeypatch, departing, interrupted):
+    client, store, database, _ = stack
+    path = peer_path(client, OTHER)
+    insert = store.network.connections.insert_one
+
+    def delete_before_insert(connection):
+        store.delete_account(departing)
+        result = insert(connection)
+        if interrupted:
+            raise AutoReconnect('Synthetic interruption after invitation insert')
+        return result
+
+    monkeypatch.setattr(store.network.connections, 'insert_one', delete_before_insert)
+    response = call(client, 'POST', path, body=change())
+    assert not workspace(client, OTHER)['incoming']
+    assert not workspace(client, OWNER)['connections']
+    Socials(database).recover()
+    assert database.connections.count_documents({}) == 0
+    assert response.status_code == (503 if interrupted else 409)
+
+
+@pytest.mark.parametrize('departing', [OWNER, OTHER])
+def test_first_invitation_between_channel_closure_and_profile_cleanup_is_rejected(stack, monkeypatch, departing):
+    client, store, database, _ = stack
+    path = peer_path(client, OTHER)
+    close = store.network.connections.update_many
+    replies = []
+
+    def invite_after_channels_close(criteria, update):
+        result = close(criteria, update)
+        replies.append(call(client, 'POST', path, body=change()).status_code)
+        return result
+
+    monkeypatch.setattr(store.network.connections, 'update_many', invite_after_channels_close)
+    store.delete_account(departing)
+    store.recover()
+    assert database.connections.count_documents({}) == 0
+    assert replies == [409]
+
+
+def test_recovery_publishes_a_live_first_invitation_once(stack, monkeypatch):
+    client, store, database, _ = stack
+    path, command = peer_path(client, OTHER), change()
+    insert = store.network.connections.insert_one
+
+    def interrupt_after_insert(connection):
+        insert(connection)
+        raise AutoReconnect('Synthetic interruption after invitation insert')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store.network.connections, 'insert_one', interrupt_after_insert)
+        assert call(client, 'POST', path, body=command).status_code == 503
+    assert not workspace(client, OTHER)['incoming']
+    Socials(database).recover()
+    invitation, = workspace(client, OTHER)['incoming']
+    assert invitation['status'] == 'pending'
+    assert ok(call(client, 'POST', path, body=command))['id'] == invitation['id']
+    assert database.connections.count_documents({}) == 1
+
+
+def test_invitation_stays_private_when_erasure_cannot_be_checked_and_expires_after_downtime(stack, monkeypatch):
+    client, store, database, _ = stack
+    path = peer_path(client, OTHER)
+    insert = store.network.connections.insert_one
+
+    def unavailable(*args):
+        raise AutoReconnect('Synthetic erasure check failure')
+
+    def interrupt_after_insert(connection):
+        result = insert(connection)
+        monkeypatch.setattr(store.erasures, 'active', unavailable)
+        return result
+
+    monkeypatch.setattr(store.network.connections, 'insert_one', interrupt_after_insert)
+    assert call(client, 'POST', path, body=change()).status_code == 503
+    assert not workspace(client, OTHER)['incoming']
+    row, = database.connections.find()
+    assert row['status'] == 'submitting'
+    past = datetime.now(UTC) - timedelta(hours=2)
+    database.connections.update_one({'_id': row['_id']}, {'$set': {'publish_by': past}})
+    Socials(database).recover()
+    assert database.connections.count_documents({}) == 0
+
+
+def test_erasure_includes_an_implicit_channel_after_a_new_request(stack):
+    client, store, database, _ = stack
+    expert(client)
+    first = ok(call(client, 'POST', CONNECT, body=change()))
+    database.connections.update_one({'_id': first['id']}, {'$unset': {'channel': ''}})
+    path = f"/conversations/{first['id']}/messages"
+    ok(call(client, 'POST', path, body={
+        'mutation_id': key(), 'expected_version': first['version'], 'text': 'First introduction',
+    }))
+    ok(call(client, 'POST', CONNECT, body=change('withdraw', first['version'])))
+    second = ok(call(client, 'POST', CONNECT, body=change(version=2)))
+    assert ok(call(client, 'GET', path))['messages'] == []
+    ok(call(client, 'POST', path, body={
+        'mutation_id': key(), 'expected_version': second['version'], 'text': 'New introduction',
+    }))
+    assert database.direct_messages.count_documents({}) == 2
+    store.delete_account(OWNER)
+    store.delete_account(OWNER)
+    assert database.direct_messages.count_documents({}) == 0
+
+
+@pytest.mark.parametrize('interrupted', [False, True])
+def test_erase_during_an_in_flight_introduction_leaves_no_orphan(stack, monkeypatch, interrupted):
+    client, store, database, _ = stack
+    expert(client)
+    first = ok(call(client, 'POST', CONNECT, body=change()))
+    path = f"/conversations/{first['id']}/messages"
+    insert = store.messages.messages.insert_one
+
+    def erase_before_insert(message):
+        store.delete_account(EXPERT)
+        result = insert(message)
+        if interrupted:
+            raise AutoReconnect('Synthetic interruption after insert')
+        return result
+
+    monkeypatch.setattr(store.messages.messages, 'insert_one', erase_before_insert)
+    response = call(client, 'POST', path, body={
+        'mutation_id': key(), 'expected_version': first['version'], 'text': 'Late introduction',
+    })
+    store.recover()
+    assert database.direct_messages.count_documents({}) == 0
+    assert response.status_code == (503 if interrupted else 404)
+
+
+def test_intro_during_message_cleanup_cannot_outlive_the_connection(stack, monkeypatch):
+    client, store, database, _ = stack
+    expert(client)
+    first = ok(call(client, 'POST', CONNECT, body=change()))
+    path = f"/conversations/{first['id']}/messages"
+    remove = store.network.messages.delete_many
+    replies = []
+
+    def send_after_sweep(criteria):
+        result = remove(criteria)
+        replies.append(call(client, 'POST', path, body={
+            'mutation_id': key(), 'expected_version': first['version'], 'text': 'During cleanup',
+        }).status_code)
+        return result
+
+    monkeypatch.setattr(store.network.messages, 'delete_many', send_after_sweep)
+    store.delete_account(OWNER)
+    store.recover()
+    assert database.direct_messages.count_documents({}) == 0
+    assert replies == [404]
+
+
+def test_an_interrupted_send_on_a_live_channel_publishes_once(stack, monkeypatch):
+    client, store, database, _ = stack
+    expert(client)
+    first = ok(call(client, 'POST', CONNECT, body=change()))
+    path = f"/conversations/{first['id']}/messages"
+    body = {'mutation_id': key(), 'expected_version': first['version'], 'text': 'Interrupted'}
+    insert = store.messages.messages.insert_one
+
+    def interrupt_after_insert(message):
+        insert(message)
+        raise AutoReconnect('Synthetic interruption after insert')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store.messages.messages, 'insert_one', interrupt_after_insert)
+        assert call(client, 'POST', path, body=body).status_code == 503
+    assert ok(call(client, 'GET', path))['messages'] == []
+    assert ok(call(client, 'GET', '/conversations')) == []
+    store.recover()
+    restored, = ok(call(client, 'GET', path))['messages']
+    assert restored['text'] == body['text']
+    assert ok(call(client, 'POST', path, body=body)) == restored
+    assert database.direct_messages.count_documents({}) == 1
 
 
 def test_identical_peer_request_committed_after_the_initial_read_is_replayed(stack, monkeypatch):
@@ -88,6 +270,28 @@ def test_withdrawal_allows_the_peer_to_initiate_and_legacy_duplicates_keep_their
     assert not workspace(client, OTHER)['incoming']
     assert set(database.connections.distinct('channel')) == set(channels)
     assert database.connections.count_documents({'peer_pair': {'$exists': True}}) == 1
+
+
+@pytest.mark.parametrize('departing', [OWNER, EXPERT])
+@pytest.mark.parametrize('interrupted', [False, True])
+def test_bookmark_cannot_reappear_after_either_account_is_erased(stack, monkeypatch, departing, interrupted):
+    client, store, database, _ = stack
+    expert(client)
+    insert = store.network.saved.insert_one
+
+    def delete_before_insert(row):
+        store.delete_account(departing)
+        result = insert(row)
+        if interrupted:
+            raise AutoReconnect('Lost acknowledgement after bookmark insertion')
+        return result
+
+    monkeypatch.setattr(store.network.saved, 'insert_one', delete_before_insert)
+    response = call(client, 'PUT', SAVE, body={'saved': True})
+    assert workspace(client)['saved_expert_ids'] == []
+    Socials(database).recover()
+    assert not database.saved_experts.count_documents({})
+    assert response.status_code == (503 if interrupted else 409)
 
 
 def test_only_the_owner_sees_saved_experts_and_only_while_entitled(stack):
