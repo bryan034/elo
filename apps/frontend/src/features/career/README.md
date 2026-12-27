@@ -120,8 +120,9 @@ The saved goal lists the skills a role needs by the backend's categories, with j
 
 Have / Partial / Gap / Unknown reflect its current evidence outcomes;
 satisfied OR alternatives keep their own label. Stale or mismatched goal revisions
-receive no skill markings. Goal confirmation remains explicit and version-bound,
-and happens inside CV review.
+receive no skill markings. The Career API binds explicit goal confirmation to a
+specific revision. The current guided Skills Profile review works without a
+confirmed goal and does not display the inline confirmation card.
 
 ## Redesigned Career Goal pages — 10 November 2026
 

@@ -1,10 +1,13 @@
+import asyncio
 import copy
 import json
 from pathlib import Path
 from bson import BSON, ObjectId
 from bson.codec_options import CodecOptions
+import httpx
 import pytest
 from pydantic import ValidationError
+from app.clients.cvs import CvClient
 from app.domain.skills import canonical_skill_id
 from app.schemas.analysis import CareerGoal, CvSnapshot, InterviewResearch, ResearchContext, mongo_document
 
@@ -66,6 +69,26 @@ def test_invalid_identity_versions_dates_and_bounds(documents, field, value):
 def test_cv_capabilities_are_bounded_and_honest(documents, field, value):
     data = documents['cv']; data['skills'][0][field] = value
     with pytest.raises(ValidationError): CvSnapshot.model_validate(data)
+
+
+@pytest.mark.parametrize('level', [None, {'level': 5, 'status': 'rated', 'rationale': 'Built a report.'}])
+def test_saved_cv_with_rated_sources_preserves_source_evidence(documents, level):
+    cv = documents['cv']
+    source = {'item_id': 'job', 'evidence_type': 'explicit', 'explicit': True,
+              'support_uncertain': False, 'attribution': 'personal', 'assistance': 'independent',
+              'skill_level': level, 'evidence': [{'id': 'line', 'excerpt': 'Used SQL', 'location': 'Work'}]}
+    skill = {**cv['skills'][0], 'item_ids': ['job'], 'context': None, 'evidence': source['evidence'],
+             'skill_level': level, 'sources': [source], 'conflicting_fields': []}
+    body = {**cv, 'id': cv['_id'], 'status': 'ready', 'skills': [skill]}
+
+    async def read():
+        transport = httpx.MockTransport(lambda _: httpx.Response(200, json=body))
+        async with httpx.AsyncClient(base_url='http://cv.test', transport=transport) as client:
+            return await CvClient(client).get(cv['_id'], 'Bearer synthetic', cv['user_id'])
+
+    saved = asyncio.run(read()).skills[0].sources[0]
+    assert saved.item_id == 'job' and saved.attribution == 'personal'
+    assert saved.evidence[0].excerpt == 'Used SQL'
 
 
 def test_personal_declaration_is_sufficient_no_evidence_upload(documents):

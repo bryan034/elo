@@ -78,7 +78,17 @@ class BodyLimit:
     async def __call__(self, scope, receive, send):
         if scope['type'] != 'http':
             return await self.app(scope, receive, send)
-        maximum = MAX_BODY if scope['path'].endswith('/document') else 256 * 1024 if '/career/workspace/' in scope['path'] else 96 * 1024 if '/explorations/' in scope['path'] else 16 * 1024
+        path = scope['path']
+        if path.endswith('/document'):
+            maximum = MAX_BODY
+        elif path == '/api/v1/career/pip/records':
+            maximum = 1024 * 1024
+        elif '/career/workspace/' in path:
+            maximum = 256 * 1024
+        elif '/explorations/' in path:
+            maximum = 96 * 1024
+        else:
+            maximum = 16 * 1024
         headers = dict(scope.get('headers', []))
         try: declared = int(headers.get(b'content-length', b'0'))
         except ValueError: declared = maximum + 1
@@ -269,6 +279,7 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
             for task in [task for key, task in tasks.items() if key[0] == account]:
                 task.cancel()
         await run_in_threadpool(delete_account_data, store.db, account)
+        request.app.state.operations.cancel_owner(account)
 
     if dev_reset_enabled():
         @app.post('/api/v1/career/dev/reset', include_in_schema=False)

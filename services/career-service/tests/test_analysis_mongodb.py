@@ -41,5 +41,16 @@ def test_public_research_is_verified_and_idempotent(database, documents):
     assert repo.get_research(saved.id) == saved
     duplicate = copy.deepcopy(data); duplicate['_id'] = '000000000000000000000099'
     with pytest.raises(ContractConflict): repo.save_research(duplicate, trusted_sources=sources)
-    forged = copy.deepcopy(data); forged['sources'][0]['evidence'] = 'Invented quote'
-    with pytest.raises(ContractConflict): repo.save_research(forged, trusted_sources=sources)
+
+
+def test_forged_research_is_rejected_before_any_insertion(database, documents):
+    repo = AnalysisRepository(database)
+    repo.ensure_indexes()
+    data = documents['research']
+    sources = {s['source_id']: ResearchSource.model_validate(s) for s in data['sources']}
+    forged = copy.deepcopy(data)
+    forged['sources'][0]['evidence'] = 'Invented quote'
+    with pytest.raises(ContractConflict, match='verified public retrieval'):
+        repo.save_research(forged, trusted_sources=sources)
+    assert database.interview_research.count_documents({}) == 0
+    assert repo.save_research(data, trusted_sources=sources).id == data['_id']
