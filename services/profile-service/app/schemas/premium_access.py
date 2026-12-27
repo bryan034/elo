@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
@@ -8,6 +8,7 @@ from app.core.mail import normalize_email
 
 
 class DirectoryQuery(BaseModel):
+    order: Literal['email', 'newest', 'oldest'] = 'email'
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
     plan: Literal['all', 'premium', 'free']
     search: str = Field(default='', max_length=254, pattern=r'^[^\x00]*$')
@@ -25,6 +26,7 @@ class EmailRule(BaseModel):
 
 
 class DirectoryEntry(BaseModel):
+    created_at: datetime
     account_id: UUID
     name: str
     email: str

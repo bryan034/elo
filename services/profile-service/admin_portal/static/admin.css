@@ -133,6 +133,9 @@ select:focus-visible{outline:2px solid var(--forest);outline-offset:-1px;box-sha
 #email-grant,#domain{margin:20px 0 0;max-width:560px}
 .results h2{display:inline-block;margin-right:16px}
 .results>button{color:var(--forest);border:0}
+.paid{background:var(--mist)}
+.line.paid{margin-inline:-12px;padding:13px 12px;border-radius:10px}
+.paid .plan{background:var(--forest);color:var(--white)}
 .account{display:grid;grid-template-columns:1.4fr 1fr 160px;align-items:center;gap:16px}
 .account button{justify-self:end}
 .account .managed{text-align:right}

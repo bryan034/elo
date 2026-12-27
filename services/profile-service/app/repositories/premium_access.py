@@ -1,5 +1,5 @@
 import re
-from datetime import timedelta
+from datetime import timedelta, timezone
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -43,6 +43,7 @@ def entry(account, rules, at):
                            account.get('excluded_email'), rules.get(account['email']),
                            account.get('excluded_domain'), domain, billing.get('subscription_state'))))
     return DirectoryEntry(account_id=account['id'], name=account.get('name') or '', email=account['email'],
+                          created_at=account['created_at'].replace(tzinfo=timezone.utc),
                           source=source, through=through if source == 'trial' else None, revision=revision)
 
 
@@ -58,7 +59,8 @@ def directory(data, query):
     if query.search:
         term = re.compile(re.escape(query.search), re.IGNORECASE)
         match['$and'] = [{'$or': [{'name': term}, {'email': term}, {'id': query.search}]}]
-    rows = data.accounts.find(match, FIELDS).sort([('email', 1), ('id', 1)]).skip(query.offset).limit(20)
+    key = ('email', 1) if query.order == 'email' else ('created_at', -1 if query.order == 'newest' else 1)
+    rows = data.accounts.find(match, FIELDS).sort([key, ('id', 1)]).skip(query.offset).limit(20)
     return Directory(rows=[entry(row, rules, at) for row in rows], total=data.accounts.count_documents(match),
                      domains=[DomainRule(domain=key, revision=value) for key, value in rules.items() if '@' not in key],
                      emails=[EmailRule(email=key, revision=value) for key, value in rules.items() if '@' in key])

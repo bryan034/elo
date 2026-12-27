@@ -46,7 +46,7 @@ def profile(client, path, *, params=None, body=None):
         raise HTTPException(503, 'Profile is unavailable. Refresh before retrying.') from exc
 
 
-def traffic(client, overview) -> tuple[Traffic | None, UmamiStatus]:
+def traffic(client, overview, *, all_time=False) -> tuple[Traffic | None, UmamiStatus]:
     try:
         website = UUID(os.getenv('UMAMI_WEBSITE_ID', '').strip())
     except ValueError:
@@ -71,7 +71,7 @@ def traffic(client, overview) -> tuple[Traffic | None, UmamiStatus]:
         if not isinstance(token, str) or not token.isascii() or not token.isprintable() or not token:
             return None, 'login'
 
-        params = {'startAt': int(overview.start.timestamp() * 1000), 'endAt': int(overview.end.timestamp() * 1000)}
+        params = {'startAt': 0 if all_time else int(overview.start.timestamp() * 1000), 'endAt': int(overview.end.timestamp() * 1000)}
 
         def stats(path, schema):
             report = client.get(f'http://umami:3000/api/websites/{website}/{path}',

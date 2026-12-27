@@ -530,6 +530,7 @@ test('account profiles display records immediately and allow a grant with no exp
 });
 
 test('owners can drill into a chart day and switch to daily visitors', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-16T12:00:00Z'));
   await openPortal(page);
   await page.route(base + '/api/users', route => {
     const { day, cohort } = route.request().postDataJSON();
@@ -556,4 +557,56 @@ test('a waitlist grant can continue until revoked', async ({ page }) => {
   await page.getByRole('button', { name: 'Confirm grant' }).click();
   await expect(page.getByRole('status')).toContainText('No expiry');
   expect(grants).toEqual([{ request_id: 'fixture', through: null }]);
+});
+
+test('overview applies inclusive custom dates and keeps them on refresh', async ({ page }) => {
+  await openPortal(page);
+  await expect(page.getByText('9 in prior period')).toBeVisible();
+  const range = page.getByLabel('Reporting period');
+  const all = page.waitForRequest(base + '/api/overview?days=all');
+  await range.selectOption('all');
+  await all;
+  await range.selectOption('custom');
+  await page.getByLabel('From (SGT)').fill('2026-01-15');
+  await page.getByLabel('Through (SGT)').fill('2026-01-14');
+  await page.getByRole('button', { name: 'Apply dates' }).click();
+  await expect(page.locator('#through:invalid')).toHaveCount(1);
+  await page.getByLabel('Through (SGT)').fill('2026-01-15');
+  await page.route(base + '/api/overview?days=custom*', route => route.fulfill({ json: {
+    metrics: { accounts: 5, premium: 2, subscriptions: 1, signups: 3, previous_signups: 1, repeat_users: 0, active: 0,
+      daily: [], pages: [], start: '2026-01-15T00:00:00+08:00', end: '2026-01-15T23:59:59+08:00',
+      clicks: 0, clickers: 0, week_interest: 0, waitlist_clickers: 0 },
+    traffic: null, umami_status: 'credentials',
+  } }));
+  for (const name of ['Apply dates', 'Refresh']) {
+    const request = page.waitForRequest(base + '/api/overview?days=custom&start=2026-01-15&end=2026-01-15');
+    await page.getByRole('button', { name, exact: true }).click();
+    await request;
+    await expect(page.getByText('Outside retention period')).toBeVisible();
+    await expect(page.getByText(/Activity for these dates has expired/)).toBeVisible();
+  }
+});
+
+test('Premium rows are green in both directories and account sorting retains the plan', async ({ page }) => {
+  await openPortal(page);
+  const user = { name: 'Alex Tan', email: 'alex@example.test', created_at: '2026-01-01T17:00:00Z', plan: 'premium', source: 'manual' };
+  const orders: string[] = [];
+  await page.route(base + '/api/premium', route => {
+    const { plan, order } = route.request().postDataJSON();
+    orders.push(plan + '/' + order);
+    return route.fulfill({ json: { rows: [user], total: 1, domains: [] } });
+  });
+  await page.route(base + '/api/users', route => route.fulfill({ json: { rows: [user], total: 1 } }));
+  await page.getByRole('button', { name: 'Premium access' }).click();
+  await page.getByLabel('Account plan').selectOption('premium');
+  await page.getByLabel('Sort accounts').selectOption('newest');
+  await expect.poll(() => orders.at(-1)).toBe('premium/newest');
+  await page.getByLabel('Sort accounts').selectOption('oldest');
+  await expect.poll(() => orders.at(-1)).toBe('premium/oldest');
+  const row = page.locator('.line').filter({ hasText: 'Alex Tan' });
+  await expect(row).toContainText('Joined 2 Jan 2026');
+  await expect(row).toHaveCSS('background-color', 'rgb(236, 253, 245)');
+  await page.getByRole('button', { name: 'User records' }).click();
+  await expect(row.getByRole('button', { name: 'View records' })).toBeVisible();
+  await expect(row).toHaveCSS('background-color', 'rgb(236, 253, 245)');
 });

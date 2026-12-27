@@ -2041,10 +2041,46 @@
               "enum": [
                 "7",
                 "14",
-                "30"
+                "30",
+                "all",
+                "custom"
               ],
               "type": "string",
               "title": "Days"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
             }
           },
           {
@@ -5116,8 +5152,15 @@
             "title": "Signups"
           },
           "previous_signups": {
-            "type": "integer",
-            "title": "Previous Signups"
+            "title": "Previous Signups",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "repeat_users": {
             "type": "integer",
@@ -7157,10 +7200,16 @@
           "revision": {
             "type": "string",
             "title": "Revision"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
           }
         },
         "type": "object",
         "required": [
+          "created_at",
           "account_id",
           "name",
           "email",
@@ -7194,6 +7243,16 @@
             "minimum": 0.0,
             "title": "Offset",
             "default": 0
+          },
+          "order": {
+            "type": "string",
+            "enum": [
+              "email",
+              "newest",
+              "oldest"
+            ],
+            "title": "Order",
+            "default": "email"
           }
         },
         "additionalProperties": false,

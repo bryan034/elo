@@ -627,3 +627,51 @@ def test_overview_compares_equal_singapore_windows_and_counts_distinct_days(port
     assert report['signups'] == report['previous_signups'] == 2
     assert report['active'] == 2 and report['repeat_users'] == 1
     assert data.overview(14)['repeat_users'] == 2
+
+
+def test_custom_and_all_time_reports(owner_directory, monkeypatch):
+    from datetime import datetime, timezone
+
+    db, profile, account, _, _ = owner_directory
+    at = datetime(2026, 12, 16, 3, tzinfo=timezone.utc)
+    monkeypatch.setattr('app.repositories.analytics.now', lambda: at)
+    for hour in (15, 16):
+        for day in (9, 10):
+            account(f'user{day}{hour}@example.test', created_at=at.replace(day=day, hour=hour))
+    for day in (8, 9, 10, 11):
+        db.daily_activity.insert_one(dict(account_id='fixture', day=f'2026-12-{day:02}', pages={}, clicks=1))
+    db.purchase_interest.insert_one(dict(kind='week_tokens', created_at=at.replace(day=11)))
+    client = TestClient(profile, headers={'X-Admin-Token': os.environ['ADMIN_INTERNAL_TOKEN']})
+    path = '/internal/v1/profile/admin/overview'
+    custom = dict(days='custom', start='2026-12-10', end='2026-12-10')
+    result = client.get(path, params=custom).json()
+    assert result['daily'] == [dict(day='2026-12-10', active=1, regular=1)]
+    assert result['signups'] == 2 and result['previous_signups'] == 1
+    assert result['clicks'] == 1 and result['week_interest'] == 0
+    for params in [dict(days='custom'), {**custom, 'end': '2026-12-09'}, {**custom, 'end': '2026-12-17'}]:
+        assert client.get(path, params=params).status_code == 422
+    result = client.get(path, params={'days': 'all'}).json()
+    assert result['daily'][0]['day'] == '2026-12-08'
+    assert result['signups'] == 4 and result['previous_signups'] is None
+    assert result['clicks'] == 4 and result['week_interest'] == 1
+    account('early@example.test', created_at=at.replace(year=2025))
+    result = client.get(path, params={'days': 'all'}).json()
+    assert result['signups'] == 5 and len(result['daily']) == 37
+    old = dict(days='custom', start='2025-12-01', end='2025-12-31')
+    result = client.get(path, params=old).json()
+    assert result['signups'] == 1 and result['daily'] == []
+
+
+def test_creation_order_precedes_pagination_in_both_lists(owner_directory):
+    from datetime import timedelta
+
+    _, profile, account, _, _ = owner_directory
+    at = now()
+    for i in range(22):
+        account(f'user{i:02}@example.test', created_at=at - timedelta(days=i))
+    client = TestClient(profile, headers={'X-Admin-Token': os.environ['ADMIN_INTERNAL_TOKEN']})
+    for path, query in [('premium', {'plan': 'all'}), ('users', {'search': 'user'})]:
+        for sort, expected in [('oldest', 'user01'), ('newest', 'user20')]:
+            rows = client.post('/internal/v1/profile/admin/' + path, json=dict(query, order=sort, offset=20)).json()['rows']
+            assert len(rows) == 2 and rows[0]['email'] == expected + '@example.test'
+            assert rows[0]['created_at']
