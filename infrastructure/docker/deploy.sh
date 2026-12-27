@@ -10,11 +10,13 @@ elo_prod() {
 }
 
 portal=$(elo_prod --profile admin ps --status running -q admin-portal)
+validation_args=(infrastructure/docker/check_production.py)
 if [[ -n "$portal" ]]; then
   prod_compose+=(--profile admin)
+  validation_args+=(--allow-missing-umami)
 fi
 
-elo_prod config --format json | python3 infrastructure/docker/check_production.py
+elo_prod config --format json | python3 "${validation_args[@]}"
 elo_prod --parallel 2 build
 elo_prod up -d --wait --wait-timeout 180 mongodb
 elo_prod up -d --wait --wait-timeout 180 --no-build --remove-orphans
