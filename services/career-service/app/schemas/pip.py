@@ -2,6 +2,7 @@
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
+from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 PipMessage = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
@@ -85,6 +86,7 @@ DESTINATIONS = {target: PipDestination(kind=kind, target=target, href=href, labe
 
 class PipRouteCommand(Model):
     message: PipMessage
+    turn_id: UUID | None = None
     chat_id: str | None = None
     path: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] | None = None
     time_zone: Annotated[str, StringConstraints(strip_whitespace=True, max_length=64)] | None = None

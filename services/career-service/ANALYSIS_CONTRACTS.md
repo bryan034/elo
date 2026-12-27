@@ -142,8 +142,12 @@ Profile account IDs are authenticated UUID strings. Domain record IDs are BSON
 ObjectIds, represented as 24-character strings in JSON. Services never query another
 service's database. `career_state` atomically holds the one workspace/current-goal
 pointer, review version, replacement identity, bounded receipts and stale-dependent flag.
-Goal revisions are inserted before pointer compare-and-swap; losing writers cannot
-replace the winner. Old revisions remain internal history, not selectable chat sessions.
+A job description replacement saves the goal before updating the workspace session
+and retry receipt together under a version check. While the input lease is active,
+workspace reads defer revision repair so they cannot advance that version between
+the two writes. Workspace and progress reads return a conflict if the goal has
+advanced beyond the session revision. Reads can resume repair after the lease
+is released or expires.
 
 Operational `career_checkpoints` and `career_checkpoint_writes` hold LangGraph's
 resumable state with MongoDB TTL indexes. The application checks a 24-hour inactivity

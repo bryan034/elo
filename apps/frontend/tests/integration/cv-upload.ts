@@ -8,7 +8,6 @@ function isUpload(response: Response) {
   return new URL(response.url()).pathname === '/api/v1/cv/uploads' && response.request().method() === 'POST';
 }
 
-// The gateway refills its per-IP CV upload bucket every 30 seconds and does not count rejected requests, so a 429 is retried until a slot frees.
 export async function submitCvUpload(page: Page): Promise<Response> {
   const deadline = Date.now() + retryWindow;
   for (;;) {

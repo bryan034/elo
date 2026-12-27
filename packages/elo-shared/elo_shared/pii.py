@@ -3,7 +3,8 @@ import re
 
 _EDGE = r'(?<![\w/=+.#@$-])'
 _TAIL = r'(?![\w/@])'
-_NUMBER_EDGE = _EDGE + r'(?<!\d[ .-])'
+_GENERATED_UUID = r'(?i:[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\b'
+_NUMBER_EDGE = _EDGE + r'(?<!\d[ .-])' + rf'(?!{_GENERATED_UUID})'
 _NUMBER_TAIL = _TAIL + r'(?![ .-]\d)'
 
 IDENTITY_NUMBER = re.compile(_EDGE + r'[STFGM][ ]?\d{7}[ ]?[A-Z]' + _TAIL, re.IGNORECASE)

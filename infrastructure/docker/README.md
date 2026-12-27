@@ -1,8 +1,30 @@
 # Docker deployment structure
 
-For the dedicated server, follow [first production deployment](../../docs/production.md). The production override uses a separate project and a new MongoDB volume. The development helper stays local.
+For [synthetic feedback review](../../services/profile-service/FEEDBACK.md),
+use the standalone launcher. It selects `compose.feedback-demo.yaml` with a
+checkout-specific project, private volumes and explicit synthetic inputs.
+The reviewer has separate credentials and two internal networks for its
+loopback listener and MongoDB. Keep it separate from the regular stacks below.
+
+For the dedicated server, follow [first production deployment](../../docs/production.md). The production override uses a separate project and a new MongoDB volume. The development helper stays local. The [private admin portal](../../docs/production.md#private-admin-portal) is an optional production profile with workspace entry at `/admin/` only.
 
 The active Compose stack contains the Next.js frontend, NGINX, Profile, saved CV ingestion/review, canonical Career goal/research, Assessment comparisons, Roadmap adviser chat/plans, live Jobs search, and scoped MongoDB users. Dashboard and Review remain source scaffolds. Profile sends account email through the configured SMTP provider. See [application setup](../../docs/setup.md).
+
+## Local admin testing
+
+In the private development settings, set `ADMIN_OWNER_EMAIL` to the email of your local elo account. Generate separate local values for `ADMIN_INTERNAL_TOKEN` and `PORTAL_DB_PASSWORD` with `openssl rand -hex 32` twice. Keep the database password stable. Configure SMTP for a test inbox. For cross-service records, also set a distinct `ADMIN_RECORDS_TOKEN`.
+
+From the repository root, start the optional profile and send the initial owner invitation once per local owner.
+
+```sh
+source infrastructure/docker/dev-shell.sh
+dc --profile admin up -d --build
+dc --profile admin exec admin-portal python -m admin_portal.access
+```
+
+For [Umami reporting](../../docs/setup.md#admin-reporting), configure a website ID and a read-only reporting key or login. After pulling changes, reload the helper and run `dc --profile admin up -d --build` to update both the portal and Profile. The helper includes a running portal in ordinary `dc up -d --build` and `dc build` commands. Use the explicit profile to start a stopped portal. Existing members do not need another invitation.
+
+Sign in at `http://127.0.0.1:8080` (use your configured gateway port), complete onboarding and refresh the workspace. Open **More → Admin**, within 30 minutes of the invitation. Create an admin password using the elo signup rules, scan the QR code or enter the setup key, and verify the authenticator code. Use **Forgot password?** with the test inbox and linked authenticator to check recovery. Test **Lost or changing authenticator?** with the current admin password and emailed code, then link a new authenticator. Use **Team access** to view local admins and invite testers. Memberships persist in the development MongoDB volume. Use the same loopback hostname throughout sign-in and testing.
 
 ## Storage and service boundaries
 
@@ -74,7 +96,7 @@ docker compose --env-file infrastructure/docker/.env \
 
 Open `http://localhost:8080`. Build once when switching to this mode. Afterward,
 Next.js Fast Refresh updates UI changes and Uvicorn reloads Python changes in
-Profile, Career and CV. NGINX forwards the HMR WebSocket. Webpack polling is enabled
+all development APIs except Dashboard. NGINX forwards the HMR WebSocket. Webpack polling is enabled
 for Docker Desktop bind mounts. Some React edits trigger a full refresh and reset
 unsaved browser state; Python reloads interrupt in-flight requests.
 
@@ -96,9 +118,26 @@ MongoDB retains its existing data volume; do not use `down -v` to switch modes.
 Use `dc up -d` to start the stack with existing images. Rebuild only the affected
 images after dependency, Dockerfile, or shared Python package changes. For example,
 run `dc up -d --build career-service` after changing Career's dependencies.
-Python builds reuse installed dependencies across source edits. Career also
-reuses its Chromium and tokenizer layers. A fresh builder downloads these
-dependencies on the first build.
+For a single service with its dependencies already running, use
+`dc up -d --no-deps --build career-service` to leave the other containers alone.
+
+All nine Python images share a BuildKit layer for the dependencies declared by
+`elo-shared`. Each service then resolves its full requirements against that layer.
+The build tools come from the shared package's `build-system.requires`. Keep the
+service build requirements in sync so packaging can run offline after source
+changes. Career also reuses its Chromium and tokenizer layers across source edits.
+The frontend keeps npm downloads and the Next.js build cache in separate
+BuildKit mounts. Rebuilds on the same builder can reuse compiler work. The
+Next.js cache stays out of the runtime image and allows one writer at a time.
+The production dependency layer is pruned once per dependency change, so
+source edits reuse it. Generated host TypeScript files do not invalidate the
+source layer.
+A fresh builder still needs network access to populate these caches.
+
+On a memory-constrained host, finish an image build before starting a separate
+VM rehearsal or a second full-stack check. When agents share a Docker daemon,
+assign the combined stack run to one worktree and run focused tests in the
+others. Measure guest memory separately from host memory and swap.
 
 Recreate containers after changing runtime settings. Restart the affected API
 for JSON or data snapshot changes. Uvicorn's default watcher tracks Python files.

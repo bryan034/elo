@@ -14,7 +14,6 @@ function remember(key: string) {
  try { window.localStorage.setItem(SEEN_PREFIX + key, '1'); } catch { return; }
 }
 
-/** Opens once per `runKey` when a finished run reports information it could not retrieve, and never again for that run once shown. */
 export function useUnretrievedNotice(runKey: string | null | undefined, sections: UnretrievedSection[]) {
  return useRunNotice(runKey, sections.some(section => section.items.length > 0));
 }

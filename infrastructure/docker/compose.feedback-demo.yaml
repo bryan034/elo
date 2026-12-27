@@ -1,0 +1,114 @@
+x-profile: &profile
+  image: ${COMPOSE_PROJECT_NAME}-profile:demo
+  pull_policy: never
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  depends_on:
+    mongodb: {condition: service_healthy}
+  environment: &synthetic
+    APP_ENV: development
+    AUTH_MODE: local_test
+    ELO_SYNTHETIC_TEST_FIXTURES: '1'
+    STRIPE_PAYMENTS_ENABLED: 'false'
+    PRODUCT_FEEDBACK_ENABLED: '1'
+    SMTP_HOST: ''
+    PYTHONDONTWRITEBYTECODE: '1'
+
+services:
+  mongodb:
+    image: mongo:8.2
+    networks: [database, review_db]
+    entrypoint:
+      - bash
+      - -ec
+      - |
+        umask 077
+        test -s /run/feedback/database || openssl rand -hex 32 > /run/feedback/database
+        test -s /run/reviewer/database || openssl rand -hex 32 > /run/reviewer/database
+        test -s /run/feedback/login || printf 'Test!%s\n' "$$(openssl rand -hex 12)" > /run/feedback/login
+        chown mongodb:10001 /run/feedback/database /run/feedback/login /run/reviewer/database
+        chmod 440 /run/feedback/database /run/feedback/login /run/reviewer/database
+        exec /usr/local/bin/docker-entrypoint.sh mongod --auth --bind_ip_all
+    volumes:
+      - guarded:/data/db
+      - data:/previous:ro
+      - private:/run/feedback
+      - reviewer:/run/reviewer
+      - ../testing/feedback-mongo.js:/docker-entrypoint-initdb.d/feedback.js:ro
+    tmpfs: [/data/configdb, /tmp]
+    healthcheck:
+      test: [CMD, mongosh, --host, mongodb, --quiet, --eval, "db.adminCommand({ping:1}).ok"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+
+  console:
+    <<: *profile
+    build:
+      context: ../..
+      dockerfile: services/profile-service/Dockerfile
+    command: [python, -m, app.feedback.demo, console]
+    environment:
+      <<: *synthetic
+      FEEDBACK_CONSOLE_PORT: ${FEEDBACK_CONSOLE_PORT:-8787}
+    networks: [review_ui, review_db]
+    volumes:
+      - reviewer:/run/reviewer:ro
+      - ../../apps/frontend/public/brand/elo-logo.svg:/service/app/feedback/static/elo-logo.svg:ro
+      - ../../apps/frontend/public/fonts/inter-400.ttf:/service/app/feedback/static/inter-400.ttf:ro
+      - ../../apps/frontend/public/fonts/inter-600.ttf:/service/app/feedback/static/inter-600.ttf:ro
+
+  loopback:
+    image: ${COMPOSE_PROJECT_NAME}-profile:demo
+    pull_policy: never
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    command: [python, -B, -m, app.feedback.loopback]
+    depends_on: [console]
+    ports: ["127.0.0.1:${FEEDBACK_CONSOLE_PORT:-8787}:8787"]
+    networks: [operator, review_ui]
+
+  profile-service:
+    <<: *profile
+    profiles: [integrated]
+    command: [python, -m, app.feedback.demo, profile]
+    volumes: [private:/run/feedback:ro]
+    networks: [backend, database]
+
+  frontend:
+    profiles: [integrated]
+    build:
+      context: ../..
+      dockerfile: apps/frontend/Dockerfile
+      target: production
+    networks: [web]
+
+  gateway:
+    profiles: [integrated]
+    image: nginx:1.30.8-alpine
+    depends_on: [profile-service, frontend]
+    ports: ["127.0.0.1:${FEEDBACK_GATEWAY_PORT:-8788}:80"]
+    volumes:
+      - ../gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ../testing/feedback-empty.conf:/etc/nginx/elo/empty.conf:ro
+    networks:
+      web: {}
+      backend:
+        aliases: [career-service, cv-service, assessment-service, dashboard-service, jobs-service, roadmap-service, socials-service, notification-service]
+
+networks:
+  database: {internal: true}
+  review_db: {internal: true}
+  review_ui: {internal: true}
+  backend: {internal: true}
+  operator: {}
+  web: {}
+
+volumes:
+  data: {}
+  guarded: {}
+  private: {}
+  reviewer: {}

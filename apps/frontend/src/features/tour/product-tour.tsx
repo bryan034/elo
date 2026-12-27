@@ -26,7 +26,6 @@ function findAnchor(selectors: string[]) {
  return null;
 }
 
-// Null until the step's page is ready: its preferred target is there, the page has finished without one, or the wait has run out.
 function useAnchor({ id, anchors, emptyWhen }: TourStep, arrived: boolean) {
  const [found, setFound] = useState<Found | null>(null);
  useLayoutEffect(() => {

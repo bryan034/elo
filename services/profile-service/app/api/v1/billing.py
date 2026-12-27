@@ -4,8 +4,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
 from app.clients.stripe_billing import InvalidWebhook
-from app.core.auth import current_account, current_owner
-from app.domain.billing import premium_acc_access, week_token_balance
+from app.core.auth import current_account
 from app.domain.subscriptions import BillingService
 from app.schemas.accounts import Done
 from app.repositories.billing import PurchaseInterestRepository
@@ -32,30 +31,30 @@ def billing_status(request: Request, account: Annotated[dict, Depends(current_ac
     billing = request.app.state.billing
     if billing is None:
         return BillingView(enabled=False, account_type=account['account_type'], subscription_state='none', can_manage=False,
-                           week_tokens=week_token_balance(account), premium_acc_access=premium_acc_access(account),
+                           week_tokens=account['week_tokens'], premium_acc_access=account['premium_acc_access'],
                            week_price=None, subscription=None)
-    return billing.status(account['owner'])
+    return billing.status(account)
 
 
 @router.post('/checkout', response_model=BillingRedirect, responses=REDIRECT_RESPONSES)
-def billing_checkout(owner: Annotated[str, Depends(current_owner)],
+def billing_checkout(account: Annotated[dict, Depends(current_account)],
                      billing: Annotated[BillingService, Depends(enabled_billing)]):
-    return BillingRedirect(url=billing.checkout(owner))
+    return BillingRedirect(url=billing.checkout(account))
 
 
 @router.post('/weeks', response_model=BillingRedirect, responses={
     **REDIRECT_RESPONSES, 409: {'description': 'Premium accounts already include every roadmap week.'},
     503: {'description': 'Stripe billing, the extra week price or account storage is unavailable.'},
 })
-def billing_weeks(purchase: WeekPurchase, owner: Annotated[str, Depends(current_owner)],
+def billing_weeks(purchase: WeekPurchase, account: Annotated[dict, Depends(current_account)],
                   billing: Annotated[BillingService, Depends(enabled_billing)]):
-    return BillingRedirect(url=billing.buy_weeks(owner, purchase.quantity))
+    return BillingRedirect(url=billing.buy_weeks(account, purchase.quantity))
 
 
 @router.post('/portal', response_model=BillingRedirect, responses=REDIRECT_RESPONSES)
-def billing_portal(owner: Annotated[str, Depends(current_owner)],
+def billing_portal(account: Annotated[dict, Depends(current_account)],
                    billing: Annotated[BillingService, Depends(enabled_billing)]):
-    return BillingRedirect(url=billing.portal(owner))
+    return BillingRedirect(url=billing.portal(account))
 
 
 CANCELLATION_RESPONSES = {**SIGNED_IN, 409: {'description': 'This account has no active subscription.'},
@@ -63,15 +62,15 @@ CANCELLATION_RESPONSES = {**SIGNED_IN, 409: {'description': 'This account has no
 
 
 @router.post('/cancel', response_model=BillingView, responses=CANCELLATION_RESPONSES)
-def billing_cancel(owner: Annotated[str, Depends(current_owner)],
+def billing_cancel(account: Annotated[dict, Depends(current_account)],
                    billing: Annotated[BillingService, Depends(enabled_billing)]):
-    return billing.set_cancellation(owner, True)
+    return billing.set_cancellation(account, True)
 
 
 @router.post('/resume', response_model=BillingView, responses=CANCELLATION_RESPONSES)
-def billing_resume(owner: Annotated[str, Depends(current_owner)],
+def billing_resume(account: Annotated[dict, Depends(current_account)],
                    billing: Annotated[BillingService, Depends(enabled_billing)]):
-    return billing.set_cancellation(owner, False)
+    return billing.set_cancellation(account, False)
 
 
 @router.post('/interest', response_model=Done, responses={
@@ -81,8 +80,9 @@ def billing_resume(owner: Annotated[str, Depends(current_owner)],
     503: {'description': 'Account storage is unavailable.'},
 })
 def billing_interest(interest: PurchaseInterest, request: Request, account: Annotated[dict, Depends(current_account)]):
-    PurchaseInterestRepository(request.app.state.accounts.accounts.database).record(
-        account['id'], interest.kind, interest.quantity)
+    repository = PurchaseInterestRepository(request.app.state.accounts.accounts.database)
+    if not repository.record(account['id'], interest.kind, interest.quantity):
+        raise HTTPException(401, 'The account is no longer available.')
     return Done(ok=True)
 
 

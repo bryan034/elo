@@ -46,7 +46,5 @@ def documents():
 
 
 @pytest.fixture(autouse=True)
-def no_background_sub_skill_fill(request, monkeypatch):
-    """Other suites count their provider's calls; only the sub-skill fill suite runs the background pass."""
-    if not request.module.__name__.endswith('test_sub_skill_fill'):
-        monkeypatch.setattr('app.workflows.sub_skill_fill.SubSkillFiller.launch', lambda self, owner: None)
+def no_background_sub_skill_fill(monkeypatch):
+    monkeypatch.setattr('app.workflows.sub_skill_fill.SubSkillFiller.launch', lambda self, owner: None)

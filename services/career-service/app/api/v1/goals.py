@@ -5,7 +5,9 @@ import asyncio
 from fastapi import APIRouter, Depends, Request
 from fastapi.encoders import jsonable_encoder
 from starlette.concurrency import run_in_threadpool
+from elo_shared.content_safety import safety_reply
 from elo_shared.leases import leased
+from app.clients.decisions import check_career_safety
 from app.repositories.goals import TURN_LEASE_SECONDS
 from app.ai.adapter import Operation
 from app.ai.errors import AIError
@@ -119,6 +121,9 @@ async def answer(draft_id: str, body: SendAnswer, request: Request, account=Depe
     digest=fingerprint(body.model_dump(mode='json'))
     replay=await run_in_threadpool(repository.replay_turn,draft_id,account,key,digest)
     if replay: return draft_view(replay)
+    if not body.skip and body.answer:
+        safety=await check_career_safety(request.app,body.answer,surface='exploration')
+        if safety.blocked:raise GoalError(safety_reply(safety.category),422)
     draft=await run_in_threadpool(repository.claim_turn,draft_id,account,body.expected_version,key,digest)
     try:
         cv_data=None

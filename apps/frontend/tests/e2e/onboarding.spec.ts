@@ -87,6 +87,7 @@ test('full-screen setup uses bottom progress and animates forward/back without a
  await page.screenshot({path:testInfo.outputPath('onboarding-fullscreen-mobile.png')});
  await page.getByRole('button',{name:'Student',exact:true}).click();
  await page.getByRole('button',{name:'University',exact:true}).click();
+ await page.getByRole('searchbox',{name:'Search schools'}).click();
  await expect(page.getByRole('button',{name:'Synthetic University 1',exact:true})).toBeVisible();
  const before=(await footer.boundingBox())!;
  await page.locator('.onboarding-body').evaluate(element=>element.scrollTo({top:element.scrollHeight}));

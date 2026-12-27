@@ -5,15 +5,16 @@ import { changeConnection, decideConnection, saveExpert, SocialsError,
  type Connection, type ConnectionChange, type ConnectionDecision, type Expert, type Member, type IncomingConnection } from '@/lib/api/socials';
 import { errorText } from '@/lib/errors';
 import { ChatDialog, useChatCommand } from './chat-controls';
+import { expertActions } from './expert-actions';
+import { ExpertReviewLabel } from './expert-review-label';
+import { matchReason } from './match-reason';
 import { messagePath, networkPath, useNetwork } from './network-context';
 import { Avatar, Cover } from './network-art';
 import { MemberCard } from './member-profile';
 
 export { Avatar };
-export function ExpertName({ expert }: { expert: Pick<Expert, 'name' | 'verified'> }) {
- return <>{expert.name}{expert.verified && <span className="network-verified" title="Work email verified">
-  <Icon name="check"/><span className="visually-hidden">Work email verified</span>
- </span>}</>;
+export function ExpertName({ expert }: { expert: Pick<Expert, 'name'> }) {
+ return <>{expert.name}</>;
 }
 
 export function Tags({ expert }: { expert: Pick<Expert, 'skills'> }) {
@@ -49,19 +50,17 @@ function Bookmark({ expert }: { expert: Expert | Member }) {
  </>;
 }
 
-function Connect({ expert, withdraw = false }: { expert: Expert | Member; withdraw?: boolean }) {
- const { token, data, refresh } = useNetwork();
- const connection = data.connections.find(row => row.expert_id === expert.id);
+function Connect({ expert, connection, withdraw = false }: { expert: Expert | Member; connection?: Connection; withdraw?: boolean }) {
+ const { token, refresh } = useNetwork();
  const { run, error, busy } = useChatCommand<ConnectionChange, Connection>(body => changeConnection(token, expert.id, body));
- if (connection?.status === 'connected' && !('accepting' in expert)) {
+ if (connection?.status === 'connected') {
   return <Link href={messagePath('thread', connection.id)} className="btn ghost sm">Message</Link>;
  }
- if (connection?.status === 'connected') return <span className="network-plan"><Icon name="check"/>Connected</span>;
  if (connection?.status === 'declined') return <span className="small">Request declined</span>;
  const pending = connection?.status === 'pending';
  if (pending && !withdraw) return <Link className="btn ghost" href={networkPath('connections')}>Requested</Link>;
  return <>
-  <button type="button" className={pending ? 'btn ghost' : 'btn pri'} disabled={busy}
+  <button type="button" className={pending || 'accepting' in expert ? 'btn ghost' : 'btn pri'} disabled={busy}
    onClick={() => run({ action: pending ? 'withdraw' : 'request', expected_version: connection?.version ?? 0 },
     refresh, cause => { if (cause instanceof SocialsError && cause.status === 409) refresh(); })}>
    {pending ? 'Withdraw request' : <><Icon name="connect"/>Connect</>}
@@ -70,90 +69,103 @@ function Connect({ expert, withdraw = false }: { expert: Expert | Member; withdr
  </>;
 }
 
-function ProfileLink({ expert, children }: { expert: Expert; children: ReactNode }) {
+function ProfileLink({ expert, children, className }: { expert: Expert; children: ReactNode; className?: string }) {
  const { tab } = useNetwork();
- return <Link href={networkPath(tab, expert.id)} scroll={false} data-analytics="Open expert profile">{children}</Link>;
+ return <Link href={networkPath(tab, expert.id)} className={className} scroll={false} data-analytics="Open expert profile">{children}</Link>;
 }
 
-function MessageLink({ expert }: { expert: Expert }) {
+function MatchReason({ expert }: { expert: Expert }) {
  const { data } = useNetwork();
- if (data.connections.some(item => item.expert_id === expert.id && item.status === 'declined')) return null;
- return <Link className="btn ghost sm" href={messagePath('to', expert.id)}><Icon name="message"/>Message</Link>;
+ const match = data.recommendations.find(item => item.expert_id === expert.id);
+ const reason = match && matchReason(expert, match);
+ return reason ? <p className="network-reason">{reason}</p> : null;
 }
 
-function Availability({ expert }: { expert: Expert }) {
- return <span className="socials-availability">{expert.open_slots ? `${expert.open_slots} ${expert.open_slots === 1 ? 'time' : 'times'} available` : 'No upcoming times'}</span>;
+type RowMode = 'browse' | 'coffee' | 'connections' | 'saved' | 'pending';
+
+function ExpertOptions({ expert, mode }: { expert: Expert; mode: RowMode | 'card' | 'profile' }) {
+ const { data, conversations, book } = useNetwork();
+ const { availability, bookable, contact, relationship, withdraw, connect, connection } = expertActions(expert, data, conversations);
+ const profile = mode === 'profile';
+ const row = !profile && mode !== 'card';
+ const contactLink = contact && <Link className={bookable ? 'btn ghost sm' : 'btn pri sm'} href={contact.href}>
+  <Icon name="message"/>{contact.label}
+ </Link>;
+
+ return <div className="network-options">
+  <span className="socials-availability">{availability}</span>
+  <div className="network-actions">
+   {bookable ? <button type="button" className="btn pri sm" onClick={() => book(expert)}><Icon name="chat"/>Request a chat</button> : contactLink}
+   {(mode === 'browse' || mode === 'card' || mode === 'saved') && <ProfileLink expert={expert} className="text-link">View profile</ProfileLink>}
+   {row && mode !== 'coffee' && mode !== 'pending' && <Bookmark expert={expert}/>}
+  </div>
+  {(relationship || bookable) && <span className="small">{relationship || 'No connection required'}</span>}
+  {(profile || mode === 'connections' || mode === 'pending') && <div className="network-actions">
+   {bookable && contactLink}
+   {((profile && connect) || withdraw) && <Connect expert={expert} connection={connection} withdraw/>}
+  </div>}
+ </div>;
 }
 
-export function BookButton({ expert }: { expert: Expert }) {
- const { book } = useNetwork();
- return <button type="button" className="btn ghost sm" disabled={!expert.open_slots} onClick={() => book(expert)}>
-  <Icon name="chat"/>Request a chat
- </button>;
-}
-
-export function ExpertRow({ expert, mode }: { expert: Expert; mode: 'browse' | 'coffee' | 'connections' | 'saved' | 'pending' }) {
- const { tab } = useNetwork();
+export function ExpertRow({ expert, mode }: { expert: Expert; mode: RowMode }) {
  return <article className="network-row">
   <div className="network-person">
    <Avatar name={expert.name} photo={expert.photo}/>
-   <div><h3><ProfileLink expert={expert}><ExpertName expert={expert}/></ProfileLink></h3><p>{expert.role} at {expert.organisation}</p></div>
+   <div>
+    <h3><ProfileLink expert={expert}><ExpertName expert={expert}/></ProfileLink></h3>
+    <p>{expert.role} at {expert.organisation}</p>
+    <MatchReason expert={expert}/>
+   </div>
   </div>
-  {mode === 'coffee' ? <Availability expert={expert}/> : <div className="member-tags">
-   <Link className="member-expert" href={networkPath(tab, expert.id)} scroll={false}>✦ Expert</Link>
+  <div className="member-tags">
+   <span className="member-expert">✦ Expert</span>
+   <ExpertReviewLabel verified={expert.verified} compact/>
    <Tags expert={expert}/>
-  </div>}
-  <div className="network-actions">
-   {mode === 'coffee' ? <BookButton expert={expert}/> : mode === 'pending' ? <Connect expert={expert} withdraw/>
-    : mode === 'browse' ? <Link className="btn ghost sm" href={networkPath(tab, expert.id)} scroll={false}>View profile</Link>
-    : <MessageLink expert={expert}/>}
-   {mode !== 'coffee' && mode !== 'pending' && <Bookmark expert={expert}/>}
   </div>
+  <ExpertOptions expert={expert} mode={mode}/>
  </article>;
 }
 
-export function ExpertCard({ expert, reason, profile = false }: { expert: Expert; reason?: string; profile?: boolean }) {
+export function ExpertCard({ expert, profile = false }: { expert: Expert; profile?: boolean }) {
  const years = expert.years_experience;
- const { tab } = useNetwork();
+ const experience = years === null ? '' : `${years === 0 ? 'Under 1 year' : years === 1 ? '1 year' : years + ' years'} of experience`;
  return <article className="network-card">
   <Cover/>
   <div className="network-card-body">
    <div className="network-split"><Avatar name={expert.name} photo={expert.photo}/><div className="member-tags">
-    {!profile && <Link className="member-expert" href={networkPath(tab, expert.id)} scroll={false}>✦ Expert</Link>}
+    <span className="member-expert">✦ Expert</span>
     <Bookmark expert={expert}/>
    </div></div>
    <div>
     <h3>{profile ? <ExpertName expert={expert}/> : <ProfileLink expert={expert}><ExpertName expert={expert}/></ProfileLink>}</h3>
     <p>{expert.role} at {expert.organisation}</p>
-    <p className="small">{years === null ? expert.field : `${years === 0 ? 'Under 1 year' : years === 1 ? '1 year' : years + ' years'} of experience`}</p>
+    {profile && <p className="small">{[expert.field, experience].filter(Boolean).join(' · ')}</p>}
+    <ExpertReviewLabel verified={expert.verified} compact={!profile}/>
    </div>
+   <MatchReason expert={expert}/>
    <Tags expert={expert}/>
    {expert.bio && <p className="network-bio">{expert.bio}</p>}
-   {reason && <p className="network-reason">{reason}</p>}
-   {!expert.accepting && <p className="small">Not taking new requests</p>}
-   <div className="network-actions">
-    {profile ? <><Connect expert={expert} withdraw/><MessageLink expert={expert}/></> : <>
-     <Link className="text-link" href={networkPath(tab, expert.id)} scroll={false}>View profile</Link>
-     <BookButton expert={expert}/>
-    </>}
-   </div>
-   {profile && <>
-    <div className="network-split"><Availability expert={expert}/><BookButton expert={expert}/></div>
-    {expert.linkedin_url && <a className="text-link" href={expert.linkedin_url} target="_blank" rel="noreferrer">View LinkedIn profile ↗</a>}
-   </>}
+   <ExpertOptions expert={expert} mode={profile ? 'profile' : 'card'}/>
+   {profile && expert.linkedin_url && <a className="text-link" href={expert.linkedin_url} target="_blank" rel="noreferrer">View LinkedIn profile ↗</a>}
   </div>
  </article>;
 }
 
-export function ProfileDialog({ expert, close }: { expert: Expert; close: () => void }) {
- return <ChatDialog title="Expert profile" close={close} busy={false}><ExpertCard expert={expert} profile/></ChatDialog>;
+export function ProfileDialog({ expert, close }: { expert?: Expert; close: () => void }) {
+ const { data } = useNetwork();
+ return <ChatDialog title="Expert profile" close={close} busy={false}>
+  {expert ? <ExpertCard expert={expert} profile/> : <div className="socials-form" role="status">
+   {data.access === 'locked' ? 'Directory access is locked.' : 'This expert listing is no longer available.'}
+  </div>}
+ </ChatDialog>;
 }
 
 export function MemberRow({ member, withdraw = false }: { member: Member; withdraw?: boolean }) {
+ const { data } = useNetwork();
  const [open, setOpen] = useState(false);
  const match = member.experiences[0];
  const actions = <>
-  <Connect expert={member} withdraw={withdraw}/>
+  <Connect expert={member} connection={data.connections.find(row => row.expert_id === member.id)} withdraw={withdraw}/>
   <Bookmark expert={member}/>
  </>;
  return <article className="network-row">
@@ -202,7 +214,7 @@ export function Contacts({ saved }: { saved: boolean }) {
 }
 
 function MemberRequest({ item }: { item: IncomingConnection }) {
- const { token, data, refresh, refreshInbox, introductions } = useNetwork();
+ const { token, data, refresh, refreshInbox, conversations } = useNetwork();
  const { run, busy, error } = useChatCommand<ConnectionDecision, IncomingConnection>(body => decideConnection(token, item.id, body));
  function decide(decision: ConnectionDecision['decision']) {
   run({ decision, expected_version: item.version }, () => { refresh(); refreshInbox(); }, cause => { if (cause instanceof SocialsError && cause.status === 409) refresh(); });
@@ -210,7 +222,8 @@ function MemberRequest({ item }: { item: IncomingConnection }) {
  return <article className="network-row">
   <div className="network-person"><Avatar name={item.member_name}/><h3>{item.member_name}</h3></div>
   <div className="network-actions">
-   {introductions.has(item.id) && <Link className="btn ghost sm" href={messagePath('thread', item.id)}><Icon name="message"/>Read introduction</Link>}
+   {conversations?.some(thread => thread.as_expert && thread.id === item.id && thread.status === 'pending') &&
+    <Link className="btn ghost sm" href={messagePath('thread', item.id)}><Icon name="message"/>Read introduction</Link>}
    {item.status === 'connected' && <Link className="btn ghost sm" href={messagePath('thread', item.id)}><Icon name="message"/>Message</Link>}
    {item.status === 'pending' ? <>
     <button type="button" className="btn ghost sm" disabled={busy} onClick={() => decide('decline')}>Decline request</button>

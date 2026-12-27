@@ -1,11 +1,10 @@
 import { test, expect } from '@playwright/test';
-import { createLocalAccount } from './account-helpers';
+import { createLocalAccount, skipFirstTour } from './account-helpers';
 
 test('local UI saves to MongoDB and restores after reload without Google', async ({ page }) => {
   const auth = await page.request.get('/api/v1/profile/auth-config');
   expect(await auth.json()).toMatchObject({ mode: 'local_test',email_password_enabled:true,email_verification_required:true,google_enabled:false });
   const api = await createLocalAccount(page, 'Synthetic education user');
-  await expect(page.getByRole('heading', { name: 'Where are you right now?' })).toBeVisible();
   await expect(page.getByText('Sign in to save and return to your profile.')).toHaveCount(0);
   await page.getByRole('button', { name: 'Student', exact: true }).click();
   await page.getByRole('button', { name: 'University', exact: true }).click();
@@ -24,9 +23,7 @@ test('local UI saves to MongoDB and restores after reload without Google', async
   const write = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/api/v1/profile/onboarding/complete'));
   await page.getByRole('button', { name: 'Enter elo' }).click();
   expect((await write).status()).toBe(200);
-  await expect(page).toHaveURL(/\/career-goal$/);
-  await page.getByRole('button', {name:'Skip tour'}).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await skipFirstTour(page);
   await expect(page.getByRole('heading',{name:/^Welcome back/})).toBeVisible();
   await page.getByRole('link', { name: /^Open profile for / }).click();
   await expect(page).toHaveURL(/\/profile$/);
@@ -49,7 +46,7 @@ test('local UI saves to MongoDB and restores after reload without Google', async
   expect(historical.education).toEqual(saved.education);
   await page.getByRole('textbox',{name:'What course are you studying?'}).fill('');
   await page.getByRole('button',{name:'Save changes',exact:true}).click();
-  await expect(page.getByText('Profile updated.',{exact:true})).toBeVisible();
+  await expect(page.getByText('Changes saved',{exact:true})).toBeVisible();
   const updated=await (await api.get('/api/v1/profile')).json();
   expect(updated.education.course).toBeNull();
   expect(updated.education.institution).toEqual(saved.education.institution);

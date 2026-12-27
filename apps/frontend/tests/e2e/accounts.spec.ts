@@ -1,11 +1,82 @@
 import { test, expect, type Page } from '@playwright/test';
 
-const versions = { terms_version: '2026-12-15-beta-network', privacy_version: '2026-12-15-beta-network' };
+const versions = { terms_version: '2026-12-15-beta-network', privacy_version: '2026-12-17-beta-analytics' };
 async function acceptLegalDocuments(page: Page) {
  for (const box of [/13 or older/, /I have read the Privacy Policy/]) {
   await page.getByRole('checkbox', { name: box }).check();
  }
 }
+
+test('registration submits the versions displayed even if Profile advertises newer documents', async ({ page }) => {
+ const reload = 'These documents changed. Reload to read the latest versions.';
+ const errors: string[] = [];
+ page.on('pageerror', error => errors.push(error.message));
+ await page.route('**/api/v1/profile/auth-config', route => route.fulfill({
+  json: { mode: 'email', terms_version: 'new-terms', privacy_version: 'new-privacy' },
+ }));
+ await page.route('**/api/v1/profile/school-categories', route => route.fulfill({ json: [] }));
+ await page.route('**/api/v1/profile/auth/attempts', route => route.fulfill({ json: { nonce: 'synthetic' } }));
+ await page.route('**/api/v1/profile/auth/complete', route => route.fulfill({ status: 422, json: { detail: reload } }));
+ const documents = [
+  ['terms', 'Terms of Service', versions.terms_version],
+  ['privacy', 'Privacy Policy', versions.privacy_version],
+ ] as const;
+ for (const [path, , version] of documents) {
+  await page.goto('/' + path);
+  await expect(page.getByText('Version ' + version, { exact: false })).toBeVisible();
+ }
+ await page.setViewportSize({ width: 390, height: 844 });
+ await page.goto('/register');
+ for (const [, title, version] of documents) {
+  const button = page.getByRole('button', { name: title });
+  await button.click();
+  const dialog = page.getByRole('dialog', { name: title });
+  await expect(dialog).toContainText('Version ' + version);
+  expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(button).toBeFocused();
+ }
+ await page.getByLabel('Email address').fill('reader@example.test');
+ await page.getByLabel('Password', { exact: true }).fill('Synthetic passphrase 2026!');
+ await page.getByLabel('Confirm password', { exact: true }).fill('Synthetic passphrase 2026!');
+ await acceptLegalDocuments(page);
+ const submitted = page.waitForRequest('**/api/v1/profile/auth/complete');
+ await page.getByRole('button', { name: 'Create account', exact: true }).click();
+ expect((await submitted).postDataJSON().legal).toEqual({ ...versions, marketing_emails: false });
+ await expect(page.getByRole('main').getByRole('alert')).toContainText(reload);
+ await expect(page).toHaveURL(/\/register$/);
+ expect(errors).toEqual([]);
+});
+
+test('dark entry actions change colour on hover and keep readable labels', async ({ page, baseURL }) => {
+ await page.context().addCookies([{ name: 'elo-theme', value: 'dark', url: baseURL! }]);
+ await page.route('**/api/v1/profile/school-categories', route => route.fulfill({ json: [] }));
+ await page.route('**/api/v1/profile/auth-config', route => route.fulfill({ json: { ...versions, mode: 'email', email_password_enabled: true } }));
+ await page.goto('/');
+ for (const name of ['Create account', 'Sign in']) {
+  const action = page.getByRole('link', { name, exact: true });
+  const colours = () => action.evaluate(element => {
+   const { color, backgroundColor } = getComputedStyle(element);
+   function luminance(rgb: string) {
+    const [r, g, b] = rgb.match(/\d+/g)!.map(channel => {
+     const value = Number(channel) / 255;
+     return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+   }
+   const text = luminance(color);
+   const fill = luminance(backgroundColor);
+   return { fill, contrast: (Math.max(text, fill) + 0.05) / (Math.min(text, fill) + 0.05) };
+  });
+  const resting = await colours();
+  expect(resting.contrast).toBeGreaterThanOrEqual(4.5);
+  await action.hover();
+  await action.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
+  const hovered = await colours();
+  expect(hovered.fill).not.toBe(resting.fill);
+  expect(hovered.contrast).toBeGreaterThanOrEqual(4.5);
+ }
+});
 
 test('P09–P16 Google entry, OTP verification, initial setup, reload and logout', async ({ page }) => {
  let privateReads=0; let attempts=0; let completed=0; let nonce=''; let accessToken=''; let ended=false;
@@ -23,7 +94,11 @@ test('P09–P16 Google entry, OTP verification, initial setup, reload and logout
   }
   if(path.endsWith('/legal/acceptance')){expect(route.request().postDataJSON()).toEqual(versions);account.legal_acceptance_required=false;return route.fulfill({json:{...versions,legal_acceptance_required:false,accepted_at:new Date().toISOString()}});}
   if(path.endsWith('/auth/verify-email')){expect(route.request().postDataJSON().code).toBe('123456');return route.fulfill({json:account});}
-  if(route.request().method()==='PATCH'){profile={...profile,...route.request().postDataJSON(),version:profile.version+1};return route.fulfill({json:profile});}
+  if(route.request().method()==='PATCH'){
+   expect(new URL(route.request().url()).searchParams.get('onboarding_draft')).toBe('true');
+   profile={...profile,...route.request().postDataJSON(),version:profile.version+1};
+   return route.fulfill({json:profile});
+  }
   if(path.endsWith('/onboarding/complete')){profile={...profile,...route.request().postDataJSON(),version:profile.version+1,onboarding_complete:true};return route.fulfill({json:profile});}
   if(path.endsWith('/auth/logout')){ended=true;return route.fulfill({json:{ok:true}});}
   if(path.endsWith('/auth/session'))return route.fulfill({status:ended?401:200,json:ended?{detail:'Ended'}:account});
@@ -112,6 +187,7 @@ test('email-only registration accepts a non-Gmail address and verifies OTP witho
  await page.getByRole('checkbox',{name:/news and offers/}).check();
  await page.getByRole('button',{name:'Create account',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Verify your email.'})).toBeVisible();
+ await expect(page.getByText(/check your spam folder/i)).toBeVisible();
  expect(registration?.email).toBe('synthetic-user@outlook.com');
  expect(registration?.credential).toBeUndefined();
  expect(registration?.legal).toEqual({...versions,marketing_emails:true});

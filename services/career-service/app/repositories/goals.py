@@ -65,8 +65,9 @@ def load_goal(row):
 
 
 class GoalStore:
-    def __init__(self, database):
+    def __init__(self, database, pip_chats=None):
         self.db = database.with_options(codec_options=CodecOptions(tz_aware=True))
+        self.pip_chats = pip_chats
         self.goals, self.state = self.db.career_goals, self.db.career_state
         self.after_save = None
 
@@ -211,10 +212,11 @@ class GoalStore:
             self.require_new_goal(owner, plan, state, singapore_month(now()))
 
     def delete_current(self, owner, key, goal_id, expected_version):
+        goal_id = str(ObjectId(goal_id))
         state = self.state.find_one({'_id': owner}) or {}
         receipt = {'key': key, 'goal_id': goal_id, 'version': expected_version}
         previous = state.get('goal_deletion') or {}
-        if previous == receipt:
+        if previous and {**previous, 'goal_id': previous['goal_id'].lower()} == receipt:
             return self.finish_delete(owner, goal_id)
         if previous.get('key') == key:
             raise GoalError(SAVE_FAILED)
@@ -233,14 +235,29 @@ class GoalStore:
         return self.finish_delete(owner, goal_id)
 
     def finish_delete(self, owner, goal_id):
+        if self.state.find_one({'_id': owner, 'goal_id': ObjectId(goal_id)}, {'_id': 1}):
+            return self.current(owner)
         self.goals.delete_one({'_id': ObjectId(goal_id), 'user_id': owner})
         self.db.sub_skill_fills.delete_one({'_id': goal_id, 'owner': owner})
         self.clear_discoveries(owner)
         return self.current(owner)
 
+    def target_row(self, owner):
+        """Finish any interrupted deletion before a new target can inherit its ID."""
+        row = self.goals.find_one({'user_id': owner, 'record_type': 'goal'})
+        if row and self.deleted_target(owner, row['_id']):
+            self.finish_delete(owner, str(row['_id']))
+            return None
+        return row
+
+    def deleted_target(self, owner, goal_id):
+        state = self.state.find_one({'_id': owner, 'goal_id': None}, {'goal_deletion': 1})
+        receipt = (state or {}).get('goal_deletion') or {}
+        return receipt.get('goal_id', '').lower() == str(goal_id).lower()
+
     def stored(self, owner):
         """The account's single goal, or None."""
-        row = self.goals.find_one({'user_id': owner, 'record_type': 'goal'})
+        row = self.target_row(owner)
         return load_goal(row) if row else None
 
     def merged(self, goal, source, *, kind=None):
@@ -260,21 +277,25 @@ class GoalStore:
         if self.after_save:
             self.after_save(owner)
 
-    def persist_target(self, goal, source, *, kind=None):
+    def persist_target(self, goal, source, *, kind=None, check_target=None):
         """Write `goal` into the account's single goal document and return (payload, new_target).
 
         The stored goal keeps its id and is replaced under a version check; the account's first goal
         takes the id of the draft it came from. Replaying an applied draft returns the stored goal.
         """
         for _ in range(2):
-            row = self.goals.find_one({'user_id': goal.user_id, 'record_type': 'goal'})
+            row = self.target_row(goal.user_id)
             previous = load_goal(row) if row else None
             revised, new_target = self.revised(previous, goal, source, kind)
             if revised is None:
                 return mongo_document(previous), False
             payload = {**mongo_document(revised), 'record_type': 'goal'}
             if not previous:
+                if self.deleted_target(goal.user_id, goal.id):
+                    raise GoalError(UPDATED_ELSEWHERE)
                 break
+            if check_target:
+                check_target(previous)
             result = self.goals.replace_one({'_id': row['_id'], 'user_id': goal.user_id,
                                              'version': previous.version, 'skills': row['skills']}, payload)
             if result.matched_count:
@@ -290,13 +311,23 @@ class GoalStore:
         draft = self.goals.find_one({'_id': payload['_id'], 'user_id': goal.user_id})
         if draft:
             payload.update({k: draft[k] for k in ('source_hash', 'receipts') if k in draft})
-            if not self.goals.replace_one({'_id': payload['_id'], 'user_id': goal.user_id, 'record_type': {'$ne': 'goal'}}, payload).matched_count:
+            if check_target:
+                check_target(None)
+            try:
+                promoted = self.goals.replace_one({'_id': payload['_id'], 'user_id': goal.user_id, 'record_type': {'$ne': 'goal'}}, payload)
+            except DuplicateKeyError:
+                if check_target is None:
+                    raise
+                raise GoalError(UPDATED_ELSEWHERE) from None
+            if not promoted.matched_count:
                 existing = self.goals.find_one({'_id': payload['_id'], 'user_id': goal.user_id})
                 if not existing:
                     raise GoalError(NOT_FOUND)
                 return existing, new_target
             self.saved(goal.user_id)
             return payload, new_target
+        if source == 'jd':
+            raise GoalError(UPDATED_ELSEWHERE)
         try:
             self.goals.insert_one(payload)
         except DuplicateKeyError:
@@ -380,9 +411,13 @@ class GoalStore:
         cleanup = (self.state.find_one({'_id': owner}, {'discovery_cleanup': 1}) or {}).get('discovery_cleanup')
         if not cleanup:
             return
+        if self.pip_chats is not None and not cleanup['keep']:
+            self.pip_chats.forget_discovery(owner, None)
         rows = self.db.research_contexts
         query = {'owner': owner, 'kind': 'career_discovery', 'created_at': {'$lte': cleanup['at']}, '_id': {'$ne': cleanup['keep']}}
         for row in rows.find(query, {'_id': 1}):
+            if self.pip_chats is not None:
+                self.pip_chats.forget_discovery(owner, row['_id'])
             threads = {'thread_id': {'$regex': '^discovery(-conversation)?:' + re.escape(row['_id']) + ':'}}
             for collection in ('career_checkpoints', 'career_checkpoint_writes'):
                 self.db[collection].delete_many(threads)

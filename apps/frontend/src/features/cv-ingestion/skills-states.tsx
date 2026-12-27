@@ -13,21 +13,6 @@ import { ProcessingCard } from '@/components/ui/processing-card';
 import { CvProcessingProgress } from './cv-processing-progress';
 import type { CvDetail, CvSummary } from './types';
 
-export function FirstUploadNextSteps() {
- const steps: [string, string][] = [
-  ['Pip reads your CV', 'Usually takes a minute or two. You can leave this page while Pip works.'],
-  ['You see what it found', 'Your experiences and skills are listed in one place.'],
-  ['You answer a few questions', 'Short questions about what you did yourself, so your skills are accurate.'],
- ];
- return <aside className="skills-first-side">
-  <section className="card" aria-labelledby="skills-next-title">
-   <h2 id="skills-next-title">What happens next</h2>
-   <ol className="skills-next-steps">{steps.map(([title, text], index) => <li key={title}><span className="skills-next-num" aria-hidden="true">{index + 1}</span><span><strong>{title}</strong><span>{text}</span></span></li>)}</ol>
-  </section>
-  <p className="skills-first-note"><Icon name="warn"/><span>Until you add a CV, Pip can’t generate a roadmap, and job matches won’t show which skills you already have.</span></p>
- </aside>;
-}
-
 export function SkillsProcessing({token, title, cv, busy, cancel, review}: {token?: string; title: ReactNode; cv: CvSummary; busy: boolean; cancel: () => void; review?: () => void}) {
  const comparison = useComparison(token, `processing:${cv.id}`);
  const goalRole = comparison.context?.goal?.role;

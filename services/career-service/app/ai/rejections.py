@@ -30,7 +30,6 @@ def classify(raw,status,provider):
     error={}
     try:
         payload=json.loads(raw)
-        # Some endpoints wrap their error in a list; unwrap only a single error envelope.
         if isinstance(payload,list) and len(payload)==1:payload=payload[0]
         if isinstance(payload,dict) and isinstance(payload.get('error'),dict):error=payload['error']
     except (ValueError,UnicodeError,TypeError,RecursionError):pass

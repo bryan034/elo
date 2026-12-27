@@ -27,7 +27,7 @@ export function EmploymentSuggestions({ id, kind, label, value, onChange }: {
   }}>
     <label htmlFor={id}>{label}</label>
     <input id={id} type="text" autoComplete="off" maxLength={300} value={value} aria-describedby={`${id}-hint`}
-      placeholder={kind === 'companies' ? 'Search or enter a company name' : 'Search or enter an industry'}
+      placeholder={kind === 'companies' ? 'Search companies' : 'Search industries'}
       onFocus={() => setFocused(true)} onChange={event => onChange(event.target.value)} />
     {focused && options.length > 0 && <ul className="employment-options" aria-label={`${label} suggestions`}>{options.map(option => <li key={option.id}>
       <button type="button" onClick={() => { onChange(option.name); setFocused(false); }}>{option.name}</button>

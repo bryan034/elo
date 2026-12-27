@@ -1,8 +1,10 @@
 'use client';
 
-import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { ChatLog } from '@/components/ui/use-chat-scroll';
+import { focusUnlessTouch } from '@/components/ui/touch-focus';
+import { usePhoneLayout } from '@/components/ui/use-phone-layout';
 import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatPanel, SideChatReplies, SideChatThinking } from '@/components/ui/side-chat';
 import { networkAnswer, networkQuestions } from '@/features/chats-socials/pip-network';
 import { deviceTimeZone } from '@/features/profile/planning-preferences';
@@ -69,7 +71,17 @@ function currentPage(destination?: string): PipPage {
  try { return { path, time_zone: deviceTimeZone() }; } catch { return { path }; }
 }
 
-export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; savedChat?: PipChatSummary | null; onClose: (returnFocus: boolean) => void; menu?: ReactNode }) {
+function containPhoneTab(event: ReactKeyboardEvent<HTMLElement>) {
+ if (event.key !== 'Tab' || event.defaultPrevented) return;
+ const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button, a[href], input, textarea, [tabindex]'))
+  .filter(node => node.tabIndex >= 0 && !node.matches(':disabled') && node.getClientRects().length);
+ if (!controls.length) return;
+ const at = controls.indexOf(document.activeElement as HTMLElement);
+ event.preventDefault();
+ controls[(at + (event.shiftKey ? -1 : 1) + controls.length) % controls.length].focus();
+}
+
+export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; savedChat?: PipChatSummary | null; onClose: (returnFocus: boolean) => void; menu?: ReactNode | ((chat: PipChatSummary | null) => ReactNode) }) {
  const router = useRouter();
  const pathname = usePathname();
  const { token, account } = useProfile();
@@ -81,7 +93,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
  const [entries, setEntries] = useState<Entry[]>([]);
  const [draft, setDraft] = useState('');
  const [busy, setBusy] = useState(false);
- const [failedMessage, setFailedMessage] = useState<string | null>(null);
+ const [failedMessage, setFailedMessage] = useState<{ message: string; page: PipPage } | null>(null);
  const [offer, setOffer] = useState<PipAction | null>(null);
  const [showReplies, setShowReplies] = useState(!savedChat);
  const [chat, setChat] = useState(savedChat ?? null);
@@ -89,13 +101,33 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
  const [historyAttempt, setHistoryAttempt] = useState(0);
  const nextId = useRef(0);
  const input = useRef<HTMLTextAreaElement>(null);
+ const panel = useRef<HTMLElement>(null);
+ const closeButton = useRef<HTMLButtonElement>(null);
+ const phone = usePhoneLayout();
  const log = useRef<HTMLDivElement>(null);
  const request = useRef<AbortController | null>(null);
  const closing = useRef(onClose);
  closing.current = onClose;
 
+ useLayoutEffect(() => {
+  if (!phone || !panel.current) return;
+  const blocked: HTMLElement[] = [];
+  const app = panel.current.closest('.app');
+  for (let node: HTMLElement | null = panel.current; app && node && node !== app; node = node.parentElement) {
+   for (const sibling of Array.from(node.parentElement!.children)) {
+    if (!(sibling instanceof HTMLElement) || sibling === node || sibling.inert || sibling.querySelector('[aria-modal="true"]')) continue;
+    sibling.inert = true;
+    blocked.push(sibling);
+   }
+  }
+  closeButton.current?.focus({ preventScroll: true });
+  return () => { for (const sibling of blocked) sibling.inert = false; };
+ }, [phone, pathname]);
+
  useEffect(() => {
-  input.current?.focus();
+  if (!phone) focusUnlessTouch(input.current);
+ }, [phone]);
+ useEffect(() => {
   const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) closing.current(true); };
   document.addEventListener('keydown', escape);
   return () => { document.removeEventListener('keydown', escape); request.current?.abort(); };
@@ -153,7 +185,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
  }
 
  function visit({ href, closesChat }: SavedPlace) {
-  input.current?.focus();
+  focusUnlessTouch(input.current);
   const target = new URL(href, window.location.origin);
   if (target.pathname !== window.location.pathname) router.push(href);
   else {
@@ -176,7 +208,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
    openPremium(destination.target === 'network_premium' ? 'network' : 'plan');
    return;
   }
-  input.current?.focus();
+  focusUnlessTouch(input.current);
   go(destination, handoff);
  }
 
@@ -198,11 +230,13 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
   push({ from: 'you', text: 'No thanks' });
   setOffer(null);
   setShowReplies(true);
-  input.current?.focus();
+  focusUnlessTouch(input.current);
  }
 
  async function ask(message: string, retry = false, path?: string) {
   if (!token || busy || !message || history !== 'ready') return;
+  if (phone && panel.current?.querySelector('button:focus')) closeButton.current?.focus({ preventScroll: true });
+  const page = retry && failedMessage ? failedMessage.page : { ...currentPage(path), turn_id: crypto.randomUUID() };
   if (!retry) push({ from: 'you', text: message });
   if (draft.trim() === message) setDraft('');
   setFailedMessage(null);
@@ -212,7 +246,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
   const abort = new AbortController();
   request.current = abort;
   try {
-   const answer = await routePipMessage(message, token, abort.signal, chat?.id, currentPage(path));
+   const answer = await routePipMessage(message, token, abort.signal, chat?.id, page);
    if (abort.signal.aborted) return;
    setChat(answer.chat);
    notifyPipChatsChanged();
@@ -237,7 +271,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
     notifyPipChatsChanged();
    }
    push({ from: 'alert', text: expired ? 'That chat is no longer available. Try again to start a new one.' : errorText(cause, 'Pip couldn’t reply just now.') });
-   setFailedMessage(message);
+   setFailedMessage({ message, page });
    setShowReplies(true);
   } finally {
    if (!abort.signal.aborted) setBusy(false);
@@ -249,8 +283,9 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
  const followUps = networking && chat?.kind !== 'task'
   ? questions.filter(question => !entries.some(entry => entry.from === 'you' && entry.text === question)) : [];
 
- return <SideChatPanel id={id} label="Ask Pip for help" className="workspace-pip-chat">
-  <SideChatHeader context={chat?.title ?? 'Online'} contextIsTitle={!!chat} note="Ask me about this page or anything in elo." onClose={() => onClose(true)} menu={menu} />
+ return <SideChatPanel id={id} label="Ask Pip for help" className="workspace-pip-chat" panelRef={panel} modal={phone}
+  onKeyDown={phone ? containPhoneTab : undefined} onSwipeClose={() => onClose(true)}>
+  <SideChatHeader context={chat?.title ?? 'Online'} contextIsTitle={!!chat} note="Ask me about this page or anything in elo." closeRef={closeButton} onClose={() => onClose(true)} menu={typeof menu === 'function' ? menu(chat) : menu} />
   <ChatLog layout="side" label="Messages with Pip" logRef={log}>
    <SideChatMessage from="pip">{pipGreeting}</SideChatMessage>
    {entries.map(entry => entry.from === 'alert'
@@ -283,7 +318,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
    </>}
    {busy && <SideChatThinking />}
    {((showReplies && (!awaitingDestination || followUps.length > 0)) || failedMessage) && <SideChatReplies>
-    {failedMessage && <button type="button" className="solid" disabled={busy} onClick={() => void ask(failedMessage, true)}>Try again</button>}
+    {failedMessage && <button type="button" className="solid" disabled={busy} onClick={() => void ask(failedMessage.message, true)}>Try again</button>}
     {!awaitingDestination && <button type="button" disabled={busy} onClick={() => void ask(pageQuestion)}>What can I do here?</button>}
     {followUps.map(question =>
      <button key={question} type="button" disabled={busy} onClick={() => void ask(question)}>{question}</button>)}

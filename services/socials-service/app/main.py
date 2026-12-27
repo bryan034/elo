@@ -6,6 +6,7 @@ from typing import Annotated
 from uuid import UUID
 
 import httpx
+from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.runtime import BodyLimit, ErrorView, Problem, Upstream, authenticated, session_owner
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -15,6 +16,8 @@ from pymongo.errors import PyMongoError
 from starlette.concurrency import run_in_threadpool
 
 from app.bookings import Socials
+from app.dev_roles import RoleChange
+from app.erasures import deadline
 from app.listings import require_accepting
 from app.notifications import Notifications
 from app.schemas import (
@@ -72,8 +75,10 @@ def operator(request: Request, account: Account):
 
 def can_review(request, account):
     email = account.get('email')
-    return (account.get('email_verified') is True and isinstance(email, str)
-            and email.strip().casefold() in request.app.state.reviewers)
+    listed = (account.get('email_verified') is True and isinstance(email, str)
+              and email.strip().casefold() in request.app.state.reviewers)
+    store = request.app.state.socials
+    return listed or (dev_reset_enabled() and store is not None and store.dev_roles.is_reviewer(account['id']))
 
 
 def reviewer(request: Request, account: Account):
@@ -87,11 +92,15 @@ def notifier(request, background):
 
 
 async def recovery(store: Socials, stop: asyncio.Event):
+    failures = 0
     while not stop.is_set():
         try:
             await run_in_threadpool(store.recover)
-        except PyMongoError:
-            logger.warning('Socials recovery is unavailable. The next check will retry.')
+            failures = 0
+        except Exception as error:
+            failures += 1
+            logger.error('Socials recovery will retry after %d consecutive failures (%s).',
+                         failures, type(error).__name__)
         try:
             await asyncio.wait_for(stop.wait(), timeout=3)
         except TimeoutError:
@@ -146,6 +155,7 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
 
     @app.middleware('http')
     async def private_response(request, call_next):
+        request.state.publish_by = deadline()
         response = await call_next(request)
         response.headers['Cache-Control'] = 'no-store'
         response.headers['X-Content-Type-Options'] = 'nosniff'
@@ -171,6 +181,15 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
     def delete_account(socials: Store, account_id: Annotated[str, Depends(session_owner)]):
         socials.delete_account(account_id)
 
+    if dev_reset_enabled():
+        @app.get(f'{PREFIX}/dev/role', include_in_schema=False)
+        async def dev_role(account: Account, socials: Store):
+            return {'role': await run_in_threadpool(socials.dev_roles.read, account['id'])}
+
+        @app.put(f'{PREFIX}/dev/role', include_in_schema=False)
+        async def dev_set_role(change: RoleChange, account: Account, socials: Store):
+            return {'role': await run_in_threadpool(socials.dev_roles.write, account, change.role)}
+
     @app.get(f'{PREFIX}/workspace', response_model=Workspace)
     async def workspace(request: Request, account: Account, socials: Store):
         goal = None
@@ -188,15 +207,15 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
             except TimeoutError:
                 pass
         result = await run_in_threadpool(socials.workspace, account, goal)
-        return {**result, 'operator': can_review(request, account)}
+        return {**result, 'operator': await run_in_threadpool(can_review, request, account)}
 
     @app.get(PROFILE, response_model=MemberProfile)
-    def own_profile(account: Account, socials: Store):
-        return socials.profiles.own(account)
+    def own_profile(request: Request, account: Account, socials: Store):
+        return socials.profiles.own(account, request.state.publish_by)
 
     @app.put(PROFILE, response_model=MemberProfile)
-    def save_profile(command: SaveProfile, account: Account, socials: Store):
-        return socials.profiles.own(account, command)
+    def save_profile(command: SaveProfile, request: Request, account: Account, socials: Store):
+        return socials.profiles.own(account, request.state.publish_by, command)
 
     @app.get(f'{PREFIX}/expert/listing', response_model=HostListing)
     def own_listing(account: Account, socials: Store):
@@ -219,8 +238,8 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
         return socials.applications.read(account['id'])
 
     @app.put(APPLICATION, response_model=ApplicationView)
-    def save_application(command: SaveApplication, account: Account, socials: Store):
-        return socials.applications.draft(account['id'], command)
+    def save_application(command: SaveApplication, request: Request, account: Account, socials: Store):
+        return socials.applications.draft(account['id'], command, request.state.publish_by)
 
     @app.post(f'{APPLICATION}/work-email/code', response_model=ApplicationView, responses=EMAIL_ERRORS)
     async def send_work_email(request: Request, command: ApplicationMutation, account: Account, socials: Store):
@@ -237,16 +256,16 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
         return socials.applications.submit(account['id'], command)
 
     @app.put(f'{PREFIX}/experts/{{expert_id}}/saved', response_model=Bookmark, responses=NETWORK_ERRORS)
-    def save_expert(expert_id: Identifier, command: Bookmark, account: Account, socials: Store):
+    def save_expert(expert_id: Identifier, command: Bookmark, request: Request, account: Account, socials: Store):
         target = socials.network_target(account, expert_id, removing=not command.saved)
         if command.saved:
             require_accepting(target)
-        return socials.network.save(account['id'], expert_id, command.saved)
+        return socials.network.save(account['id'], target, command.saved, request.state.publish_by)
 
     @app.post(f'{PREFIX}/experts/{{expert_id}}/connection', response_model=Connection, responses=NETWORK_ERRORS)
-    def change_connection(expert_id: Identifier, command: ChangeConnection, account: Account, socials: Store):
+    def change_connection(expert_id: Identifier, command: ChangeConnection, request: Request, account: Account, socials: Store):
         target = socials.network_target(account, expert_id, removing=command.action == 'withdraw')
-        return socials.network.change(account, target, command)
+        return socials.network.change(account, target, command, request.state.publish_by)
 
     @app.post(f'{PREFIX}/connections/{{connection_id}}/decision', response_model=IncomingConnection)
     def decide_connection(connection_id: UUID, command: DecideConnection, account: Account, socials: Store):
@@ -275,7 +294,7 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
 
     @app.post(f'{PREFIX}/bookings', response_model=Booking, responses=NETWORK_ERRORS)
     def request_chat(command: RequestChat, request: Request, background: BackgroundTasks, account: Account, socials: Store):
-        return socials.request_chat(account, command, notifier(request, background))
+        return socials.request_chat(account, command, request.state.publish_by, notifier(request, background))
 
     @app.get(f'{PREFIX}/expert/requests', response_model=list[Booking])
     def expert_requests(account: Account, socials: Store):
@@ -287,8 +306,8 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
         return socials.decision(account['id'], str(booking_id), command, notifier(request, background))
 
     @app.post(f'{PREFIX}/bookings/{{booking_id}}/reports', response_model=ReportReceipt)
-    def submit_report(booking_id: UUID, command: ReportCreate, account: Account, socials: Store):
-        return socials.report(account['id'], str(booking_id), command)
+    def submit_report(booking_id: UUID, command: ReportCreate, request: Request, account: Account, socials: Store):
+        return socials.report(account['id'], str(booking_id), command, request.state.publish_by)
 
     @app.get(f'{PREFIX}/agenda', response_model=list[Booking])
     def agenda(account: Account, socials: Store):

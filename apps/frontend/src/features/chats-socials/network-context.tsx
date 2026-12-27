@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { Conversation } from '@/lib/api/direct-messages';
 import type { Expert, SocialsWorkspace } from '@/lib/api/socials';
 
 export type NetworkTab = 'discover' | 'connections' | 'messages' | 'coffee' | 'saved' | 'expert' | 'review';
@@ -15,7 +16,7 @@ export function messagePath(kind: 'thread' | 'to', id: string) {
 }
 
 type NetworkContextValue = {
- data: SocialsWorkspace; token: string; tab: NetworkTab; introductions: Set<string>;
+ data: SocialsWorkspace; token: string; tab: NetworkTab; conversations?: Conversation[];
  refresh: () => void; refreshInbox: () => void; book: (expert: Expert) => void;
 };
 

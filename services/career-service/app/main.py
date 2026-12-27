@@ -2,6 +2,7 @@
 import os
 from contextlib import asynccontextmanager
 from pathlib import PurePosixPath
+from uuid import UUID
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -9,6 +10,7 @@ from pydantic import ValidationError
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
+from elo_shared.admin_records import register_records
 from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.owner_data import delete_owner_data
 from app.api.v1.dependencies import owner, plan
@@ -29,7 +31,7 @@ from app.assessment.inputs import AssessmentInputChanges
 from app.repositories.research_budget import ResearchLimit
 from app.repositories.goals import GoalStore, GoalError, MonthlyGoalLimit
 from app.repositories.operations import MongoOperationStore
-from app.repositories.pip_chats import MemoryPipChatStore, MongoPipChatStore, PipChatNotFound
+from app.repositories.pip_chats import MemoryPipChatStore, MongoPipChatStore, PipChatNotFound, forget_source
 from app.api.v1.assessment_input import router as assessment_input_router
 from app.api.v1.goals import router as goals_router
 from app.api.v1.cv_confirmation import router as cv_confirmation_router
@@ -76,7 +78,17 @@ class BodyLimit:
     async def __call__(self, scope, receive, send):
         if scope['type'] != 'http':
             return await self.app(scope, receive, send)
-        maximum = MAX_BODY if scope['path'].endswith('/document') else 256 * 1024 if '/career/workspace/' in scope['path'] else 96 * 1024 if '/explorations/' in scope['path'] else 16 * 1024
+        path = scope['path']
+        if path.endswith('/document'):
+            maximum = MAX_BODY
+        elif path == '/api/v1/career/pip/records':
+            maximum = 1024 * 1024
+        elif '/career/workspace/' in path:
+            maximum = 256 * 1024
+        elif '/explorations/' in path:
+            maximum = 96 * 1024
+        else:
+            maximum = 16 * 1024
         headers = dict(scope.get('headers', []))
         try: declared = int(headers.get(b'content-length', b'0'))
         except ValueError: declared = maximum + 1
@@ -105,8 +117,8 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
             mongo = MongoClient(os.environ['MONGODB_URI'], tz_aware=True, serverSelectionTimeoutMS=5000)
             db = mongo[os.getenv('MONGODB_DATABASE','elo_career')]
         app.state.operations = Operations(MongoOperationStore(db) if db is not None else None)
-        app.state.goal_store = GoalStore(db) if db is not None else None
         app.state.pip_chats = MongoPipChatStore(db) if db is not None else MemoryPipChatStore()
+        app.state.goal_store = GoalStore(db, app.state.pip_chats) if db is not None else None
         app.state.review_store = review_store if review_store is not None else ReviewStore(db) if db is not None else None
         app.state.research_store = ResearchStore(db) if db is not None else None
         if app.state.research_store is not None:
@@ -128,7 +140,7 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
             app.state.decisions = decisions_client or DecisionsClient(ai_client)
             if app.state.research_store is not None:
                 app.state.research_store.policy=getattr(app.state.research_client,'cache_policy',app.state.research_store.policy)
-            app.state.workspace_store = WorkspaceStore(app.state.goal_store,app.state.review_store) if db is not None else None
+            app.state.workspace_store = WorkspaceStore(app.state.goal_store,app.state.review_store,app.state.research_store) if db is not None else None
             app.state.workflow = await run_in_threadpool(CareerWorkflow,app,db) if db is not None else None
             opportunity_settings=OpportunitySettings.from_env()
             opportunity_ai=opportunity_models(primary,context,model_settings,opportunity_settings,ai_client)
@@ -190,6 +202,10 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
     app = FastAPI(title='elo Career API', version='0.2.0', lifespan=lifespan,
         description='One automatically saved career workspace per account. Public research starts after the goal is saved, with observed progress and scoped chat. Exploration follows a separate graph.')
     app.add_middleware(BodyLimit)
+    register_records(app, 'career', lambda state: state.goal_store.goals,
+                     ['role', 'company', 'field', 'employment_type',
+                      'location', 'skills.name', 'version', 'created_at', 'updated_at'],
+                     filters={'record_type': 'goal'}, presence=True)
     app.add_middleware(AssessmentInputChanges)
     app.include_router(assessment_input_router)
     app.include_router(discovery_router)
@@ -251,6 +267,10 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
     @app.get('/health', include_in_schema=False)
     async def health(): return {'status':'ok'}
 
+    @app.delete('/internal/v1/career/pip/cv/{cv_id}', status_code=204, include_in_schema=False)
+    async def delete_cv_chat(cv_id: UUID, request: Request, account: str = Depends(session_account_id)):
+        await run_in_threadpool(forget_source, request.app.state.pip_chats, account, 'cv_review', str(cv_id))
+
     @app.delete('/internal/v1/career/account', status_code=204, include_in_schema=False)
     async def delete_account(request: Request, account: str = Depends(session_account_id)):
         store = request.app.state.goal_store
@@ -259,6 +279,7 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
             for task in [task for key, task in tasks.items() if key[0] == account]:
                 task.cancel()
         await run_in_threadpool(delete_account_data, store.db, account)
+        request.app.state.operations.cancel_owner(account)
 
     if dev_reset_enabled():
         @app.post('/api/v1/career/dev/reset', include_in_schema=False)

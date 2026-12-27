@@ -18,6 +18,7 @@
  align-items: center;
  justify-content: center;
  gap: 8px;
+ line-height: 1;
  min-height: 38px;
  padding: 0 16px;
  background: var(--white);
@@ -27,7 +28,7 @@
  font-size: 14px;
  font-weight: 500;
 }
-.socials-views span { font-size: 12px; font-variant-numeric: tabular-nums; }
+.socials-views span { font-size: 12px; line-height: 1; font-variant-numeric: tabular-nums; text-box: trim-both cap alphabetic; }
 .socials-views button:hover { background: var(--snow); }
 .socials-views button[aria-pressed="true"] { color: var(--forest-ink); background: var(--mint-mist); border-color: var(--mint-line-strong); }
 .socials-skills { display: flex; align-items: center; flex-wrap: wrap; min-width: 0; gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -91,6 +92,17 @@
  color: var(--text);
 }
 
+.socials-dialog-centered {
+ inset: 0;
+ width: 80vw;
+ height: 80dvh;
+ margin: auto;
+ display: grid;
+ grid-template-rows: auto minmax(0, 1fr);
+ border: 1px solid var(--line);
+ border-radius: 24px;
+}
+
 .socials-dialog::backdrop { background: var(--soft2); backdrop-filter: brightness(.65); }
 .socials-dialog header { padding: 22px 24px; border-bottom: 1px solid var(--haze); }
 .socials-dialog header h2 { font-size: 21px; font-weight: 600; letter-spacing: -.035em; overflow-wrap: anywhere; }
@@ -130,7 +142,7 @@
 .socials-options input, .socials-check input { width: 16px; height: 16px; flex: none; }
 .socials-options label:has(:checked) { background: var(--mint-mist); border-color: var(--mint-line); }
 .socials-options label:has(:disabled) { color: var(--slate); }
-.socials-check { display: flex; align-items: center; gap: 8px; }
+.socials-check { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .socials-agenda { margin-top: 24px; }
 .socials-agenda ul { display: grid; gap: 8px; list-style: none; padding: 0; margin-top: 10px; }
 .socials-agenda a { justify-self: start; text-decoration: underline; }
@@ -145,8 +157,10 @@
 
 @media (min-width: 821px) {
  .app:has(.socials-page) .workspace-pip:not([data-placed]) {
-  --pip-size: clamp(46px, 4.4vw, 72px);
   --pip-edge: max(4px, env(safe-area-inset-right));
+ }
+ .app:has(.network-composer) .workspace-pip {
+  --pip-rest: 112px;
  }
 }
 
@@ -160,6 +174,15 @@
   border-inline-start: 0;
   border-radius: 20px 20px 0 0;
   padding-bottom: env(safe-area-inset-bottom);
+ }
+ .socials-dialog-centered {
+  inset: 0;
+  width: calc(100% - 2 * var(--page-gutter));
+  height: 80dvh;
+  max-height: none;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding-bottom: 0;
  }
  .socials-dialog header { position: sticky; top: 0; z-index: 1; padding: 12px var(--page-gutter); background: var(--white); }
  .socials-dialog header h2 { font-size: 20px; }

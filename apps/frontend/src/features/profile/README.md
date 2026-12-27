@@ -2,7 +2,7 @@
 
 P07/P08 controls and school browsing are implemented here. Institution/course/study-year entry (P01–P03) is implemented with partial updates and context review. The frontend calls profile APIs through the gateway; it never writes MongoDB directly.
 
-`ProfileProvider` supplies shared auth/profile state to the workspace. `AccountPanel` renders inline account controls. The editor sends versioned PATCH requests and only publishes successful saves to Home and the sidebar.
+`ProfileProvider` supplies shared auth/profile state to the workspace. `AccountPanel` renders inline account controls. Setup answers and Save progress update one resumable draft through `PATCH /api/v1/profile?onboarding_draft=true`. Completion saves the first history entry. The editor submits changed fields together on Save and only publishes successful saves to Home and the sidebar.
 
 The editor waits until the loaded background values have populated its fields
 before enabling edits or Save. This prevents initialization from overwriting the

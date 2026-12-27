@@ -61,10 +61,10 @@ def register_session_routes(app,mutate):
         def apply(row,source):
             plan=active(row)
             identifier=str(uuid5(NAMESPACE_URL,account['id']+':task:'+str(body.mutation_id)))
-            add_session(plan,calendar(plan,app.state.clock()),source,identifier,body.session.model_dump(mode='json'),body.allow_overlap,
+            add_session(plan,calendar(plan,app.state.clock()),source,identifier,body.session.model_dump(mode='json'),body.allow_overlap,allow_past=True,
                 visible=active_visibility(planner_state(row),account,app.state.clock()).task_visible)
             return row
-        return await mutate(body,account,apply,operation='sessions.add')
+        return await mutate(body,account,apply,allow_goal_replacement=True,operation='sessions.add')
 
     @app.post(prefix+'/skip',response_model=Workspace)
     async def skip(body:SkipSession,request:Request,account=Depends(authenticated)):

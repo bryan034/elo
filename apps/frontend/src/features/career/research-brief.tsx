@@ -2,6 +2,7 @@
 import {createContext,useCallback,useContext,useEffect,useId,useMemo,useState,type ReactNode} from 'react';
 import type {BriefSource,Citations} from '@/lib/api/career';
 import {sourceLink} from './source-links';
+import { prefersReducedMotion } from '@/lib/preferences';
 
 export const VISIBLE_SOURCES=3;
 const FLASH_MS=2000;
@@ -9,7 +10,7 @@ const FLASH_MS=2000;
 type CitationState={prefix:string;titles:Map<number,string>;expanded:boolean;setExpanded:(open:boolean)=>void;flash:number|null;reveal:(n:number)=>void};
 const CitationContext=createContext<CitationState|null>(null);
 const useCitations=()=>useContext(CitationContext);
-const reducedMotion=()=>typeof window!=='undefined'&&!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const reducedMotion=()=>prefersReducedMotion();
 export const sourceAnchor=(prefix:string,n:number)=>`${prefix}-src-${n}`;
 
 export function CitationProvider({prefix,sources,children}:{prefix:string;sources:BriefSource[];children:ReactNode}){

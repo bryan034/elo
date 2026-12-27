@@ -12,7 +12,7 @@ export function initialValues(saved: ExpertApplication, name: string, employment
   bio: data?.bio ?? '', qualification: data?.qualification ?? '',
   name: data?.name ?? name, role: data?.role ?? employment?.role ?? '', field: data?.field ?? employment?.industry ?? '',
   organisation: data?.organisation ?? employment?.employer ?? '', years_experience: data ? String(data.years_experience) : '',
-  linkedin_url: data?.linkedin_url ?? '', skill_ids: data?.skill_ids ?? [], work_email: data?.work_email ?? '', mobile: data?.mobile ?? '',
+  linkedin_url: data?.linkedin_url ?? '', skill_ids: data?.skill_ids ?? [], custom_skills: data?.custom_skills ?? [], work_email: data?.work_email ?? '', mobile: data?.mobile ?? '',
  };
 }
 
@@ -20,15 +20,16 @@ export function detailsOf(values: ExpertForm): ExpertDetails {
  return {
   bio: values.bio.trim(), qualification: values.qualification.trim(),
   name: values.name.trim(), role: values.role.trim(), field: values.field.trim(), organisation: values.organisation.trim(),
-  years_experience: Number(values.years_experience), linkedin_url: values.linkedin_url.trim() || null, skill_ids: values.skill_ids,
+  years_experience: Number(values.years_experience), linkedin_url: values.linkedin_url.trim() || null, skill_ids: values.skill_ids, custom_skills: values.custom_skills,
   work_email: values.work_email.trim().toLowerCase() || null, mobile: values.mobile.replace(/[\s()-]/g, '') || null,
  };
 }
 
 function sameDetails(left: ExpertDetails, right: ExpertDetails | null) {
- return right && (Object.keys(left) as (keyof ExpertDetails)[]).every(key => key === 'skill_ids'
-  ? left.skill_ids.length === right.skill_ids.length && left.skill_ids.every((id, index) => id === right.skill_ids[index])
-  : left[key] === right[key]);
+ return right && (Object.keys(left) as (keyof ExpertDetails)[]).every(key => {
+  const a = left[key], b = right[key];
+  return Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((item, index) => item === b[index]) : a === b;
+ });
 }
 
 type NextAction = Exclude<ApplicationChange, { action: 'save' }>;

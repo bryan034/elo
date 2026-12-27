@@ -33,7 +33,7 @@ class Notifications:
         except httpx.HTTPError as error:
             logger.warning('Notification not sent (%s).', type(error).__name__)
             return
-        if response.status_code not in (200, 201):
+        if response.status_code not in (200, 201, 204):
             logger.warning('Notification rejected with status %s.', response.status_code)
 
 
@@ -47,20 +47,20 @@ def short(text, limit):
     return text if len(text) <= limit else text[:limit - 1].rstrip() + '…'
 
 
-def notice(account_id, title, body, action_label, link, dedupe_key):
-    return {'account_id': account_id, 'section': 'network', 'title': title, 'body': body,
+def notice(account_id, kind, title, body, action_label, link, dedupe_key):
+    return {'account_id': account_id, 'kind': kind, 'section': 'network', 'title': title, 'body': body,
             'action_label': action_label, 'link': link, 'dedupe_key': dedupe_key}
 
 
 def chat_requested(booking):
-    return notice(booking['expert_account_id'], 'New coffee chat request',
+    return notice(booking['expert_account_id'], 'chat_requested', 'New coffee chat request',
                   f"{short(booking['member_name'], NAME_CHARS)} asked for a {booking['duration_minutes']}-minute chat on "
                   f"{when(booking['starts_at'])} (Singapore time).",
                   'View booking', '/chats-socials?tab=expert', f"socials:booking-requested:{booking['id']}")
 
 
 def chat_accepted(member_id, booking):
-    return notice(member_id, 'Coffee chat confirmed',
+    return notice(member_id, 'chat_accepted', 'Coffee chat confirmed',
                   f"{short(booking['expert_name'], NAME_CHARS)} accepted your chat on {when(booking['starts_at'])} (Singapore time).",
                   'View booking', f"/chats-socials?tab=coffee#booking-{booking['id']}",
                   f"socials:booking-accepted:{booking['id']}")
@@ -68,5 +68,5 @@ def chat_accepted(member_id, booking):
 
 def message_sent(connection, viewer, sender, message):
     recipient = connection['expert_account_id'] if viewer == 'member' else connection['member_id']
-    return notice(recipient, f'New message from {short(sender, NAME_CHARS)}', short(message['text'], PREVIEW_CHARS),
+    return notice(recipient, 'direct_message', f'New message from {short(sender, NAME_CHARS)}', short(message['text'], PREVIEW_CHARS),
                   'Open chat', f"/chats-socials?tab=messages&thread={connection['_id']}", f"socials:message:{message['_id']}")

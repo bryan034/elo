@@ -17,12 +17,23 @@ export async function profileApi<T>(path: string, init: RequestInit = {}, token?
   return response.json();
 }
 
+export function saveProfile<T>(token: string, body: string, mode: 'draft' | 'complete' | 'edit', key: string) {
+  if (mode === 'complete') {
+    return profileApi<T>('/onboarding/complete', { method: 'POST', body, headers: { 'Idempotency-Key': key } }, token);
+  }
+  return profileApi<T>(mode === 'draft' ? '?onboarding_draft=true' : '', { method: 'PATCH', body }, token);
+}
+
 export type LinkedInStart = { url: string; state: string };
 export type LinkedInCallback = { code: string; state: string };
 
 export function startLinkedIn(access: { flow_id: string; attempt_id: string }, signal: AbortSignal) {
   const { flow_id, attempt_id } = access;
   return profileApi<LinkedInStart>('/auth/linkedin/start', { method: 'POST', body: JSON.stringify({ flow_id, attempt_id }), signal });
+}
+
+export function changeDisplayName(token: string, name: string) {
+  return profileApi<{ ok: true }>('/auth/name', { method: 'PATCH', body: JSON.stringify({ name }) }, token);
 }
 
 export function confirmOnboardingName(token: string, name: string) {

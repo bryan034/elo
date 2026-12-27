@@ -4,7 +4,6 @@ import { isAbortError } from '@/lib/errors';
 
 export const BUSY_REFRESH_MS = 60_000;
 
-/** Keeps imported busy times current while the calendar is open and reports when the server changed the roadmap workspace. */
 export function useBusyTimes(token: string | undefined, onWorkspaceChanged: () => void) {
  const [busy, setBusy] = useState<BusyTime[]>([]);
  const [failed, setFailed] = useState(false);

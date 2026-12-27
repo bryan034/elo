@@ -6,18 +6,24 @@ from fastapi import HTTPException
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 from app.domain.billing import effective_account_type, premium_acc_access, week_token_balance
-from app.domain.legal import acceptance, acceptance_required, is_current
+from app.domain.legal import OUTDATED_DOCUMENTS, acceptance, acceptance_required, is_current
 from dataclasses import replace as replace_fields
 from app.core.linkedin import for_browser_host, verify_linkedin
 from app.core.mail import normalize_email
 from app.core.passwords import PASSWORD_RULES, hasher, meets_password_rules, password_matches
+from app.core.devices import device_label
 from app.core.security import digest, keyed, now
-from app.repositories.billing import PremiumInviteRepository, WeekTokenRepository
+from app.repositories.account_deletion import AccountDeletionRepository
+from app.repositories.billing import PremiumInviteRepository, WeekTokenRepository, with_premium_rules
 from app.repositories.expert_email import ExpertEmailRepository
 from app.repositories.verification import VerificationRepository
 from app.repositories.password_reset import PasswordResetRepository
 
-CONSENT_REQUIRED = 'Open and accept the current Terms of Service and Privacy Policy to create an account.'
+CONSENT_REQUIRED = 'Accept the current Terms of Service and Privacy Policy to create an account.'
+
+
+def public_session_id(key):
+    return digest('device:' + key)[:24]
 
 
 class AccountRepository:
@@ -32,6 +38,8 @@ class AccountRepository:
         self.accounts.create_index('owner', unique=True, partialFilterExpression={'owner': {'$type': 'string'}})
         self.sessions.create_index('expires_at', expireAfterSeconds=0)
         self.flows.create_index('expires_at', expireAfterSeconds=0)
+        database.purchase_interest.create_index('expires_at', expireAfterSeconds=0)
+        AccountDeletionRepository(database).recover()
 
     def local_accounts(self):
         return list(self.accounts.find({'provider': 'local_test', 'email': {'$type': 'string'}},
@@ -104,6 +112,9 @@ class AccountRepository:
                 {'id': account['id'], 'provider': {'$in': ['google', 'linkedin']}, 'name': name}):
             raise HTTPException(409, 'Your name was already saved. Reload to see it.')
 
+    def change_name(self, account, name):
+        self.accounts.update_one({'id': account['id']}, {'$set': {'name': name}, '$unset': {'name_confirmation_required': ''}})
+
     def finish(self, data, settings, verify, source):
         flow = self.attempt(data, settings)
         consent = data.legal if flow['intent'] == 'register' else None
@@ -139,9 +150,11 @@ class AccountRepository:
 
     def authenticate(self, data, flow, settings, verify, source):
         federated = data.credential is not None or data.linkedin is not None
-        if flow['intent'] == 'register' and (data.legal or not federated) and not (
-                data.legal and is_current(data.legal.terms_version, data.legal.privacy_version)):
-            raise HTTPException(422, CONSENT_REQUIRED)
+        if flow['intent'] == 'register':
+            if not data.legal and not federated:
+                raise HTTPException(422, CONSENT_REQUIRED)
+            if data.legal and not is_current(data.legal.terms_version, data.legal.privacy_version):
+                raise HTTPException(422, OUTDATED_DOCUMENTS)
         if federated:
             if data.email is not None or data.password is not None or data.name is not None:
                 raise HTTPException(422, 'Choose one sign-in method.')
@@ -315,19 +328,23 @@ class AccountRepository:
             raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
         return self.verification.send(flow, self.bound_account(flow), settings, self.mailer, resend=True)
 
-    def session(self, token, settings=None):
-        session = self.sessions.find_one({'_id': digest(token), 'revoked': False, 'expires_at': {'$gt': now()}})
+    def session_identity(self, session_id, settings):
+        session = self.sessions.find_one({'_id': session_id, 'revoked': False, 'expires_at': {'$gt': now()}})
         if (not session or (settings and session.get('auth_mode') != settings.mode)
             or not self.flows.find_one({'_id': session['flow'], 'active_session': session['_id'], 'status': 'completed'})):
             raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
-        account = self.accounts.find_one({'id': session['account_id'], 'email_verified': True})
+        account = self.accounts.find_one({'id': session['account_id'], 'email_verified': True, 'deletion': {'$exists': False}})
         if not account:
             raise HTTPException(401, 'Verify your email and sign in again.')
         if settings and account['provider'] == 'linkedin' and not settings.linkedin:
             raise HTTPException(401, 'LinkedIn sign-in is disabled.')
         if session.get('credential_hash') != account.get('password_hash'):
             raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
-        account = PremiumInviteRepository(self.accounts).claim(account)
+        return session, account
+
+    def session(self, token, settings=None):
+        session, account = self.session_identity(digest(token), settings)
+        account = with_premium_rules(self.accounts, PremiumInviteRepository(self.accounts).claim(account))
         account = WeekTokenRepository(self.accounts).grant_monthly(account, self.billing_livemode)
         plan = effective_account_type(account, self.billing_livemode)
         return {**account, 'account_type': plan,
@@ -338,10 +355,49 @@ class AccountRepository:
                 'expires_at': session['expires_at'].replace(tzinfo=now().tzinfo)}
 
     def logout(self, token):
-        key = digest(token)
+        self.revoke(digest(token))
+
+    def revoke(self, key):
         session = self.sessions.find_one_and_update({'_id': key}, {'$set': {'revoked': True}})
         if session:
             self.flows.update_one({'_id': session['flow'], 'active_session': key}, {'$set': {'active_session': None, 'status': 'cancelled'}})
+
+    def describe_session(self, token, agent):
+        self.sessions.update_one({'_id': digest(token), 'device': {'$exists': False}},
+                                 {'$set': {'device': device_label(agent), 'signed_in_at': now()}})
+
+    def live_sessions(self, token, settings):
+        """The caller's account and every session that would still pass session(), current first."""
+        account = self.session(token, settings)
+        current = digest(token)
+        rows = [row for row in self.sessions.find({'account_id': account['id'], 'revoked': False, 'expires_at': {'$gt': now()},
+                                                   'auth_mode': settings.mode})
+                if row.get('credential_hash') == account.get('password_hash')
+                and self.flows.find_one({'_id': row['flow'], 'active_session': row['_id'], 'status': 'completed'}, {'_id': 1})]
+        rows.sort(key=lambda row: (row['_id'] != current, -(row['signed_in_at'].timestamp() if row.get('signed_in_at') else 0)))
+        return current, rows
+
+    def signed_in_sessions(self, token, settings):
+        current, rows = self.live_sessions(token, settings)
+        zone = now().tzinfo
+        return [{'id': public_session_id(row['_id']), 'device': row.get('device') or 'Unknown device',
+                 'signed_in_at': row['signed_in_at'].replace(tzinfo=zone) if row.get('signed_in_at') else None,
+                 'expires_at': row['expires_at'].replace(tzinfo=zone), 'current': row['_id'] == current} for row in rows]
+
+    def sign_out_session(self, token, settings, session_id):
+        current, rows = self.live_sessions(token, settings)
+        row = next((row for row in rows if public_session_id(row['_id']) == session_id), None)
+        if row is None:
+            raise HTTPException(404, 'That device is already signed out.')
+        if row['_id'] == current:
+            raise HTTPException(409, 'Use Sign out to end the session on this device.')
+        self.revoke(row['_id'])
+
+    def sign_out_others(self, token, settings):
+        current, rows = self.live_sessions(token, settings)
+        for row in rows:
+            if row['_id'] != current:
+                self.revoke(row['_id'])
 
     def cancel(self, data):
         self.flows.update_one({'_id': digest(data.flow_id), 'attempt': digest(data.attempt_id)},

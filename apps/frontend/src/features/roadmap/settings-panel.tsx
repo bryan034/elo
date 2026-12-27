@@ -13,7 +13,6 @@ import { fullDate, monthName, monthsBetween } from './roadmap-calendar';
 import type { BlackoutRule, LearningFocus, PlannerConfig, Runway, StudyBlock, StudyTimeChange, Workspace } from './types';
 import { emptyPlanFields, SESSION_LENGTH_PRESETS } from './plan-fields';
 import { errorText, friendlyOperationError } from '@/lib/errors';
-import { featureFlags } from '@/lib/feature-flags';
 import { formatDate, formatDuration, formatRunwaySpan } from '@/lib/format';
 
 export const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -482,7 +481,6 @@ export function SettingsPanel({ processing = false, workspace, settings, evaluat
     </button>
     <p className="small road-hint">Free weeks last seven days. You can plan next week at any time. Premium lets you choose when each week ends.</p>
    </>}
-   {featureFlags.settings && featureFlags.roadmapSettings && <Link href="/settings/roadmap" className="text-link">More roadmap settings</Link>}
   </> },
   { name: 'Recurring study blocks', required: true, filled: !empty.has('blocks'), todo: 'Add at least one study block.', codes: ['no_blocks'], flag: needsRoom ? `Add study times on ${shortList} so the extra hours fit.` : undefined, content: <>
    <CalendarConnections />

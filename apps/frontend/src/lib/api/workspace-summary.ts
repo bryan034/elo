@@ -13,7 +13,6 @@ import { errorText } from '@/lib/errors';
 
 export type Section<T> = { status: 'loading' } | { status: 'ready'; data: T } | { status: 'error'; message: string };
 
-/** Loads one section for the signed-in account. A reload for the same account keeps showing the loaded data until it is replaced. */
 export function useSection<T>(load: (token: string, signal: AbortSignal) => Promise<T>, token: string | undefined) {
  const [state, setState] = useState<Section<T>>({ status: 'loading' });
  const [attempt, setAttempt] = useState(0);

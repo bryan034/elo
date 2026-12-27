@@ -3,6 +3,7 @@ import random
 import secrets
 from fastapi import Depends
 from starlette.concurrency import run_in_threadpool as thread
+from elo_shared.content_safety import SAFETY_REPLIES, safety_reply
 from elo_shared.persona import PIP_VOICE
 from elo_shared.plans import account_type, singapore_month, singapore_month_start
 from elo_shared.runtime import ErrorView, Problem, authenticated
@@ -77,6 +78,17 @@ def understanding(score):
     if score>=8:return 'strong'
     return 'partial' if score>=5 else 'needs_review'
 
+def ask_messages(turns):
+    """Drop refused exchanges when the client sends its task conversation back."""
+    messages=[]
+    for turn in turns:
+        if turn.role=='pip' and turn.content in SAFETY_REPLIES.values():
+            if messages and messages[-1]['role']=='user':
+                messages.pop()
+            continue
+        messages.append(turn.model_dump())
+    return messages
+
 def register_task_check(app):
     prefix='/api/v1/roadmaps/planner/tasks/check'
     errors={404:{'model':ErrorView,'description':'There is no active roadmap or the task is not in it.'},
@@ -92,8 +104,11 @@ def register_task_check(app):
         502:{'model':ErrorView,'description':'Pip did not return a valid reply.'}})
     async def ask(body:TaskAskRequest,account=Depends(authenticated)):
         """Answer a question about one task. Nothing is saved."""
+        safety=await app.state.decisions.check_safety(body.messages[-1].content,surface='task_ask')
+        if safety.blocked:
+            return {'task_id':body.task_id,'reply':safety_reply(safety.category)}
         row=await thread(app.state.store.load,account['id'])
-        reply=await answer_task(app,planner_state(row),account,body.task_id,[turn.model_dump() for turn in body.messages])
+        reply=await answer_task(app,planner_state(row),account,body.task_id,ask_messages(body.messages))
         return {'task_id':body.task_id,'reply':reply}
 
     @app.post(prefix+'/questions',response_model=CheckQuestions,responses={**errors,
@@ -120,6 +135,9 @@ def register_task_check(app):
         """Pip's review of each answer and an overall grade. Nothing is saved."""
         row=await thread(app.state.store.load,account['id'])
         task=owned_task(planner_state(row),body.task_id,account)
+        safety=await app.state.decisions.check_safety_many(*(item.answer for item in body.answers),surface='task_check_grade')
+        if safety.blocked:
+            raise Problem(safety_reply(safety.category),422,'content_blocked')
         answers=[answer.model_dump() for answer in body.answers]
         draft=await app.state.model.generate(CheckGradeDraft,GRADE_INSTRUCTIONS,{'task':task_brief(task),'answers':answers})
         score=int(sum(review.score for review in draft.reviews)/QUIZ_LENGTH+0.5)

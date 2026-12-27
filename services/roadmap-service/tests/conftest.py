@@ -1,4 +1,5 @@
 import pytest
+from elo_shared.content_safety import SAFETY_ANSWER_NAMES
 from app.planning.outlines import prepare_outline
 from app.planning.week_agent import plan_week, publish_week
 
@@ -36,8 +37,13 @@ def decisions(monkeypatch):
             answer = next(queue)
             if isinstance(answer,Exception):
                 raise answer
-            return {'answers':[{'type':'choice','name':name,'choice':choice,'confidence':score}
-                               for name,(choice,score) in answer.items()]}
+            if isinstance(answer,list):
+                return {'answers':answer}
+            predicates = [{'type':'predicate','name':name,'probability':answer.get(name,0)}
+                          for name in sorted(SAFETY_ANSWER_NAMES)]
+            choices = [{'type':'choice','name':name,'choice':value[0],'confidence':value[1]}
+                       for name,value in answer.items() if name not in SAFETY_ANSWER_NAMES]
+            return {'answers':[*choices,*predicates]}
         queue = iter(responses)
         monkeypatch.setenv('ROADMAP_DECISIONS_API_KEY','synthetic')
         monkeypatch.setattr('app.clients.decisions.DecisionsClient._post',post)

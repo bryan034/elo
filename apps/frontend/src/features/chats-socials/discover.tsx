@@ -44,12 +44,13 @@ export function Discover() {
  const filtered = experts.filter(item => !recommended.has(item.id)
   && (!field || item.field === field) && (!skill || item.skills.some(topic => topic.id === skill))
   && [item.name, item.role, item.organisation, item.field, ...item.skills.map(topic => topic.name)].join(' ').toLowerCase().includes(text));
+ const allRecommended = !active && experts.length > 0 && !filtered.length;
 
  return <>
   {!active && <Recommendations/>}
-  <section aria-labelledby="socials-browse">
+  <section aria-labelledby={allRecommended ? undefined : 'socials-browse'} aria-label={allRecommended ? 'Search experts' : undefined}>
    <div className="network-split">
-    <h2 id="socials-browse">{active ? 'Search results' : recommended.size ? 'More experts' : 'All experts'}</h2>
+    {!allRecommended && <h2 id="socials-browse">{active ? 'Search results' : recommended.size ? 'More experts' : 'All experts'}</h2>}
     <div className="network-search">
      <label><Icon name="search"/><input type="search" aria-label="Search experts" placeholder="Search by name, role or skill" value={query} onChange={event => setQuery(event.target.value)}/></label>
      <button type="button" className="btn ghost" onClick={() => setFiltering(true)}><Icon name="filter"/>Filters{count ? ` (${count})` : ''}</button>
@@ -60,7 +61,7 @@ export function Discover() {
     <button type="button" className="text-link" onClick={() => { setFilters(empty); setQuery(''); }}>Clear filters</button>
    </div>}
    {filtered.length ? <div className="network-rows">{filtered.map(item => <ExpertRow key={item.id} expert={item} mode="browse"/>)}</div>
-    : <div className="network-empty">{active ? 'No experts match those filters.' : recommended.size ? 'All available experts are recommended above.' : 'No experts are listed here yet.'}</div>}
+    : !allRecommended && <div className="network-empty">{active ? 'No experts match those filters.' : 'No experts are listed here yet.'}</div>}
    {filtering && <FilterDialog filters={filters} close={() => setFiltering(false)} apply={value => { setFilters(value); setFiltering(false); }}/>}
   </section>
   {!active && data.goal_available && (data.goal_role || data.goal_company) && <section aria-labelledby="member-matches">

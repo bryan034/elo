@@ -20,7 +20,6 @@ export function useChatScroll({ startFollowing = true } = {}) {
  const onScroll = useCallback(() => {
   const log = transcript.current;
   if (!log) return;
-  // A streamed reply can grow before the browser delivers the previous scroll event.
   if (following.current && log.scrollTop === lastFollowPosition.current) return;
   following.current = atBottom(log);
   setShowJump(!following.current);

@@ -13,6 +13,18 @@
 | Dashboard | D01-D06 | No persistent domain records; aggregate responses |
 | Review | A01 orchestration; S01-S06 | Planned only: review state, pace analysis, schedules and approval preferences; no ASGI application, Compose service or gateway route |
 
+## Synthetic feedback
+
+Profile owns the [opt-in feedback demo](../../services/profile-service/FEEDBACK.md).
+Only signed-in tester intake goes through the gateway. A separately started
+Profile console reads and updates the same isolated `product_feedback`
+collection using its own operator authentication and collection-only MongoDB
+role. Its internal networks reach only the fixed loopback listener and MongoDB.
+It projects issues from approved reports and reads a small source catalogue.
+Removing an owner invalidates dependent investigations. Separate, optional
+provider commands use only bundled examples with no access to the demo network
+or database. Decisions can veto a fixture before its local investigation.
+
 ## Shared skill display categories
 
 `elo_shared.skill_groups` is the one classifier for skill display categories. CV, Profile and Career return its result as `skill_groups` on read responses; the frontend only displays it. Categories are never stored, hashed or used to compare skills, so changing them invalidates nothing. Use `canonical_skill_id` for identity.
@@ -21,7 +33,7 @@
 
 - CV -> Profile: validate account/session, read account declarations with their revision, and submit conversational capability additions, saved automatically from chat, through the existing declaration API.
 - Profile -> CV: validate ownership, version and supporting skill evidence for an explicitly chosen matching CV item before a manual attachment; no CV is needed for a plain declaration.
-- CV -> Career: authenticate and validate the owner’s selected confirmed target, skill IDs and exact target/selection versions for relevant clarification.
+- CV -> Career: authenticate and validate the owner’s selected confirmed target, skill IDs and exact target/selection versions for relevant clarification. After local CV erasure, call private `DELETE /internal/v1/career/pip/cv/{cv_id}` with the owner's bearer to remove the matching saved Pip review.
 - Profile -> Socials/Jobs/Roadmap/Career/CV/Notification/Assessment: account deletion calls each service's private `DELETE /internal/v1/<prefix>/account` with the owner's bearer, Assessment last. Each route needs a verified session (not finished onboarding), erases only that owner and is safe to repeat.
 - Career -> Profile: validate the account/session and completed onboarding.
 - Career -> CV: read owner-scoped saved metadata and effective evidence through the CV API; preserve CV identifiers and provenance in its internal projection. Evaluation uses shared canonical identities and complete input revalidation; this Career CV projection remains a compatibility read.
@@ -266,7 +278,7 @@ The planner no longer asks users to confirm experience against gaps. Users can s
 
 ## Analytics
 
-Self-hosted Umami is third-party infrastructure with its own PostgreSQL database. No elo service calls it or reads its data. The browser reaches only its tracker and event collection routes through the gateway. See [analytics setup](../setup.md#analytics-umami).
+Self-hosted Umami is third-party infrastructure with its own PostgreSQL database. Only the private admin portal reads its site statistics through the Umami API. The portal owns administrator identities, sessions and audit records in elo_portal. It calls Profile with a private token for session validation, metrics, record lookup, conditional grants and owner-managed account and domain access. Profile reads submitted Google Forms answers for waitlist matching. Profile uses a separate records credential to request a fixed projection from CV, Career, Assessment, Roadmap or Jobs for one verified account. The workspace gateway routes only the membership check and guarded portal paths. It has no customer database credentials. The browser reaches only its tracker and event collection routes through the gateway. See [analytics setup](../setup.md#analytics-umami).
 
 ## Job search
 

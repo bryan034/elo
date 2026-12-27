@@ -51,7 +51,6 @@ def _parse(data: bytes) -> Calendar:
     lines = Contentlines.from_ical(data.decode('utf-8'))
     if len(lines) > MAX_LINES or any(len(line) > 16_384 for line in lines):
         raise ICloudError('Calendar feed too complex.')
-    # Embedded VTIMEZONE rules can populate icalendar's process-wide timezone cache.
     stack = []
     content = Contentlines()
     for line in lines:

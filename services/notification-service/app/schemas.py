@@ -2,13 +2,15 @@ from datetime import datetime
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, StrictBool, StringConstraints, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 Identifier = Annotated[str, StringConstraints(min_length=1, max_length=128, pattern=r'^[A-Za-z0-9_-]+$')]
 Section = Literal['roadmap', 'network', 'pip_chats', 'calendar', 'skills_profile', 'career_goal']
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 Body = Annotated[str, StringConstraints(strip_whitespace=True, max_length=400)]
 ActionLabel = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+Kind = Literal['week_ready', 'missed_sessions', 'pip_reply', 'chat_requested', 'chat_accepted', 'direct_message']
 DedupeKey = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
 
@@ -57,3 +59,30 @@ class NotificationCreate(Contract):
     action_label: ActionLabel | None = None
     link: Link
     dedupe_key: DedupeKey
+    kind: Kind | None = None
+
+
+class NotificationPreferences(Contract):
+    week_ready: bool
+    missed_sessions: bool
+    pip_replies: bool
+    direct_messages: bool
+    message_previews: bool
+    coffee_chats: bool
+
+
+class NotificationPreferencesWrite(Contract):
+    model_config = ConfigDict(extra='forbid', json_schema_extra={'minProperties': 1})
+    week_ready: StrictBool | SkipJsonSchema[None] = None
+    missed_sessions: StrictBool | SkipJsonSchema[None] = None
+    pip_replies: StrictBool | SkipJsonSchema[None] = None
+    direct_messages: StrictBool | SkipJsonSchema[None] = None
+    message_previews: StrictBool | SkipJsonSchema[None] = None
+    coffee_chats: StrictBool | SkipJsonSchema[None] = None
+
+    @model_validator(mode='after')
+    def chosen_values(self):
+        values = [getattr(self, name) for name in self.model_fields_set]
+        if not values or None in values:
+            raise ValueError('Choose at least one notification setting.')
+        return self

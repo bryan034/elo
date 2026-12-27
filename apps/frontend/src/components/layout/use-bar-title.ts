@@ -1,6 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react';
 
-// The bar title stays out of sight while the page's own heading is on screen below the bar.
 export function useBarTitle(bar: RefObject<HTMLElement | null>, pathname: string) {
  const [shown, setShown] = useState(false);
  useEffect(() => {

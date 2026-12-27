@@ -29,11 +29,20 @@ Both model transports mask the `messages`, `input`, `instructions` and `prompt` 
 request, and CV, Career and Roadmap mask their Decisions API payloads the same way. Detection is
 pattern-based: names and unusual formats are not masked.
 
-`persona.py` holds Pip's voice. `PIP_VOICE` (warm, concise, specific, confident,
+`content_safety.py` supplies the Decisions predicates, validates batched answers and provides
+fixed replies and content-free logging. `explicit_content` covers profanity and sexual topics,
+including sexual health, sex education and sexual harassment prevention in career or CV questions.
+Unrelated terms such as penetration testing remain in scope. `legal_advice` covers requests for
+legal guidance. A refusal anywhere in a batch blocks the message. The local fallback covers a
+narrower set of phrases when Decisions is unavailable. The module makes no network calls.
+
+`persona.py` holds Pip's voice and safety rules. `PIP_VOICE` (warm, concise, specific, confident,
 open about what it does not know) leads the system prompt of every Pip chat: Career's
 chat stages, Assessment's skill chat, Roadmap's planner chat and CV conversations (review,
 manual skills intake and CV interview). CV adds its own rule that questions stay neutral.
-It covers tone only; each prompt's own format, scope and evidence rules take precedence.
+Because minors use elo, Pip refuses explicit language, sexual content and sex-work topics.
+Pip refers legal advice requests to a lawyer or official authority and still helps with
+legal careers. These limits apply alongside each prompt's format, scope and evidence rules.
 
 ## Model response errors
 

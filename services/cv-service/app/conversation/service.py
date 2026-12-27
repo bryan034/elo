@@ -1,6 +1,7 @@
 """CV conversation coordination. Existing domain operations remain the write authority."""
 from copy import deepcopy
 import asyncio
+from functools import partial
 import json
 from uuid import uuid4
 from weakref import WeakValueDictionary
@@ -8,6 +9,7 @@ import httpx
 from bson import BSON
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
+from elo_shared.content_safety import fallback_safety_check, log_safety_block, safety_reply
 from elo_shared.leases import leased
 from elo_shared.model_telemetry import operation_scope
 from app.conversation.presentation import review_reply
@@ -16,7 +18,7 @@ from app.conversation.interview import InterviewHarness, reconcile_memory, progr
 from app.conversation.interview_memory import evidence_for
 from app.conversation.review import guided_review
 from app.conversation.actions import LEASE_SECONDS, MAX_MESSAGES, key, action_in, action_message, has_outstanding, apply_requested_purpose
-from app.conversation.input_gate import model_message_text
+from app.conversation.input_gate import logger as gate_logger, model_message_text, set_turn_excluded
 from app.domain.review_context import clarification_context
 from app.domain.baseline import visible_baseline_estimates
 from app.domain.capabilities import digest, effective_items, normalized_name
@@ -326,6 +328,30 @@ class ConversationService:
         return self.cv.model_usage.run(owner, client.evaluate, payload,
             configured=getattr(client, 'configured', True))
 
+    def decide_safety(self, owner, text, client, *, surface, context=None):
+        if getattr(client, 'configured', False):
+            evaluate = partial(client.evaluate_safety, surface=surface, context=context)
+            return self.cv.model_usage.run(owner, evaluate, text)
+        verdict = fallback_safety_check(text)
+        if verdict.blocked:
+            log_safety_block(gate_logger, service='cv', surface=surface, verdict=verdict)
+        return verdict
+
+    async def block_unsafe_turn(self, app, owner, identifier, route, token, *, surface):
+        client = getattr(app.state, 'decisions_client', None)
+        verdict = await run_in_threadpool(self.decide_safety, owner, route['_text'], client, surface=surface)
+        if not verdict.blocked:
+            return False
+        def publish(document):
+            action = action_in(document, route['id'])
+            self.check_lease(action, token)
+            action.update(status='saved', summary='Content policy notice.', error=None, _token=None, _lease_until=0)
+            message = action_message(document, route['id'])
+            message.update(text=safety_reply(verdict.category), _status_only=False)
+            set_turn_excluded(document, action, message, True)
+        await run_in_threadpool(self.update, owner, identifier, publish)
+        return True
+
     def rate_skill_levels(self, owner, payload):
         """One provider call rating skills by themselves; None when the provider cannot rate."""
         rate = getattr(self.provider, 'rate_skill_levels', None)
@@ -381,6 +407,9 @@ class ConversationService:
                 action['_guided_question_id'] = ((document.get('active_question') or {}).get('id')
                     if document.get('context') == context else None)
             document['messages'].append(make_message(document, 'assistant', 'Your message is saved. Working on it…', [action]))
+            if not mutation.command and document.get('purpose') != 'skills_profile':
+                # Another general chat turn can read this history before the safety check finishes.
+                set_turn_excluded(document, action, document['messages'][-1], True)
             document['receipts'][receipt_id] = {'fingerprint': fingerprint, 'action_id': route_id}
             if document.get('context') != context: document['active_question'] = None
             document['context'] = context
@@ -448,6 +477,8 @@ class ConversationService:
             if route.get('_command'):
                 await self.guided(app, account, conversation, route, token)
                 return
+            if await self.block_unsafe_turn(app, owner, identifier, route, token, surface='cv_chat'):
+                return
             payload = await run_in_threadpool(self.routing_payload, owner, conversation, route)
             result, metadata = await run_in_threadpool(self.route, owner, payload)
             result = ConversationRoute.model_validate(result)
@@ -482,6 +513,7 @@ class ConversationService:
                 self.check_lease(current, token)
                 message = action_message(document, route_id)
                 message['text'] = result.reply
+                set_turn_excluded(document, current, message, False)
                 current.update(status='saved', summary='Message understood.', _token=None, _lease_until=0, _metadata=metadata)
                 message['actions'].extend(actions)
             await run_in_threadpool(self.update, owner, identifier, publish)

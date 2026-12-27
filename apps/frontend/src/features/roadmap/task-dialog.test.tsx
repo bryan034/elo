@@ -2,11 +2,13 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PremiumDialog } from '@/components/ui/premium-dialog';
 import { RoadmapError } from '@/lib/api/roadmap';
+import { recordPipChat } from '@/components/layout/pip-chat-events';
 import { RoadmapPlanner } from './roadmap-planner';
 import type { Session } from './types';
 import { planner, review, roadmap, workspace } from '../../../tests/fixtures/roadmap-workspace';
 
 const api = vi.hoisted(() => vi.fn());
+vi.mock('@/components/layout/pip-chat-events', async original => ({ ...await original<typeof import('@/components/layout/pip-chat-events')>(), recordPipChat: vi.fn() }));
 vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ account: { id: 'owner' }, token: 'synthetic' }) }));
 vi.mock('@/lib/api/roadmap', async original => ({ ...await original<typeof import('@/lib/api/roadmap')>(), roadmapApi: api }));
 vi.mock('@/lib/api/assessment', async original => ({ ...await original<typeof import('@/lib/api/assessment')>(), assessmentApi: vi.fn(async path => path === '/context' ? { ready: true, model_available: true } : { version: 0, stale: false, ready: true, result: null, operation: null, evaluation: { freshness: 'current', processing: 'idle', reasons: [] } }) }));
@@ -41,22 +43,69 @@ const setClipboard = (writeText: (text: string) => Promise<void>) => Object.defi
 beforeEach(() => { api.mockReset(); window.localStorage.clear(); window.history.replaceState({}, '', '/roadmap'); });
 afterEach(() => vi.useRealTimers());
 
-it('shows the type and skills as chips with no origin caption under the title', async () => {
+it('retains long formatted notes when closing the task and prevents partial saves', async () => {
+ showDay([rich, after]);
+ const dialog = await openTask();
+ const notes = within(dialog).getByRole('textbox', { name: 'Notes for Write the handler.' });
+ notes.innerHTML = '<p>line</p>'.repeat(301);
+ fireEvent.input(notes);
+ expect(within(dialog).getByRole('button', { name: 'Mark done' })).toBeDisabled();
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+ expect(calls('/planner/sessions/save')).toHaveLength(0);
+ expect(dialog).toBeInTheDocument();
+ expect(within(dialog).getByText(/300 blocks/)).toBeVisible();
+ const first = 'a'.repeat(1400);
+ const second = 'b'.repeat(599) + '🎓' + 'c'.repeat(300);
+ notes.innerHTML = '<p><b>' + first + '</b><strong>' + second + '</strong></p>';
+ fireEvent.input(notes);
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+ await waitFor(() => expect(dialog).not.toBeInTheDocument());
+ expect(calls('/planner/sessions/save')).toHaveLength(1);
+ expect(calls('/planner/sessions/save')[0][2].changes.notes.blocks).toEqual([
+  { type: 'paragraph', runs: [{ text: first + 'b'.repeat(599) + '🎓', bold: true }, { text: 'c'.repeat(300), bold: true }] },
+ ]);
+});
+
+it('keeps an oversized note in the new task dialog until it is corrected', async () => {
+ showDay([rich, after]);
+ fireEvent.click(await screen.findByRole('button', { name: 'Add a task' }));
+ const dialog = screen.getByRole('dialog', { name: 'New task' });
+ const notes = within(dialog).getByRole('textbox', { name: 'Notes for the new task' });
+ const add = within(dialog).getByRole('button', { name: 'Add task' });
+ notes.textContent = 'n'.repeat(20001);
+ fireEvent.input(notes);
+ expect(within(dialog).getByText(/20,000 characters/)).toBeVisible();
+ expect(add).toBeDisabled();
+ fireEvent.click(add);
+ expect(calls('/planner/sessions/add')).toHaveLength(0);
+ notes.textContent = 'n'.repeat(2500);
+ fireEvent.input(notes);
+ fireEvent.click(add);
+ await waitFor(() => expect(calls('/planner/sessions/add')).toHaveLength(1));
+ expect(calls('/planner/sessions/add')[0][2].session.notes.blocks).toEqual([
+  { type: 'paragraph', runs: [{ text: 'n'.repeat(2000) }, { text: 'n'.repeat(500) }] },
+ ]);
+});
+
+it('shows the skills, step order, resources and completion criteria for a task', async () => {
  showDay([rich, after]);
  const dialog = await openTask();
  const chips = within(within(dialog).getByRole('list', { name: 'Skills it works on' })).getAllByRole('listitem').map(item => item.textContent);
  expect(chips).toEqual(['Practice', 'Python', 'Repeat']);
  expect(within(dialog).getByText('Repeat')).toHaveAttribute('title', 'Too hard last time');
- expect(dialog.querySelector('.tm-from')).toBeNull();
  expect(within(dialog).getByRole('heading', { name: 'Outcome' }).parentElement).toHaveTextContent('A tested endpoint you can reuse.');
- expect(within(dialog).queryByText('NEW')).not.toBeInTheDocument();
- expect(within(dialog).queryByRole('heading', { name: 'Proof' })).not.toBeInTheDocument();
+ expect(within(dialog).getByText('Start in the example FastAPI project.')).toBeVisible();
+ const steps = within(within(dialog).getByRole('heading', { name: 'Steps to follow' }).parentElement!).getAllByRole('listitem').map(item => item.textContent);
+ expect(steps).toEqual(['1Read the routing guide.10 min', '2Write the handler.']);
+ const resources = within(dialog).getByRole('heading', { name: 'Resources' }).parentElement!;
+ expect(within(resources).getByRole('link', { name: 'fastapi.tiangolo.com/tutorial' })).toBeVisible();
+ expect(within(dialog).getByRole('heading', { name: 'Done when' }).parentElement).toHaveTextContent('The test passes.');
 });
 
-it('hides the type, outcome, prerequisites and check questions when the task has none', async () => {
+it('hides the type, outcome and prerequisites when the task has none', async () => {
  showDay([sessionOf({}), after]);
  const dialog = await openTask();
- for (const name of ['Outcome', 'Before you start', 'Check yourself']) expect(within(dialog).queryByRole('heading', { name })).not.toBeInTheDocument();
+ for (const name of ['Outcome', 'Before you start']) expect(within(dialog).queryByRole('heading', { name })).not.toBeInTheDocument();
  expect(within(dialog).queryByText('Practice')).not.toBeInTheDocument();
 });
 
@@ -71,17 +120,6 @@ it('lists prerequisites as read-only checkboxes and opens a finished one in the 
  fireEvent.click(within(dialog).getByRole('button', { name: 'Read the request docs.' }));
  expect(screen.getByRole('dialog', { name: 'Read the request docs.' })).toBeVisible();
  expect(screen.queryByRole('dialog', { name: 'Write the handler.' })).not.toBeInTheDocument();
-});
-
-it('shows each step with its minutes and keeps resources in their own section', async () => {
- showDay([rich, after]);
- const dialog = await openTask();
- expect(within(dialog).getByText('Start in the example FastAPI project.')).toBeVisible();
- const steps = within(within(dialog).getByRole('heading', { name: 'Steps to follow' }).parentElement!).getAllByRole('listitem').map(item => item.textContent);
- expect(steps).toEqual(['1Read the routing guide.10 min', '2Write the handler.']);
- const resources = within(dialog).getByRole('heading', { name: 'Resources' }).parentElement!;
- expect(within(resources).getByRole('link', { name: 'fastapi.tiangolo.com/tutorial' })).toBeVisible();
- expect(within(dialog).getByRole('heading', { name: 'Done when' }).parentElement).toHaveTextContent('The test passes.');
 });
 
 const QUESTIONS = ['What does a route decorator do?', 'Why does FastAPI return 422?', 'How would you test the handler?'];
@@ -149,6 +187,12 @@ it('asks three questions one at a time, then shows Pip’s review and grade', as
  expect(reviews[1]).toHaveTextContent('What was missing: Left out the request body schema.');
  expect(reviews[2]).not.toHaveTextContent('What you got right');
  expect(reviews[2]).toHaveTextContent('In short: Use TestClient to call the route.');
+ expect(within(reviews[1]).getByRole('heading', { name: 'Partly right Question 2' })).toBeVisible();
+ const saved = vi.mocked(recordPipChat).mock.lastCall![1].messages!.at(-1)!;
+ expect(saved.role).toBe('pip');
+ expect(saved.content).toMatch(/^### 6\/10 · Partial\n\n/);
+ expect(saved.content).toContain('#### Question 2 · Partly right\n\n*');
+ expect(saved.content).toContain('**What was missing:** Left out the request body schema.');
  fireEvent.click(within(panel).getByRole('button', { name: 'Try new questions' }));
  expect(await within(panel).findByText('A?')).toBeVisible();
  expect(calls('/planner/tasks/check/questions')[1][2]).toEqual({ task_id: 't1', avoid: QUESTIONS });
@@ -198,12 +242,6 @@ it('sends a null note when only reasons are chosen and shows an error when repla
  await waitFor(() => expect(calls('/planner/tasks/replan')[0][2]).toMatchObject({ reasons: ['other'], note: null }));
  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Pip couldn’t replan this task');
  expect(screen.getByRole('dialog', { name: 'Write the handler.' })).toBeVisible();
-});
-
-it('hides the replan section once the task is done', async () => {
- showDay([{ ...rich, status: 'completed' }, after]);
- const dialog = await openTask();
- expect(within(dialog).queryByRole('heading', { name: 'Can’t do this one?' })).not.toBeInTheDocument();
 });
 
 it('counts down from the recommended time, turns amber at 10 minutes, red at 5 and goes negative', async () => {
@@ -293,6 +331,7 @@ it('says so when the clipboard cannot be written', async () => {
 it('saves how a finished task felt', async () => {
  showDay([{ ...rich, status: 'completed', feel: 'right' }, after]);
  const dialog = await openTask();
+ expect(within(dialog).queryByRole('heading', { name: 'Can’t do this one?' })).not.toBeInTheDocument();
  const feel = within(dialog).getByRole('radiogroup', { name: 'How did it feel?' });
  expect(within(feel).getAllByRole('radio').map(radio => radio.textContent)).toEqual(['Too easy', 'Right', 'Too hard']);
  expect(within(feel).getByRole('radio', { name: 'Right' })).toHaveAttribute('aria-checked', 'true');

@@ -1,18 +1,23 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
+import { LEGAL_VERSIONS } from '@/features/legal/documents';
 import { ApiError } from '@/lib/api/profile';
+import { requestPasswordCode } from '@/lib/api/account';
 import { authorizeLinkedIn, SignInCancelled } from '@/lib/auth/linkedin-sign-in';
-import { AccessScreen, EntryPage } from './access-screen';
+import { AccessScreen } from './access-screen';
+import { EntryPage } from '@/features/landing/entry-page';
+import { PasswordRecovery } from './password-recovery';
 
 const access = vi.hoisted(()=>({
- mode: 'email', googleEnabled: false, verification: null, account: null, profile: null,
+ mode: 'email', googleEnabled: false, verification: null as null | { verification_required: true; challenge_id: string; masked_email: string; expires_at: string; resend_at: string }, account: null, profile: null,
  loading: false, configError: '', loadError: '', logoutError: '',
- legalVersions: { terms_version: '2026-12-15-beta-network', privacy_version: '2026-12-15-beta-network' },
- beginAccess: vi.fn(), completeAccess: vi.fn(), cancelAccess: vi.fn(),
+ legalVersions: { terms_version: 'synthetic-server-terms', privacy_version: 'synthetic-server-privacy' },
+ beginAccess: vi.fn(), completeAccess: vi.fn(), cancelAccess: vi.fn(), verifyEmail: vi.fn(), resendVerification: vi.fn(),
  reload: vi.fn(), signOut: vi.fn(), retryLogout: vi.fn(),
 }));
 const navigation = vi.hoisted(()=>({pathname:'/login',push:vi.fn()}));
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>access}));
+vi.mock('@/lib/api/account',()=>({requestPasswordCode:vi.fn(),resetPassword:vi.fn()}));
 vi.mock('@/lib/auth/linkedin-sign-in',()=>({authorizeLinkedIn:vi.fn().mockResolvedValue({code:'synthetic-code',state:'synthetic-state'}),SignInCancelled:class extends Error{}}));
 vi.mock('next/navigation',()=>({usePathname:()=>navigation.pathname,useRouter:()=>({replace:vi.fn(),push:navigation.push})}));
 
@@ -38,8 +43,6 @@ function acceptDocuments() {
   fireEvent.click(screen.getByRole('checkbox',{name:box}));
  }
 }
-const versions = { terms_version: '2026-12-15-beta-network', privacy_version: '2026-12-15-beta-network' };
-
 test('an unknown email moves to create account and carries the email across',async()=>{
  access.completeAccess.mockRejectedValue(new ApiError('No account was found for this email address. Create a new account to get started.',404));
  await signIn();
@@ -111,36 +114,32 @@ test('registration blocks a password until every rule is met',async()=>{
  for (const rule of ['At least 8 characters','1 capital letter','1 special character']) expect(screen.getByText(rule)).toHaveClass('met');
  await waitFor(()=>expect(screen.getByRole('button',{name:/^Create account/})).toBeEnabled());
  fireEvent.click(screen.getByRole('button',{name:/^Create account/}));
- await waitFor(()=>expect(access.completeAccess).toHaveBeenCalledWith({name:'',email:'synthetic@example.test',password:'Test123!',legal:{...versions,marketing_emails:false}}));
+ await waitFor(()=>expect(access.completeAccess).toHaveBeenCalledWith({name:'',email:'synthetic@example.test',password:'Test123!',legal:{...LEGAL_VERSIONS,marketing_emails:false}}));
 });
 
-test('the header offers the other way in instead of repeating the page’s own action',()=>{
+test('login and registration link to each other and offer the right password options',async()=>{
  const view=render(<AccessScreen intent="login"/>);
  const header=view.container.querySelector('.access-header') as HTMLElement;
  expect(within(header).queryByRole('link',{name:'Sign in'})).not.toBeInTheDocument();
  expect(within(header).getByRole('link',{name:'Create account'})).toHaveAttribute('href','/register');
+ const link = await screen.findByRole('link',{name:'Forgot password?'});
+ expect(link).toHaveAttribute('href','/forgot-password');
+ expect(link.parentElement).toContainElement(screen.getByText('Password'));
+ expect(screen.queryByLabelText('Confirm password')).not.toBeInTheDocument();
  view.unmount();
  navigation.pathname='/register';
  const register=render(<AccessScreen intent="register"/>);
  expect(within(register.container.querySelector('.access-header') as HTMLElement).getByRole('link',{name:'Sign in'})).toHaveAttribute('href','/login');
+ await screen.findByLabelText('Password');
+ expect(screen.queryByRole('link',{name:'Forgot password?'})).not.toBeInTheDocument();
 });
 
-test('home welcomes with a waving Pip and offers sign-in only in the page body',()=>{
+test('home offers sign-in only in the page body',()=>{
  navigation.pathname='/';
  const view=render(<EntryPage/>);
  const header=view.container.querySelector('.access-header') as HTMLElement;
  expect(within(header).queryByRole('link',{name:'Sign in'})).not.toBeInTheDocument();
  expect(screen.getByRole('link',{name:'Sign in'})).toHaveAttribute('href','/login');
- expect(view.container.querySelector('.access-welcome-pip')?.getAttribute('src')).toContain('#wave');
-});
-
-test('the sign-in card shows a waving Pip and the register card does not',()=>{
- const login=render(<AccessScreen intent="login"/>);
- expect(login.container.querySelector('.access-card-pip')?.getAttribute('src')).toContain('#wave');
- login.unmount();
- navigation.pathname='/register';
- const register=render(<AccessScreen intent="register"/>);
- expect(register.container.querySelector('.access-card-pip')).toBeNull();
 });
 
 test('registration stays blocked until both documents are ticked, then sends what was chosen',async()=>{
@@ -163,7 +162,7 @@ test('registration stays blocked until both documents are ticked, then sends wha
  fireEvent.click(screen.getByRole('checkbox',{name:/news and offers/}));
  await waitFor(()=>expect(create).toBeEnabled());
  fireEvent.click(create);
- await waitFor(()=>expect(access.completeAccess).toHaveBeenCalledWith({name:'',email:'synthetic@example.test',password:'Test123!',legal:{...versions,marketing_emails:true}}));
+ await waitFor(()=>expect(access.completeAccess).toHaveBeenCalledWith({name:'',email:'synthetic@example.test',password:'Test123!',legal:{...LEGAL_VERSIONS,marketing_emails:true}}));
 });
 
 test('LinkedIn registration needs no consent boxes and sends no acceptance',async()=>{
@@ -219,18 +218,6 @@ test('a signed-in visitor whose profile fails to load can retry or sign out',()=
  } finally { Object.assign(access,{account:null,loadError:''}); }
 });
 
-test('forgot password sits beside the password field on sign in only',async()=>{
- render(<AccessScreen intent="login"/>);
- const link = await screen.findByRole('link',{name:'Forgot password?'});
- expect(link).toHaveAttribute('href','/forgot-password');
- expect(link.parentElement).toContainElement(screen.getByText('Password'));
- cleanup();
- navigation.pathname='/register';
- render(<AccessScreen intent="register"/>);
- await screen.findByLabelText('Password');
- expect(screen.queryByRole('link',{name:'Forgot password?'})).not.toBeInTheDocument();
-});
-
 test('registration needs the password typed twice and says when they differ',async()=>{
  navigation.pathname='/register';
  access.completeAccess.mockResolvedValue(false);
@@ -248,8 +235,61 @@ test('registration needs the password typed twice and says when they differ',asy
  await waitFor(()=>expect(screen.getByRole('button',{name:/^Create account/})).toBeEnabled());
 });
 
-test('sign-in has no confirm password field',async()=>{
- render(<AccessScreen intent="login"/>);
- await screen.findByLabelText('Password');
- expect(screen.queryByLabelText('Confirm password')).not.toBeInTheDocument();
+test('signup surfaces backend 503 email delivery errors and does not retry already-verified 409',async()=>{
+ navigation.pathname='/register';
+ access.completeAccess.mockRejectedValueOnce(new ApiError('We couldn’t send your email right now. Try again in a few minutes.',503));
+ render(<AccessScreen intent="register"/>);
+ fireEvent.change(screen.getByLabelText('Email address'),{target:{value:'synthetic@example.test'}});
+ fireEvent.change(screen.getByLabelText('Password'),{target:{value:'Test123!'}});
+ fireEvent.change(screen.getByLabelText('Confirm password'),{target:{value:'Test123!'}});
+ acceptDocuments();
+ await waitFor(()=>expect(screen.getByRole('button',{name:/^Create account/})).toBeEnabled());
+ fireEvent.click(screen.getByRole('button',{name:/^Create account/}));
+ expect(await screen.findByRole('alert')).toHaveTextContent('We couldn’t send your email right now. Try again in a few minutes.');
+
+ access.completeAccess.mockRejectedValueOnce(new ApiError('This email is already verified. Sign in instead.',409));
+ fireEvent.click(screen.getByRole('button',{name:/^Create account/}));
+ expect(await screen.findByRole('alert')).toHaveTextContent('This email is already verified. Sign in instead.');
+ expect(access.completeAccess).toHaveBeenCalledTimes(2);
+});
+
+test('verification resend clears stale success text on failure and ignores stale attempts',async()=>{
+ navigation.pathname='/register';
+ Object.assign(access,{
+  verification:{
+   verification_required:true as const,
+   challenge_id:'synthetic-challenge',
+   masked_email:'s***@example.test',
+   expires_at:new Date(Date.now()+600_000).toISOString(),
+   resend_at:new Date(Date.now()-1_000).toISOString(),
+  },
+ });
+ access.resendVerification
+  .mockResolvedValueOnce(true)
+  .mockRejectedValueOnce(new ApiError('We couldn’t send your email right now. Try again in a few minutes.',503))
+  .mockResolvedValueOnce(false);
+ try {
+  render(<AccessScreen intent="register"/>);
+  const resend=screen.getByRole('button',{name:'Resend code'});
+  fireEvent.click(resend);
+  expect(await screen.findByRole('status')).toHaveTextContent('A new code was sent. Use the latest email.');
+
+  fireEvent.click(resend);
+  expect(await screen.findByRole('alert')).toHaveTextContent('We couldn’t send your email right now. Try again in a few minutes.');
+  expect(screen.queryByText('A new code was sent. Use the latest email.')).not.toBeInTheDocument();
+
+  fireEvent.click(resend);
+  await waitFor(()=>expect(access.resendVerification).toHaveBeenCalledTimes(3));
+  expect(screen.queryByText('A new code was sent. Use the latest email.')).not.toBeInTheDocument();
+ } finally {
+  Object.assign(access,{verification:null});
+ }
+});
+
+test('password recovery surfaces backend 503 email delivery errors',async()=>{
+ vi.mocked(requestPasswordCode).mockRejectedValueOnce(new ApiError('We couldn’t send your email right now. Try again in a few minutes.',503));
+ render(<PasswordRecovery/>);
+ fireEvent.change(screen.getByLabelText('Email address'),{target:{value:'synthetic@example.test'}});
+ fireEvent.click(screen.getByRole('button',{name:'Send reset code'}));
+ expect(await screen.findByRole('alert')).toHaveTextContent('We couldn’t send your email right now. Try again in a few minutes.');
 });

@@ -7,6 +7,10 @@ from pymongo.errors import DuplicateKeyError
 
 OWNER_CAP = 200
 NEWEST = [('created_at', DESCENDING), ('_id', DESCENDING)]
+PREFERENCES = ('week_ready', 'missed_sessions', 'pip_replies', 'direct_messages', 'message_previews', 'coffee_chats')
+PREFERENCE_FOR = {'week_ready': 'week_ready', 'missed_sessions': 'missed_sessions', 'pip_reply': 'pip_replies',
+                  'chat_requested': 'coffee_chats', 'chat_accepted': 'coffee_chats', 'direct_message': 'direct_messages'}
+HIDDEN_PREVIEW = 'Open the conversation to read it.'
 
 
 def now():
@@ -23,14 +27,22 @@ def view(row):
 class Notifications:
     def __init__(self, database):
         self.rows = database.notifications
+        self.settings = database.notification_preferences
 
     def ensure_indexes(self):
         self.rows.create_index([('owner', ASCENDING), ('created_at', DESCENDING)])
         self.rows.create_index([('owner', ASCENDING), ('dedupe_key', ASCENDING)], unique=True)
         self.rows.create_index([('owner', ASCENDING), ('section', ASCENDING)])
 
-    def page(self, owner, limit):
-        rows = self.rows.find({'owner': owner}).sort(NEWEST).limit(limit)
+    def page(self, owner, limit, before=None):
+        query = {'owner': owner}
+        if before is not None:
+            anchor = self.rows.find_one({'owner': owner, '_id': before}, {'created_at': 1})
+            if not anchor:
+                raise Problem('This notification was not found.', 404, 'not_found')
+            query['$or'] = [{'created_at': {'$lt': anchor['created_at']}},
+                            {'created_at': anchor['created_at'], '_id': {'$lt': before}}]
+        rows = self.rows.find(query).sort(NEWEST).limit(limit)
         return {'items': [view(row) for row in rows], 'unread_count': self.unread(owner)}
 
     def unread(self, owner):
@@ -53,10 +65,26 @@ class Notifications:
             criteria['section'] = section
         self.rows.delete_many(criteria)
 
+    def preferences(self, owner):
+        saved = self.settings.find_one({'_id': owner}) or {}
+        return {name: saved.get(name, True) for name in PREFERENCES}
+
+    def save_preferences(self, owner, changes):
+        self.settings.update_one({'_id': owner}, {'$set': changes}, upsert=True)
+        return self.preferences(owner)
+
     def create(self, command):
-        """Insert once per (owner, dedupe_key); return the row and whether it is new."""
+        """Insert once per (owner, dedupe_key) unless the owner turned that kind off; return the row and whether it
+        is new, or (None, False) when muted."""
+        body = command.body
+        if command.kind is not None:
+            chosen = self.preferences(command.account_id)
+            if not chosen[PREFERENCE_FOR[command.kind]]:
+                return None, False
+            if command.kind == 'direct_message' and not chosen['message_previews']:
+                body = HIDDEN_PREVIEW
         row = {'_id': str(ObjectId()), 'owner': command.account_id, 'section': command.section, 'title': command.title,
-               'body': command.body, 'action_label': command.action_label, 'link': command.link,
+               'body': body, 'action_label': command.action_label, 'link': command.link,
                'dedupe_key': command.dedupe_key, 'created_at': now(), 'read_at': None}
         for _ in range(3):
             try:
@@ -77,3 +105,4 @@ class Notifications:
 
     def delete_account(self, owner):
         self.rows.delete_many({'owner': owner})
+        self.settings.delete_one({'_id': owner})

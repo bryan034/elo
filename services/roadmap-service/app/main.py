@@ -8,10 +8,11 @@ from uuid import uuid4,uuid5,NAMESPACE_URL
 import httpx
 from fastapi import Depends,Request
 from starlette.concurrency import run_in_threadpool as thread
+from elo_shared.admin_records import register_records
 from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.dev_sample import run_sample,sample_mutation
 from elo_shared.plans import account_type
-from elo_shared.runtime import application,authenticated,Problem,begin,launch,stamp,digest
+from elo_shared.runtime import application,authenticated,Problem,begin,launch,stamp,digest,MemoryStore,purge_store
 from app.calendars.repository import Calendars
 from app.calendars.routes import load_busy, register_calendars, revoke_google
 from app.calendars.sync import background_sync, planning_intervals
@@ -23,6 +24,7 @@ from app.schemas.roadmap import GeneratePlan,PlannerConfig,SaveConfig
 from app.planning.capacity import Capacity,normalized
 from app.planning.dev_sample import respond as sample_answers,sample_config
 from app.planning.chat import chat_turn
+from app.planning.evidence import confirmation_store
 from app.planning.goal_alignment import assessment_matches, require_goal_alignment
 from app.planning import notices
 from app.planning.generator import is_first_week_operation, stamp_generation_times, timed_generation_tasks
@@ -31,7 +33,7 @@ from app.planning.retired_settings import remove_retired_settings
 from app.planning.practice import practice_digest,practice_totals,unrated_skill_count
 from app.planning.routes import register_planner
 from app.planning.state import planner_state,retry_body,roadmap_operation_view,with_periods
-from app.planning.state import plan_review, planning_basis_changed, planning_source_changed
+from app.planning.state import evaluation_current, plan_review, planning_basis_changed, planning_source_changed
 from app.planning.tasks import task_readiness
 from app.planning.views import planner_view
 from app.planning.visibility import active_visibility, history_visibility
@@ -41,7 +43,14 @@ from app.schemas.roadmap import DashboardSource
 ROADMAP_CONTEXT_BYTES=250000
 
 def create_app(store=None,upstream=None,model=None,clock=None,notifications=None):
-    app=application('elo Roadmap Adviser API','ROADMAP',store=store,upstream=upstream,model=model,max_context_bytes=ROADMAP_CONTEXT_BYTES,before_purge=revoke_google)
+    async def before_purge(instance,owner):
+        await revoke_google(instance,owner)
+        if isinstance(instance.state.evidence_confirmations,MemoryStore):
+            await thread(purge_store,instance.state.evidence_confirmations,owner)
+    app=application('elo Roadmap Adviser API','ROADMAP',store=store,upstream=upstream,model=model,max_context_bytes=ROADMAP_CONTEXT_BYTES,before_purge=before_purge)
+    register_records(app, 'roadmaps', lambda state: state.store.results_collection,
+                     ['schema_version', 'assessment_id', 'editable_tasks.title', 'assignments.title',
+                      'milestones.title', 'created_at'])
     app.state.clock=clock or (lambda:datetime.now(timezone.utc))
     app.state.stamp_tasks=stamp_generation_times
     shared_lifespan=app.router.lifespan_context
@@ -52,6 +61,7 @@ def create_app(store=None,upstream=None,model=None,clock=None,notifications=None
             instance.state.notifications=notifications or Notifications(notify_client)
             await thread(remove_retired_settings,instance.state.store)
             instance.state.calendars=Calendars(instance.state.store)
+            instance.state.evidence_confirmations=confirmation_store(instance.state.store)
             await thread(instance.state.calendars.remove_apple_passwords)
             instance.state.calendar_http=client
             refresh=asyncio.create_task(background_sync(instance))
@@ -89,12 +99,13 @@ def create_app(store=None,upstream=None,model=None,clock=None,notifications=None
     async def evaluation(account):
         """The current Evaluation, or an immediate conflict: a roadmap is never generated from an outdated or running Evaluation."""
         current=await app.state.upstream.read('assessment','/api/v1/assessments/current',account['token'])
+        if not current.get('ready'):raise Problem('Complete your selected CV and Career goal first.',409,'inputs_missing')
+        if (current.get('updating') or (current.get('operation') or {}).get('status') in ('pending','running')
+                or (current.get('evaluation') or {}).get('processing')=='evaluating'):
+            raise Problem('Your evaluation is still running. Generate again when it finishes.',409,'evaluation_running')
         profile=(current.get('result') or {}).get('skill_profile')
         if (current.get('stale') is False and profile and profile.get('status') in ('evaluated','partial','empty')
-                and current.get('evaluation',{}).get('freshness')=='current'):return current['result']
-        if not current.get('ready'):raise Problem('Complete your selected CV and Career goal first.',409,'inputs_missing')
-        if (current.get('operation') or {}).get('status') in ('pending','running'):
-            raise Problem('Your evaluation is still running. Generate again when it finishes.',409,'evaluation_running')
+                and evaluation_current(current)):return current['result']
         raise Problem('Evaluate your latest skills against your Career goal before generating a roadmap.',409,'assessment_required')
     async def worker(row,account):
         if row['pending']['kind'] not in ('outline_generate','week_generate'):
@@ -119,13 +130,21 @@ def create_app(store=None,upstream=None,model=None,clock=None,notifications=None
         if assessment_before_workspace.get('ready') is not True or assessment_before_workspace.get('availability')=='unavailable' or 'practice_digest' not in assessment_before_workspace:return assessment_before_workspace
         skills=practice_totals(planner_state(row)['active'])
         expected_digest=assessment_before_workspace['practice_digest']
-        if practice_digest(skills)==expected_digest:return assessment_before_workspace
+        version=row['version']
+        projected=assessment_before_workspace.get('practice_roadmap_version')
+        if projected is not None and projected>=version:return assessment_before_workspace
+        unchanged=practice_digest(skills)==expected_digest
+        if unchanged and ('practice_roadmap_version' not in assessment_before_workspace or version==0):return assessment_before_workspace
         try:
-            await app.state.upstream.write('assessment','/internal/v1/assessments/skill-practice',account['token'],{'expected_digest':expected_digest,'skills':skills})
+            latest=await thread(app.state.store.progress,account['id'])
+            if latest['version']!=version:return assessment_before_workspace
+            await app.state.upstream.write('assessment','/internal/v1/assessments/skill-practice',account['token'],
+                                           {'expected_digest':expected_digest,'roadmap_version':version,'skills':skills})
         except Problem as error:
             if error.status in (401,403):raise
             logging.getLogger('uvicorn.error').warning('Could not confirm skill practice update: %s',error.code)
             return assessment_before_workspace
+        if unchanged:return assessment_before_workspace
         refreshed=await context(account,tolerate_unavailable=True,plan=planner_state(row)['active'])
         return assessment_before_workspace if refreshed.get('availability')=='unavailable' else refreshed
 
@@ -133,9 +152,9 @@ def create_app(store=None,upstream=None,model=None,clock=None,notifications=None
         now=app.state.clock()
         access=active_visibility(planner_state(row),account,now)
         planner=planner_view(row,source,now,access,account,time_zone)
-        messages=[{k:v for k,v in message.items() if k!='plan_next_week'} for message in row['messages']]
+        messages=[{k:v for k,v in message.items() if k not in ('plan_next_week','_exclude_from_model')} for message in row['messages']]
         return {'version':row['version'],'messages':messages,'draft':access.legacy_plan(row.get('draft')),'active':access.legacy_plan(row.get('active')),
-            'assessment':row.get('assessment'),'operation':roadmap_operation_view(row,account),'context':{**{k:v for k,v in source.items() if k not in ('evidence','legacy_assessment_inputs')},'unrated_skills':unrated_skill_count(source)},
+            'assessment':row.get('assessment'),'operation':roadmap_operation_view(row,account),'context':{**{k:v for k,v in source.items() if k not in ('evidence','legacy_assessment_inputs','practice_roadmap_version')},'unrated_skills':unrated_skill_count(source)},
             'stale':bool(row.get('active') and source.get('input_hash') and not assessment_matches(row['active'],source)),
             'tasks':timed_generation_tasks({**row,'planner':planner},free=access.free),
             'retry_request':retry_body(row,'message'),'planner':planner}

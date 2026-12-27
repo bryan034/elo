@@ -36,7 +36,7 @@ class Notifications:
         except httpx.HTTPError as error:
             logger.warning('notification_failed error_type=%s', type(error).__name__)
             return
-        if response.status_code not in (200, 201):
+        if response.status_code not in (200, 201, 204):
             logger.warning('notification_rejected status=%s', response.status_code)
             return
         self.sent[key] = None

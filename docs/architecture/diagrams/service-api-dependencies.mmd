@@ -11,7 +11,7 @@ flowchart TB
 
     Profile -->|Validate matched evidence| CV
     CV -->|Session and declarations<br/>Save skill additions| Profile
-    CV -->|Confirmed goal and selection| Career
+    CV -->|Confirmed goal and selection<br/>Remove saved Pip review on deletion| Career
     Career -->|Session and onboarding| Profile
     Career -->|Saved CV evidence| CV
     Career -->|Pip · workspace and task help<br/>Task changes and adviser chat| Roadmap
@@ -29,7 +29,7 @@ flowchart TB
     Jobs -->|Session and onboarding<br/>Declarations for ranking| Profile
     Jobs -->|Recommended ranking only| Career
     Jobs -->|Recommended ranking only| CV
-    Socials -->|Session, plan and onboarding<br/>Work email verification| Profile
+    Socials -->|Session, plan and onboarding<br/>Expert email verification| Profile
     Socials -->|Goal for member and expert matching| Career
     Notification -->|Session and onboarding| Profile
     Roadmap -.->|Week ready, Pip replied<br/>Backlog of missed sessions| Notification

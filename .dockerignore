@@ -1,6 +1,8 @@
 node_modules
 .git
 **/.next
+**/*.tsbuildinfo
+**/next-env.d.ts
 **/node_modules
 **/.venv
 **/__pycache__

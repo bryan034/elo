@@ -67,6 +67,8 @@ test('saved briefing accordions, guided refinement, replacement and CV handoff o
  await expect(page.getByRole('log')).toContainText('Which part would you like to change');
  await page.getByRole('button',{name:'← Career Goal'}).click();
  await expect(page.getByRole('heading',{name:'Backend Software Engineer'})).toBeVisible();
+ await page.getByRole('button', { name: 'Manage goal' }).click();
+ await expect(page.getByRole('button', { name: 'Delete goal' })).toBeVisible();
  await page.getByRole('button',{name:/Set a new goal/}).click();
  await expect(page.getByRole('heading',{level:1,name:'Where are you headed?'})).toBeVisible();
  await expect(page.getByRole('link',{name:'← Back to saved goal'})).toHaveAttribute('href','/career-goal');

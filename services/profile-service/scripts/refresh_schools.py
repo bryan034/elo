@@ -39,7 +39,6 @@ def build(moe, universities):
     for row in moe["result"]["records"]:
         level = row["mainlevel_code"]
         categories = []
-        # Mixed primary/secondary schools use P1-S4 rather than S1.
         if "SECONDARY" in level or re.search(r"\bS[1-5]\b", level):
             categories.append("secondary")
         if "JUNIOR COLLEGE" in level or "JC" in level or "CENTRALISED" in level:
@@ -55,7 +54,6 @@ def build(moe, universities):
         name = row["name"].strip()
         if not name or not re.fullmatch("[A-Z]{2}", code):
             raise ValueError("Invalid university record")
-        # The domains list also includes some non-university SG institutions.
         if code == "SG" and (name.casefold() in overridden or name == "Institute of Technical Education" or name == "Australian International School"):
             continue
         rows.append({"name": name, "categories": ["university"], "country_code": code,

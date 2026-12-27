@@ -1,7 +1,11 @@
 "use client";
 import Link from 'next/link';
 import { useState } from 'react';
+import { useBanner } from '@/components/ui/banner';
 import { ExpertTile } from '@/features/chats-socials/expert-entry';
+import { Avatar } from '@/features/chats-socials/network-art';
+import { loadMemberProfile } from '@/lib/api/socials';
+import { useSection } from '@/lib/api/workspace-summary';
 import { Icon } from '@/components/ui/icon';
 import { openPremium } from '@/lib/api/premium';
 import { useProfile } from './profile-provider';
@@ -9,7 +13,6 @@ import { PlanUsage } from './plan-usage';
 import { statuses, studyYearLabel } from './types';
 import { ProfileForm } from './profile-form';
 import '@/styles/settings.css';
-import { LEGAL_CONTACT } from '@/features/legal/documents';
 
 function NameLines({ name }: { name: string }) {
  const words = name.trim().split(/\s+/);
@@ -20,10 +23,12 @@ function NameLines({ name }: { name: string }) {
 export function ProfileDashboard({ openBuyWeek = false, checkoutReturn = false }: { openBuyWeek?: boolean; checkoutReturn?: boolean }) {
   const { account, profile, token, developmentToolsEnabled } = useProfile();
   const [editing, setEditing] = useState(false);
-  const [saved, setSaved] = useState(false);
-  function edit() { setSaved(false); setEditing(true); }
+  const [banner, showBanner] = useBanner();
+  const photo = useSection(loadMemberProfile, token);
+  function edit() { setEditing(true); }
   if (!profile) return null;
-  if (editing) return <ProfileForm onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); setSaved(true); }} />;
+  function closeEditor() { setEditing(false); photo.retry(); }
+  if (editing) return <>{banner}<ProfileForm onCancel={closeEditor} onSaved={() => { closeEditor(); showBanner('Changes saved'); }} /></>;
   const premium = account?.account_type === 'premium';
   const student = profile.occupational_status === 'student';
   const employed = profile.occupational_status === 'employed';
@@ -39,15 +44,18 @@ export function ProfileDashboard({ openBuyWeek = false, checkoutReturn = false }
     <span className="profile-tile-arrow" aria-hidden="true">→</span>
   </>;
   return <section className="page on profile-dashboard">
-    {saved && <p className="success" role="status">Profile updated.</p>}
+    {banner}
     {(checkoutReturn || openBuyWeek) && <p className="notice">
       {checkoutReturn && 'Week tokens appear once Stripe confirms a purchase. '}
       <Link className="text-link" href="/roadmap">Back to Roadmap</Link>
     </p>}
     <div className="profile-hero">
       <div className="profile-hero-identity">
-        <div className="profile-hero-top"><h1 className="k">My profile</h1><div className="profile-hero-actions"><Link className="btn ghost sm" href="/settings">Settings</Link><button type="button" className="btn ghost sm" onClick={edit}>Edit profile</button></div></div>
-        <h2 className="profile-hero-name"><NameLines name={account?.name || 'Your profile'} /></h2>
+        <div className="profile-hero-top"><h1 className="k">My profile</h1><div className="profile-hero-actions"><button type="button" className="btn ghost sm" onClick={edit}>Edit profile</button></div></div>
+        <div className="profile-hero-person">
+          <Avatar name={account?.name || ''} photo={photo.state.status === 'ready' ? photo.state.data.photo : null} />
+          <h2 className="profile-hero-name"><NameLines name={account?.name || 'Your profile'} /></h2>
+        </div>
         <div className="profile-hero-meta"><span className="profile-occupation-pill">{occupation}</span>{account?.email && <span>{account.email}</span>}</div>
       </div>
       <aside className="profile-plan" aria-labelledby="profile-plan-title">
@@ -90,7 +98,7 @@ export function ProfileDashboard({ openBuyWeek = false, checkoutReturn = false }
       </Link>
       {token && <ExpertTile key={token} token={token} />}
     </nav>
-    <p className="profile-footnote"><Link className="text-link" href="/settings">Delete your account in Settings</Link>. For a copy of your data, email <a className="text-link" href={`mailto:${LEGAL_CONTACT}`}>{LEGAL_CONTACT}</a> from your account’s email address. We reply within 30 days.</p>
+    <p className="profile-footnote"><Link className="text-link" href="/settings/account">Delete your account in Settings</Link>.</p>
     {developmentToolsEnabled && <section className="profile-development" aria-label="Development tools"><div><span className="chip">Development</span><h3>Walk through the welcome experience.</h3><p>Preview every question again. Preview answers won’t change your saved profile.</p></div><Link className="btn ghost" href="/onboarding/preview">Preview onboarding</Link></section>}
   </section>;
 }

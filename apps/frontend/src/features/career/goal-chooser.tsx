@@ -1,4 +1,5 @@
 "use client";
+import {usePhoneLayout} from '@/components/ui/use-phone-layout';
 import Link from 'next/link';
 import {useId,type ReactNode} from 'react';
 import {PipAvatar} from '@/components/ui/pip-chat';
@@ -29,6 +30,7 @@ const chatPreview=<span className="route-minichat">
 
 export function GoalChooser({replacing=false}:{replacing?:boolean}){
  const limited=useGoalLimited();
+ const phone=usePhoneLayout();
  return <section className="page on goal-chooser" aria-labelledby="goal-chooser-title">
   {replacing&&<div className="goal-return"><Link href="/career-goal">← Back to saved goal</Link><p className="small">Your current goal stays saved until a new one replaces it.</p></div>}
   <header className="goal-chooser-head">
@@ -36,8 +38,8 @@ export function GoalChooser({replacing=false}:{replacing?:boolean}){
    <p>Your goal shapes your evaluation, roadmap and job matches. Start from a real opening or work it out with Pip.</p>
   </header>
   <div className="route-cards" data-tour="career-goal">
-   <RouteCard href={replacing?`${JD_ROUTE}?new=1`:JD_ROUTE} title="I have a specific job to apply for" text="Bring one job description. Pip extracts the role and its requirements so we can measure your gap against it." preview={jdPreview} limited={limited}/>
-   <RouteCard href={DISCOVERY_ROUTE} mint title="I’m still exploring" text="Not sure yet? Chat with Pip about what you enjoy. We’ll narrow it to one direction together." preview={chatPreview} limited={limited}/>
+   <RouteCard href={replacing?`${JD_ROUTE}?new=1`:JD_ROUTE} title="I have a specific job to apply for" text={phone?"Paste a job description, link or file.":"Bring one job description. Pip extracts the role and its requirements so we can measure your gap against it."} preview={jdPreview} limited={limited}/>
+   <RouteCard href={DISCOVERY_ROUTE} mint title="I’m still exploring" text={phone?"Find a role with Pip.":"Not sure yet? Chat with Pip about what you enjoy. We’ll narrow it to one direction together."} preview={chatPreview} limited={limited}/>
   </div>
  </section>;
 }

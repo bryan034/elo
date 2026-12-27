@@ -8,6 +8,7 @@ from starlette.concurrency import run_in_threadpool
 from elo_shared.skills_profile import SkillsProfile, SkillsProfileWrite, FIELDS, SKILL_FIELDS
 from app.domain.errors import Conflict, CvError
 from app.conversation.actions import action_in, action_message, key
+from app.conversation.input_gate import model_message_text
 from app.schemas.intake import IntakeEvaluation
 
 LABELS = {'work': 'work or internship experience', 'project': 'project',
@@ -133,11 +134,14 @@ async def process_intake(service, app, account, conversation, route, token):
             skip_target(candidate, target)
             reply = 'Skipped. That detail remains unknown.'
         elif command not in {'review', 'continue', 'finish'}:
+            if await service.block_unsafe_turn(app, owner, identifier, route, token, surface='cv_skills_intake'):
+                return
             focus = next((e for e in current['entries'] if target and e['id'] == target.get('entry_id')), None)
+            history = [m for m in conversation['messages'][:-2] if not m.get('_exclude_from_model')]
             payload = {'task': 'skills_intake', 'message': route['_text'], 'message_id': route['_turn_id'],
                 'target': target, 'focus': focus,
                 'entries': [{k: e[k] for k in ('id', 'kind', 'title')} for e in current['entries']],
-                'history': [{'role': m['role'], 'text': m['text']} for m in conversation['messages'][-6:-2]]}
+                'history': [{'role': m['role'], 'text': model_message_text(m)} for m in history[-4:]]}
             background = await app.state.profile_client.get('/api/v1/profile', headers={'Authorization': account['authorization']})
             if background.status_code == 200:
                 source = background.json()

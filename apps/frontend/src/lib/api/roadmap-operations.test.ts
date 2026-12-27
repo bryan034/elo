@@ -1,14 +1,14 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { curateTasks, roadmapApi } from './roadmap';
 afterEach(() => vi.unstubAllGlobals());
-it.each(['/planner/outlines/generate', '/planner/weeks/generate'])('accepts the operation response from %s', async path => {
+it.each(['/planner/outlines/generate', '/planner/weeks/generate', '/planner/tasks/replan'])('accepts the operation response from %s', async path => {
  const operation = {version: 7, operation: {id: 'synthetic-operation', status: 'pending', stage: 'writing'}};
  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(operation), {status: 202})));
  await expect(roadmapApi(path, 'synthetic', {mutation_id: 'synthetic-mutation'})).resolves.toEqual(operation);
 });
-it('still rejects an operation response without a valid version', async () => {
+it.each(['/planner/weeks/generate', '/planner/tasks/replan'])('rejects an operation response without a valid version from %s', async path => {
  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({operation: null}), {status: 202})));
- await expect(roadmapApi('/planner/weeks/generate', 'synthetic', {})).rejects.toMatchObject({code: 'invalid_response'});
+ await expect(roadmapApi(path, 'synthetic', {})).rejects.toMatchObject({code: 'invalid_response'});
 });
 
 const allowance = { week_tokens: 1, premium_acc_access: '2030-02-01', next_token_at: '2030-01-31T16:00:00Z', needs_token: false };

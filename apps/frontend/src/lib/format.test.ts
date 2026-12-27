@@ -8,6 +8,12 @@ describe('formatDate', () => {
  });
  it('leaves unreadable values unchanged', () => {
   expect(formatDate('soon')).toBe('soon');
+  expect(formatDayMonthYear('2027-13-01')).toBe('2027-13-01');
+ });
+ it('keeps leap days and single-digit month days independent of the local clock', () => {
+  expect(formatDate('2028-02-29')).toBe('Tue, 29 Feb 2028');
+  expect(formatDayMonthYear('2028-01-01')).toBe('1 Jan 2028');
+  expect(formatDateTime(new Date(2027, 11, 31, 23, 59))).toBe('Fri, 31 Dec 2027, 11:59 pm');
  });
  it('adds a 12-hour time to timestamps', () => {
   expect(formatDateTime(new Date(2026, 10, 10, 19, 5))).toBe('Tue, 10 Nov 2026, 7:05 pm');

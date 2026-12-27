@@ -117,7 +117,7 @@ export function BuyWeekDialog({ initiallyOpen, token, onDismiss }: BuyWeekProps)
     : 'Purchasing coming soon';
 
   return <>
-    {!onDismiss && <button type="button" className="profile-usage-buy" onClick={show}>+ Buy a week</button>}
+    {!onDismiss && <button type="button" data-buy-week="" className="profile-usage-buy" onClick={show}>+ Buy a week</button>}
     <dialog ref={dialog} className="premium-dialog buy-week-dialog" aria-labelledby="buy-week-heading" aria-describedby="buy-week-description" onCancel={cancelNavigation} onClose={() => {
       reading.current?.abort();
       cancelNavigation();

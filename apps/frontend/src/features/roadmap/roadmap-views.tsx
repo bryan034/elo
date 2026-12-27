@@ -1,12 +1,13 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { usePhoneLayout } from '@/components/ui/use-phone-layout';
 import { MonthView, TodayView, WeekView } from './calendar-views';
 import { useNowMinute, useTaskEditor, type RoadmapActions, type ViewContext, type ViewName } from './day-list';
 import { Backlog, backlogItems } from './backlog';
 import { Overview, markOverviewShown, overviewShown } from './overview';
 import { WeekOverview, markWeekOverviewShown, weekOverviewShown } from './week-overview';
 import { MilestonesView, ProgressView } from './progress-views';
-import { LockedWeek, detailLocked } from './weekly-planning';
+import { LockedWeek, detailLocked, planningState } from './weekly-planning';
 import { fullDate, weekStart } from './roadmap-calendar';
 import { currentMilestone, daysBetween, lockLabel, planSessions, weekLock } from './roadmap-day';
 import { PipPlanLock } from '@/components/ui/pip-plan-lock';
@@ -38,8 +39,8 @@ function readAddress(today: string, fallback?: { view: ViewName; date: string })
  return { view: views.includes(view as ViewName) ? view as ViewName : 'day', date: isDay(date) ? date : today };
 }
 
-export function RoadmapViews({ plan, review, planner, goal, version, frozen, updates, openSettings, actions, weeklyPlanning, buyWeek, notices, premium = false, skillLevels, planWeek }: {
- plan: PlannedRoadmap; review: PlanReview; planner: Planner; goal: string; version: number; frozen: boolean; updates: number; openSettings: (change?: StudyTimeChange) => void; actions: RoadmapActions; weeklyPlanning?: (viewWeek: (weekStart: string) => void, buyWeek: () => void, viewedWeek: string | null) => ReactNode; buyWeek: () => void; notices?: ReactNode; premium?: boolean; skillLevels?: SkillLevel[] | null; planWeek?: (weekStart: string) => void;
+export function RoadmapViews({ plan, review, planner, goal, version, frozen, paused = null, addFrozen, updates, openSettings, actions, weeklyPlanning, buyWeek, notices, premium = false, skillLevels, planWeek }: {
+ plan: PlannedRoadmap; review: PlanReview; planner: Planner; goal: string; version: number; frozen: boolean; paused?: string | null; addFrozen?: boolean; updates: number; openSettings: (change?: StudyTimeChange) => void; actions: RoadmapActions; weeklyPlanning?: (viewWeek: (weekStart: string) => void, buyWeek: () => void, viewedWeek: string | null, request: number) => ReactNode; buyWeek: () => void; notices?: ReactNode; premium?: boolean; skillLevels?: SkillLevel[] | null; planWeek?: (weekStart: string) => void;
 }) {
  const today = review.remaining.resolved.today;
  const firstWeek = planner.first_week;
@@ -59,11 +60,12 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
   setPlace(current => ({ view: 'week-overview', date: current.date }));
  }, [blockId, landedBlock, firstLanding, weekLanding]);
  const nowMinute = useNowMinute(plan.config.time_zone);
+ const phone = usePhoneLayout();
  const tabBar = useRef<HTMLElement>(null);
  useEffect(() => {
   const bar = tabBar.current; const active = bar?.querySelector<HTMLElement>('[aria-current=page]');
   if (bar && active) bar.scrollLeft = active.offsetLeft - (bar.clientWidth - active.offsetWidth) / 2;
- }, [place.view]);
+ }, [place.view, phone]);
  const lockedWeek = useMemo(() => weekLock(planner.overview, premium), [planner.overview, premium]);
  const sessions = useMemo(() => planSessions(planner, plan, false, today, lockedWeek), [planner, plan, today, lockedWeek]);
  const backlogCount = useMemo(() => backlogItems(sessions).length, [sessions]);
@@ -75,7 +77,11 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
   if (next.view === 'day' || next.view === 'week' || next.view === 'month') params.set('date', next.date); else params.delete('date');
   window.history.replaceState(window.history.state, '', `${window.location.pathname}?${params}`);
  };
- const context: ViewContext = { plan, review, sessions, today, nowMinute, version, catalog, frozen, lockedWeek, actions, go };
+ const [planRequest, setPlanRequest] = useState(0);
+ const viewedWeek = place.view === 'week' ? weekStart(place.date, plan.config.week_start_day) : null;
+ const planning = planningState(planner, viewedWeek, frozen, paused);
+ const weekAction = planning.week ? { title: planning.title, blocked: planning.blocked, reason: planning.reason, request: () => setPlanRequest(count => count + 1) } : null;
+ const context: ViewContext = { plan, review, sessions, today, nowMinute, version, catalog, frozen, addFrozen: addFrozen ?? frozen, paused, lockedWeek, actions, go, weekAction };
  const editor = useTaskEditor(context);
  const balance = planner.week_allowance?.week_tokens ?? planner.week_tokens;
  const openBuy = () => editor.leaveNew(() => editor.leave(buyWeek));
@@ -92,9 +98,20 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
  useEffect(() => { const back = () => setPlace(readAddress(today)); window.addEventListener('popstate', back); return () => window.removeEventListener('popstate', back); }, [today]);
  const target = plan.config.target_date; const left = target ? daysBetween(today, target) : null;
  const { list, index } = currentMilestone(plan);
- const viewedWeek = place.view === 'week' ? weekStart(place.date, plan.config.week_start_day) : null;
  const unplannableWeek = viewedWeek && !planner.week_blocks?.some(block => block.week_start === viewedWeek) && detailLocked(planner, premium, viewedWeek) ? planner.outline_active?.weeks?.find(week => week.week_start === viewedWeek)?.week_start : undefined;
  const summaryLock = planner.week_summary ? lockedWeek(planner.week_summary.week_start) : null;
+ const viewButton = ([name, label]: [ViewName, string]) => <button
+    key={name}
+    popoverTarget={phone && name !== 'day' && name !== 'week' ? 'plan-views' : undefined}
+    popoverTargetAction="hide"
+    type="button"
+    className="rv-tab"
+    aria-label={name === 'backlog' ? `${label}, ${backlogCount} ${backlogCount === 1 ? 'item' : 'items'}` : undefined}
+    aria-current={tabOf(place.view) === name ? 'page' : undefined}
+    onClick={() => leave(name, name === 'day' ? today : name === 'week' || name === 'month' ? (place.view === 'day' || place.view === 'week' || place.view === 'month' ? place.date : today) : undefined)}
+   >
+    {label}{name === 'backlog' && <span className="rv-backlog-count" aria-hidden="true">{backlogCount}</span>}
+   </button>;
  return <div className="rv">
   <header className="rv-head">
    <div><h1>Roadmap</h1>
@@ -109,29 +126,27 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
       {balance === undefined && <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v10m-5-5h10" /></svg>}
       Week tokens{balance !== undefined && <span className="rv-token-count">{balance}</span>}
      </button>}
-     {weeklyPlanning?.(weekStart => leave('week', weekStart), openBuy, viewedWeek)}
+     {weeklyPlanning?.(weekStart => leave('week', weekStart), openBuy, viewedWeek, planRequest)}
     </div>
    </div>
   </header>
   {notices}
   <nav ref={tabBar} className="rv-tabs" aria-label="Roadmap views">
-   {tabs.map(([name, label]) => <button
-    key={name}
-    type="button"
-    className="rv-tab"
-    aria-label={name === 'backlog' ? `${label}, ${backlogCount} ${backlogCount === 1 ? 'item' : 'items'}` : undefined}
-    aria-current={tabOf(place.view) === name ? 'page' : undefined}
-    onClick={() => leave(name, name === 'day' ? today : name === 'week' || name === 'month' ? (place.view === 'day' || place.view === 'week' || place.view === 'month' ? place.date : today) : undefined)}
-   >
-    {label}{name === 'backlog' && <span className="rv-backlog-count" aria-hidden="true">{backlogCount}</span>}
-   </button>)}
+   {phone ? <>
+    {tabs.slice(0, 2).map(viewButton)}
+    <button type="button" className="rv-tab" popoverTarget="plan-views"
+     data-selected={place.view !== 'day' && place.view !== 'week'}>Plan <span aria-hidden="true">⌄</span></button>
+    <div id="plan-views" className="phone-actions" popover="auto">
+     {tabs.slice(2).map(viewButton)}
+    </div>
+   </> : tabs.map(viewButton)}
   </nav>
   {place.view === 'day' && <TodayView context={context} day={place.date} editor={editor} />}
   {place.view === 'week' && <>{unplannableWeek && <LockedWeek buyWeek={openBuy} weekStart={unplannableWeek} nextTokenAt={planner.week_allowance?.next_token_at} showPreview={lockedWeek(unplannableWeek) === null} />}<WeekView context={context} day={place.date} editor={editor} brief={viewedWeek ? weekBrief(planner, viewedWeek) : undefined} planWeek={failedWeek && failedWeek === viewedWeek && planWeek ? { label: 'Plan week 1', run: () => planWeek(failedWeek) } : null} /></>}
   {place.view === 'month' && <MonthView context={context} day={place.date} editor={editor} />}
   {place.view === 'milestones' && <MilestonesView context={context} planner={planner} levels={skillLevels} premium={premium} />}
   {place.view === 'progress' && <ProgressView context={context} />}
-  {place.view === 'backlog' && <div className="rv-solo"><Backlog context={context} panel /></div>}
+  {place.view === 'backlog' && <Backlog context={context} panel />}
   {place.view === 'week-overview' && (summaryLock === null ? <WeekOverview summary={planner.week_summary} /> : <section className="rv-card" aria-label="Week overview"><PipPlanLock label={lockLabel(summaryLock)} /></section>)}
   {place.view === 'overview' && <Overview overview={planner.overview} today={today} openSettings={change => editor.leave(() => openSettings(change))} />}
   <TaskModal context={context} editor={editor} />

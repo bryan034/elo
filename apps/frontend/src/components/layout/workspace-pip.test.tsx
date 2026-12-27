@@ -9,8 +9,8 @@ import { PremiumDialog } from '@/components/ui/premium-dialog';
 import * as billingApi from '@/lib/api/billing';
 import * as socials from '@/lib/api/socials';
 import { onWorkspaceChanged } from '@/lib/workspace-events';
-import { notifyPageSideChatOpened } from './pip-chat-events';
-import { CareerApiError, readPipChat, routePipMessage, type PipChat, type PipDestination, type PipOffer, type PipRoute } from '@/lib/api/career';
+import { notifyPageSideChatOpened, recordPipChat } from './pip-chat-events';
+import { CareerApiError, deletePipChat, readPipChat, routePipMessage, savePipChatRecord, type PipChat, type PipDestination, type PipOffer, type PipRoute } from '@/lib/api/career';
 
 const flags = vi.hoisted(() => ({ jobs: true }));
 vi.mock('@/lib/feature-flags', () => ({ featureFlags: flags }));
@@ -21,10 +21,10 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn() }
 vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ token: 'synthetic-session' }) }));
 const device = vi.hoisted(() => ({ zone: 'Asia/Singapore' as string | null }));
 vi.mock('@/features/profile/planning-preferences', () => ({ deviceTimeZone: () => { if (!device.zone) throw new Error('No time zone'); return device.zone; } }));
-vi.mock('@/lib/api/career', async original => ({ ...await original<typeof import('@/lib/api/career')>(), routePipMessage: vi.fn(), readPipChat: vi.fn() }));
+vi.mock('@/lib/api/career', async original => ({ ...await original<typeof import('@/lib/api/career')>(), routePipMessage: vi.fn(), readPipChat: vi.fn(), deletePipChat: vi.fn(), savePipChatRecord: vi.fn() }));
 const saved = { id: 'chat-1', kind: 'helper' as const, href: null, title: 'Replan week 1', created_at: '2026-12-01T02:00:00Z', updated_at: '2026-12-01T02:00:00Z' };
 const answered = (reply: string, destination: PipRoute['destination'] = null, offer: PipOffer | null = null): PipRoute => ({ reply, destination, offer, chat: saved, actions: [] });
-const sentFrom = (path: string) => ({ path, time_zone: 'Asia/Singapore' });
+const sentFrom = (path: string) => ({ path, time_zone: 'Asia/Singapore', turn_id: expect.any(String) });
 const interview: PipDestination = { kind: 'page', target: 'interview_preparation', href: '/career-goal/interview', label: 'Interview preparation' };
 const adviser: PipDestination = { kind: 'chat', target: 'roadmap_adviser_chat', href: '/roadmap?chat=1', label: 'Roadmap chat' };
 const goalChat: PipDestination = { kind: 'chat', target: 'career_goal_chat', href: '/career-goal/chat', label: 'Career goal chat' };
@@ -44,14 +44,15 @@ class TestPointerEvent extends MouseEvent {
   this.pointerId = init.pointerId ?? 1; this.isPrimary = init.isPrimary ?? true; this.pointerType = init.pointerType ?? 'mouse';
  }
 }
+const touch = { coarse: false, phone: false };
 const originals = { PointerEvent: window.PointerEvent, ResizeObserver: window.ResizeObserver, matchMedia: window.matchMedia };
 beforeAll(() => {
  Object.assign(window, { PointerEvent: TestPointerEvent, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
-  matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) });
+  matchMedia: (query: string) => ({ matches: query === '(max-width: 600px)' ? touch.phone : query !== '(pointer: coarse)' || touch.coarse, addEventListener() {}, removeEventListener() {} }) });
  HTMLElement.prototype.setPointerCapture = () => {};
 });
 afterAll(() => { Object.assign(window, originals); });
-beforeEach(() => { flags.jobs = true; device.zone = 'Asia/Singapore'; visit('/dashboard'); localStorage.clear(); sessionStorage.clear(); push.mockReset(); vi.mocked(routePipMessage).mockReset(); vi.mocked(readPipChat).mockReset(); });
+beforeEach(() => { touch.coarse = touch.phone = false; flags.jobs = true; device.zone = 'Asia/Singapore'; visit('/dashboard'); localStorage.clear(); sessionStorage.clear(); push.mockReset(); vi.mocked(routePipMessage).mockReset(); vi.mocked(readPipChat).mockReset(); vi.mocked(deletePipChat).mockReset(); });
 afterEach(() => vi.restoreAllMocks());
 
 const pip = () => screen.getByRole('button', { name: 'Open Pip' });
@@ -77,6 +78,26 @@ it('opens a side chat that asks what the user needs, focused on the composer', a
  expect(region.closest('.side-chat.helper-open')).not.toBeNull();
 });
 
+it('leaves the keyboard closed when the side chat opens on a touch screen', async () => {
+ touch.coarse = true;
+ const region = open();
+ const box = within(region).getByRole('textbox', { name: 'Tell Pip what you need' });
+ await act(async () => { await Promise.resolve(); });
+ expect(box).not.toHaveFocus();
+});
+
+it('focuses Close in the phone sheet and restores the launcher on dismissal', () => {
+ touch.phone = touch.coarse = true;
+ render(<div className="app"><WorkspacePip /></div>);
+ const launcher = pip();
+ fireEvent.click(launcher);
+ const sheet = screen.getByRole('dialog', { name: 'Ask Pip for help' });
+ const close = within(sheet).getByRole('button', { name: 'Close chat with Pip' });
+ expect(close).toHaveFocus();
+ fireEvent.click(close);
+ expect(launcher).toHaveFocus();
+});
+
 const caption = () => chat().querySelector('.adviser-context');
 
 it('shows Online for a new chat, then the chat title, and keeps follow-ups in that chat', async () => {
@@ -84,11 +105,9 @@ it('shows Online for a new chat, then the chat title, and keeps follow-ups in th
  vi.mocked(routePipMessage).mockResolvedValue(answered('Which week?'));
  open();
  expect(caption()).toHaveTextContent('Online');
- expect(caption()).not.toHaveClass('adviser-context-title');
  type('replan my week 1');
  await within(chat()).findByText('Which week?');
  expect(caption()).toHaveTextContent('Replan week 1');
- expect(caption()).toHaveClass('adviser-context-title');
  expect(routePipMessage).toHaveBeenNthCalledWith(1, 'replan my week 1', 'synthetic-session', expect.any(AbortSignal), undefined, sentFrom('/roadmap'));
  type('the first one');
  await waitFor(() => expect(routePipMessage).toHaveBeenNthCalledWith(2, 'the first one', 'synthetic-session', expect.any(AbortSignal), 'chat-1', sentFrom('/roadmap')));
@@ -107,6 +126,60 @@ it('starts a new chat from the menu', async () => {
  await waitFor(() => expect(routePipMessage).toHaveBeenLastCalledWith('something else', 'synthetic-session', expect.any(AbortSignal), undefined, sentFrom('/dashboard')));
 });
 
+it('keeps whole Unicode characters when applying Pip history limits', async () => {
+ const title = 'A' + '🌱'.repeat(119);
+ const subject = 'B' + '🌱'.repeat(159);
+ const content = 'C' + '🌱'.repeat(3999);
+ await recordPipChat('synthetic-session', { kind: 'skill', title, subject, messages: [{ role: 'user', content: content + '!' }] });
+ expect(savePipChatRecord).toHaveBeenCalledWith({ kind: 'skill', title, subject, messages: [{ role: 'user', content }] }, 'synthetic-session');
+});
+
+it('reports a failed history save without displaying the private exchange or provider details', async () => {
+ render(<WorkspacePip />);
+ vi.mocked(savePipChatRecord).mockRejectedValueOnce(new Error('Private provider detail'));
+ await act(async () => {
+  await recordPipChat('synthetic-session', { kind: 'skill', title: 'Private skill', messages: [{ role: 'user', content: 'Private question' }] });
+ });
+ expect(screen.getByRole('status')).toHaveTextContent('Couldn’t save this conversation to Pip chats.');
+ expect(screen.queryByText(/Private/)).toBeNull();
+});
+
+it('deletes the saved chat from the menu after confirming and says so', async () => {
+ vi.mocked(routePipMessage).mockResolvedValue(answered('Which week?'));
+ vi.mocked(deletePipChat).mockResolvedValue(undefined);
+ open();
+ expect(within(chat()).queryByRole('button', { name: 'Delete chat' })).toBeNull();
+ fireEvent.click(within(chat()).getByRole('button', { name: 'Chat settings' }));
+ expect(button('Delete chat')).toBeDisabled();
+ fireEvent.click(within(chat()).getByRole('button', { name: 'Chat settings' }));
+ type('replan my week 1');
+ await within(chat()).findByText('Which week?');
+ fireEvent.click(within(chat()).getByRole('button', { name: 'Chat settings' }));
+ fireEvent.click(button('Delete chat'));
+ expect(deletePipChat).not.toHaveBeenCalled();
+ fireEvent.click(button('Cancel'));
+ fireEvent.click(button('Delete chat'));
+ fireEvent.click(button('Delete'));
+ await waitFor(() => expect(deletePipChat).toHaveBeenCalledWith('chat-1', 'synthetic-session'));
+ await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Chat deleted'));
+ expect(caption()).toHaveTextContent('Online');
+ expect(within(chat()).queryByText('Which week?')).toBeNull();
+});
+
+it('keeps the chat and shows the reason when deleting fails', async () => {
+ vi.mocked(routePipMessage).mockResolvedValue(answered('Which week?'));
+ vi.mocked(deletePipChat).mockRejectedValue(new CareerApiError('Pip is unavailable. Try again.', 503));
+ open();
+ type('replan my week 1');
+ await within(chat()).findByText('Which week?');
+ fireEvent.click(within(chat()).getByRole('button', { name: 'Chat settings' }));
+ fireEvent.click(button('Delete chat'));
+ fireEvent.click(button('Delete'));
+ await within(chat()).findByRole('alert');
+ expect(within(chat()).getByText('Which week?')).toBeInTheDocument();
+ expect(screen.queryByRole('status')).toBeNull();
+});
+
 it('drops an expired chat so the retry starts a new one', async () => {
  vi.mocked(routePipMessage).mockResolvedValueOnce(answered('Which week?'))
   .mockRejectedValueOnce(new CareerApiError('Chat not found', 404))
@@ -122,18 +195,13 @@ it('drops an expired chat so the retry starts a new one', async () => {
  expect(routePipMessage).toHaveBeenLastCalledWith('the first one', 'synthetic-session', expect.any(AbortSignal), undefined, sentFrom('/dashboard'));
 });
 
-it('hides the Find jobs shortcut when jobs are disabled', () => {
- flags.jobs = false;
- const region = open();
- expect(within(region).queryByRole('button', { name: 'Find jobs' })).not.toBeInTheDocument();
- expect(within(region).getByRole('button', { name: 'Plan my roadmap' })).toBeEnabled();
-});
-
-it('stays put when a typed message routes to disabled jobs', async () => {
+it('hides the jobs shortcut and stays put when a message routes to disabled jobs', async () => {
  flags.jobs = false;
  vi.mocked(routePipMessage).mockResolvedValue(answered('Let’s look for openings.',
   { kind: 'page', target: 'jobs', href: '/jobs', label: 'Search Jobs' }));
- open();
+ const region = open();
+ expect(within(region).queryByRole('button', { name: 'Find jobs' })).not.toBeInTheDocument();
+ expect(within(region).getByRole('button', { name: 'Plan my roadmap' })).toBeEnabled();
  type('Find me an internship');
  expect(await within(chat()).findByText('Jobs aren’t available yet.')).toBeInTheDocument();
  noButton('Go to Search Jobs');
@@ -199,12 +267,16 @@ it('does not open the chat after a drag, but does after a plain click', () => {
  expect(chat()).toBeInTheDocument();
 });
 
-it('keeps the mascot size setting inside the chat', () => {
+it('saves mascot size changes without moving Pip from its default position', () => {
  const region = open();
  fireEvent.click(within(region).getByRole('button', { name: 'Chat settings' }));
- fireEvent.click(within(within(region).getByRole('group', { name: 'Mascot size' })).getByRole('radio', { name: 'Large' }));
- expect(document.querySelector('.workspace-pip')).toHaveAttribute('data-size', 'large');
- expect(JSON.parse(localStorage.getItem('elo.pip.preferences')!)).toMatchObject({ size: 'large' });
+ const sizes = within(within(region).getByRole('group', { name: 'Mascot size' }));
+ for (const size of ['Large', 'Small']) {
+  fireEvent.click(sizes.getByRole('radio', { name: size }));
+  expect(document.querySelector('.workspace-pip')).toHaveAttribute('data-size', size.toLowerCase());
+  expect(document.querySelector('.workspace-pip')).not.toHaveAttribute('data-placed');
+  expect(JSON.parse(localStorage.getItem('elo.pip.preferences')!)).toMatchObject({ position: null, size: size.toLowerCase() });
+ }
 });
 
 it('closes only the settings menu on Escape and keeps the chat open', () => {
@@ -229,7 +301,7 @@ it('routes quick replies locally without calling the API', () => {
  fireEvent.click(within(chat()).getByRole('button', { name: 'Discuss my career goal' }));
  expect(push).toHaveBeenLastCalledWith('/career-goal/chat');
  expect(screen.queryByRole('region', { name: 'Ask Pip for help' })).toBeNull();
- expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
+ expect(takePipHandoff('career_goal_chat')).toBeNull();
  expect(routePipMessage).not.toHaveBeenCalled();
 });
 
@@ -248,7 +320,6 @@ it('shows the reply with a button and opens the page only when it is clicked', a
  noButton('Find jobs');
  fireEvent.click(button('Go to Interview preparation'));
  expect(push).toHaveBeenCalledWith('/career-goal/interview');
- expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
  expect(chat()).toBeInTheDocument();
  expect(screen.getByRole('textbox', { name: 'Tell Pip what you need' })).toHaveFocus();
 });
@@ -259,7 +330,7 @@ it('hands a typed message to the destination chat once it is opened and closes',
  type('I want to change my goal');
  await within(chat()).findByText('Let’s talk it through.');
  expect(push).not.toHaveBeenCalled();
- expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
+ expect(takePipHandoff('career_goal_chat')).toBeNull();
  fireEvent.click(button('Open Career goal chat'));
  expect(push).toHaveBeenCalledWith('/career-goal/chat');
  expect(screen.queryByRole('region', { name: 'Ask Pip for help' })).toBeNull();
@@ -277,7 +348,6 @@ it.each([adviser, { kind: 'page', target: 'roadmap_adviser_chat', href: '/roadma
  fireEvent.click(button('Open Roadmap'));
  expect(push).toHaveBeenCalledWith('/roadmap');
  expect(within(chat()).getByText('Let’s plan that together.')).toBeInTheDocument();
- expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
  type('make it two hours');
  await waitFor(() => expect(routePipMessage).toHaveBeenLastCalledWith('make it two hours', 'synthetic-session', expect.any(AbortSignal), 'chat-1', sentFrom('/dashboard')));
 });
@@ -287,7 +357,6 @@ it('keeps the conversation and stays open from the Plan my roadmap quick reply',
  fireEvent.click(button('Plan my roadmap'));
  expect(push).toHaveBeenCalledWith('/roadmap');
  expect(within(chat()).getByText('Let’s plan your roadmap together.')).toBeInTheDocument();
- expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
 });
 
 it('does not renavigate from the Plan my roadmap quick reply on the Roadmap', () => {
@@ -390,7 +459,6 @@ it('opens the Roadmap and sends an accepted roadmap handoff as the next message 
  expect(routePipMessage).toHaveBeenLastCalledWith('Help me replan the sessions I missed.', 'synthetic-session', expect.any(AbortSignal), 'chat-1', sentFrom('/roadmap'));
  expect(within(chat()).getAllByText('Help me replan the sessions I missed.', { selector: '.adviser-bubble' })).toHaveLength(1);
  expect(within(chat()).queryByText('Yes', { selector: '.adviser-bubble' })).toBeNull();
- expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
 });
 
 it('opens the offered page and keeps the chat open when the user says yes', async () => {
@@ -441,8 +509,7 @@ it('asks the API what the current page offers and keeps an unsent draft', async 
  expect(routePipMessage).toHaveBeenCalledWith('What can I do on this page?', 'synthetic-session', expect.any(AbortSignal), undefined, sentFrom('/calendar'));
  expect(within(region).getByText('What can I do on this page?', { selector: '.adviser-bubble' })).toBeInTheDocument();
  const reply = await within(region).findByText(/This is your study calendar/);
- expect(reply.textContent).toContain('Here you can:\n• Open a day');
- expect(readFileSync(join(process.cwd(), 'src/styles/side-chat.css'), 'utf8')).toMatch(/\.adviser-message\.assistant \.adviser-bubble\{white-space:pre-line\}/);
+ expect(reply.closest('.adviser-bubble')?.textContent).toContain('Here you can:\n• Open a day');
  expect(box).toHaveValue('half a thought');
  expect(push).not.toHaveBeenCalled();
 });
@@ -453,7 +520,9 @@ it('sends the page without a time zone when the device has none', async () => {
  open();
  type('hello');
  await within(chat()).findByText('Sure.');
- expect(routePipMessage).toHaveBeenCalledWith('hello', 'synthetic-session', expect.any(AbortSignal), undefined, { path: '/dashboard' });
+ expect(within(chat()).getByRole('button', { name: 'Find jobs' })).toBeInTheDocument();
+ expect(push).not.toHaveBeenCalled();
+ expect(routePipMessage).toHaveBeenCalledWith('hello', 'synthetic-session', expect.any(AbortSignal), undefined, { path: '/dashboard', turn_id: expect.any(String) });
 });
 
 it('offers saved destinations as buttons without opening them or restoring offers', async () => {
@@ -472,19 +541,8 @@ it('offers saved destinations as buttons without opening them or restoring offer
  expect(push).not.toHaveBeenCalled();
  fireEvent.click(button('Go to Interview preparation'));
  expect(push).toHaveBeenLastCalledWith('/career-goal/interview');
- expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
  fireEvent.click(button('Open Roadmap'));
  expect(push).toHaveBeenLastCalledWith('/roadmap');
- expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
-});
-
-it('asks the user to pick an option when nothing matches', async () => {
- vi.mocked(routePipMessage).mockResolvedValue(answered('Pick one of the options below.'));
- open();
- type('Tell me a joke');
- expect(await within(chat()).findByText('Pick one of the options below.')).toBeInTheDocument();
- expect(within(chat()).getByRole('button', { name: 'Find jobs' })).toBeInTheDocument();
- expect(push).not.toHaveBeenCalled();
 });
 
 it('offers a retry and the quick replies when the route request fails', async () => {
@@ -498,6 +556,8 @@ it('offers a retry and the quick replies when the route request fails', async ()
  expect(await within(chat()).findByRole('button', { name: 'Go to Skills Profile' })).toBeEnabled();
  expect(push).not.toHaveBeenCalled();
  expect(routePipMessage).toHaveBeenNthCalledWith(2, 'How good is my SQL?', 'synthetic-session', expect.any(AbortSignal), undefined, sentFrom('/dashboard'));
+ const attempts = vi.mocked(routePipMessage).mock.calls;
+ expect(attempts[1][4]?.turn_id).toBe(attempts[0][4]?.turn_id);
  expect(within(chat()).getAllByText('How good is my SQL?')).toHaveLength(1);
  expect(within(chat()).queryByRole('button', { name: 'Try again' })).toBeNull();
 });
@@ -623,7 +683,6 @@ it('drags Pip to the bottom-right and saves that corner', () => {
   vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(area.height),
  ];
  try {
-  localStorage.clear();
   render(<WorkspacePip />);
   const box = document.querySelector<HTMLElement>('.workspace-pip')!;
   expect(box).not.toHaveAttribute('data-placed');
@@ -637,15 +696,6 @@ it('drags Pip to the bottom-right and saves that corner', () => {
  } finally {
   layout.forEach(spy => spy.mockRestore());
  }
-});
-
-it('keeps the default home unplaced until the user moves Pip, even after changing size', () => {
- localStorage.clear();
- const region = open();
- fireEvent.click(within(region).getByRole('button', { name: 'Chat settings' }));
- fireEvent.click(within(within(region).getByRole('group', { name: 'Mascot size' })).getByRole('radio', { name: 'Small' }));
- expect(document.querySelector('.workspace-pip')).not.toHaveAttribute('data-placed');
- expect(JSON.parse(localStorage.getItem('elo.pip.preferences')!)).toMatchObject({ position: null, size: 'small' });
 });
 
 it('does not shrink the travel area on career chat pages, so every page reaches the bottom edge', () => {

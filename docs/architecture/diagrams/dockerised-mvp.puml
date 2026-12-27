@@ -23,6 +23,7 @@ cloud "Google sign-in (optional)\nSMTP email provider" as Identity
 cloud "Stripe\nCheckout and customer portal" as Stripe
 
 node "Docker Compose — elo-profile (local) or elo-production" {
+  node "Admin portal (optional)" as Portal
   node "Caddy (production only)\ningress network · TCP 80 and 443" as Edge
   node "NGINX gateway\nLocal binding 127.0.0.1:${GATEWAY_PORT:-8080}\nJoins web and backend networks" as Gateway
   package "web network" {
@@ -44,6 +45,7 @@ node "Docker Compose — elo-profile (local) or elo-production" {
     database "umami-db\nPostgreSQL" as UmamiDB
     node "umami-retention\nDaily purge" as UmamiRetention
     node "MongoDB 8.2 local / 8.0 production" as Mongo {
+      database "elo_portal" as PortalDB
       database "elo_profile\nProfile-owned" as ProfileDB
       database "elo_ingestion\nCV-owned" as CVDB
       database "elo_career\nCareer-owned" as CareerDB
@@ -60,6 +62,26 @@ node "Docker Compose — elo-profile (local) or elo-production" {
   artifact "umami_data\nPersistent PostgreSQL files" as UmamiData
 }
 
+note right of Profile
+  The separate feedback demo runs Profile intake
+  and a private console against synthetic MongoDB.
+  The console reaches only the loopback listener
+  and its own product_feedback collection.
+  Optional provider checks run outside the demo network.
+  No console in this stack.
+end note
+
+Portal --> PortalDB
+Gateway --> Portal : Optional /admin/ with live membership check
+Portal --> Profile : Session validation, reporting and grants
+cloud "Google Forms" as Forms
+Profile --> Forms : Read waitlist submissions
+Profile --> CV : Private record summaries and presence checks
+Profile --> Career : Private record summaries and presence checks
+Profile --> Assessment : Private record summaries
+Profile --> Roadmap : Private record summaries
+Profile --> Jobs : Private record summaries
+Portal --> Umami : Stats API
 Browser --> Gateway : Local HTTP
 Browser --> Edge : Production HTTPS
 Edge --> Gateway : HTTP over ingress
@@ -111,7 +133,7 @@ legend bottom
   NGINX blocks /internal/ and unknown /api/ paths.
   Eight services join both backend and database networks. Dashboard joins backend only.
   MongoDB runs init-profile.js on first startup. Other databases use one-shot initialisers.
-  Production UI disables new Google Calendar connections. Existing links can still sync.
+  Roadmap allows new Google Calendar connections only in development. Existing links can still sync.
   See service-api-dependencies.mmd for HTTP calls between services.
 endlegend
 @enduml

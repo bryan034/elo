@@ -1,10 +1,12 @@
 from dataclasses import asdict
-from datetime import date
+from datetime import date, timedelta
 
+from bson import ObjectId
 from pymongo import ReturnDocument
 
 from elo_shared.plans import singapore_month
 from app.core.security import now
+from app.repositories.account_deletion import not_deleting
 from app.domain.billing import (
     MAX_PENDING_WEEK_CHECKOUTS, CheckoutAttempt, PendingWeekCheckout, SubscriptionState, extended_access,
     monthly_grant_due, premium_acc_access, singapore_date, week_token_balance, WelcomeVersion,
@@ -12,6 +14,35 @@ from app.domain.billing import (
 
 MAX_WEEK_RECEIPTS = 200
 OPEN_ENDED = date(9999, 12, 31).isoformat()
+
+
+def premium_rules(accounts):
+    return {row['_id']: row['revision'] for row in accounts.database.premium_domains.find().sort('_id', 1)}
+
+
+def rule_source(account, rules):
+    email = account.get('email', '')
+    if rules.get(email) and rules[email] != account.get('excluded_email'):
+        return 'email'
+    domain = email.rsplit('@', 1)[-1]
+    if rules.get(domain) and rules[domain] != account.get('excluded_domain'):
+        return 'domain'
+    return None
+
+
+def rule_access(account, rules):
+    return rule_source(account, rules) is not None
+
+
+def with_premium_rules(accounts, account):
+    if not account or not account.get('email_verified'):
+        return account
+    email = account['email']
+    targets = [email, email.rsplit('@', 1)[-1]]
+    rules = accounts.database.premium_domains.find({'_id': {'$in': targets}})
+    if rule_access(account, {row['_id']: row['revision'] for row in rules}):
+        return {**account, 'rule_premium': True}
+    return account
 
 
 def no_active_trial(at):
@@ -27,14 +58,28 @@ class TrialRepository:
         return self.accounts.find({'email': email, 'email_verified': True},
                                   {'_id': 0, 'id': 1, 'provider': 1, 'premium_trial_through': 1})
 
-    def grant(self, account_id: str, through: date) -> bool:
+    def grant(self, account_id: str, through: date, *, request_id=None, email=None, actor=None,
+              submitted_at=None, source=None) -> bool:
         at = now()
         if through < singapore_date(at):
             raise ValueError('Choose today or a later date in Singapore.')
+        changes = {'premium_trial_through': through.isoformat()}
+        guard = {}
+        if actor:
+            changes.update({'admin_grant.actor': actor, 'admin_grant.at': at,
+                            'admin_grant.source': source})
+        if email:
+            guard.update({'email': email, 'deletion': {'$exists': False}})
+        if submitted_at:
+            changes['admin_grant.submitted_at'] = submitted_at
+            guard['admin_grant.submitted_at'] = {'$not': {'$gte': submitted_at}}
+        if request_id:
+            changes['admin_grant.request_id'] = request_id
+            guard['admin_grant.request_id'] = {'$ne': request_id}
         return self.accounts.update_one(
             {'id': account_id, 'email_verified': True, 'account_type': {'$ne': 'premium'},
-             'billing': {'$exists': False}, **no_active_trial(at)},
-            {'$set': {'premium_trial_through': through.isoformat()}},
+             'billing': {'$exists': False}, **no_active_trial(at), **guard},
+            {'$set': changes},
         ).modified_count == 1
 
     def revoke(self, account_id: str, through: date) -> bool:
@@ -66,15 +111,15 @@ class PremiumInviteRepository:
             {'$unset': {'premium_trial_through': '', 'premium_welcome': '', 'premium_welcome_version': ''}},
         ).modified_count
 
-    # Gives an invited, verified account open-ended Premium the first time it is seen.
     def claim(self, account: dict) -> dict:
         if 'premium_welcome' in account:
             return account
         invite = self.invites.find_one({'_id': account.get('email')})
-        if not invite:
+        if not invite or account.get('excluded_invite') == invite['created_at']:
             return account
         return self.accounts.find_one_and_update(
             {'id': account['id'], 'email_verified': True, 'premium_welcome': {'$exists': False},
+             'excluded_invite': {'$ne': invite['created_at']},
              'billing.subscription_state': {'$nin': ['active', 'incomplete', 'payment_required']}},
             {'$set': {'premium_trial_through': OPEN_ENDED, 'premium_welcome': 'pending',
                       'premium_welcome_version': invite['welcome']}},
@@ -93,17 +138,39 @@ class BillingRepository:
                                    partialFilterExpression={'billing.customer_id': {'$type': 'string'}})
 
     def by_owner(self, owner: str):
-        return self.accounts.find_one({'owner': owner, 'email_verified': True})
+        return with_premium_rules(self.accounts, self.accounts.find_one({'owner': owner, 'email_verified': True}))
 
     def by_customer(self, customer: str, livemode: bool):
         return self.accounts.find_one({'billing.customer_id': customer, 'billing.livemode': livemode,
                                        'email_verified': True})
 
-    def link_customer(self, account_id: str, customer: str, livemode: bool):
-        self.accounts.update_one({'id': account_id, 'email_verified': True, 'account_type': {'$ne': 'premium'},
-                                  'billing.customer_id': {'$exists': False}, **no_active_trial(now())},
-                                 {'$set': {'billing': {'customer_id': customer, 'livemode': livemode,
-                                                       'subscription_state': 'none', 'revision': 0}}})
+    def reserve_customer(self, account: dict, livemode: bool) -> bool:
+        return self.accounts.update_one(
+            {'id': account['id'], 'email_verified': True, 'account_type': {'$ne': 'premium'},
+             'billing.customer_id': {'$exists': False}, 'billing_customer_pending': account.get('billing_customer_pending'),
+             **not_deleting(), **no_active_trial(now())},
+            {'$set': {'billing_customer_pending': {'livemode': livemode, 'started_at': now()}}},
+        ).matched_count == 1
+
+    def link_customer(self, account_id: str, customer: str, livemode: bool, *, closing: str | None = None) -> bool:
+        guard = (not_deleting() if closing is None else
+                 {'billing_closing.claim': closing, 'billing_closing.expires_at': {'$gt': now()}})
+        return self.accounts.update_one(
+            {'id': account_id, 'email_verified': True, **guard,
+             'billing.customer_id': {'$exists': False}, 'billing_customer_pending.livemode': livemode},
+            {'$set': {'billing': {'customer_id': customer, 'livemode': livemode,
+                                  'subscription_state': 'none', 'revision': 0}},
+             '$unset': {'billing_customer_pending': ''}},
+        ).matched_count == 1
+
+    def remember_customer(self, account_id: str, customer: str, livemode: bool) -> bool:
+        """Hand a late response to the pending deletion before it takes its final snapshot."""
+        self.accounts.update_one(
+            {'id': account_id, 'deletion': {'$exists': False}, 'billing_customer_pending.livemode': livemode,
+             'billing_customer_pending.customer_id': None, 'billing.customer_id': {'$exists': False}},
+            {'$set': {'billing_customer_pending.customer_id': customer}},
+        )
+        return self.accounts.find_one({'id': account_id, 'deletion': {'$exists': False}}, {'_id': 1}) is not None
 
     def claim_sync(self, customer: str, livemode: bool):
         return self.accounts.find_one_and_update(
@@ -130,7 +197,7 @@ class BillingRepository:
 
     def reserve_checkout(self, account_id: str, prior: CheckoutAttempt | None, attempt: CheckoutAttempt) -> bool:
         return self.accounts.update_one(
-            {'id': account_id, 'email_verified': True, 'account_type': {'$ne': 'premium'},
+            {**not_deleting(), 'id': account_id, 'email_verified': True, 'account_type': {'$ne': 'premium'},
              'billing.subscription_state': 'none', 'billing.checkout.key': prior.key if prior else None,
              'billing.checkout.session_id': prior.session_id if prior else None},
             {'$set': {'billing.checkout': asdict(attempt)}},
@@ -138,7 +205,7 @@ class BillingRepository:
 
     def save_checkout(self, account_id: str, key: str, session_id: str) -> bool:
         return self.accounts.update_one(
-            {'id': account_id, 'email_verified': True, 'account_type': {'$ne': 'premium'},
+            {**not_deleting(), 'id': account_id, 'email_verified': True, 'account_type': {'$ne': 'premium'},
              'billing.subscription_state': 'none', 'billing.checkout.key': key,
              'billing.checkout.session_id': None},
             {'$set': {'billing.checkout.session_id': session_id}},
@@ -146,7 +213,7 @@ class BillingRepository:
 
     def add_week_checkout(self, account_id: str, customer: str, checkout: PendingWeekCheckout) -> bool:
         return self.accounts.update_one(
-            {'id': account_id, 'email_verified': True, 'billing.customer_id': customer,
+            {**not_deleting(), 'id': account_id, 'email_verified': True, 'billing.customer_id': customer,
              f'billing.week_checkouts.{MAX_PENDING_WEEK_CHECKOUTS - 1}': {'$exists': False}},
             {'$push': {'billing.week_checkouts': asdict(checkout)}},
         ).matched_count == 1
@@ -162,9 +229,22 @@ class BillingRepository:
 class PurchaseInterestRepository:
     def __init__(self, database):
         self.clicks = database.purchase_interest
+        self.accounts = database.accounts
 
-    def record(self, account_id: str, kind: str, quantity: int | None):
-        self.clicks.insert_one({'account_id': account_id, 'kind': kind, 'quantity': quantity, 'created_at': now()})
+    def record(self, account_id: str, kind: str, quantity: int | None) -> bool:
+        key = {'_id': ObjectId(), 'account_id': account_id}
+        at = now()
+        try:
+            self.clicks.insert_one({**key, 'kind': kind, 'quantity': quantity, 'created_at': at,
+                                    'expires_at': at + timedelta(minutes=5)})
+        finally:
+            active = self.accounts.find_one({'id': account_id, **not_deleting()}, {'_id': 1})
+            if not active:
+                self.clicks.delete_one(key)
+        if not active:
+            return False
+        return bool(self.clicks.update_one({**key, 'expires_at': {'$gt': now()}},
+                                           {'$unset': {'expires_at': ''}}).matched_count)
 
 
 class WeekTokenRepository:

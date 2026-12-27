@@ -2,6 +2,7 @@
 from datetime import timedelta
 from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
+from app.repositories.account_deletion import guard_admission
 from app.repositories.goals import GoalError,discovery_cleanup,load_goal,now,stable_id
 from app.domain.goal_changes import same_target
 from app.assessment.inputs import inputs_changed
@@ -16,7 +17,14 @@ def research_thread_id(owner,session,run):
 INPUT_LEASE_SECONDS=75
 
 class WorkspaceStore:
-    def __init__(self,goals,reviews):self.goals,self.reviews,self.rows=goals,reviews,goals.state
+    def __init__(self,goals,reviews,research):
+        self.goals,self.reviews,self.research,self.rows=goals,reviews,research,goals.state
+
+    def can_reuse_research(self,row,goal):
+        workspace=row['workspace']
+        if workspace.get('phase')!='ready' or not same_target(goal,workspace.get('revision',0)):return False
+        identifier=workspace.get('research_id')
+        return identifier is None or identifier in self.research.current_links(row,goal)
 
     def row(self,owner):
         row=self.rows.find_one({'_id':owner}) or {};workspace=row.get('workspace',{})
@@ -30,18 +38,30 @@ class WorkspaceStore:
         if goal and workspace.get('review_id')==str(goal['_id']) and goal['version']>workspace.get('revision',0):
             changes={'workspace.revision':goal['version'],'selected_review':{'id':str(goal['_id']),'version':goal['version']},'dependent_results_need_review':True}
             stored=self.goals.goals.find_one({'_id':goal['_id'],'user_id':owner})
-            if workspace.get('phase')!='ready' or not stored or not same_target(load_goal(stored),workspace.get('revision',0)):
+            if not stored or not self.can_reuse_research(row,load_goal(stored)):
                 changes.update({'workspace.run_id':str(ObjectId()),'workspace.research_id':None,
                     'workspace.phase':'research_pending','workspace.error':None,'workspace.error_code':None,'workspace.retry_after':None,'workspace.limit_scope':None,'workspace.provider':None})
-            if self.rows.update_one({'_id':owner,'version':row['version'],'goal_id':goal['_id'],'workspace.revision':workspace.get('revision',0)},
+            repair={'_id':owner,'version':row['version'],'goal_id':goal['_id'],'workspace.revision':workspace.get('revision',0),
+                '$or':[{'incoming.until':{'$exists':False}},{'incoming.until':{'$lte':now()}}]}
+            if self.rows.update_one(repair,
                 {'$set':changes,'$inc':{'version':1},'$unset':{'workspace.edit_draft':'','workspace.worker_until':''}}).matched_count:inputs_changed()
             row=self.rows.find_one({'_id':owner}) or {}
         return row
 
-    def ensure(self,owner):
-        upsert=lambda:self.rows.update_one({'_id':owner},{'$setOnInsert':{'version':0,'goal_id':None,'receipts':[]}},upsert=True)
-        try:upsert()
-        except DuplicateKeyError:upsert()
+    def current_for_workspace(self,owner,workspace):
+        current=self.goals.current(owner)
+        goal=current['goal']
+        if goal and workspace.get('review_id')==goal.id and workspace['revision']!=goal.version:
+            raise GoalError(UPDATED_ELSEWHERE)
+        return current
+
+    def ensure(self,owner,expires_at=None):
+        initial={'version':0,'goal_id':None,'receipts':[]}
+        with guard_admission(self.rows,owner,{'_id':owner,**initial},expires_at):
+            def upsert():
+                self.rows.update_one({'_id':owner},{'$setOnInsert':initial},upsert=True)
+            try:upsert()
+            except DuplicateKeyError:upsert()
 
     def check_input(self,owner,key,digest,plan):
         row=self.row(owner)
@@ -52,14 +72,15 @@ class WorkspaceStore:
         self.goals.require_new_goal(owner,plan,row,singapore_month(now()))
         return row,True
 
-    def claim_input(self,owner,key,digest,plan=None):
-        self.ensure(owner);row,claim=self.check_input(owner,key,digest,plan)
+    def claim_input(self,owner,key,digest,plan=None,*,expires_at=None):
+        self.ensure(owner,expires_at);row,claim=self.check_input(owner,key,digest,plan)
         if not claim:
             self.goals.clear_discoveries(owner)
             return False
         incoming=row.get('incoming',{})
         if incoming.get('key')==key and incoming.get('until',now())>now():raise GoalError(STILL_WORKING)
-        self.rows.update_one({'_id':owner},{'$set':{'incoming':{'key':key,'hash':digest,'until':now()+timedelta(seconds=INPUT_LEASE_SECONDS)},'active_discovery':None}})
+        changed=self.rows.update_one({'_id':owner},{'$set':{'incoming':{'key':key,'hash':digest,'until':now()+timedelta(seconds=INPUT_LEASE_SECONDS)},'active_discovery':None}})
+        if not changed.matched_count:raise GoalError(UPDATED_ELSEWHERE)
         return True
 
     def activate(self,owner,session,review,*,input_key=None,digest=None,keep_run=False,chat_receipt=None,
@@ -67,7 +88,7 @@ class WorkspaceStore:
         row=self.row(owner);workspace=row.get('workspace',{})
         month=singapore_month(now())
         query={'_id':owner,'version':row.get('version',0)}
-        if input_key:query['incoming.key']=input_key
+        if input_key:query.update({'incoming.key':input_key,'incoming.hash':digest})
         else:query['workspace.session_id']=session
         if input_key and row.get('incoming',{}).get('key')!=input_key:raise GoalError(UPDATED_ELSEWHERE)
         if not input_key and workspace.get('session_id')!=session:raise GoalError(NEWER_CONVERSATION)
@@ -87,11 +108,19 @@ class WorkspaceStore:
         else:
             source='jd' if input_key else 'direction' if direction_receipt else 'review'
             candidate=self.reviews.goal(review,owner,stable_id(owner,session+':'+str(review.version)+review.id,'auto-goal'),command)
-            if self.goals.merged(candidate,source)[1]:self.goals.require_new_goal(owner,replacement_plan,row,month)
-            payload,new_target=self.goals.persist_target(candidate,source)
+            previous=self.goals.stored(owner)
+            if self.goals.revised(previous,candidate,source,None)[1]:self.goals.require_new_goal(owner,replacement_plan,row,month)
+
+            def check_input_target(current):
+                if (current and (current.id,current.version)) != (previous and (previous.id,previous.version)):
+                    raise GoalError(UPDATED_ELSEWHERE)
+                if not self.rows.find_one({**query,'incoming.until':{'$gt':now()}},{'_id':1}):
+                    raise GoalError(UPDATED_ELSEWHERE)
+
+            payload,new_target=self.goals.persist_target(candidate,source,check_target=check_input_target if input_key else None)
             goal=load_goal(payload)
         stamp=now()
-        keep_research=not new_target and workspace.get('review_id')==goal.id and not input_key and workspace.get('phase')=='ready'
+        keep_research=not new_target and workspace.get('review_id')==goal.id and not input_key and self.can_reuse_research(row,goal)
         research={k:workspace[k] for k in ('research_id','coverage','phase','error','retry_after','run_id') if k in workspace} if keep_research else {}
         workspace={**({} if input_key else workspace),'session_id':session,'kind':'jd' if review.target_type=='specific_job' else 'exploration',
             'review_id':goal.id,'revision':goal.version,'research_id':None,'coverage':[],'phase':'research_pending','error':None,'retry_after':None,
@@ -120,6 +149,8 @@ class WorkspaceStore:
         row=self.row(owner);workspace=row.get('workspace',{})
         if workspace.get('session_id')!=session:raise GoalError(NEWER_CONVERSATION)
         if review_version and workspace.get('revision')!=review_version:raise GoalError(UPDATED_ELSEWHERE)
+        if row.get('incoming') and workspace.get('review_id'):
+            self.current_for_workspace(owner,workspace)
         return row
 
     def phase(self,owner,session,expected_run,phase,**changes):

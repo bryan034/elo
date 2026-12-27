@@ -35,9 +35,19 @@ async function request(path: string, token: string, init: RequestInit = {}): Pro
 }
 
 export async function listNotifications(token: string, signal?: AbortSignal): Promise<NotificationList> {
- const body = await request('?limit=50', token, { signal });
- if (!isList(body)) throw new NotificationsError('Notifications aren’t loading right now.', 502);
- return body;
+ const items: AppNotification[] = [];
+ let unread_count = 0;
+ const pageSize = 100;
+ const retained = 200;
+ while (items.length < retained) {
+  const before = items.length ? '&before=' + encodeURIComponent(items[items.length - 1].id) : '';
+  const body = await request('?limit=' + pageSize + before, token, { signal });
+  if (!isList(body)) throw new NotificationsError('Notifications could not be loaded.', 502);
+  unread_count = body.unread_count;
+  items.push(...body.items);
+  if (body.items.length < pageSize) break;
+ }
+ return { items, unread_count };
 }
 
 export async function notificationUnreadCount(token: string, signal?: AbortSignal): Promise<number> {
@@ -51,3 +61,20 @@ export const markAllNotificationsRead = (token: string) => request('/read-all', 
 export const deleteNotification = (id: string, token: string) => request(`/${encodeURIComponent(id)}`, token, { method: 'DELETE' }).then(() => undefined);
 export const clearNotificationSection = (section: NotificationSection, token: string) => request(`?section=${section}`, token, { method: 'DELETE' }).then(() => undefined);
 export const clearAllNotifications = (token: string) => request('', token, { method: 'DELETE' }).then(() => undefined);
+
+export const notificationPreferenceKeys = ['week_ready', 'missed_sessions', 'pip_replies', 'direct_messages', 'message_previews', 'coffee_chats'] as const;
+export type NotificationPreferences = Record<typeof notificationPreferenceKeys[number], boolean>;
+const isPreferences = (value: unknown): value is NotificationPreferences => isObject(value)
+ && notificationPreferenceKeys.every(key => typeof value[key] === 'boolean');
+
+export async function notificationPreferences(token: string, signal?: AbortSignal): Promise<NotificationPreferences> {
+ const body = await request('/preferences', token, { signal });
+ if (!isPreferences(body)) throw new NotificationsError('Notification settings aren’t loading right now.', 502);
+ return body;
+}
+
+export async function saveNotificationPreferences(token: string, change: Partial<NotificationPreferences>): Promise<NotificationPreferences> {
+ const body = await request('/preferences', token, { method: 'PUT', body: JSON.stringify(change), headers: { 'Content-Type': 'application/json' } });
+ if (!isPreferences(body)) throw new NotificationsError('Your choice couldn’t be saved. Try again.', 502);
+ return body;
+}

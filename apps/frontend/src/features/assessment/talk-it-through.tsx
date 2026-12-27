@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { FreeTimes, Workspace } from '@/features/roadmap/types';
-import { reevaluateSkill, reevaluateSkillGroup, skillChat, skillChatHistory, type NextStep, type SkillChatEntry, type SkillChatReply } from '@/lib/api/assessment';
+import { reevaluateSkill, reevaluateSkillGroup, skillChat, skillChatHistory, type NextStep, type SkillChatEntry, type SkillChatReply, type EvidenceTarget } from '@/lib/api/assessment';
 import { cvApi } from '@/lib/api/cv';
 import { roadmapApi } from '@/lib/api/roadmap';
 import { loadRoadmap } from '@/lib/api/workspace-summary';
@@ -30,7 +30,7 @@ type Props = {
 
  mode?: 'talk' | 'build'; onRoadmapChanged?: () => void;
 };
-type Message = { id: number; kind: 'elo' | 'me' | 'task' | 'alert' | 'result' | 'wait'; body: ReactNode; text?: string };
+type Message = { id: number; kind: 'elo' | 'me' | 'task' | 'alert' | 'result' | 'wait'; body: ReactNode; text?: string; localOnly?: boolean };
 type Reply = { label: string; solid?: boolean; href?: string; run?: () => void; retry?: boolean };
 
 const THINKING = 'Thinking…';
@@ -57,7 +57,7 @@ export function understanding(explanation: string, level: number | null, target:
  return step ? `${text} To reach ${formatLevel(step.level)}: ${step.message}` : text;
 }
 function recordedTurns(messages: Message[]) {
- return messages.flatMap(message => message.kind === 'alert' || message.kind === 'wait' ? []
+ return messages.flatMap(message => message.localOnly || message.kind === 'alert' || message.kind === 'wait' ? []
   : [{ role: message.kind === 'me' ? 'user' as const : 'pip' as const, content: message.text ?? String(message.body) }]);
 }
 function savedMessages(name: string, target: number | null, turns: SkillChatEntry[]): Message[] {
@@ -89,7 +89,7 @@ export function TalkItThrough(props: Props) {
   return () => { clearTimeout(timer); stopWatchingPip(); document.removeEventListener('keydown', key); opener.current?.focus(); };
  }, [open]);
  if (!skill) return null;
- return <SideChatPanel label={`Chat with Pip about ${skill.name}`} panelRef={drawer}>
+ return <SideChatPanel label={`Chat with Pip about ${skill.name}`} panelRef={drawer} onSwipeClose={onClose}>
   <SideChatHeader context={props.mode === 'build' ? 'Practice' : 'Skill rating'} note="Ask why, or tell me what you know. Everything you add stays yours to change." onClose={onClose} closeRef={close}/>
   <SideChatStatus><strong>{skill.name}</strong> · {levelText(skill.level, skill.target)}</SideChatStatus>
   <Conversation key={skill.key} {...props} skill={skill}/>
@@ -99,6 +99,8 @@ export function TalkItThrough(props: Props) {
 function Conversation({ skill, onClose, token, mode, onRoadmapChanged }: Props & { skill: TalkSkill }) {
  const [messages, setMessages] = useState<Message[]>([]), [past, setPast] = useState<Message[] | null>(token ? null : []);
  const [replies, setReplies] = useState<Reply[]>([]);
+ const [unfinished, setUnfinished] = useState<SkillChatEntry[]>([]);
+ const names = skill.subSkills?.length ? skill.subSkills.map(item => item.name) : [skill.name];
  const [draft, setDraft] = useState(''), [busy, setBusy] = useState(false);
  const next = useRef(0);
  const lifetime = useRef(new AbortController()), list = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null);
@@ -107,10 +109,19 @@ function Conversation({ skill, onClose, token, mode, onRoadmapChanged }: Props &
   if (!token) return;
   const signal = lifetime.current.signal;
   skillChatHistory(token, { name: skill.name, canonical_skill_id: skill.canonicalId ?? null }, signal)
-   .then(saved => { if (!signal.aborted) setPast(savedMessages(skill.name, skill.target, saved.turns)); })
+   .then(saved => {
+    if (signal.aborted) return;
+    setPast(savedMessages(skill.name, skill.target, saved.turns));
+    setUnfinished(saved.turns.filter(turn => turn.evidence && turn.evidence_targets?.some(target => !target.confirmed)
+     && turn.evidence_targets.length === names.length && names.every(name => turn.evidence_targets?.some(target => target.name === name))));
+   })
    .catch(() => { if (!signal.aborted) setPast([{ id: -1, kind: 'alert', body: 'Your earlier messages couldn’t be loaded. You can keep talking.' }]); });
  }, []);
- const push = (kind: Message['kind'], body: ReactNode, text?: string) => setMessages(all => [...all.filter(item => item.kind !== 'wait'), { id: next.current++, kind, body, text }]);
+ const push = (kind: Message['kind'], body: ReactNode, text?: string, localOnly = false) => {
+  const id = next.current++;
+  setMessages(all => [...all.filter(item => item.kind !== 'wait'), { id, kind, body, text, localOnly }]);
+  return id;
+ };
  useEffect(() => { const node = list.current; if (node) node.scrollTop = node.scrollHeight; }, [past, messages, replies]);
  useEffect(() => { if (mode !== 'build') input.current?.focus(); }, [mode]);
  useEffect(() => { if (mode === 'build') build('Help me build it');  }, []);
@@ -126,44 +137,57 @@ function Conversation({ skill, onClose, token, mode, onRoadmapChanged }: Props &
  useEffect(() => { if (!busy && past !== null) record(); }, [past, messages, busy]);
  useEffect(() => () => record(), []);
 
- async function share(what: string, again = false) {
+ async function share(what: string, retryId?: number) {
   if (!token || busy) return;
-  if (!again) push('me', what);
+  const id = retryId ?? push('me', what, undefined, true);
   setDraft(''); setReplies(all => all.filter(reply => !reply.retry)); setBusy(true); push('wait', THINKING);
   const signal = lifetime.current.signal;
   let answer: SkillChatReply;
   try {
-   answer = await skillChat(token, { name: skill.name, canonical_skill_id: skill.canonicalId ?? null, message: what }, signal);
+   answer = await skillChat(token, { name: skill.name, canonical_skill_id: skill.canonicalId ?? null, message: what, ...(skill.subSkills?.length ? { target_names: names } : {}) }, signal);
    if (signal.aborted) return;
-   remember();
+   if (answer.saved === true) {
+    setMessages(all => all.map(item => item.id === id ? { ...item, localOnly: false } : item));
+    remember();
+   }
   } catch (cause) {
    if (!signal.aborted) {
     push('alert', errorText(cause, 'Pip couldn’t reply just now. Try again.'));
-    setReplies(all => [...all, { label: 'Try again', solid: true, retry: true, run: () => void share(what, true) }]); setBusy(false);
+    setReplies(all => [...all, { label: 'Try again', solid: true, retry: true, run: () => void share(what, id) }]); setBusy(false);
    }
    return;
   }
-  if (answer.evidence) await saveEvidence(answer.evidence);
-  else { push('elo', answer.reply); setBusy(false); }
+  if (answer.evidence) await saveEvidence(answer.evidence, answer.evidence_targets?.length
+   ? answer.evidence_targets : names.map(name => ({ name, mutation_id: crypto.randomUUID(), confirmed: false })));
+  else { push('elo', answer.reply, undefined, answer.saved !== true); setBusy(false); }
  }
 
- async function saveEvidence(evidence: string) {
-  if (!token) return;
+ async function saveEvidence(evidence: string, targets: EvidenceTarget[]) {
+  if (!token || targets.length !== names.length || !names.every(name => targets.some(target => target.name === name))) {
+   push('alert', 'The skill list changed. Reopen the helper and try again.'); setBusy(false); return;
+  }
   const signal = lifetime.current.signal, before = skill.level;
   setReplies(all => all.filter(reply => !reply.retry)); setBusy(true);
   push('wait', THINKING);
-  const targets = skill.subSkills?.length ? skill.subSkills : [skill];
+  const remaining = targets.filter(target => !target.confirmed);
+  const saved = new Set(targets.filter(target => target.confirmed).map(target => target.mutation_id));
   try {
-   for (const target of targets) {
+   for (const target of remaining) {
     const current = await cvApi.declarations(token, signal);
     const match = current.declarations.find(item => item.name.trim().toLowerCase() === target.name.trim().toLowerCase());
-    await cvApi.addDeclaration({ expected_version: current.version, mutation_id: crypto.randomUUID(), name: match?.name ?? target.name, description: evidence.slice(0, 2000), mode: match ? 'attach' : 'new', ...(match ? { attach_to_id: match.id } : {}) }, token, signal);
+    if (match && (match.description === evidence || match.contributions?.some(entry => entry.description === evidence))) {
+     saved.add(target.mutation_id);
+     continue;
+    }
+    await cvApi.addDeclaration({ expected_version: current.version, mutation_id: target.mutation_id, name: match?.name ?? target.name, description: evidence.slice(0, 2000), mode: match ? 'attach' : 'new', ...(match ? { attach_to_id: match.id } : {}) }, token, signal);
     if (signal.aborted) return;
+    saved.add(target.mutation_id);
    }
   } catch (cause) {
    if (!signal.aborted) {
-    push('alert', errorText(cause, 'Your answer could not be saved. Try again.'));
-    setReplies(all => [...all, { label: 'Try saving again', solid: true, retry: true, run: () => void saveEvidence(evidence) }]); setBusy(false);
+    const progress = saved.size ? saved.size + ' of ' + targets.length + ' skills saved. ' : '';
+    push('alert', progress + errorText(cause, 'Your answer could not be saved. Try again.'));
+    setReplies(all => [...all, { label: 'Try saving again', solid: true, retry: true, run: () => void saveEvidence(evidence, targets.map(target => ({ ...target, confirmed: saved.has(target.mutation_id) }))) }]); setBusy(false);
    }
    return;
   }
@@ -256,6 +280,12 @@ function Conversation({ skill, onClose, token, mode, onRoadmapChanged }: Props &
     : message.kind === 'task' ? <div key={message.id} className="side-chat-task">{message.body}</div>
     : message.kind === 'wait' ? (message.body === THINKING ? <SideChatThinking key={message.id}/> : <SideChatMessage key={message.id} from="pip" status>{message.body}</SideChatMessage>)
     : <SideChatMessage key={message.id} from={message.kind === 'elo' ? 'pip' : 'you'}>{message.body}</SideChatMessage>)}
+   {unfinished.map(turn => <SideChatReplies key={turn.evidence_targets![0].mutation_id}>
+    <button type="button" disabled={busy} onClick={() => {
+     setUnfinished(current => current.filter(item => item !== turn));
+     void saveEvidence(turn.evidence!, turn.evidence_targets!);
+    }}>Resume saving {turn.evidence_targets!.filter(target => !target.confirmed).map(target => target.name).join(', ')}: {turn.evidence}</button>
+   </SideChatReplies>)}
    {!!replies.length && <SideChatReplies>{replies.map(reply => reply.href
     ? <Link key={reply.label} className={reply.solid ? 'solid' : undefined} href={reply.href}>{reply.label}</Link>
     : <button key={reply.label} type="button" className={reply.solid ? 'solid' : undefined} disabled={busy} onClick={reply.run}>{reply.label}</button>)}</SideChatReplies>}

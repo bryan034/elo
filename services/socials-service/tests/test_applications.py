@@ -22,7 +22,7 @@ DETAILS = {
     'bio': 'I can review your SQL project.', 'qualification': 'Private qualification for review',
     'name': 'Example Applicant', 'role': 'Data Analyst', 'field': 'Analytics', 'organisation': 'Example Studio',
     'linkedin_url': 'https://www.linkedin.com/in/synthetic-applicant', 'years_experience': 4,
-    'skill_ids': ['language.sql', 'tool.power_bi'], 'work_email': 'applicant@studio.example', 'mobile': '+6590000000',
+    'skill_ids': ['language.sql', 'tool.power_bi'], 'custom_skills': ['Prompt design'], 'work_email': 'applicant@studio.example', 'mobile': '+6590000000',
 }
 
 
@@ -95,7 +95,7 @@ def test_locked_applicant_verified_submission_and_public_listing(pilot):
     start = ok(call(client, 'GET', APPLY))
     assert (start['version'], start['details'], start['email_verified']) == (0, None, False)
     assert {'id': 'language.sql', 'name': 'SQL'} in start['skills']
-    partial = save(client, work_email=None, mobile=None, linkedin_url=None, skill_ids=[])
+    partial = save(client, work_email=None, mobile=None, linkedin_url=None, skill_ids=[], custom_skills=[])
     assert partial['status'] == 'draft'
     assert call(client, 'POST', CODE, body=mutation(partial['version'])).status_code == 422
     assert call(client, 'GET', f'{REVIEWS}/{OWNER}', OPERATOR).status_code == 404
@@ -157,9 +157,12 @@ def test_locked_applicant_verified_submission_and_public_listing(pilot):
     assert_private(result)
     assert result['recommendation'] is None
     listing, = result['experts']
+    assert listing['linkedin_url'] == review['details']['linkedin_url']
+    assert ok(call(client, 'GET', '/expert/listing'))['expert'] == listing
     assert (listing['id'], listing['verified'], listing['years_experience'], listing['open_slots']) == (
         approved['expert_id'], True, 4, 0)
-    assert listing['skills'] == [{'id': 'language.sql', 'name': 'SQL'}, {'id': 'tool.power_bi', 'name': 'Power BI'}]
+    assert listing['skills'] == [{'id': 'language.sql', 'name': 'SQL'}, {'id': 'tool.power_bi', 'name': 'Power BI'},
+                                 {'id': 'custom.prompt-design', 'name': 'Prompt design'}]
 
     path = f'/experts/{listing["id"]}/slots'
     offer = ok(call(client, 'POST', '/operator' + path, OPERATOR, slot_body()))
@@ -276,6 +279,78 @@ def test_parallel_duplicate_approval_returns_one_stable_listing(pilot):
     assert database.experts.find_one({'account_id': OWNER})['_id'] == ok(first)['expert_id']
 
 
+@pytest.mark.parametrize('when', ['after_read', 'before_insert', 'after_insert', 'after_approval'])
+def test_erasure_wins_against_an_in_flight_publication(pilot, monkeypatch, when):
+    client, store, database, _ = pilot
+    command = mutation(submitted(client)['version'], decision='approve')
+    applications = store.applications
+
+    def pause(_row):
+        raise AutoReconnect('Synthetic interruption before publication')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(applications, 'publish', pause)
+        assert call(client, 'POST', DECIDE, OPERATOR, command).status_code == 503
+    assert database.expert_applications.find_one({'_id': OWNER})['status'] == 'approving'
+    publish = applications.publish
+    insert = applications.experts.find_one_and_update
+    approve = applications.records.update_one
+
+    def resume(snapshot):
+        if when == 'after_read':
+            store.delete_account(OWNER)
+        return publish(snapshot)
+
+    def stage(*args, **kwargs):
+        if when == 'before_insert':
+            store.delete_account(OWNER)
+        result = insert(*args, **kwargs)
+        assert not workspace(client, OTHER)['experts']
+        if when == 'after_insert':
+            store.delete_account(OWNER)
+        return result
+
+    def complete(*args, **kwargs):
+        result = approve(*args, **kwargs)
+        if when == 'after_approval':
+            store.delete_account(OWNER)
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(applications, 'publish', resume)
+        patch.setattr(applications.experts, 'find_one_and_update', stage)
+        patch.setattr(applications.records, 'update_one', complete)
+        store.recover()
+    for _ in range(2):
+        assert not database.expert_applications.count_documents({'_id': OWNER})
+        assert not database.experts.count_documents({'account_id': OWNER})
+        assert not workspace(client, OTHER)['experts']
+        store.recover()
+
+
+@pytest.mark.parametrize('erased', [False, True])
+def test_interrupted_publication_keeps_staged_profiles_hidden_until_reconciled(pilot, monkeypatch, erased):
+    client, store, database, _ = pilot
+    command = mutation(submitted(client)['version'], decision='approve')
+    records = store.applications.records
+    approve = records.update_one
+
+    def lost_acknowledgement(*args, **kwargs):
+        approve(*args, **kwargs)
+        raise AutoReconnect('Synthetic interruption after approval')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(records, 'update_one', lost_acknowledgement)
+        assert call(client, 'POST', DECIDE, OPERATOR, command).status_code == 503
+    assert not workspace(client, OTHER)['experts']
+    if erased:
+        database.expert_applications.delete_one({'_id': OWNER})
+    store.recover()
+    store.recover()
+    assert database.experts.count_documents({'account_id': OWNER}) == int(not erased)
+    assert len(workspace(client, OTHER)['experts']) == int(not erased)
+
+
 def test_publication_recovers_without_reactivating_or_overwriting(pilot, monkeypatch):
     client, store, database, _ = pilot
     row = submitted(client)
@@ -364,6 +439,7 @@ def test_curated_assignments_take_precedence_even_when_inactive(pilot):
     client, _, database, _ = pilot
     legacy = expert(client, account_id=OWNER)
     assert (legacy['verified'], legacy['skills'], legacy['years_experience']) == (False, [], None)
+    assert workspace(client, OTHER)['experts'][0]['verified'] is False
     assert ok(call(client, 'GET', APPLY + '/status')) == {'status': 'listed'}
     for status in ('listed', 'inactive'):
         assert workspace(client)['expert_application_status'] == status
@@ -452,3 +528,40 @@ def test_only_verified_login_emails_can_review_and_review_does_not_grant_operato
         assert call(test, 'GET', '/operator/reports', OTHER).status_code == 403
         assert call(test, 'PUT', '/operator/experts/manual', OTHER, profile_command(OTHER)).status_code == 403
         assert ok(call(test, 'POST', DECIDE, OTHER, approve))['status'] == 'approved'
+
+
+def test_submission_requires_a_linkedin_profile(pilot):
+    client, *_ = pilot
+    verified = verify(client, save(client, linkedin_url=None, work_email='applicant@gmail.com'))
+    response = call(client, 'POST', SUBMIT, body=mutation(verified['version'], adult_attested=True))
+    assert response.status_code == 422
+    with_profile = save(client, verified['version'], linkedin_url=DETAILS['linkedin_url'], work_email='applicant@gmail.com')
+    assert with_profile['email_verified']
+    assert ok(call(client, 'POST', SUBMIT, body=mutation(with_profile['version'], adult_attested=True)))['status'] == 'submitted'
+
+
+@pytest.mark.parametrize('changes', [
+    {'custom_skills': ['Prompt design engineering']},
+    {'custom_skills': ['Prompt <b>']},
+    {'custom_skills': ['RAG', 'rag']},
+    {'custom_skills': ['sql'], 'skill_ids': ['language.sql']},
+    {'skill_ids': ['language.sql', 'tool.power_bi', 'language.python'], 'custom_skills': ['A', 'B', 'C']},
+])
+def test_custom_skills_are_short_distinct_and_share_the_five_skill_limit(pilot, changes):
+    client, *_ = pilot
+    body = mutation(0, details={**DETAILS, **changes})
+    assert call(client, 'PUT', APPLY, body=body).status_code == 422
+
+
+def test_five_skills_across_the_list_and_custom_names_are_accepted(pilot):
+    client, *_ = pilot
+    saved = save(client, skill_ids=['language.sql', 'tool.power_bi', 'language.python'], custom_skills=['  Prompt   design ', 'RAG'])
+    assert saved['details']['custom_skills'] == ['Prompt design', 'RAG']
+
+
+@pytest.mark.parametrize('changes', [{'bio': ''}, {'skill_ids': [], 'custom_skills': []}])
+def test_submission_requires_a_bio_and_a_skill(pilot, changes):
+    client, *_ = pilot
+    verified = verify(client, save(client, **changes))
+    response = call(client, 'POST', SUBMIT, body=mutation(verified['version'], adult_attested=True))
+    assert response.status_code == 422 and response.json()['code'] == 'profile_incomplete'

@@ -19,8 +19,8 @@ function TeaserCard({ expert }: { expert: TeaserExpert }) {
  </article>;
 }
 
-function TeaserColumn({ experts, reverse }: { experts: TeaserExpert[]; reverse?: boolean }) {
- return <div className={reverse ? 'teaser-column reverse' : 'teaser-column'} aria-hidden="true" inert>
+function TeaserWindow({ experts, className }: { experts: TeaserExpert[]; className: string }) {
+ return <div className={className} aria-hidden="true" inert>
   <div className="teaser-track">
    {[...experts, ...experts].map((expert, i) => <TeaserCard key={i} expert={expert}/>)}
   </div>
@@ -29,8 +29,9 @@ function TeaserColumn({ experts, reverse }: { experts: TeaserExpert[]; reverse?:
 
 export function ExpertTeaser({ children }: { children: React.ReactNode }) {
  return <div className="network-stage">
-  <TeaserColumn experts={TEASER_EXPERTS.filter((_, i) => i % 2 === 0)}/>
+  <TeaserWindow className="teaser-row" experts={TEASER_EXPERTS}/>
+  <TeaserWindow className="teaser-column" experts={TEASER_EXPERTS.filter((_, i) => i % 2 === 0)}/>
   {children}
-  <TeaserColumn experts={TEASER_EXPERTS.filter((_, i) => i % 2 === 1)} reverse/>
+  <TeaserWindow className="teaser-column reverse" experts={TEASER_EXPERTS.filter((_, i) => i % 2 === 1)}/>
  </div>;
 }

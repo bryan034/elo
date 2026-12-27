@@ -10,7 +10,7 @@ import type { Profile } from '@/features/profile/types';
 import { loadExpertApplication, type ExpertApplication } from '@/lib/api/socials';
 import { useSection } from '@/lib/api/workspace-summary';
 import { hasExpertListing } from './expert-entry';
-import { AboutFields, CodeField, ContactFields, hasLongPrefill, ListingPreview } from './expert-fields';
+import { AboutFields, CodeField, ContactFields, hasLongPrefill, isAboutComplete, ListingPreview } from './expert-fields';
 import { detailsOf, initialValues, useExpertApplication, type ExpertForm } from './use-expert-application';
 import '@/styles/chats-socials.css';
 import '@/styles/expert-application.css';
@@ -19,10 +19,10 @@ import '@/styles/network-directory.css';
 
 type Applicant = { token: string; name: string; employment: Profile['employment'] };
 type Step = 1 | 2 | 3;
-const steps = ['About you', 'Work email', 'Review'];
+const steps = ['About you', 'Email', 'Review'];
 const descriptions = [
  'Tell members what you do and how you can help. Your regular profile won’t change.',
- 'We’ll send a code to your work email. The elo team will review your role and organisation.',
+ 'We’ll send a code to confirm your email. Members won’t see your email or mobile number.',
  'Check your listing and private details before sending them to the elo team.',
 ];
 
@@ -49,8 +49,8 @@ function ApplicationResult({ saved, refresh }: { saved: ExpertApplication; refre
  return <section className="expert-result card">
   <span className="socials-cup"><Icon name={waiting ? 'doc' : 'chat'}/></span>
   <h1 tabIndex={-1} autoFocus>{waiting ? 'Application under review' : inactive ? 'Expert listing paused' : saved.status === 'approved' ? 'Your application is approved' : 'You’re already an expert'}</h1>
-  <p>{waiting ? 'Your work email is verified. The elo team will review your details before your listing goes live. You can check the status here or in My profile.'
-   : inactive ? 'Your profile is hidden from the directory. You can still manage existing requests.'
+  <p>{waiting ? 'Your email is verified. The elo team will review your details before your listing goes live. You can check the status here or in My profile.'
+   : inactive ? 'Your expert listing is hidden from the directory. You can still manage existing requests.'
    : 'Your usual workspace is still here. Set your availability and reply to members in your expert inbox.'}</p>
   <div className="expert-buttons">
    <Link className="btn pri" href={waiting ? '/chats-socials' : '/chats-socials?tab=expert#expert-inbox'}>{waiting ? 'Back to Network' : 'Open expert inbox'}</Link>
@@ -97,8 +97,8 @@ function ExpertEditor({ initial, name, employment, token, refresh }: Applicant &
   const next = initialValues(latest, name, employment);
   if (keepEdits) {
    for (const key of Object.keys(values) as (keyof ExpertForm)[]) {
-    if (key === 'skill_ids') {
-     if (JSON.stringify(values[key]) !== JSON.stringify(previous[key])) next.skill_ids = values.skill_ids;
+    if (key === 'skill_ids' || key === 'custom_skills') {
+     if (JSON.stringify(values[key]) !== JSON.stringify(previous[key])) next[key] = values[key];
     } else if (values[key] !== previous[key]) next[key] = values[key];
    }
   }
@@ -155,15 +155,15 @@ function ExpertEditor({ initial, name, employment, token, refresh }: Applicant &
        resend={async () => { if (await run(undefined, { action: 'send' })) setCode(''); }}/>}
      </>}
      {step === 3 && <>
-      <div className="expert-private">
-       <h3><Icon name="lock"/> Private details</h3>
+      <section className="expert-private" aria-labelledby="expert-private-title">
+       <h3 id="expert-private-title"><Icon name="lock"/> Private details</h3>
        <p>Only you and the elo team can see these.</p>
        <dl>
-        <div><dt>Work email</dt><dd>{saved.details?.work_email} <span className="socials-proof"><Icon name="check"/> Verified</span></dd></div>
+        <div><dt>Email</dt><dd>{saved.details?.work_email} <span className="socials-proof"><Icon name="check"/> Email verified</span></dd></div>
         <div><dt>Mobile number</dt><dd>{saved.details?.mobile || 'Not provided'}</dd></div>
         <div><dt>Qualifications</dt><dd>{saved.details?.qualification || 'Not provided'}</dd></div>
        </dl>
-      </div>
+      </section>
       <label className="expert-attestation"><input type="checkbox" checked={adult} required onChange={event => setAdult(event.target.checked)}/>
        <span>I confirm I’m at least 18 and the details above are accurate.</span>
       </label>
@@ -179,6 +179,7 @@ function ExpertEditor({ initial, name, employment, token, refresh }: Applicant &
      </div>
     </div>}
     <div className="expert-actions">
+     {step === 1 && <span className="expert-required-note">All other fields are required.</span>}
      {step > 1 && <button type="button" className="text-link" onClick={event => {
       if (step !== 2 || validDraftContacts(event.currentTarget.form!)) back();
      }} disabled={busy || stale}>Back</button>}
@@ -187,13 +188,13 @@ function ExpertEditor({ initial, name, employment, token, refresh }: Applicant &
        const form = event.currentTarget.form!;
        if (step === 1 ? form.reportValidity() : validDraftContacts(form)) void proceed(true);
       }}>Save and exit</button>}
-      <button type="submit" value="next" className="btn pri" disabled={preventSave || (step === 3 && !adult)}>
+      <button type="submit" value="next" className="btn pri" disabled={preventSave || (step === 1 && !isAboutComplete(values)) || (step === 3 && !adult)}>
        {busy ? 'Please wait…' : primary}<span aria-hidden="true">→</span>
       </button>
      </div>
     </div>
    </form>
-   <ListingPreview values={values} skills={saved.skills}/>
+   <ListingPreview values={values} skills={saved.skills} review={step === 3}/>
   </div>
  </>;
 }

@@ -10,7 +10,7 @@
 .cal-sync-live{min-height:0;color:var(--forest-ink)}
 .cal-sync-live:empty{display:none}
 .cal-sync-list{display:grid;gap:10px;margin:0;padding:0;list-style:none}
-.cal-sync-card{min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:16px}
+.cal-sync-card{container:calendar-connection / inline-size;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:16px}
 .cal-sync-card.is-open{border-color:var(--mint-line)}
 .cal-sync-head,.cal-sync-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 14px}
 .cal-sync-row{align-items:flex-start}
@@ -67,6 +67,14 @@
 .cal-sync-feedback{margin:0;font-size:12.5px;color:var(--slate)}
 .cal-sync-feedback.is-error{color:var(--build-ink)}
 .cal-export:disabled{cursor:progress;opacity:.7}
+@container calendar-connection (max-width:280px){
+ .cal-sync-head{display:grid;grid-template-columns:auto minmax(0,1fr);row-gap:8px}
+ .cal-sync-head>button{grid-column:2;justify-self:start}
+ .cal-sync-main{flex-basis:120px}
+ .cal-sync-calendars li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;row-gap:0}
+ .cal-sync-name{grid-column:2/-1}
+ .cal-sync-status{grid-column:2}
+}
 @media (max-width:600px){
  .cal-sync .btn.sm{height:44px}
  .cal-sync-field :is(input,select){height:44px;font-size:16px}

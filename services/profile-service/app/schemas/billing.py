@@ -44,7 +44,7 @@ class WeekPurchase(BaseModel):
 
 class PurchaseInterest(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    kind: Literal['week_tokens', 'premium_waitlist']
+    kind: Literal['week_tokens', 'premium_waitlist', 'premium_request']
     quantity: Annotated[int, Field(ge=1, le=MAX_WEEK_QUANTITY, strict=True)] | None = None
 
 

@@ -54,7 +54,6 @@ class Finding(Model):
     scope:Scope
     conflict_group:str|None=Field(default=None,max_length=80)
     last_verified_at:datetime
-    # Set only for interview findings tied to one stated round; process-wide facts leave both unset.
     round_number:int|None=Field(default=None,ge=1,le=MAX_ROUNDS,strict=True)
     round_name:RoundName|None=None
 
@@ -113,7 +112,6 @@ class SkillLevelRating(Model):
     employer_demand:Text|None=None
     reported_examples:list[SkillLevelExample]=Field(default_factory=list,max_length=2)
     rationale:Text
-    # Findings of this report that informed the tier; empty when it rests on the role alone.
     finding_ids:list[str]=Field(default_factory=list,max_length=4)
     expectation:ExpectedDepth|None=None
 

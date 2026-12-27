@@ -3712,8 +3712,18 @@
               "type": "string"
             },
             "type": "array",
-            "maxItems": 4,
+            "maxItems": 5,
             "title": "Skill Ids"
+          },
+          "custom_skills": {
+            "items": {
+              "type": "string",
+              "maxLength": 24,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Custom Skills"
           },
           "name": {
             "type": "string",
@@ -4441,8 +4451,18 @@
               "type": "string"
             },
             "type": "array",
-            "maxItems": 4,
+            "maxItems": 5,
             "title": "Skill Ids"
+          },
+          "custom_skills": {
+            "items": {
+              "type": "string",
+              "maxLength": 24,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Custom Skills"
           },
           "mutation_id": {
             "type": "string",
@@ -4457,6 +4477,7 @@
           "bio": {
             "type": "string",
             "maxLength": 260,
+            "minLength": 1,
             "title": "Bio"
           },
           "years_experience": {

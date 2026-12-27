@@ -6,6 +6,7 @@ import { ApiError } from '@/lib/api/profile';
 import { errorText } from '@/lib/errors';
 import { BrandLogo } from '@/components/ui/brand-logo';
 import { DeleteAccountLink } from '@/features/account/delete-account';
+import { LEGAL_VERSIONS } from './documents';
 import { LegalConsent, NO_CONSENT } from './legal-consent';
 
 export function LegalGate() {
@@ -18,7 +19,7 @@ export function LegalGate() {
   if (!token || !legalVersions) return;
   setBusy(true); setError('');
   try {
-   await acceptLegal(token, legalVersions);
+   await acceptLegal(token, LEGAL_VERSIONS);
    await refreshSession();
   } catch (cause) {
    setError(cause instanceof ApiError && cause.status === 409 ? cause.message : errorText(cause, 'Your acceptance couldn’t be saved. Try again.'));

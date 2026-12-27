@@ -49,7 +49,8 @@ def saved_config(state,default_zone=None,periods=None):
     return with_periods(config,periods)
 def evaluation_current(source):
     """True only when Assessment explicitly reports the evaluation as current. A missing status is never current."""
-    return (source.get('evaluation') or {}).get('freshness')=='current'
+    evaluation=source.get('evaluation') or {}
+    return evaluation.get('freshness')=='current' and evaluation.get('processing')!='evaluating' and not evaluation.get('goal_changes')
 def planning_basis_changed(before,after):
     """The career goal or the selected CV differs between two reads of the source."""
     return source_basis(before)!=source_basis(after)

@@ -55,6 +55,10 @@ class VerificationRepository:
         claimed = self.limits.find_one_and_update({'_id': identifier, 'count': {'$lt': maximum}}, {'$inc': {'count': 1}})
         if claimed is None:
             raise HTTPException(429, 'Too many attempts. Please wait 15 minutes before trying again.')
+        return identifier
+
+    def release_limit(self, identifier):
+        self.limits.update_one({'_id': identifier, 'count': {'$gt': 0}}, {'$inc': {'count': -1}})
 
     @staticmethod
     def receipt(flow):
@@ -82,17 +86,40 @@ class VerificationRepository:
                    'attempt_expires_at': timestamp + timedelta(minutes=30), 'expires_at': timestamp + timedelta(minutes=30)}
         conditions = {'_id': flow['_id'], 'attempt': flow['attempt'], 'status': 'pending', 'otp_verified': {'$ne': True},
                       '$or': [{'resend_at': {'$exists': False}}, {'resend_at': {'$lte': timestamp}}]}
-        selected = self.flows.find_one_and_update(conditions, {'$set': changes}, return_document=ReturnDocument.AFTER)
-        if selected is None:
+        previous = self.flows.find_one_and_update(conditions, {'$set': changes}, return_document=ReturnDocument.BEFORE)
+        if previous is None:
             raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
+        selected = {**previous, **changes}
+        delivery_bucket = None
         try:
-            self.limit(settings.otp_secret, 'delivery', account['email'], 5)
+            delivery_bucket = self.limit(settings.otp_secret, 'delivery', account['email'], 5)
             if mailer is None:
                 raise HTTPException(503, 'We couldn’t send your email right now. Try again in a few minutes.')
             mailer.send_otp(account['email'], code)
-        except Exception:
-            self.flows.update_one({'_id': flow['_id'], 'challenge_id': challenge, 'status': 'pending'},
-                                  {'$set': {'delivery': 'failed', 'resend_at': now()}, '$unset': {'code_hash': ''}})
+        except Exception as exc:
+            if delivery_bucket and (not isinstance(exc, HTTPException) or exc.status_code >= 500):
+                self.release_limit(delivery_bucket)
+            current_time = now()
+            has_valid_previous = (
+                previous.get('delivery') == 'sent'
+                and previous.get('code_hash')
+                and previous.get('code_expires_at')
+                and previous['code_expires_at'].replace(tzinfo=current_time.tzinfo) > current_time
+            )
+            if has_valid_previous:
+                restore = {
+                    'challenge_id': previous['challenge_id'],
+                    'code_hash': previous['code_hash'],
+                    'code_expires_at': previous['code_expires_at'],
+                    'delivery': 'sent',
+                    'resend_at': current_time,
+                    'attempt_expires_at': previous['attempt_expires_at'],
+                    'expires_at': previous['expires_at'],
+                }
+                self.flows.update_one({'_id': flow['_id'], 'challenge_id': challenge, 'status': 'pending'}, {'$set': restore})
+            else:
+                self.flows.update_one({'_id': flow['_id'], 'challenge_id': challenge, 'status': 'pending'},
+                                      {'$set': {'delivery': 'failed', 'resend_at': current_time}, '$unset': {'code_hash': ''}})
             raise
         delivered = self.flows.update_one({'_id': flow['_id'], 'attempt': flow['attempt'], 'challenge_id': challenge, 'status': 'pending'},
                                          {'$set': {'delivery': 'sent'}})

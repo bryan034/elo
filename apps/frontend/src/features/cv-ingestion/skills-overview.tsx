@@ -191,7 +191,8 @@ export function SkillsOverview({ token, skills, categories, assessment, comparis
  return <section className="ws-panel" id="your-skills" aria-labelledby="skills-title">
   <p className="ws-section-eyebrow">01 · Skills you need</p>
   <h2 id="skills-title">Your skills</h2>
-  <p className="ws-lead">{unevaluated ? 'The number is your level out of 10.' : 'The first number is your level out of 10; the number after the slash is the target your goal sets.'}{compared ? '' : ' Evaluate your skills with your Career Goal to see your levels against its targets.'} Select a skill to chat with Pip.</p>
+  <p className="phone-levels">{unevaluated ? 'Level out of 10' : 'Your level / target'}</p>
+  <p className="ws-lead skill-guide">{unevaluated ? 'The number is your level out of 10.' : 'The first number is your level out of 10; the number after the slash is the target your goal sets.'}{compared ? '' : ' Evaluate your skills with your Career Goal to see your levels against its targets.'} Select a skill to chat with Pip.</p>
   {hasRelevant && hidden > 0 && <div className="ws-filter"><button type="button" className="ws-showall" aria-expanded={showAll} onClick={() => setShowAll(value => !value)}>{showAll ? 'Show fewer' : `Show all skills (${hidden} more)`}</button></div>}
   {hasRelevant && <div className="ws-key" aria-hidden="true" style={{ marginTop: 0 }}>
    <span><i className="ws-key-pill important"/>Important skill</span>

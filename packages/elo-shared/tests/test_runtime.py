@@ -1,6 +1,7 @@
 """Disposable MongoDB checks; never use an application database or inherited URI."""
 import os
 from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
 from uuid import uuid4
 import pytest
 from pymongo import MongoClient
@@ -118,23 +119,22 @@ def test_an_operation_has_no_time_limit_and_keeps_renewing_its_lease(monkeypatch
 
 
 def test_lease_renewal_is_fenced_by_the_running_token():
-    from elo_shared.runtime import MemoryStore
-    store=MemoryStore()
-    store.cas('owner',0,{'pending':{'id':'run','token':'current','lease':5},'receipts':[],'messages':[]})
-    store.renew('owner','stale',60)
-    assert store.load('owner')['pending']['lease']==5
-    store.renew('owner','current',60)
-    row=store.load('owner')
-    assert row['pending']['lease']>60 and row['version']==1
+    check_lease_renewal(MemoryStore())
 
 
 def test_mongo_lease_renewal_keeps_the_version_and_ignores_stale_tokens(store):
+    check_lease_renewal(store)
+
+
+def check_lease_renewal(store):
     store.cas('owner',0,{'pending':{'id':'run','token':'current','lease':5},'receipts':[],'messages':[]})
     store.renew('owner','stale',60)
     assert store.load('owner')['pending']['lease']==5
-    store.renew('owner','current',60)
+    with patch('elo_shared.runtime.time') as clock:
+        clock.time.return_value = 1_800_000_000
+        store.renew('owner','current',60)
     row=store.load('owner')
-    assert row['pending']['lease']>60 and row['version']==1
+    assert row['pending']['lease']==1_800_000_060 and row['version']==1
 
 
 def test_after_operation_runs_once_the_success_is_saved_and_its_failure_only_logs(caplog):

@@ -4,6 +4,7 @@ from fastapi import Depends, Request
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.runtime import Problem, authenticated, stamp, digest
 from app.planning.briefs import sub_skills_by_ref
+from app.planning.evidence import CAPABILITIES, acknowledge_evidence, publish_evidence
 from app.planning.goal_alignment import require_goal_alignment
 from app.planning.capacity import Capacity, normalized, require_session_within_day
 from app.planning.practice import effective_skills
@@ -79,7 +80,7 @@ def register_planner(app,context,mutate,worker,evaluate):
     @app.get(prefix+'/evidence-proposals',response_model=EvidenceProposals)
     async def proposals(request:Request,account=Depends(authenticated)):
         row=await thread(app.state.store.load,account['id'])
-        declarations=await app.state.upstream.read('profile','/api/v1/profile/capabilities',account['token'])
+        declarations=await app.state.upstream.read('profile',CAPABILITIES,account['token'])
         return {'version':row['version'],'declarations_version':declarations['version'],'items':evidence_proposals(row,account,app.state.clock())}
 
     @app.post(prefix+'/evidence-proposals/{proposal_id}/confirm',response_model=Workspace)
@@ -89,18 +90,14 @@ def register_planner(app,context,mutate,worker,evaluate):
             return await mutate(body,account,lambda current,_source:current,operation='evidence.confirm')
         if row.get('pending'):raise Problem('Wait for the current adviser response before confirming evidence.',409,'operation_pending')
         if row['version']!=body.expected_version:raise Problem('Your roadmap changed. Review the evidence proposal again.',409,'inputs_changed')
+        if len(row['receipts'])>=1000:raise Problem('This roadmap has reached its limit of saved changes.',413,'workspace_capacity')
         proposal=next((item for item in evidence_proposals(row,account,app.state.clock()) if item['id']==proposal_id and item['proposal_hash']==body.proposal_hash),None)
         if not proposal:raise Problem('This evidence proposal changed or was already confirmed.',409,'inputs_changed')
         plan=planner_state(row)['active']
         require_goal_alignment(plan,await context(account,plan=plan))
-        await app.state.upstream.write('profile','/api/v1/profile/capabilities',account['token'],
-            {'expected_version':body.expected_declarations_version,'mutation_id':'roadmap_'+body.proposal_hash,
-             'name':proposal['name'],'description':proposal['description'],'mode':'new'})
-        def apply(current,_source):
-            if not any(item['proposal_hash']==body.proposal_hash for item in evidence_proposals(current,account,app.state.clock())):raise Problem('The session note changed before confirmation.',409,'inputs_changed')
-            state=planner_state(current);state.setdefault('confirmed_evidence',[]).append(body.proposal_hash)
-            return current
-        return await mutate(body,account,apply,operation='evidence.confirm')
+        await publish_evidence(app,account,proposal,body)
+        await thread(acknowledge_evidence,app.state.store,account['id'],body)
+        return await mutate(body,account,operation='evidence.confirm')
 
     def active_plan(row):
         plan=planner_state(row)['active']

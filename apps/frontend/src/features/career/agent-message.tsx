@@ -1,18 +1,12 @@
 "use client";
 
-import Markdown from 'react-markdown';
 import {sourceLink} from './source-links';
 import {useEffect,useState} from 'react';
-import {humaniseText} from '@/lib/format';
+import {ChatMarkdown} from '@/components/ui/chat-markdown';
+import { prefersReducedMotion, usePreference } from '@/lib/preferences';
 
 export function AgentMarkdown({children}:{children:string}){
- return <div className="agent-markdown" data-analytics-ignore><Markdown skipHtml disallowedElements={['img']} components={{
-  a:({href,children})=>{
-   const source=href&&sourceLink(href);
-   if(source)return <a className="agent-citation" href={source.url} title={source.url} target="_blank" rel="noopener noreferrer">{source.domain}</a>;
-   return href&&/^(\/(?!\/)|#)/.test(href)&&!/[\\\u0000-\u0020\u007f]|%(?:5c|0[0-9a-f]|1[0-9a-f]|7f)/i.test(href)?<a href={href}>{children}</a>:<span>{children}</span>;
-  },
- }}>{humaniseText(children)}</Markdown></div>;
+ return <ChatMarkdown className="agent-markdown" cite={sourceLink}>{children}</ChatMarkdown>;
 }
 
 export function AgentActivity({label,detail,step=false}:{label:string;detail?:string;step?:boolean}){
@@ -94,13 +88,8 @@ export function AgentRecovery({message,code,onRetry,disabled=false,label='Retry'
 
 export function AgentReply({children,animate=true,onProgress}:{children:string;animate?:boolean;onProgress?:()=>void}){
  const [shown,setShown]=useState({text:children,count:1});
- const [reduced,setReduced]=useState(()=>typeof window!=='undefined'&&!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+ const reduced=usePreference(prefersReducedMotion,false);
  const words=children.match(/\s*\S+/g)||[];
- useEffect(()=>{
-  const media=window.matchMedia?.('(prefers-reduced-motion: reduce)');
-  if(!media)return;const update=()=>setReduced(media.matches);update();
-  media.addEventListener?.('change',update);return()=>media.removeEventListener?.('change',update);
- },[]);
  useEffect(()=>{
   if(!animate||reduced)return;
   setShown(current=>current.text===children?current:{text:children,count:1});

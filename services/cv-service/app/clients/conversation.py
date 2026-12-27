@@ -6,7 +6,7 @@ from httpx import Client
 from pydantic import TypeAdapter
 from elo_shared.model_sdk import sync_model_response
 from elo_shared.competence_scale import GRADING_TEXT, NEXT_STEP_TEXT, SCALE_TEXT
-from elo_shared.model_errors import ModelResponseError, raise_for_completion_error
+from elo_shared.model_errors import ModelResponseError, completion_choice, completion_content
 from elo_shared.persona import PIP_VOICE
 from app.clients.extractor import Extractor
 from app.clients.interpretation import SKILL_LEVEL_RULES
@@ -125,10 +125,9 @@ class ConversationRouter(Extractor):
                         data.extend(part)
                         if len(data) > 256 * 1024: raise ValueError('Pip couldn’t finish this. Try again.')
             envelope = json.loads(data)
-            raise_for_completion_error(envelope)
-            result = envelope['choices'][0]
+            result = completion_choice(envelope)
             if result.get('finish_reason') != 'stop': raise ValueError('Pip couldn’t finish this. Try again.')
-            return SkillLevelReview.model_validate_json(result['message']['content']), {
+            return SkillLevelReview.model_validate_json(completion_content(result)), {
                 'provider': urlparse(self.base_url).hostname, 'model': self.model,
                 'prompt_version': 'cv-skill-levels-4', 'schema_version': '1'}
         except ModelResponseError:
@@ -169,10 +168,9 @@ class ConversationRouter(Extractor):
                         data.extend(part)
                         if len(data) > 256 * 1024: raise ValueError('Pip couldn’t finish this. Try again.')
             envelope = json.loads(data)
-            raise_for_completion_error(envelope)
-            result = envelope['choices'][0]
+            result = completion_choice(envelope)
             if result.get('finish_reason') != 'stop': raise ValueError('Pip couldn’t finish this. Try again.')
-            content = result['message']['content']
+            content = completion_content(result)
             output = (INTERVIEW_RESPONSE.validate_json(content) if task == 'cv_interview_interpret'
                       else schema.model_validate_json(content))
             return output, {'provider': urlparse(self.base_url).hostname, 'model': self.model,

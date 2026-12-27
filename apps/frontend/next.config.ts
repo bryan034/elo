@@ -1,5 +1,6 @@
 import type { NextConfig } from 'next';
 const nextConfig: NextConfig = {
+ ...(process.env.ELO_LOCAL_E2E === '1' ? { experimental: { cpus: 2 } } : {}),
  poweredByHeader: false,
  productionBrowserSourceMaps: false,
  async headers() {

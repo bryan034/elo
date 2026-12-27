@@ -38,7 +38,7 @@ Edit that file privately on the server. Keep the development file on your Mac as
 | `APP_ENV`, `ELO_DOMAIN` | `production` and a domain you control, e.g. `app.example.org`. Replace this example everywhere. Use just the hostname, with no port or slash. The override removes the local gateway port. |
 | `AUTH_MODE`, `GOOGLE_CLIENT_ID` | `email` with a blank `GOOGLE_CLIENT_ID` for email alone. A client ID shows Google beside email in either mode; `google` mode requires it. Never use `local_test`. See below. |
 | `OTP_HASH_SECRET` | Generate once with `openssl rand -hex 32`. Keep it stable across deployments. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | Use a provider-authorised sender and authenticated STARTTLS on 587 or SSL on 465 as instructed by that provider. Replace the example sender. Check outbound access from Vultr, SPF, DKIM, DMARC, OTP delivery and password resets. Gmail requires an app password. Email is required even with Google sign-in. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | Use a dedicated transactional SMTP provider (e.g. Resend or Postmark) on a verified sender domain or subdomain such as `no-reply@mail.<ELO_DOMAIN>` with authenticated STARTTLS on 587 or SSL on 465. Publish SPF, DKIM and DMARC DNS records; consumer `@gmail.com` senders frequently land in spam. Replace the example sender. Verify SMTP connectivity after startup with `elo_prod exec profile-service python -m app.core.mail --check`. Email is required even with Google sign-in. |
 | `MONGO_ROOT_PASSWORD` and `{PROFILE,CAREER,CV,ASSESSMENT,ROADMAP,JOBS,SOCIALS,NOTIFICATION}_DB_PASSWORD` | Run `openssl rand -hex 24` separately for each of the nine passwords. Preserve them after initialisation. Editing them later does not rotate existing users. |
 | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `AI_ENABLED` | Use a separate production project/key and a tested model or preset. Enable Career AI for launch. Verify strict JSON schema and reasoning support for each enabled model. Leave service overrides blank if using the shared key. Keep all `*_LLM_ALLOW_HTTP` false. |
 | `CAREER_RESEARCH_API_KEY`, `CAREER_RESEARCH_MODEL` | Supply a direct OpenAI project key and an accessible web-search model for research and Opportunity Intelligence. Check [model routing and optional Decisions keys](setup.md#career-model-and-search-configuration). OpenRouter credentials do not authorise direct OpenAI calls. Keep CV Decisions off unless tested. Set provider budgets and alerts. |
@@ -64,7 +64,7 @@ API responses. Existing tabs need a reload to pick up the cleanup of previously 
 
 1. Create a separate production project in [Google Auth Platform](https://console.cloud.google.com/auth/overview). Set branding, support email, authorised domain, home page and privacy policy. Choose the audience, add testers during testing and publish for external users when ready. Check [verification requirements](https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification) for requested scopes.
 2. Create a [Web application OAuth client](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid). Register the exact JavaScript origin `https://app.example.org`. Elo uses a Google Identity Services JavaScript callback for sign-in. It needs only the public client ID. Assign it to `GOOGLE_CLIENT_ID`. Rebuild the frontend whenever the ID changes and recreate Profile. The frontend and Profile must agree on the ID. Keep localhost on the development client.
-3. **Calendar is optional.** To enable it, enable Google Calendar API in the same project. Add `https://app.example.org/calendar-oauth.html` as an authorised redirect URI. Production derives `ROADMAP_GOOGLE_REDIRECT_URI` from `ELO_DOMAIN`. Set `ROADMAP_GOOGLE_CLIENT_SECRET` on the server and generate a separate `ROADMAP_CALENDAR_KEY` using the [Calendar setup instructions](setup.md#optional-calendar-sync). Keep it stable for encrypted tokens. Elo requests `calendar.calendarlist.readonly` and either `calendar.events.readonly` or `calendar.events`. Verify consent, reconnect and disconnect with a test calendar.
+3. **Calendar is optional.** Production blocks new Google Calendar connections. For existing links, keep `ROADMAP_GOOGLE_CLIENT_SECRET` and the original `ROADMAP_CALENDAR_KEY` stable so Roadmap can refresh access and decrypt saved credentials. See [Calendar setup](setup.md#optional-calendar-sync) for development OAuth instructions.
 
 ### LinkedIn sign-in (optional)
 
@@ -123,12 +123,29 @@ Confirm the four database initialisers exit with code 0, long-running containers
 ```sh
 curl -I http://app.example.org/
 curl -fsSI https://app.example.org/
+curl -fsSI 'https://www.app.example.org/terms?source=check'
+curl -fsS https://app.example.org/sitemap.xml
 curl -fsS https://app.example.org/api/v1/profile/auth-config
 curl -sS -o /dev/null -w '%{http_code}\n' https://app.example.org/internal/v1/profile
 curl -sS -o /dev/null -w '%{http_code}\n' https://app.example.org/api/v1/profile/billing
 ```
 
+After deploying the Caddy configuration, point the corresponding `www` hostname at the same server and allow time for DNS propagation and certificate issuance. Check that the `www` request returns 301 with the full path and query on the primary HTTPS hostname. The public sitemap uses the production origin `https://elocareers.com`.
+
 Expect HTTPS redirection, a valid TLS response, the intended auth mode with `development_tools_enabled=false`, then 404 and 401. Test a new account, OTP, Google sign-in, LinkedIn sign-in if configured, reload, sign-out, password reset and a synthetic CV → goal → evaluation → roadmap journey. Check actual model access, costs, memory, disk, latency and restart recovery under expected concurrency. Review user-facing privacy, retention, support, refund and cancellation information before collecting real data.
+
+### Changing the Terms or Privacy Policy
+
+Deploy the version-aware frontend with the current beta text and IDs first. Check that an existing acceptance still works. Retire builds that copy IDs from `auth-config` before changing Profile's versions. Such builds can submit new IDs while showing old text.
+
+Before ending the beta, the release owner should verify the following outside Git. Keep recipient lists, delivery records and provider agreements private.
+
+1. Establish when the beta ends and whether users received the [promised email](https://elocareers.com/privacy) at least five days before it. Resolve any gap with the operator. A later announcement cannot establish prior notice.
+2. Confirm the contracting party and obtain review of the final terms. Check claims against actual operations, including the mail provider, AI retention and training settings, backup location, encryption and restore cycle. The supplied logging configuration rotates three 10 MB files by size. It establishes no 30-day expiry. Verify who handles inactivity warnings and deletion, and when.
+3. Give account holders access to the approved text by email at least five full days before the switch. Account for sign-ups during this window. Warn users to save drafts before a session refresh can bring up the acceptance screen.
+4. Use fresh IDs for changed documents. Coordinate the text, date and IDs in [the frontend](../apps/frontend/src/features/legal/documents.ts) with [Profile](../services/profile-service/app/domain/legal.py) in one release. Check the public pages, registration dialogs, `auth-config`, payment availability and acceptance by a returning user. Stale registration should return 422 and stale signed-in acceptance 409, both with a reload instruction.
+
+If a deployment fails, keep the frontend and Profile versions paired. Restoring older versions can require people who accepted the new documents to accept the older ones again.
 
 ## 4. Deploy from GitHub
 
@@ -207,5 +224,48 @@ elo_prod exec -T profile-service python -m app.premium_trial uninvite < /path/to
 
 - Before launch, arrange encrypted off-host database backups, protect the keys separately and restore a sample into an isolated environment. Include all service databases, original uploads, indexes and matching credentials. Record the backup interval, retention, recovery owner and acceptable data loss. A host snapshot alone does not verify database recovery.
 - Monitor HTTPS, certificate expiry, auth and payment failures, webhook retries, provider cost, disk and memory. Keep logs private. Check backup restore and restart recovery after updates. Review the Vultr bill on the agreed date.
-- For updates, keep the last working release and a verified backup. Re-run the check, build and start commands, then `elo_prod restart gateway` so NGINX resolves recreated services and the trusted edge again. Reload changed Caddy configuration with `elo_prod exec edge caddy reload --config /etc/caddy/Caddyfile`. Repeat the public checks.
+- For updates, keep the last working release and a verified backup. Re-run the check, build and start commands, then `elo_prod restart gateway` so NGINX resolves recreated services and the trusted edge again. From the repository root, run `elo_prod exec -T edge caddy reload --config - --adapter caddyfile < infrastructure/gateway/Caddyfile` to apply the checked-out configuration without releasing ports 80 and 443. Repeat the public checks.
 - If launch fails, close public web access, retain the database and certificate volumes, revert to the last compatible release, rebuild and verify. Review schema compatibility before rolling back. Never use `down -v` on production.
+
+## Private admin portal
+
+The optional `admin` Compose profile runs the portal in a separate process with its own database. The workspace gateway is its only entry point. Never publish a portal or database port.
+
+### Workspace entry at elocareers.com/admin/
+
+1. Set `ADMIN_OWNER_EMAIL` in private deployment settings to the sole owner's verified elo address. Without it, deployment validation fails and the portal denies entry. Existing enrolled members retain their permissions. Review them in **Team access** after deployment.
+2. Generate independent values for `ADMIN_INTERNAL_TOKEN`, `ADMIN_RECORDS_TOKEN` and `PORTAL_DB_PASSWORD` with `openssl rand -hex 32`. Keep the database password stable on upgrades. Configure encrypted SMTP for invitations, [Umami reporting](setup.md#admin-reporting) for the portal and Google Forms below for waitlist approvals.
+3. On upgrades, stop and remove any previous dedicated portal listener and forwarding rules before retiring its access controls. Check for orphan containers. Keep the portal database. Use the production helper with `--profile admin` for initial startup and manual updates. The deployment workflow includes the admin profile automatically when the portal is already running. A stopped portal needs an explicit start.
+
+```sh
+elo_prod --profile admin config --format json | python3 infrastructure/docker/check_production.py
+elo_prod --profile admin up -d --build
+elo_prod restart gateway
+```
+
+4. Enrolled owners keep their authenticator. For a new owner, invite the configured address for 30 minutes from the production shell.
+
+```sh
+elo_prod --profile admin exec admin-portal python -m admin_portal.access
+```
+
+5. Sign in to elo with that verified address, complete setup and open **Admin** from the workspace or mobile **More** menu. Within 30 minutes of the invitation, choose a separate admin password (8–128 characters including an uppercase letter and a special character). Scan the QR code or enter the setup key in your authenticator app, then enter its six-digit code. Each subsequent admin sign-in requires the password and a fresh code. One admin session per member can remain active for up to an hour. **Forgot password?** sends a ten-minute code to the verified elo address. Enter it in the same elo session with a new password and a fresh authenticator code. To change a lost or replaced device, select **Lost or changing authenticator?** on admin sign-in. Enter the current admin password and emailed code, then scan and verify the new app. This removes the old authenticator and ends the previous admin session.
+6. Only the owner can invite colleagues through **Team access**. Enter their verified elo address and choose **Send invite**. Analytics is the default. Grant Premium or user record access separately as needed. Invitees follow step 5. An expired invitation no longer grants entry.
+7. Verify that a non-member sees no Admin link and gets 404 for `/admin/` and `/admin/api/me`. Check the approved account's second sign-in and permissions, then verify denial after revocation. Both pages share an origin, so treat customer-site script changes as security-sensitive.
+
+### Premium waitlist
+
+Enable the [Google Forms API](https://developers.google.com/workspace/forms/api/reference/rest/v1/forms.responses/list) for a dedicated service account. Grant the account access to read the intended form and its responses only. Compose defaults to the editor ID for [Elo Waitlist](https://docs.google.com/forms/d/e/1FAIpQLSetSMZIWT0m9z1WieAzH5e-Cp2BGzU-noGhVHmTVqjDDdRKjw/viewform). Check any existing `WAITLIST_FORM_ID` override against that form. Profile accepts the editor ID or the full editor URL ending in `/edit`. Put compact, single-line service account JSON in `WAITLIST_SERVICE_ACCOUNT_JSON` using single quotes to preserve escaped newlines. Only Profile receives it. Recreate Profile after changes. Do not print the rendered configuration.
+
+The form needs exactly one required text question titled **Email?** or **Email**. Use the verified elo address. This is a typed answer, not proof of Google account ownership. Profile reads the latest submission per normalised address on refresh and again at grant time. It does not persist form contents. Missing permission, an ambiguous field or a failed read blocks grants. Verify using a controlled test account, including an unmatched submission and a link click without submission.
+
+### Operating the portal
+
+- **Team access** lets the owner invite, change roles and revoke members. Revocation takes effect on the next request. Revoke and re-invite to replace lost credentials.
+- **User records** requires explicit permission or ownership. The directory opens with all verified, non-deleting accounts, newest first. Search by name, email or account ID and filter by inclusive Singapore creation dates, current career goal, saved Skills Profile or uploaded CV. You can also select a name in Accounts & Premium. Saved records open automatically without a reason prompt. Filter loaded records by keyword, record type or date. Use Load more to include older records. Views record the operator digest, account digest, access context, section and timestamp. Searches do not log the query. Use **Activity** to view accounts active on a selected day or over a 7- or 30-day window. Regular means at least 3 of the last 7 days. Daily means all 7 days including today. Only recorded usage is counted.
+- **Accounts & Premium** is owner-only. Search all plans by part of a name or email, then narrow the results to Free or Premium if needed. Choose **Grant Premium** beside a Free account. Pick 7, 30 or 90 days including today, set the last day manually, or select **No expiry**. To change a grant, open the account and choose **Change grant**. Check the recipient and duration before choosing **Confirm grant**. Choose **Revoke Premium** to end complimentary access. Active subscriptions stay under Stripe billing. Refresh after an error before retrying.
+- In **Accounts & Premium → Premium by email**, enter an exact address and confirm **Add email**. The owner can do this before signup. An exact email search with no results across all plans also offers **Grant Premium by email**. Matching verified accounts get Premium without expiry on their next session read. No message is sent and Stripe billing continues. Use **Remove email** to withdraw the rule, including before signup. Other grants remain in place. Deleting the account erases its email rule.
+- **Premium for an organisation** in Accounts & Premium covers current and future verified addresses on an exact domain. Check the spelling carefully, especially for public email providers. Removing a rule preserves independent access. Revoking one account excludes it from the current rule. Adding the domain again after removal starts a new rule for everyone.
+- **Premium requests** shows only submitted form matches. Choose **Grant Premium**, check the recipient and the inclusive Singapore end date, then confirm. Choose up to 365 days or **No expiry** for access until revoked. Active trials, Premium accounts, linked billing, duplicate matches, deleted responses and previously used submissions are blocked. The recipient sees Premium on session refresh. The owner can revoke a grant in Accounts & Premium.
+- **Overview** loads current counts on demand and refreshes every five minutes while visible. Profile owns daily usage for 37 days, enough for 30 days of seven-day windows. The oldest windows can be incomplete during rollout. Time measures visible tabs and can include idle time or multiple windows. Anonymous Umami visitors cannot be used to backfill unique accounts. Choose 7, 14 or 30 days, All time, or inclusive custom dates in Singapore time. The selection applies to retained activity, signups, purchase interest and Umami reports. All time has no preceding comparison. Plans show current access. Browser timings show the 75th percentile. Missing reports appear separately from measured counts of none. **Website traffic** shows connection problems. After correcting permissions, select **Retry Umami**.
+- To disable the portal, stop `admin-portal` and omit the admin profile from subsequent releases. Clear the reporting token and recreate Profile to disable the private operations and account activity collection. Keep the database intact.

@@ -4,13 +4,14 @@ import { PipAvatar, PipThinkingLabel } from '@/components/ui/pip-chat';
 import { recordPipChat } from '@/components/layout/pip-chat-events';
 import { BrandLogo } from '@/components/ui/brand-logo';
 import { ChatInput } from '@/components/ui/chat-input';
+import { ChatMarkdown } from '@/components/ui/chat-markdown';
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type Dispatch, type SetStateAction } from 'react';
 import { cvApi, CvApiError } from '@/lib/api/cv';
 import type { ActiveQuestion, ConversationAction, ConversationDecision, ConversationInput, ConversationMessage, CvConversation, CvDetail, InterviewTopic } from './types';
 import { errorText } from '@/lib/errors';
-import { humaniseText, formatDate } from '@/lib/format';
+import { formatDate } from '@/lib/format';
 import { ChatSkeleton } from '@/components/ui/workspace-ui';
 import { ChatScrollControl } from '@/components/ui/use-chat-scroll';
 const RAIL_MIN = 220, RAIL_MAX = 520, RAIL_DEFAULT = 280;
@@ -316,18 +317,27 @@ export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSumma
  const awaitingFirstQuestion = uploadedReview && autoReview && !autoStarted.current && !hasReviewHistory &&
   !conversation?.active_question && !unfinished && !error && conversation?.purpose !== null;
  const blocked = Boolean(busy || unavailable || resumeBlocked || awaitingFirstQuestion || unconfirmedMessage || !conversation || conversation.read_only || historical);
- const [queued, setQueued] = useState(false);
+ const [queuedMessage, setQueuedMessage] = useState<{id: string; text: string} | null>(null);
+ const queued = queuedMessage !== null;
  const working = Boolean(busy) || pending || awaitingFirstQuestion;
  const thinking = busy === 'message' || (!historical && (conversation?.messages.some(message => message.actions.some(action => awaitsReply(action, Boolean(purpose)))) ?? false));
  const reviewReady = !loading && !working && !thinking;
  useEffect(() => {if (reviewReady) onReady?.();}, [reviewReady, onReady]);
  const canType = !(unavailable || resumeBlocked || !conversation || conversation.read_only || historical || unconfirmedMessage);
- function sendOrQueue() {if (!draft.trim()) return; if (working) setQueued(true); else void send(draft);}
+ function sendOrQueue() {
+  if (!canType || !conversation || queued || !draft.trim() || overLimit) return;
+  if (working) setQueuedMessage({id: conversation.id, text: draft});
+  else void send(draft);
+ }
  useEffect(() => {
-  if (!queued) return;
-  if (!draft.trim()) setQueued(false);
-  else if (!working && canType) {setQueued(false); void send(draft);}
- }, [queued, draft, working, canType, send]);
+  if (!queuedMessage) return;
+  if (!canType || conversation?.id !== queuedMessage.id || !draft.trim()) {
+   setQueuedMessage(null);
+  } else if (!working) {
+   setQueuedMessage(null);
+   void send(queuedMessage.text);
+  }
+ }, [queuedMessage, conversation?.id, draft, working, canType, send]);
  function submit(event: FormEvent) {event.preventDefault(); sendOrQueue();}
  const progress = conversation?.interview;
  const unverifiedTopics = progress?.topics?.filter(topic => topic.validation === 'unverified') ?? [];
@@ -386,12 +396,12 @@ export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSumma
    {conversation && <>
     <div className="cv-chat-history-controls">{conversation.next_before !== null && <button className="btn ghost sm" type="button" disabled={historyLoading || Boolean(busy)} onClick={() => void history()}>Show earlier messages</button>}{conversation.previous_conversation_id && <button className="btn ghost sm" type="button" disabled={historyLoading || Boolean(busy)} onClick={() => void history(conversation.previous_conversation_id!)}>Previous conversation</button>}</div>
     {!conversation.messages.length && <div className="cv-chat-welcome"><div className="cv-chat-mark" aria-hidden="true"><PipAvatar/></div><h3>Your experience has a story.</h3><p>{cvId ? 'We’ll work through the details that matter, one question at a time. You can add context, correct something or ask a question whenever you like.' : 'Tell me about a capability you want to include, or upload a CV to start from what you already have.'}</p>{cvId && !purpose && <button className="btn pri" type="button" disabled={blocked} onClick={() => void send('Review my CV with me.', 'review')}>Review with me</button>}</div>}
-    <ol className="cv-chat-transcript" aria-label="Saved conversation messages">{transcript.map((message,index) => <li key={message.id} className={`cv-chat-message cv-chat-message-${message.role}${message === lastAssistant && question && !historical && message.question_id === question.id ? ' is-question' : ''}`}>{(index===0||message.created_at.slice(0,10)!==transcript[index-1].created_at.slice(0,10))&&<p className="cv-chat-day">{formatDate(message.created_at.slice(0,10))}</p>}{message.role === 'assistant' && <span className="cv-chat-avatar" aria-hidden="true"><PipAvatar/></span>}<div className="cv-chat-speaker">{message.role === 'user' ? 'You' : 'Pip'}<time dateTime={message.created_at}>{new Date(message.created_at).toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'})}</time></div><div className="cv-chat-bubble">{uploadedReview && question && message === lastAssistant && !historical && message.question_id === question.id && <QuestionLabel question={question}/>}{!(purpose && message.role === 'assistant' && message.status_only) && <p>{message.role === 'assistant' ? humaniseText(message.text) : message.text}</p>}{uploadedReview && question && message === lastAssistant && !historical && message.question_id === question.id && <AnswerHints hints={question.hints}/>}{message.actions.map(action => <ActionCard key={`${action.id}:${action.status}`} action={action} busy={Boolean(busy)} readOnly={historical} review={Boolean(purpose)} decide={(id, decision) => void decide(id, decision)}/>)}</div></li>)}</ol>
+    <ol className="cv-chat-transcript" aria-label="Saved conversation messages">{transcript.map((message,index) => <li key={message.id} className={`cv-chat-message cv-chat-message-${message.role}${message === lastAssistant && question && !historical && message.question_id === question.id ? ' is-question' : ''}`}>{(index===0||message.created_at.slice(0,10)!==transcript[index-1].created_at.slice(0,10))&&<p className="cv-chat-day">{formatDate(message.created_at.slice(0,10))}</p>}{message.role === 'assistant' && <span className="cv-chat-avatar" aria-hidden="true"><PipAvatar/></span>}<div className="cv-chat-speaker">{message.role === 'user' ? 'You' : 'Pip'}<time dateTime={message.created_at}>{new Date(message.created_at).toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'})}</time></div><div className="cv-chat-bubble">{uploadedReview && question && message === lastAssistant && !historical && message.question_id === question.id && <QuestionLabel question={question}/>}{!(purpose && message.role === 'assistant' && message.status_only) && (message.role === 'assistant' ? <ChatMarkdown>{message.text}</ChatMarkdown> : <p>{message.text}</p>)}{uploadedReview && question && message === lastAssistant && !historical && message.question_id === question.id && <AnswerHints hints={question.hints}/>}{message.actions.map(action => <ActionCard key={`${action.id}:${action.status}`} action={action} busy={Boolean(busy)} readOnly={historical} review={Boolean(purpose)} decide={(id, decision) => void decide(id, decision)}/>)}</div></li>)}</ol>
    </>}
    {thinking && <div className="cv-chat-message cv-chat-message-assistant" role="status" aria-label="Pip is thinking"><span className="cv-chat-avatar" aria-hidden="true"><PipAvatar/></span><div className="cv-chat-speaker">Pip</div><div className="cv-chat-bubble"><PipThinkingLabel/></div></div>}
    <div className="cv-chat-inline-actions">
    {!finishingReview&&conversation?.interview&&conversation.interview.status!=='reviewing'&&conversation.interview.status!=='reviewed'&&<p className="small" role="status">{conversation.interview.status==='paused'?'Review paused. Continue whenever you’re ready.':conversation.interview.status==='reviewed_with_gaps'?'Review complete with some details still uncertain.':'Experience review complete.'}</p>}
-   {uploadedReview && question && !historical && !busy && !pending && !lastAssistant?.status_only && lastAssistant?.question_id !== question.id && <section aria-label="Current question" className="cv-chat-message cv-chat-message-assistant is-question"><span className="cv-chat-avatar" aria-hidden="true"><PipAvatar/></span><div className="cv-chat-speaker">Pip</div><div className="cv-chat-bubble"><QuestionLabel question={question}/><p>{humaniseText(question.question)}</p><AnswerHints hints={question.hints}/></div></section>}
+   {uploadedReview && question && !historical && !busy && !pending && !lastAssistant?.status_only && lastAssistant?.question_id !== question.id && <section aria-label="Current question" className="cv-chat-message cv-chat-message-assistant is-question"><span className="cv-chat-avatar" aria-hidden="true"><PipAvatar/></span><div className="cv-chat-speaker">Pip</div><div className="cv-chat-bubble"><QuestionLabel question={question}/><ChatMarkdown>{question.question}</ChatMarkdown><AnswerHints hints={question.hints}/></div></section>}
    {question && !historical && !working && !thinking && <div className="cv-chat-quick-actions">
     <button type="button" disabled={blocked} onClick={() => void send('Skip this question.', 'skip')}>Skip this question</button>
     {["I didn't do this",'Not sure'].map(reply=><button type="button" key={reply} disabled={blocked} onClick={()=>void send(reply)}>{reply}</button>)}

@@ -48,9 +48,7 @@ export type ConversationAction = {
  changes: {field: string; before: string | null; after: string | null}[];
  choices: {id: string; label: string; description: string; kind: 'item' | 'declaration'}[];
 };
-/** `question_id`: the review question this message asks. `status_only`: the text only repeats a failure its actions already show. */
 export type ConversationMessage = {id: string; sequence: number; role: 'user' | 'assistant'; text: string; created_at: string; actions: ConversationAction[]; question_id?: string | null; status_only?: boolean};
-/** The open review question. Number, limit, hints and reason are absent on older saved questions. */
 export type ActiveQuestion = {id: string; item_id: string; title: string; question: string; number?: number | null; limit?: number | null; hints?: string[]; reason?: string | null};
 export type CvConversation = { interview?: InterviewProgress | null; purpose?: 'skills_profile' | null; reviewed_effective_version?: number | null;
  id: string; cv_id: string | null; revision: number; read_only: boolean; previous_conversation_id: string | null;
@@ -71,6 +69,5 @@ export type SkillsProfile = {skill_groups?: Record<string, string>; skill_subgro
 
 export type SkillListSource = {kind: 'cv' | 'chat' | 'declaration'; id: string; title?: string | null; item_kind?: string | null; attribution?: Attribution | null; assistance?: Assistance | null; description?: string | null; draft?: boolean; facts?: {field: string; value: string | null; status: string}[]; evidence?: {quote: string; location?: string | null}[]};
 export type ApplicationLevel = 'guided_application' | 'independent_application' | 'complex_application';
-/** One skill across every source, keyed by its canonical identity (or normalised name when the registry has none). */
 export type ListedSkill = {key: string; canonical_skill_id?: string | null; name: string; level?: SkillLevelInfo | null; application?: ApplicationLevel | null; proficiency?: string | null; basis: 'level' | 'application' | 'proficiency' | 'described' | 'draft' | 'declared' | 'none'; added_in_review?: boolean; note?: string | null; sources: SkillListSource[]};
 export type SkillList = {cv_id: string | null; cv_version: number | null; profile_version: number | null; declarations_version: number | null; unavailable?: ('chat' | 'declarations')[]; skills: ListedSkill[]; skill_groups?: Record<string, string>; skill_subgroups?: Record<string, string>};

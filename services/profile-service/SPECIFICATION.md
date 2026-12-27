@@ -10,6 +10,12 @@ The Profile container's [operator command](../../docs/production.md#complimentar
 
 Profile computes access on each session and billing read. An active trial blocks both types of checkout and the monthly Free week grant. Expiry requires no scheduled job and leaves manual entitlements, billing state, saved work and bought weeks intact.
 
+## Owner-managed Premium
+
+The portal owner can search verified, non-deleting accounts by display name or email, in pages of 20 per plan. The owner can grant or change complimentary access without a form. A required `through` value accepts an inclusive Singapore date within 365 days or explicit null for no expiry. Open-ended grants use the existing 9999-12-31 storage value. Invitation grants also carry a welcome marker. Revocation ends manual, open-ended and dated grants and excludes the account from the current invitation, email and domain rules. Active Stripe subscriptions are read-only. Account changes require the revision shown during confirmation and a conditional update against the current grant and billing fields. The portal audits searches without their terms and records changes with hashed actor and target identifiers.
+
+Profile stores exact normalized email addresses and domains and unique rule revisions in `premium_domains`. Session and billing reads resolve a matching rule dynamically, including for newly verified accounts. Removing a rule requires its revision and preserves independent entitlements. The owner uses `add_email` with an email and `remove_email` with the email and revision. The directory returns these rules in `emails` even before registration. Email rules have no expiry and send no messages. Matching uses the same normalization as signup and preserves plus tags. Account deletion erases the exact address rule. Re-adding a removed address or domain creates a fresh rule.
+
 ## Invited Premium
 
 The operator command stores normalized emails in `premium_invites`, each with a welcome version: `uat` (`--uat`) or `thanks`. The next session check of a verified account with that email sets `premium_trial_through` to `9999-12-31` and `premium_welcome` to `pending`, once per account, unless its Stripe subscription is active, incomplete or awaiting payment. The session reports that version as `premium_welcome` until the owner dismisses it. `uninvite` deletes the invite and ends the access it granted.
@@ -29,6 +35,48 @@ requests reuse the open Stripe session or its idempotency key. Profile saves the
 Stripe session ID before returning its link. After five minutes Profile can
 replace a reservation whose link was never returned, and the old request can no
 longer publish its link. Existing account records need no migration.
+
+Both checkout paths record the Stripe mode and start time in
+`accounts.billing_customer_pending` before requesting a customer. Linking
+clears the marker. After an interrupted request, Profile looks up the
+customer by exact email and checks its account UUID metadata before
+retrying creation. This also covers retries after Stripe's idempotency
+key expires. Ambiguous matches and mode mismatches stop the operation.
+
+Deletion atomically claims `accounts.billing_closing` and reads the latest
+billing state. Checkout cannot link a new customer or save a session
+while this claim is active. The claim expires after five minutes so an
+interrupted deletion can be retried. Only its current holder can start
+final cleanup. Profile closes the customer in the matching Stripe mode
+before purging other services, including when Checkout is unreconciled.
+An unresolved customer creation blocks deletion for five minutes if no
+match is found. Stripe lookup or closure failures return 503 and preserve
+the billing information for a retry before deletion. Status, portal and
+subscription changes also check the authenticated account UUID when
+reloading the owner. A confirmed deleted Stripe object resolves a pending
+customer even when the email lookup is empty. An unexplained missing ID
+still blocks deletion. Purchase-interest writes expire after five minutes
+and stay out of reports until Profile verifies the account again. A failed
+owner check removes the write or leaves it subject to expiry. A new daily
+activity record also starts with a five-minute expiry. Profile extends it
+to the regular retention period only after checking the account again.
+
+An unfinished creation transfers to `billing_cleanup` before the account
+is removed. A late reply supplies the exact customer ID to the pending
+account or the cleanup record. The record contains the original UUID,
+Stripe mode, an account-specific email digest, optional customer ID and
+retry state. It contains no email address, authentication token or payment
+information. Recovery runs with matching billing credentials on startup
+and every minute, claiming at most ten due records per pass. A claim can
+be retried after five minutes, including after a process interruption.
+
+Recovery waits for account erasure. If creation was never acknowledged,
+Profile searches by account UUID metadata. Only an empty successful search
+after a full day can retire an unresolved record. A known ID is verified
+against the current Stripe customer, original mode, account metadata and
+email digest. A customer linked to any current account is protected.
+Confirmed deletion removes the record. Failed or ambiguous verification
+does not authorize deletion. The worker logs error classes without identifiers.
 
 Signed webhook events and authenticated visits to Plan and billing fetch the
 current Stripe subscriptions for that customer. Profile checks customer,
@@ -117,9 +165,37 @@ spending (today, if the account has no date). With no balance the route returns
 production Compose file defaults it to `false`) controls whether Profile
 configures Stripe at all. When off, the billing view reports `enabled: false`,
 Stripe routes answer 503, and `auth-config` returns `payments_enabled: false`.
-`POST /billing/interest` takes `{"kind": "week_tokens" | "premium_waitlist",
+`POST /billing/interest` takes `{"kind": "week_tokens" | "premium_waitlist" | "premium_request",
 "quantity": 1..24 | null}` from a signed-in account and inserts one
 `purchase_interest` document per click. It grants nothing.
+
+The admin queue reads all pages of submitted Google Forms responses. It matches the latest answer to the single required Email or Email? text field to one verified, non-deleting account. A click or direct interest event never qualifies. The request ID binds the submission, timestamp, address and account. Both request and email grant inputs are checked against fresh responses. The conditional update checks verification, email, billing, account type, trial state, request ID and last used submission time. Waitlist grants use the same date or no-expiry choice as direct grants.
+
+Workspace Admin uses the browser's matched cookie and tab marker to obtain a signed, eight-hour entry cookie scoped to `/admin`. Profile rechecks the session digest on every request. The portal also checks membership, configured ownership and the signed-in address before serving even static assets. Pending members have 30 minutes to open Admin with the matching verified elo account. First entry shows a locally generated TOTP QR code and manual key. A valid authenticator code completes setup atomically and removes access to the key. New and reset passwords use the elo signup rules. Existing passwords remain valid. A separate password and one-use authenticator code open a one-hour admin session tied to that elo session.
+
+**Forgot password?** sends a six-digit code to the verified member address. The code expires after ten minutes and is bound to the requesting elo session. A successful reset requires a fresh authenticator code, replaces the active admin session and preserves the linked authenticator. Successful sign-in clears pending reset codes.
+
+**Lost or changing authenticator?** sends a separate ten-minute code to the same verified address. The admin password and this single-use code authorize a new QR code and manual key for ten minutes in the requesting elo session. Verifying the new app replaces the old secret and active admin session together. Abandoned setup leaves the original authenticator linked. A new recovery request or successful login cancels unfinished replacement.
+
+The owner alone can invite, revoke and delegate record and grant permissions independently. Without a configured owner, all entry is denied. The workspace rechecks access on focus and every minute while the Admin link is visible.
+
+User records are read-only. The directory lists all verified, non-deleting accounts in pages of 20, sorted by creation time (newest by default). Search and inclusive Singapore creation dates combine with filters for a previous Skills Profile save, a current goal and a retained CV. Profile asks Career and CV for matching account IDs in batches of up to 500 before pagination. Failed reads block filtered results. Each section returns up to 10 records scoped to one account. Opening a profile loads all eight sections and supports filtering loaded records by keyword, type and Singapore date. Undated records appear under Any time. The portal audits lookups and section views for 90 days. The default audit context is profile. Older clients can still supply support or safety. Profile uses a separate records token for fixed, service-defined projections. Authentication secrets, private conversations, source files and billing identifiers are excluded. An unavailable section must not be interpreted as an empty database.
+
+Record readers can list verified accounts active on a selected Singapore day within the last 30 days, in the last 7 or 30 days, or on at least 3 or all 7 of the last 7 days including today. Counts use recorded activity only.
+
+Activity accepts a closed list of workspace sections, visible seconds and a
+week-offer click flag. Profile checks the current legal version and privacy choice.
+Daily totals expire after 37 days and are erased on account deletion. Activity
+and Premium clicks count unique accounts within the selected Singapore period.
+Regular users are active on three or more distinct days within seven days.
+The daily chart includes the intersection of those regular accounts with
+that day's active accounts. The current regular count also includes regular users who did not visit today.
+
+Overview covers 7, 14 or 30 Singapore calendar days including today so far, all available history, or inclusive custom dates through today. All time omits the comparison and requests all retained Umami data. The daily series is limited to the retained 37 days and is empty for expired periods. Account and plan totals reflect current verified accounts excluding deletions. Signup counts use creation time for those accounts and compare with the same window shifted back by the selected number of days. Repeat visitors are active on at least two distinct days within the selection. Section reach divides unique section visitors by active accounts. Visible time includes idle tabs in the foreground. Waitlist interest counts distinct accounts clicking the Premium waitlist link, independent of submitted requests.
+
+The portal reads Umami traffic, performance and browser error summaries for the same interval. The portal uses the configured read-only API key when present, otherwise it signs in with the reporting account. It returns aggregate counts, 75th-percentile timings and an allowlisted `umami_status` for connection troubleshooting. Credentials and upstream error bodies stay private. Unavailable timing or error reports leave other metrics intact. A zero timing from Umami means there is no usable sample for that measure.
+
+The owner directory accepts `all`, `free` and `premium` plans and case-insensitive partial name or email matches. It returns up to 20 verified accounts per page, ordered by email and account ID. Each row supplies its own access source and revision. The owner confirms a complimentary grant, revocation or exact email or domain change separately. A stale revision requires a fresh search. Subscription management remains in Stripe.
 
 ## Manual capabilities — C07
 
@@ -185,11 +261,11 @@ Stripe routes answer 503, and `auth-config` returns `payments_enabled: false`.
   mastery, synonym equivalence or independent evidence. Different source IDs with
   the same skill identity do not increase confidence by counting repetitions.
 - An account compare-and-set enforces the declaration revision and last mutation
-  marker. Durable `capability_mutations` reserves owner/key/fingerprint and stores
-  immutable input-derived snapshots. The last committed receipt is sealed before
-  another mutation publishes, allowing replay after a crash between account write
-  and receipt acknowledgement on standalone MongoDB without transactions.
-  Historical snapshots are operational history; current reads use the account.
+  marker. Durable `capability_mutations` reserves the owner, key and fingerprint.
+  A pending receipt holds the candidate until acknowledgement so a crash between
+  the account write and acknowledgement is recoverable on standalone MongoDB.
+  Sealing the receipt removes the candidate declarations or Skills Profile payload
+  while keeping the replay metadata. Current reads use the account.
 - Retrying the same key/body returns the latest declarations without reverting
   subsequent edits. Different bodies sharing a key return 409. No-ops reserve and
   acknowledge their keys without incrementing the effective declaration version.
@@ -268,8 +344,11 @@ Stripe routes answer 503, and `auth-config` returns `payments_enabled: false`.
 - Private data is owner-scoped through a revocable elo session. Google ID
   tokens are accepted only during nonce-bound account access, never directly on
   private profile endpoints. Development accounts also require explicit sign-in.
-- Changed saves create immutable full documents in `profile_versions`. The unique
-  owner/version boundary prevents stale or overlapping concurrent writes.
+- Each changed standalone save appends one immutable snapshot in `profile_versions`.
+  The unique owner and top-level `version` identify a history entry. The nested
+  `profile.version` is the API revision used for concurrency and version lookups.
+  It advances on changed draft answers too, so saved revisions can have gaps.
+  Existing snapshots keep their original numbers.
 - All writes use `expected_version`; stale writes return 409. Validation errors
   return 422 and storage failures 503. Failed/stale UI saves retain drafts.
 - Planning writes additionally require an `Idempotency-Key` of 1–128 letters,
@@ -296,7 +375,9 @@ Stripe routes answer 503, and `auth-config` returns `payments_enabled: false`.
 
 - Password recovery (user-requested extension): `/auth/forgot-password` normalizes
   the email and returns a generic receipt plus a random challenge ID. Only existing
-  verified password accounts receive a six-digit reset email; Google-only identities
+  verified password accounts receive a six-digit reset email. The shared HTML
+  template keeps the digits together and explains manual copying. Email clients
+  control whether a native copy button appears. Google-only identities
   are never linked by email. Five requests per identity per 15-minute window use
   the existing hashed rate counters. SMTP failures remain retryable 503 responses.
 - `password_resets` holds hashed challenge IDs, keyed code hashes, account ID,
@@ -427,9 +508,14 @@ Stripe routes answer 503, and `auth-config` returns `payments_enabled: false`.
   can edit `/profile` voluntarily. Loading, expired authentication and unavailable
   profile storage are distinct. Outages offer retry instead of assuming no profile.
   Arbitrary return URLs are ignored.
-- `POST /onboarding/complete` uses `expected_version` and an `Idempotency-Key` and
-  atomically appends fields plus completion in one immutable snapshot. A partial
-  PATCH/Save progress never marks completion. Retries return the canonical latest
+- Setup sends `PATCH /api/v1/profile?onboarding_draft=true` for each answer.
+  The first changed answer opens one resumable draft. Later answers replace it
+  only when the owner, draft marker and API revision match. Planning preferences
+  are saved separately. Completed profiles reject further draft writes.
+- `POST /onboarding/complete` uses `expected_version` and an `Idempotency-Key` to
+  atomically finalize the draft or insert one completed snapshot for direct setup.
+  Admin history excludes drafts and earlier explicitly incomplete setup records.
+  Existing records remain in storage. Retries return the canonical latest
   owner profile; concurrent stale writes conflict and cannot overwrite newer fields
   or downgrade completion. Ordinary later edits preserve initial completion.
 - Students need occupational status, school category, an institution and a positive
@@ -456,8 +542,15 @@ The browser integration suite sends OTPs to aliases of a dedicated Gmail account
 ## Legal acceptance and marketing consent
 
 `app/domain/legal.py` holds the current terms and privacy versions, published by
-`auth-config`. Completing a `register` attempt requires `legal` with both current
-versions and `marketing_emails`; anything else is 422 and creates no account.
+`auth-config`. The web app submits the versions bundled with its documents.
+Before changing Profile's versions, retire frontend builds that copy the IDs
+from `auth-config`. Those builds could submit new IDs while showing old text.
+A session refresh can replace an open workspace with the acceptance screen,
+so remind users to save drafts before the switch.
+
+Email registration requires `legal` with both current versions and
+`marketing_emails`. Missing or invalid consent returns 422 and creates no
+account. An outdated version also returns 422 and asks the user to reload.
 Google and LinkedIn registrations may omit `legal`: the account is created with no
 acceptance recorded, so `legal_acceptance_required` is true and the web app shows the
 acceptance gate after sign-in. A stale or malformed `legal` is still 422. The choice is held with the pending registration and stored on the account as
@@ -465,19 +558,20 @@ acceptance gate after sign-in. A stale or malformed `legal` is still 422. The ch
 `marketing_emails` once the email is verified. Login attempts ignore `legal`.
 
 `legal_acceptance_required` is true while the account lacks either current
-version. `POST /api/v1/profile/legal/acceptance` records it for the signed-in
-account, keeps the first `accepted_at` when repeated, and returns 409 for a stale
+version. `POST /api/v1/profile/legal/acceptance` writes and reads back consent
+for the authenticated account UUID, excluding accounts being deleted.
+It keeps the first `accepted_at` when repeated and returns 409 for a stale
 version. The marketing choice can be changed through the privacy settings.
 
-## Expert work email
+## Expert email
 
 Socials forwards the signed-in applicant's bearer over the private network. It
 supplies a UUID `verification_id` and replaces it whenever the applicant changes
-the employer or work address. Profile verifies access to that mailbox. Socials
-owns the application, employer review and publication decision.
+the employer or application address. Profile verifies access to that mailbox. Socials
+owns the application, LinkedIn and employer review and publication decision.
 
-- Profile normalizes the address and rejects malformed addresses and common
-  personal mailbox domains. Employer-owned domains can use a shared mail host.
+- Profile normalizes the address and rejects malformed addresses. Any mailbox,
+  personal or employer-owned, is accepted.
   Registration, sign-in, password reset and the account's email are independent.
 - A six-digit code expires after ten minutes. A resend replaces the previous
   challenge for the same verification UUID. Retrying within sixty seconds returns
@@ -526,6 +620,55 @@ owns the application, employer review and publication decision.
   environment. It is false in production, including when browser/query flags ask
   otherwise. The development onboarding replay never PATCHes a profile, posts
   completion or clears the canonical completion marker. No reset endpoint exists.
+
+## Synthetic product feedback
+
+The [development demo](FEEDBACK.md) requires all five values at startup.
+`APP_ENV=development`, `AUTH_MODE=local_test`, `ELO_SYNTHETIC_TEST_FIXTURES=1`,
+`STRIPE_PAYMENTS_ENABLED=false` and `PRODUCT_FEEDBACK_ENABLED=1` enable
+`auth-config.product_feedback_enabled`. Missing or different values disable intake.
+The Settings card also requires a verified tester with current legal acceptance.
+The POST uses the session account ID and server UTC. Extra fields, blank text
+and more than 2,000 trimmed characters are invalid.
+
+`product_feedback` holds one report per unique owner and mutation ID. The
+receipt is a random UUID. A digest bound to it distinguishes edited retries,
+including edits hidden by masking. A provisional record has no prose and
+expires after ten minutes. Publication requires an owner recheck and a
+conditional update. A retry of identical input returns the stored receipt.
+Different input with the same ID returns 409.
+
+The private review app has a separate local credential and a collection-only
+MongoDB role. It rejects unrelated requests, asks about unknown symptoms
+and escalates suspected privacy, payment or access incidents locally. These
+paths call no tools or models. For supported symptoms, all the requested
+reads must pass the same area and symptom checks before a batch executes.
+Help is limited to the relevant catalogue entry. Only investigation of a
+returning notification or missing study block permits local issue searches.
+
+An optional one-shot Decisions process can veto a bundled fixture. No browser
+request can submit a screening or choose a provider. Only the trusted launcher
+can supply a successful check to the private demo process. It binds that check
+to the exact bundled area and text. The local investigation and review rules
+still apply. A rejected or unavailable check creates no report.
+
+The private review app runs a read-only investigation. A report moves from
+new to running to proposed or failed. A new run replaces the proposal and
+increments the revision. A running investigation can be reclaimed after
+45 seconds. Approval checks the displayed revision, proposal, action and
+target, repeats the evidence reads and revalidates policy. Proposals from
+before the scope check require a new run. Approval and
+rejection compete for one atomic decision. Approved issue events project the
+local board. Creating an issue reserves the one supported creation topic
+with a partial unique index. Rejection has no issue effect. An uncertain
+write requires readback before success.
+
+After the existing cross-service purge succeeds, deletion fences new
+submissions, removes the tester's reports with their decisions and traces,
+and invalidates dependent reviews through their receipt references. A late
+worker cannot upsert anything. The one-use `deletion_feedback` mechanism
+is independent. No reporter messages, tracker operations or automatic model
+calls are made.
 
 ## Graduation year and larger employer directory
 

@@ -1,4 +1,4 @@
-.brief{display:flex;flex-direction:column;gap:24px;margin-top:8px;color:var(--ink)}
+.brief{container:career-brief / inline-size;display:flex;flex-direction:column;gap:24px;margin-top:8px;color:var(--ink)}
 .brief [hidden]{display:none !important}
 .brief-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .brief a:focus-visible, .brief button:focus-visible{outline:2px solid var(--forest);outline-offset:2px}
@@ -86,4 +86,9 @@
  .brief .brief-question button{padding:18px 20px}
  .brief-prep{margin:0 20px 20px}
  .brief .brief-sources a{gap:12px}
+}
+@container career-brief (max-width:360px){
+ .brief .brief-sources a{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px}
+ .brief-source-site{grid-column:2}
+ .brief .brief-sources svg{grid-column:3;grid-row:1}
 }

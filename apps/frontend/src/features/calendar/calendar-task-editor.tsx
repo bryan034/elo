@@ -20,9 +20,8 @@ function taskSnapshot(workspace: Workspace | null, sessions: Session[], today: s
  return { workspace, plan, sessions, today: workspace.planner.active_review?.remaining.resolved.today ?? today };
 }
 
-function canWrite({ planner, operation }: Workspace) {
- const outdated = planner.outdated !== undefined ? planner.outdated : planner.goal_alignment?.status === 'misaligned' ? 'goal' : null;
- return !!planner.active && outdated !== 'goal' && operation?.status !== 'pending' && operation?.status !== 'running' && !operation?.retry_after;
+export function canWrite({ planner, operation }: Workspace) {
+ return !!planner.active && operation?.status !== 'pending' && operation?.status !== 'running' && !operation?.retry_after;
 }
 
 export function useCalendarTaskEditor({ token, workspace, sessions, today, nowMinute }: {
@@ -119,6 +118,7 @@ function CalendarTaskDialog({ opening, snapshot, nowMinute, close }: { opening: 
   }
  }
 
+ const [full, setFull] = useState(false);
  function leaveNew(next: () => void) {
   if (request.current) return;
   if (isDirty(draft, base)) setConfirming(true);
@@ -127,7 +127,7 @@ function CalendarTaskDialog({ opening, snapshot, nowMinute, close }: { opening: 
 
  return <>
   <NewTask context={{ plan, sessions, today, nowMinute, catalog: skillCatalog(plan, workspace.planner), frozen }}
-   adding={{ draft, base }} confirming={confirming} editor={{ busy, problem, add, leaveNew, cancelNew: close,
+   adding={{ draft, base }} confirming={confirming} editor={{ busy, problem, add, leaveNew, cancelNew: close, full, setFull,
     changeNew: patch => { if (!request.current) setDraft(currentDraft => ({ ...currentDraft, ...patch })); },
    }} />
   {confirming && <UnsavedDialog title="Discard this task?" text="You’ve started a new task. It hasn’t been added yet." canSave={false}

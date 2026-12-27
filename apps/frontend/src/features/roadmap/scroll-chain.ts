@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, type RefObject } from 'react';
 
-/** Once a scroll area is at its top or bottom, the same wheel movement scrolls the page instead of stopping. */
 export function useScrollChain(scroller: RefObject<HTMLElement | null>) {
  useEffect(() => {
   const element = scroller.current;

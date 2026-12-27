@@ -47,10 +47,14 @@ def saved_snapshot(row, owner):
         proficiency = skill['proficiency']
         evidence = skill['evidence']
         if not isinstance(evidence, list): raise ValueError('Invalid source evidence.')
+        sources = skill['sources']
+        if not isinstance(sources, list) or not all(isinstance(item, dict) for item in sources):
+            raise ValueError('Invalid skill sources.')
         excerpts = [item['excerpt'] for item in evidence]
         joined = '\n'.join(excerpts)
         skills.append({**{key: skill[key] for key in ('skill_id', 'name', 'category', 'experience_months',
-            'context', 'evidence_type', 'explicit', 'item_ids', 'sources', 'conflicting_fields')},
+            'context', 'evidence_type', 'explicit', 'item_ids', 'conflicting_fields')},
+            'sources': [{k: v for k, v in item.items() if k != 'skill_level'} for item in sources],
             'proficiency': proficiency if proficiency in {'beginner', 'intermediate', 'advanced', 'expert'} else None,
             'reported_proficiency': proficiency, 'source_evidence': evidence,
             'evidence': joined if joined and len(joined) <= MAX_EVIDENCE_CHARS else None})

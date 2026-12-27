@@ -62,7 +62,6 @@ export function newSessionOf(draft: TaskDraft): NewSession {
 export const titleWords = (title: string) => title.trim() ? title.trim().split(/\s+/u).length : 0;
 export const titleFits = (title: string) => titleWords(title) <= 11 && Array.from(title.trim()).length <= 160;
 
-/** Splits a task description into its lead-in and its numbered steps ("1. … 2. …", on one line or many). */
 export function parseSteps(description?: string | null) {
  const text = description?.trim() ?? '';
  const marks: { at: number; end: number }[] = [];

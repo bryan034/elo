@@ -2,7 +2,8 @@
 from typing import Any, TypedDict
 from langgraph.graph import END, START, StateGraph
 from pydantic import ValidationError
-from elo_shared.persona import PIP_VOICE
+from elo_shared.content_safety import safety_reply
+from elo_shared.persona import CHAT_FORMAT, PIP_VOICE
 from elo_shared.runtime import Problem, stamp
 from app.planning.goal_alignment import require_goal_alignment
 from app.planning.task_questions import answer_task
@@ -17,7 +18,7 @@ from app.planning.state import completed_sessions, planner_state, saved_config
 from app.planning.weeks import access_end
 from app.schemas.roadmap import ChatTurn, PlannerConfig
 
-CHAT_INSTRUCTIONS=PIP_VOICE+'''You are the chat helper beside the user's fixed roadmap planner form. The form is the confirmed record; you fill it in from the conversation. Be warm and practical and stay career-focused.
+CHAT_INSTRUCTIONS=PIP_VOICE+CHAT_FORMAT+'''You are the chat helper beside the user's fixed roadmap planner form. The form is the confirmed record; you fill it in from the conversation. Be warm and practical and stay career-focused.
 
 planner_gaps lists the fields that still need a question, in form order. planner_question identifies the most recent planner question so you can interpret a short answer. The service chooses the next setup question after applying your settings patch and tells the user when to generate. In reply, acknowledge the changes and answer the user's request without asking any setup or preference follow-up questions or prompting them to generate. Ask for clarification only if you cannot interpret the current request. The start date is today unless they say otherwise. Saved planning_defaults are suggestions to offer, not facts to apply. Goal job_dates are evidence of application, interview or start dates: you may suggest a target from them but must never invent one.
 
@@ -132,13 +133,22 @@ async def chat_turn(app,row,account,evaluate,read_context):
     visibility=active_visibility(state,account,now)
     data=decision_input(row['messages'],body['message'],capacity.today,visibility,account)
     verdict=await app.state.decisions.classify(data,chat=True)
+    if verdict.safety.blocked:
+        users=[m for m in row['messages'] if m['role']=='user']
+        if users:
+            pending=next((m for m in reversed(users) if m.get('id')==row['pending']['id']),users[-1])
+            pending['_exclude_from_model']=True
+        save_reply(row,safety_reply(verdict.safety.category))
+        row['messages'][-1]['_exclude_from_model']=True
+        return
     if verdict.plan_next_week:
         save_reply(row,NEXT_WEEK_REPLY)
         return
     report=capacity.report(allow_past_start=allow_past_start)
     outline=state['outline_candidate'] or state['outline_active']
     visible_outline=RoadmapVisibility(state,outline,state['active'],now,free=visibility.free,access_end=access_end(account)).outline_view(outline)
-    assistant_messages=[message for message in row['messages'] if message.get('role')=='assistant']
+    messages=[m for m in row['messages'] if not m.get('_exclude_from_model')]
+    assistant_messages=[message for message in messages if message.get('role')=='assistant']
     last_question=next(iter(assistant_messages[-1].get('asks') or []),None) if assistant_messages else None
     asked={field for message in assistant_messages for field in message.get('asks') or []}
     interview_focus_selected=state.get('interview_focus_selected',False)
@@ -146,7 +156,7 @@ async def chat_turn(app,row,account,evaluate,read_context):
     sessions=chat_sessions(state['active'],now,visible) if state['active'] else []
     request={'current_date':capacity.today.isoformat(),'time_zone':config.time_zone,'goal':source['goal'],'planning_defaults':source['planning_defaults'],
         'settings':config.model_dump(mode='json',exclude={'reduced_periods'}),'study_hours_per_day':round(config.weekly_minutes/7/60,2) if config.weekly_minutes else None,'runway':{k:report[k] for k in ('issues','notices','calendar','study')},
-        'current_plan':model_outline(visible_outline),'roadmap_weeks':roadmap_weeks(state['outline_active']) if state['outline_active'] and state['active'] else None,'messages':[{k:m[k] for k in ('id','role','content','created_at') if k in m} for m in row['messages'][-12:]],
+        'current_plan':model_outline(visible_outline),'roadmap_weeks':roadmap_weeks(state['outline_active']) if state['outline_active'] and state['active'] else None,'messages':[{k:m[k] for k in ('id','role','content','created_at') if k in m} for m in messages[-12:]],
         'history_window':'Latest 12 messages; saved settings preserve earlier choices.','planner_question':last_question,'user_message':body['message']}
     if visibility.free:
         request.update(task_curation_allowed=not verdict.outside_access,accessible_ranges=data['accessible_ranges'])
@@ -157,7 +167,7 @@ async def chat_turn(app,row,account,evaluate,read_context):
     if enquiry:=turn['output'].task_question:
         reply='Which task do you mean? Tell me its title and date, or open the task and choose Ask Pip.'
         if enquiry.task_id in {session['task_id'] for session in sessions}:
-            reply=await answer_task(app,state,account,enquiry.task_id,row['messages'])
+            reply=await answer_task(app,state,account,enquiry.task_id,messages)
         save_reply(row,reply)
         return
     output,updated,note=turn['output'],turn['config'],turn['note'];reply=turn['reply']
@@ -179,7 +189,7 @@ async def chat_turn(app,row,account,evaluate,read_context):
             reply+='\n\n'+outcome['message']
     elif output.task_actions:
         state['config']=updated.model_dump(mode='json')
-        reply+='\n\n'+await act_from_chat(app,row,account,source,output.task_actions,{item['id'] for item in sessions},visible,outside_access=verdict.outside_access)
+        reply+='\n\n'+await act_from_chat(app,row,account,source,output.task_actions,{item['id'] for item in sessions},visible,messages=messages,outside_access=verdict.outside_access)
     elif output.week_replan and state['outline_active'] and state['active'] and not note:
         outcome,replanned=await replan_from_chat(app,row,account,read_context,output.week_replan,updated)
         reply=reply+'\n\n'+outcome if replanned else outcome

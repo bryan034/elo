@@ -1,9 +1,8 @@
 "use client";
 import Link from 'next/link';
 import { useRef, useState, type FormEvent } from 'react';
-import { profileApi } from '@/lib/api/profile';
-import { AccessFrame } from './access-screen';
-import { errorText } from '@/lib/errors';
+import { requestPasswordCode, resetPassword } from '@/lib/api/account';
+import { AccessFrame, accessErrorText } from './access-screen';
 import { meetsPasswordRules, PasswordRules } from './password-rules';
 
 export function PasswordRecovery() {
@@ -22,18 +21,18 @@ export function PasswordRecovery() {
   locked.current = true; setBusy(true); setError('');
   try {
    if (challenge) {
-    await profileApi('/auth/reset-password', { method: 'POST', body: JSON.stringify({ challenge_id: challenge, code, password }) });
+    await resetPassword(challenge, code, password);
     setPassword(''); setCode(''); setChallenge(''); setDone(true);
     setMessage('Your password has been reset. Sign in with your new password.');
    } else {
-    const receipt = await profileApi<{challenge_id: string; message: string}>('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
+    const receipt = await requestPasswordCode(email);
     setChallenge(receipt.challenge_id); setMessage(receipt.message);
    }
-  } catch (e) { setError(errorText(e, 'We couldn’t reset your password. Try again.')); }
+  } catch (e) { setError(accessErrorText(e, challenge ? 'We couldn’t reset your password. Try again.' : 'We couldn’t send a reset code right now. Try again.')); }
   finally { locked.current = false; setBusy(false); }
  }
  return <AccessFrame><p className="k">Account recovery</p><h2>{done ? 'Password reset.' : 'Forgot your password?'}</h2>
- <p className="muted">{challenge ? 'Enter the six-digit code from your email and choose a new password. The code expires in 10 minutes.' : !done ? 'Enter your account’s email address to receive a password reset code.' : 'Your saved details are ready when you sign in.'}</p>
+ <p className="muted">{challenge ? 'Enter the six-digit code from your email (check your spam folder if you don’t see it) and choose a new password. The code expires in 10 minutes.' : !done ? 'Enter your account’s email address to receive a password reset code.' : 'Your saved details are ready when you sign in.'}</p>
  {message && <p role="status">{message}</p>}
  {!done && <form className="access-form" onSubmit={submit}>
  {!challenge ? <><label htmlFor="reset-email">Email address</label><input id="reset-email" type="email" autoComplete="email" maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} required disabled={busy}/></> : <>

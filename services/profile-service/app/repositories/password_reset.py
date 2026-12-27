@@ -17,7 +17,7 @@ class PasswordResetRepository:
     def request(self, email, settings, mailer):
         provider = 'local_test' if settings.mode == 'local_test' else 'email'
         identity = provider + ':' + email
-        self.verification.limit(settings.otp_secret, 'password-reset-send', identity, 5)
+        bucket = self.verification.limit(settings.otp_secret, 'password-reset-send', identity, 5)
         challenge = token_urlsafe(32)
         account = self.accounts.find_one({'identity': identity, 'email_verified': True})
         if account and account.get('password_hash'):
@@ -31,7 +31,9 @@ class PasswordResetRepository:
                 if mailer is None:
                     raise HTTPException(503, 'We couldn’t send your email right now. Try again in a few minutes.')
                 mailer.send_password_reset(email, code)
-            except Exception:
+            except Exception as exc:
+                if not isinstance(exc, HTTPException) or exc.status_code >= 500:
+                    self.verification.release_limit(bucket)
                 self.resets.delete_one({'_id': record['_id']})
                 raise
             self.resets.update_one({'_id': record['_id']}, {'$set': {'delivered': True}})

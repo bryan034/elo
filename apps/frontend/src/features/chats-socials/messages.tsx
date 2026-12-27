@@ -9,6 +9,7 @@ import { CardSkeleton } from '@/components/ui/workspace-ui';
 import { sendMessage, type Conversation, type DirectMessage } from '@/lib/api/direct-messages';
 import { changeConnection, decideConnection, SocialsError, type ConnectionDecision, type Expert, type IncomingConnection } from '@/lib/api/socials';
 import { useChatCommand } from './chat-controls';
+import { expertActions } from './expert-actions';
 import { messagePath, networkPath, useNetwork } from './network-context';
 import { Avatar, ExpertName } from './network-people';
 import { useMessages, type useConversations } from './use-messages';
@@ -136,9 +137,9 @@ function Thread({ thread, expert, reload, draft, update }: ThreadProps) {
    {expert ? <Link className="network-person" href={`${messagePath('to', expert.id)}&expert=${encodeURIComponent(expert.id)}`} scroll={false}>
     <Avatar name={expert.name} photo={expert.photo}/><div><h3><ExpertName expert={expert}/></h3><p>{expert.role} at {expert.organisation}</p></div>
    </Link> : <div className="network-person"><Avatar name={name}/><h3>{name}</h3></div>}
-   {expert && <button type="button" className="btn ghost sm network-book" disabled={!expert.open_slots}
-    aria-label="Request a coffee chat" title={!expert.open_slots ? 'No upcoming times' : 'Request a coffee chat'} onClick={() => book(expert)}>
-    <Icon name="chat"/><span>{!expert.open_slots ? 'No times' : 'Coffee chat'}</span>
+   {expert && expertActions(expert, data).bookable && <button type="button" className="btn ghost sm network-book"
+    aria-label="Request a coffee chat" onClick={() => book(expert)}>
+    <Icon name="chat"/><span>Coffee chat</span>
    </button>}
   </header>
   {!history.messages.length && !history.loading && !history.error && !thread?.latest ? <div className="network-hello">
@@ -152,7 +153,9 @@ function Thread({ thread, expert, reload, draft, update }: ThreadProps) {
   {waiting && thread?.as_expert ? <ReplyToIntroduction thread={thread} reload={reload}/>
    : waiting ? <p className="network-invite" role="status">Introduction sent. You can write again when {first} accepts your request.</p>
    : <form onSubmit={event => { event.preventDefault(); send(); }}>
-    {pending && <p className="small">Your first message includes a connection request.</p>}
+    {pending && <p className="small">{existing?.status === 'pending'
+     ? 'Request sent. You can send one introduction while you wait.'
+     : 'Sending your introduction also requests a connection.'}</p>}
     {error && <p role="alert" className="socials-error">{error}</p>}
     <div className="network-composer">
      <ChatInput ref={input} aria-label="Write a message" value={draft} onChange={event => update(event.target.value)}
@@ -189,11 +192,14 @@ export function Messages({ inbox }: { inbox: ReturnType<typeof useConversations>
  useEffect(() => {
   if (first && !initial) setInitial(first);
  }, [first, initial]);
- const thread = to ? threads.find(item => !item.as_expert && item.expert_id === to)
+ const connection = data.connections.find(item => item.expert_id === to);
+ const thread = to ? threads.find(item => !item.as_expert && item.expert_id === to
+  && (!connection || (item.id === connection.id && item.version >= connection.version)))
   : threads.find(item => item.id === (id ?? (wide ? initial : undefined)));
  const expert = !thread?.as_expert ? data.experts.find(item => item.id === (to ?? thread?.expert_id)) : undefined;
  const key = expert ? 'to-' + expert.id : 'thread-' + thread?.id;
- const unavailable = (!thread && !expert) || (expert && data.connections.some(item => item.expert_id === expert.id && item.status === 'declined'));
+ const canStart = expert && data.access === 'enabled' && expert.accepting && connection?.status !== 'declined';
+ const unavailable = !thread && !canStart;
  return <section ref={panel} aria-label="Direct messages" className={`network-messages${to || id ? ' conversation-open' : ''}`}>
   {inbox.state.status === 'loading' && <CardSkeleton label="Loading conversations"/>}
   {inbox.state.status === 'error' && <div role="alert" className="network-empty">{inbox.state.message}<button type="button" className="btn ghost sm" onClick={inbox.retry}>Retry</button></div>}
@@ -202,6 +208,8 @@ export function Messages({ inbox }: { inbox: ReturnType<typeof useConversations>
    {unavailable ? <div className="network-hello">
     <Icon name="message"/>
     <h3>{id || to ? 'Conversation unavailable' : threads.length ? 'Choose a conversation' : 'Your inbox is empty'}</h3>
+    {expert && !expert.accepting && <p>This expert is not taking new requests.</p>}
+    {connection?.status === 'declined' && <p>Request declined</p>}
     {(id || to) && <Link className="btn ghost sm" href={networkPath('messages')}>All conversations</Link>}
     {data.access === 'enabled' && <Link className="btn ghost sm" href={networkPath('discover')}>Discover experts</Link>}
    </div> : <Thread key={thread ? thread.id + '/' + thread.version : key} thread={thread} expert={expert} reload={inbox.retry}

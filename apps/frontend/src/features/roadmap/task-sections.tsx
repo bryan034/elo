@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { categoryLabels, taskMarkdown } from './task-copy';
 import { MaterialText, parseSteps, taskIntro, type TaskDraft } from './task-form';
 import { TaskAsk } from './task-ask';
@@ -113,9 +113,10 @@ export function Replan({ session, disabled, onReplan }: { session: Session; disa
 }
 
 export function FeelScale({ value, disabled, onChange }: { value: Session['feel'] | null; disabled: boolean; onChange: (value: Feel | null) => void }) {
+ const label = useId();
  return <div className="tm-feel-block">
-  <p className="rv-rate-q" id="tm-feel-label">How did it feel?</p>
-  <div className="tm-feel" role="radiogroup" aria-labelledby="tm-feel-label">
+  <p className="rv-rate-q" id={label}>How did it feel?</p>
+  <div className="tm-feel" role="radiogroup" aria-labelledby={label}>
    {FEELINGS.map(([id, label]) => <button key={id} type="button" role="radio" aria-checked={value === id} disabled={disabled} onClick={() => onChange(value === id ? null : id)}>{label}</button>)}
   </div>
  </div>;

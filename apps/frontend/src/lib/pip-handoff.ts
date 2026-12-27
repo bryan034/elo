@@ -32,7 +32,6 @@ export function takePipHandoff(target: PipHandoffTarget): string | null {
  return message || null;
 }
 
-/** Delivers a handoff for this chat on mount and whenever Pip stores one while the chat is already open. */
 export function usePipHandoff(target: PipHandoffTarget, receive: (message: string) => void, ready = true) {
  const latest = useRef(receive);
  latest.current = receive;

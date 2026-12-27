@@ -40,7 +40,7 @@ def add(plan,capacity,source,identifier,action,visible):
         known=known_skills(plan,source)
         add_session(plan,capacity,source,identifier,{'title':action.title,'description':action.description,'completion_criterion':action.completion_criterion or '',
             'skills':[name for name in action.skills if normalize(name) in known],'date':action.date.isoformat(),
-            'start_time':action.start_time or free_start(plan,capacity,action.date,minutes),'duration_minutes':minutes},allow_past=True,visible=visible)
+            'start_time':action.start_time or free_start(plan,capacity,action.date,minutes),'duration_minutes':minutes},visible=visible)
     task=next(task for task in ensure_tasks(plan) if task['id']==identifier)
     when=f"at {task['schedule'][0]['start_time']}" if task['schedule'] else 'at any time that day'
     return f"I’ve added “{task['title']}” on {day_label(action.date)} {when} ({task['estimated_minutes']} min)."
@@ -92,14 +92,14 @@ def user_task_details(action,messages):
         if not detail or not any(detail in message for message in supplied):return False
     return True
 
-async def act_from_chat(app,row,account,source,actions,listed,visible=None,*,outside_access=False):
+async def act_from_chat(app,row,account,source,actions,listed,visible=None,*,messages,outside_access=False):
     """Apply each task action in order and save the roadmap once. A failed action changes nothing. Returns the reply to append."""
     state=planner_state(row)
     if not state['active']:return NEEDS_ROADMAP
     before=copy.deepcopy(state['active']);ensure_tasks(before);project_assignments(before)
     plan=before;pending=row['pending'];outcomes=[]
     for index,action in enumerate(actions):
-        if outside_access and action.kind=='add' and not user_task_details(action,row['messages']):
+        if outside_access and action.kind=='add' and not user_task_details(action,messages):
             if ASK_FOR_DETAILS not in outcomes:outcomes.append(ASK_FOR_DETAILS)
             continue
         mutation=uuid5(NAMESPACE_URL,f"{pending['id']}:task-action:{index}")

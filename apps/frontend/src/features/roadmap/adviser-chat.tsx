@@ -1,12 +1,11 @@
 "use client";
-import ReactMarkdown from 'react-markdown';
+import { focusUnlessTouch } from '@/components/ui/touch-focus';
 import { useEffect, useRef } from 'react';
 import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatPanel, SideChatReplies, SideChatStatus, SideChatThinking } from '@/components/ui/side-chat';
 import { ChatLog, useChatScroll } from '@/components/ui/use-chat-scroll';
 import type { Workspace } from './types';
 import type { PlanField } from './plan-fields';
 import { friendlyOperationError } from '@/lib/errors';
-import { humaniseText } from '@/lib/format';
 
 const required: { field: PlanField; label: string; question: string; hint: string; starters: string[] }[] = [
  { field: 'start_date', label: 'start date', question: 'When would you like to start?', hint: 'Today works, or pick a later date.', starters: ['I’ll start today.'] },
@@ -22,13 +21,13 @@ export function AdviserChat({ workspace, emptyFields, text, setText, busy, runni
 }) {
  const scroll = useChatScroll();
  const input = useRef<HTMLTextAreaElement>(null);
- useEffect(() => { if (takeFocus) input.current?.focus(); }, []);
+ useEffect(() => { if (takeFocus) focusUnlessTouch(input.current); }, []);
  const { context } = workspace;
  const failed = workspace.operation?.status === 'failed';
  const missing = required.filter(item => emptyFields.includes(item.field));
  const next = missing[0];
  const ask = (message?: string) => { scroll.resumeFollow(); send(message); };
- return <SideChatPanel label="Chat with Pip" onKeyDown={event => { if (event.key === 'Escape') close(); }}>
+ return <SideChatPanel label="Chat with Pip" onSwipeClose={close} onKeyDown={event => { if (event.key === 'Escape') close(); }}>
   <SideChatHeader context={editing ? 'Roadmap changes' : 'Planning'} note={editing ? 'Add or change tasks. You review every change first.' : 'I’ll guide you through the planner and fill it in as we talk.'} onClose={close} />
   {!editing && <SideChatStatus>{missing.length ? <>Still needed: <strong>{missing.map(item => item.label).join(', ')}</strong></> : 'All required details are filled in. Review the planner, then generate your roadmap.'}</SideChatStatus>}
   <ChatLog layout="side" label="Saved planning messages" live="polite" scroll={scroll}>
@@ -36,7 +35,7 @@ export function AdviserChat({ workspace, emptyFields, text, setText, busy, runni
     <SideChatMessage from="pip" className="adviser-opening-turn"><div className="adviser-opening"><h3>{editing ? 'What would you like to change?' : next?.question || 'Anything else to add?'}</h3><p>{editing ? 'Tell me what isn’t working and I’ll prepare a preview for you to review.' : next?.hint || 'I can add blackout days and times, your preferred session length or what you’d like to focus on.'}</p>{!editing && next?.field === 'weekly_minutes' && context.planning_defaults.weekly_hours != null && <p>You previously saved {context.planning_defaults.weekly_hours} hours a week. We can use that as a starting point or choose a different pace.</p>}{!editing && next?.field === 'target_date' && context.goal?.job_dates?.map((date, i) => <p key={i}>{date.kind.replaceAll('_', ' ')}: <strong>{date.text}</strong>. We can discuss a target date around this.</p>)}</div></SideChatMessage>
     {!editing && !!next && <SideChatReplies>{next.starters.map(prompt => <button key={prompt} type="button" disabled={!context.ready || busy || running || frozen} onClick={() => ask(prompt)}>{prompt}</button>)}</SideChatReplies>}
    </>}
-   {workspace.messages.map(message => <SideChatMessage key={message.id} from={message.role === 'assistant' ? 'pip' : 'you'}><ReactMarkdown components={{ img: () => null, a: ({ children }) => <span>{children}</span> }}>{humaniseText(message.content)}</ReactMarkdown></SideChatMessage>)}
+   {workspace.messages.map(message => <SideChatMessage key={message.id} from={message.role === 'assistant' ? 'pip' : 'you'}>{message.content}</SideChatMessage>)}
    {running && <SideChatThinking />}
    {failed && workspace.retry_request && <div className="roadmap-notice"><p>{friendlyOperationError(workspace.operation?.error, 'This response could not finish. Your message is saved.')}</p>{!!workspace.operation?.retry_after && <p role="status">Provider capacity: retry in {workspace.operation.retry_after} seconds.</p>}<button className="btn" disabled={busy || !context.ready || !context.model_available || !!workspace.operation?.retry_after} onClick={retry}>{workspace.operation?.error?.code === 'inputs_changed' ? 'Retry with current inputs' : 'Retry saved message'}</button></div>}
   </ChatLog>

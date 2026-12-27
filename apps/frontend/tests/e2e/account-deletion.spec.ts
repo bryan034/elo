@@ -29,7 +29,7 @@ test('deletes the account from Settings, then thanks them and takes feedback', a
     }
   });
 
-  await page.goto('/settings');
+  await page.goto('/settings/account');
   await page.getByRole('button', { name: 'Delete account' }).click();
   const dialog = page.getByRole('alertdialog', { name: 'Delete your account?' });
   await dialog.getByLabel(/to confirm/).fill('DELETE');

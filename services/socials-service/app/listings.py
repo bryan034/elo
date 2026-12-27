@@ -1,12 +1,13 @@
 from elo_shared.runtime import Problem, digest
 from pymongo import ReturnDocument
 
-from app.schemas import SKILLS, Expert, ExpertProfile, HostListing
+from app.schemas import SKILLS, Expert, ExpertProfile, HostListing, custom_skill_view
 
 
 def expert_view(expert, open_slots, photo=None):
     fields = {key: expert[key] for key in ExpertProfile.model_fields}
     skills = [SKILLS[key] for key in expert.get('skill_ids', []) if key in SKILLS]
+    skills += [custom_skill_view(name) for name in expert.get('custom_skills', [])]
     return Expert(photo=photo, id=expert['_id'], open_slots=open_slots, skills=skills, verified=expert.get('verified', False),
                   years_experience=expert.get('years_experience'), bio=expert.get('bio', ''),
                   accepting=expert.get('accepting', True) and expert['active'], **fields)
@@ -18,9 +19,10 @@ def require_accepting(expert):
 
 
 class Listings:
-    def __init__(self, experts, schedules):
+    def __init__(self, experts, schedules, profiles):
         self.experts = experts
         self.schedules = schedules
+        self.profiles = profiles
 
     def directory(self, member_id, network):
         related = network.connections.distinct('expert_id', {
@@ -38,8 +40,9 @@ class Listings:
             raise Problem('An expert listing is required.', 403, 'expert_required')
         if command is not None:
             expert = self.update(expert, command)
+        photo = self.profiles.photos([expert]).get(account_id)
         return HostListing(
-            expert=expert_view(expert, len(self.schedules.open_slots([expert]))),
+            expert=expert_view(expert, len(self.schedules.open_slots([expert])), photo),
             active=expert['active'], version=expert.get('settings_version', 0),
             weekly=expert.get('weekly'), skills=list(SKILLS.values()),
         )

@@ -13,7 +13,6 @@ URL_JOB_GONE = 'This job is no longer listed. Try pasting the job description or
 URL_PREVIEW_CHECK = 'Check this looks like one full job description.'
 URL_PREVIEW_CHECK_PAGE = 'Check this looks like one full job description — you may need to remove extra website text.'
 URL_PREVIEW_TEMPORARY = 'This is a temporary preview; no role or skills have been interpreted.'
-# Job aggregators whose terms forbid automated reading of their listings.
 BLOCKED_HOSTS = frozenset({'linkedin.com', 'indeed.com', 'glassdoor.com', 'glassdoor.sg', 'jobstreet.com', 'jobstreet.com.sg'})
 
 

@@ -23,7 +23,7 @@ function Review({ application, done }: { application: ApplicationReview; done: (
   <section><h3>How I can help</h3><p>{details.bio || 'No introduction provided.'}</p><Tags expert={application}/></section>
   <section className="network-review-details"><h3><Icon name="lock"/>Application details</h3>
    <dl>
-    <div><dt>Work email</dt><dd>{details.work_email}<span className="socials-proof"><Icon name="check"/>Verified</span></dd></div>
+    <div><dt>Email</dt><dd>{details.work_email}<span className="socials-proof"><Icon name="check"/>Verified</span></dd></div>
     <div><dt>Verified on</dt><dd>{chatTime(application.email_verified_at)}</dd></div>
     <div><dt>Organisation</dt><dd>{details.organisation}</dd></div>
     <div><dt>Job title</dt><dd>{details.role}</dd></div>

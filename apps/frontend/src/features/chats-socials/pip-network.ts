@@ -11,7 +11,7 @@ const inbox: PipDestination = { kind: 'page', target: 'expert_inbox', label: 'Ex
 const upgrade: PipDestination = { kind: 'page', target: 'network_premium', label: 'Upgrade to Premium', href: '/profile/billing' };
 
 export function networkQuestions(path: string, premium: boolean, status?: ApplicationStatus) {
- if (path === application.href) return ['How do I verify my work email?', 'Check my expert application'];
+ if (path === application.href) return ['How do I verify my email?', 'Check my expert application'];
  const host = status && hasExpertListing(status);
  if (host && (!premium || new URLSearchParams(window.location.search).get('tab') === 'expert')) {
   return ['How do I manage requests?', 'How do I change my availability?', 'Where are my messages?'];
@@ -29,7 +29,7 @@ function applicationAnswer(status: ApplicationStatus, target: PipDestination['ta
  };
  if (status === 'submitted') return { text: 'Your application is with the elo team. Check your status here or in My profile.', destination: application };
  if (status === 'declined') return { text: 'Read the team’s feedback, update your details and submit again when you’re ready.', destination: application };
- if (status === 'draft') return { text: 'Your draft is saved. Verify your work email with the six-digit code, review your listing and submit it to the elo team.', destination: application };
+ if (status === 'draft') return { text: 'Your draft is saved. Add your LinkedIn profile, verify your email with the six-digit code, review your listing and submit it to the elo team.', destination: application };
  if (target === 'expert_inbox') return { text: 'Your expert inbox appears after the elo team approves your application. You can apply on any plan.', destination: application };
 }
 

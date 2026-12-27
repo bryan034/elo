@@ -21,7 +21,6 @@ export function startSending() { sending = true; }
 export function stopSending() { sending = false; }
 export function setPrivateTerms(terms: string[]) { privateTerms = terms; }
 
-// Umami sends the payload unfiltered if this is missing and rejects if it throws, so it stays installed and fails closed.
 function beforeSend(type: string, payload: Payload) {
  if (!sending || type === 'identify') return null;
  try { return sanitizePayload(payload, privateTerms); } catch { return null; }

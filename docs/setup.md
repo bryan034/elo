@@ -99,11 +99,10 @@ preserves saved data and signs out existing sessions. The email address is requi
 
 If email sending fails, verify your private `infrastructure/docker/.env` yourself:
 Gmail requires the full sender address as `SMTP_USERNAME`, the same `SMTP_FROM`,
-and a valid Google App Password as `SMTP_PASSWORD`. The literal username `elo`
-is not a Gmail login. Restart/recreate Profile after changing settings. SMTP
-authentication failures now report that the mail server rejected its credentials.
-Other errors distinguish connection, TLS, sender and recipient rejection without
-exposing provider responses or credentials. Form details remain available for retry.
+and a valid Google App Password as `SMTP_PASSWORD` (spaces are stripped for `smtp.gmail.com`). The literal username `elo`
+is not a Gmail login. Restart/recreate Profile after changing settings, or run
+`python -m app.core.mail --check` inside `profile-service` to test TLS and SMTP login without sending mail.
+Failures return a safe retry message to users and log the exception class, host, port and SMTP status code in `profile-service` logs without credentials or OTP codes. Form details remain available for retry.
 
 Google sign-in is optional in `email` and `google` modes. It appears when
 `GOOGLE_CLIENT_ID` is set in the private `.env` (rebuild the frontend and recreate
@@ -196,6 +195,14 @@ not a complete public production hosting configuration. School lookups still nee
 no API key or download.
 
 ## Stripe Premium billing
+
+Use the original Stripe account and mode for cleanup of interrupted customer
+creation. Profile needs permission to search, retrieve and delete customers.
+It defers cleanup while billing is disabled. [Stripe customer search](https://docs.stripe.com/api/customers/search)
+can lag behind writes. Profile checks again for a day when the original
+creation response is missing. Investigate repeated `Billing cleanup deferred`
+warnings before changing billing credentials or enabling checkout. Keep
+customer identifiers and credentials out of support logs.
 
 Use a Stripe sandbox and a separate elo database to try the full flow. Leave
 all `STRIPE_*` values blank to run elo with billing disabled.
@@ -586,13 +593,15 @@ For Career interpretation/research, enable `AI_ENABLED` and set the relevant inf
 
 ## Development tools: plan switch, Start afresh and sample data
 
-With the development override (`dc`), workspace pages (except the full-screen CV review and Career chat) show a **Development** strip with the signed-in account's plan (**Free** or **Premium**), a **Switch to …** button, a **Start afresh** button and a **Load sample data** button.
+With the development override (`dc`), workspace pages (except the full-screen CV review and Career chat) show a **Development** strip with the signed-in account's plan (**Free** or **Premium**), a **Switch to …** button, a **View as** switch (**Member**, **Expert**, **Reviewer**), a **Start afresh** button and a **Load sample data** button.
 
 **Switch to …** calls `PUT /api/v1/profile/dev/account-type` with `{"account_type": "free" | "premium"}` to override the signed-in account’s plan in development and reload the page. Switching to Free leaves any Stripe subscription running. Use **Switch to Premium** to restore access without paying again. If you have no subscription or manual Premium grant, opening Premium Checkout clears the Free override so a successful payment can grant Premium. Career, CV and Roadmap read the effective plan from the session on every request. Switching back to Free keeps existing CVs and applies the Singapore calendar-month allowances to new CV uploads and **Check yourself** quizzes.
 
+**View as** calls `PUT /api/v1/socials/dev/role` with `{"role": "member" | "expert" | "reviewer"}` (and `GET` to read it) to switch the signed-in account between the member, expert and reviewer views, then opens the matching Chats & Socials tab. **Expert** adds one sample verified expert listing to the account, which shows the Expert inbox and removes it again when you switch back; **Reviewer** unlocks the expert-application review queue for the account without listing its email in `SOCIALS_REVIEWER_EMAILS`. The routes exist only when `APP_ENV=development`, are not in the OpenAPI contracts, and the switch is hidden when they return 404.
+
 **Start afresh**, after confirmation, calls `POST /api/v1/<prefix>/dev/reset` on the Career, CV, Assessment, Roadmap, Jobs and Profile services. These delete the signed-in account's goal and chats, CVs and uploaded files, assessments, roadmaps, job applications, and manual skills, which also frees a Free account's one career goal, one CV and one roadmap outline so they can be tried again. The browser also forgets its pending career-goal extraction and remembered job-apply visits. The account, plan, session, onboarding answers and shared job postings stay. The routes exist only when `APP_ENV=development` (set by `compose.dev.yaml`), are not in the OpenAPI contracts, and return 404 otherwise. In-flight background work is not cancelled.
 
-On the Skills Profile (`/cv`), Career goal (`/career-goal/…`), Roadmap (`/roadmap`, `/settings/roadmap`) and Jobs (`/jobs`) pages, the confirmation also offers **Reset … only**, which resets just the services behind that page and reloads it: CV, Profile manual skills and Assessment for the Skills Profile; Career (and the browser's pending goal extraction) for the Career goal; Roadmap for the Roadmap; Jobs (and the browser's remembered apply visits) for Jobs. Other services' data is kept, so it can refer to what was deleted (for example, a roadmap built from a deleted assessment). Other pages offer only the full reset.
+On the Skills Profile (`/cv`), Career goal (`/career-goal/…`), Roadmap (`/roadmap`, `/settings/study`) and Jobs (`/jobs`) pages, the confirmation also offers **Reset … only**, which resets just the services behind that page and reloads it: CV, Profile manual skills and Assessment for the Skills Profile; Career (and the browser's pending goal extraction) for the Career goal; Roadmap for the Roadmap; Jobs (and the browser's remembered apply visits) for Jobs. Other services' data is kept, so it can refer to what was deleted (for example, a roadmap built from a deleted assessment). Other pages offer only the full reset.
 
 The CV reset also releases the account's saved-CV and original-file quota reservations after removing the files. It repairs stale reservations from earlier resets even when the saved-CV list is already empty. Other accounts' reservations remain unchanged. If file cleanup fails, reset returns an error and keeps the affected capacity charged; retry **Start afresh** to finish cleanup.
 
@@ -685,6 +694,14 @@ The stack runs self-hosted [Umami](https://github.com/umami-software/umami) with
 
 Blank `UMAMI_WEBSITE_ID` keeps analytics off. The gateway publishes only the tracker at `/analytics/script.js` and event collection at `/analytics/api/send`; the dashboard is never public. Umami derives an approximate location from the client IP address and does not store the address. `umami-retention` deletes events and sessions older than `UMAMI_RETENTION_DAYS` (default 365) once a day. Data lives in the `umami_data` volume.
 
+### Admin reporting
+
+The [private portal](production.md#private-admin-portal) reads aggregate reports directly from the self-hosted Umami service. Set `UMAMI_WEBSITE_ID` to the website UUID. Give a dedicated reporting user view-only access to the team that owns that website. Signing in to Umami alone does not grant access to a different user's personal website.
+
+Self-hosted Umami includes API keys without a paid subscription. Open the dashboard (locally at http://127.0.0.1:3001 by default), sign in as the reporting user, open the profile menu and choose **Create key** under [Settings → API keys](https://docs.umami.is/docs/api/authentication). Copy the key when shown. If lost, create a replacement and revoke the old key. Put it in `UMAMI_REPORT_API_KEY` in the private deployment settings. Only the portal receives this key. The key takes precedence over the existing `UMAMI_REPORT_USER` and `UMAMI_REPORT_PASSWORD` login, which works for accounts without two-factor authentication. Keep two-factor authentication enabled when using a key.
+
+Recreate the portal after changing settings. Website traffic, browser timings and error reports share these credentials. In **Admin → Overview → Website traffic**, use **Retry Umami** after correcting team permissions or restoring the service. Reports can show zero visits on a connected site. Changing the website ID also requires rebuilding the frontend for event collection.
+
 ## Network
 
 Set `SOCIALS_DB_PASSWORD` in `infrastructure/docker/.env` before starting or rebuilding the stack. Generate a separate value with `openssl rand -hex 24`. The `mongodb-socials-init` job creates the scoped `elo_socials` user on both new and existing MongoDB volumes.
@@ -699,7 +716,7 @@ Set `NOTIFICATION_DB_PASSWORD` in `infrastructure/docker/.env` before starting o
 
 ## Optional calendar sync
 
-Calendar connections are off by default. The .ics export works independently. The production Compose override shows Google Calendar as "coming soon" and disables its Connect button; remove `NEXT_PUBLIC_GOOGLE_CALENDAR_COMING_SOON` from `compose.production.yaml` to offer it.
+Calendar connections are off by default. The .ics export works independently. Roadmap accepts new Google Calendar connections only with `APP_ENV=development`. The development Compose override sets this mode and enables Connect when the settings below are present. Production shows Google Calendar as "coming soon". Existing connections can still sync, change calendars and disconnect.
 Set the following in the private Docker configuration and rebuild Roadmap and the frontend. Use HTTPS outside local development.
 
 - Set `ROADMAP_CALENDAR_KEY` to a dedicated Fernet key generated with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` in the Roadmap environment. Keep it private and stable across restarts. Replacing it requires reconnecting calendars.

@@ -23,9 +23,9 @@ def preview(text):
     return text if len(text) <= PREVIEW_CHARS else text[:PREVIEW_CHARS - 1].rstrip() + '…'
 
 
-def notice(owner, section, title, body, action_label, link, dedupe_key):
-    return {'account_id': owner, 'section': section, 'title': title, 'body': body, 'action_label': action_label,
-            'link': link, 'dedupe_key': dedupe_key}
+def notice(owner, kind, section, title, body, action_label, link, dedupe_key):
+    return {'account_id': owner, 'kind': kind, 'section': section, 'title': title, 'body': body,
+            'action_label': action_label, 'link': link, 'dedupe_key': dedupe_key}
 
 
 def week_ready(owner, row, week_start, now):
@@ -40,7 +40,7 @@ def week_ready(owner, row, week_start, now):
     sessions = sum(start <= item['date'] <= last for item in session_views(copy.deepcopy(state['active']), now))
     title = f'Week {starts.index(week_start) + 1} is ready' if week_start in starts else 'Your next week is ready'
     body = f'Pip planned {counted(sessions, "session")} for {short_date(start)} to {short_date(last)}.'
-    return notice(owner, 'roadmap', title, body, 'Open week', f'/roadmap?view=week&date={start}',
+    return notice(owner, 'week_ready', 'roadmap', title, body, 'Open week', f'/roadmap?view=week&date={start}',
                   f'roadmap:week-ready:{outline["id"]}:{week_start}')
 
 
@@ -48,7 +48,7 @@ def adviser_reply(owner, row, operation_id):
     reply = next((item for item in row['messages'] if item['id'] == operation_id + ':reply'), None)
     if not reply or not reply['content'].strip():
         return None
-    return notice(owner, 'pip_chats', 'Pip replied', preview(reply['content']), 'Open chat', '/roadmap?chat=1',
+    return notice(owner, 'pip_reply', 'pip_chats', 'Pip replied', preview(reply['content']), 'Open chat', '/roadmap?chat=1',
                   f'roadmap:adviser-reply:{reply["id"]}')
 
 
@@ -62,7 +62,7 @@ def backlog(owner, state, plan, sessions, now):
     capacity = calendar(plan, now)
     week = capacity.week(capacity.today).isoformat()
     since = min(item['date'] for item in missed)
-    return notice(owner, 'roadmap', f'{counted(len(missed), "session")} in your backlog', f'Missed since {short_date(since)}.',
+    return notice(owner, 'missed_sessions', 'roadmap', f'{counted(len(missed), "session")} in your backlog', f'Missed since {short_date(since)}.',
                   'Reschedule', '/roadmap?view=backlog', f'roadmap:backlog:{outline["id"]}:{week}:{step}')
 
 
