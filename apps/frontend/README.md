@@ -396,3 +396,10 @@ HttpOnly cookie into a bearer for private services. The frontend's `token` conte
 property is this public marker, never the bearer. Existing bearer-based browser
 sessions require sign-in again after this upgrade; their legacy storage is cleared.
 Backend ownership checks remain authoritative.
+
+### Roadmap and Calendar responsive checks
+
+Run `npm run test:e2e -- tests/sweep/roadmap-calendar.spec.ts --config playwright.sweep.config.ts`
+from this folder for the optional 13-width Chromium sweep. It uses synthetic data,
+checks for page overflow and writes screenshots to `test-results/screenshots`.
+Set `SWEEP_WIDTHS=375,1024` and `SWEEP_PAGES=week,calendar` for a smaller run.

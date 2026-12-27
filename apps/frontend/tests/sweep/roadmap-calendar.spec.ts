@@ -3,7 +3,7 @@ import { review, roadmap, workspace } from '../fixtures/roadmap-workspace';
 import type { Session, WeekSummary, PlanOverview } from '../../src/features/roadmap/types';
 import { addDays } from '../../src/features/roadmap/roadmap-calendar';
 
-const OUT = process.env.SWEEP_OUT ?? '/tmp/sweep';
+const OUT = process.env.SWEEP_OUT ?? 'test-results/screenshots';
 const WIDTHS = (process.env.SWEEP_WIDTHS ?? '320,375,390,430,600,768,820,900,1024,1180,1280,1440,1920').split(',').map(Number);
 const PAGES = (process.env.SWEEP_PAGES ?? 'day,week,month,week-overview,progress,backlog,overview,calendar,settings,pip').split(',');
 
@@ -68,11 +68,11 @@ for (const width of WIDTHS) for (const name of PAGES) {
  test(`${name} @${width}`, async ({ page }) => {
   await setup(page, width);
   await page.goto(urls[name]);
-  await page.waitForTimeout(700);
+  await expect(page.locator(name === 'calendar' ? '.cal-layout' : '.rv-tabs')).toBeVisible();
   if (name === 'pip') { await page.getByRole('button', { name: 'Open Pip' }).click(); await page.waitForTimeout(700); }
   if (name === 'checkin') { await page.getByRole('button', { name: 'Plan next week' }).first().click(); await page.waitForTimeout(500); }
   if (name === 'task') { await page.getByRole('button', { name: titles[0], exact: true }).first().click(); await page.waitForTimeout(600); }
-  if (name === 'settings') { const b = page.getByRole('button', { name: /settings|study/i }).first(); if (await b.count()) { await b.click(); await page.waitForTimeout(500); } }
+  if (name === 'settings') { await page.getByRole('button', { name: /^Plan settings/ }).click(); await page.waitForTimeout(500); }
   const over = await page.evaluate(() => { const w = innerWidth; return { sw: document.documentElement.scrollWidth, w, offenders: [...document.querySelectorAll('main *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > w + 1 && getComputedStyle(e).position !== 'fixed'; }).slice(0, 6).map(e => `${e.tagName}.${(e as HTMLElement).className}`.slice(0, 80)) }; });
   await page.screenshot({ path: `${OUT}/${name}-${width}.png`, fullPage: name !== 'checkin' && name !== 'task' });
   console.log(`OVERFLOW ${name}@${width} sw=${over.sw} ${over.offenders.join(' | ')}`);
