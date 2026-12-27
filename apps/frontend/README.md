@@ -59,7 +59,9 @@ A walkthrough of up to seven steps covering Career Goal, Skills Profile, Evaluat
 
 ## Terms and privacy consent
 
-Document text lives in `src/features/legal/documents.ts`; the accepted version strings come from Profile's `auth-config`. On `/register` each required box stays locked until its document has been opened in the in-page dialog, and the news and offers box is optional and unticked. Google and LinkedIn sign-up send no consent; the new account lands on the acceptance screen. When a session reports `legal_acceptance_required`, the workspace and setup are replaced by a screen that records acceptance through `POST /legal/acceptance`.
+The web app displays and submits the version IDs bundled with the text in `src/features/legal/documents.ts`. Profile publishes its current IDs in `auth-config` and rejects stale versions. Keep the text and IDs in sync with Profile’s `app/domain/legal.py`. See the [release checks](../../docs/production.md#changing-the-terms-or-privacy-policy) before changing either document.
+
+Email registration requires both checkboxes. Users can read the documents in dialogs without leaving the form. Opening the dialogs is optional. The news and offers box starts unticked. Google and LinkedIn users who registered without consent are asked to accept after sign-in. When a session reports `legal_acceptance_required`, the workspace or setup is replaced by a screen where users can accept through `POST /api/v1/profile/legal/acceptance`, sign out or delete their account.
 
 ## Usage analytics
 

@@ -1,4 +1,4 @@
-import { LEGAL_UPDATED, legalDocuments, type LegalBlock, type LegalDocumentId } from './documents';
+import { LEGAL_UPDATED, LEGAL_VERSIONS, legalDocuments, type LegalBlock, type LegalDocumentId } from './documents';
 
 function rich(text: string) {
  return text.split('**').map((part, index) => index % 2 ? <strong key={index}>{part}</strong> : part);
@@ -16,8 +16,8 @@ function Block({ block }: { block: LegalBlock }) {
  </table></div>;
 }
 
-export function LegalVersionLine({ version }: { version?: string }) {
- return <p className="legal-version">{version && `Version ${version} · `}Last updated {LEGAL_UPDATED}</p>;
+export function LegalVersionLine({ doc }: { doc: LegalDocumentId }) {
+ return <p className="legal-version">Version {LEGAL_VERSIONS[`${doc}_version`]} · Last updated {LEGAL_UPDATED}</p>;
 }
 
 export function LegalDocument({ doc, heading: Heading }: { doc: LegalDocumentId; heading: 'h2' | 'h3' }) {

@@ -12,6 +12,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from pymongo import MongoClient
+from pymongo.errors import AutoReconnect
 from stripe import APIConnectionError, HTTPClient, StripeClient
 
 from app import premium_trial
@@ -22,6 +23,7 @@ from app.core.security import now
 from app.domain.billing import extended_access, singapore_date, singapore_month
 from app.domain.legal import PRIVACY_VERSION, TERMS_VERSION
 from app.main import create_app
+from app.repositories.account_deletion import AccountDeletionRepository
 from app.repositories.billing import BillingRepository, PremiumInviteRepository, TrialRepository
 
 BASE = '/api/v1/profile'
@@ -42,6 +44,7 @@ class StripeAPI(HTTPClient):
         super().__init__()
         self.lock = Lock()
         self.customers = {}
+        self.deleted_customers = []
         self.checkouts = {}
         self.subscriptions = {}
         self.requests = []
@@ -62,9 +65,32 @@ class StripeAPI(HTTPClient):
             self.requests.append((method, path, fields, key))
             if any(path.startswith(prefix) for prefix in self.unavailable):
                 return json.dumps({'error': {'type': 'api_error', 'message': 'synthetic outage'}}), 500, {}
-            if path == '/v1/customers':
+            if path == '/v1/customers/search':
+                matches = [value for value in self.customers.values()
+                           if value['id'] not in self.deleted_customers
+                           and fields['query'] == f"metadata['elo_account_id']:'{value['metadata']['elo_account_id']}'"]
+                result = {'object': 'search_result', 'url': path, 'data': matches, 'has_more': False}
+            elif path.startswith('/v1/customers/') and method == 'get':
+                identifier = path.rsplit('/', 1)[1]
+                if identifier in self.deleted_customers:
+                    result = {'object': 'customer', 'id': identifier, 'deleted': True}
+                else:
+                    result = next((item for item in self.customers.values() if item['id'] == identifier), None)
+                    if not result:
+                        return json.dumps({'error': {'type': 'invalid_request_error', 'code': 'resource_missing',
+                                                      'message': 'Missing test customer'}}), 404, {}
+            elif path == '/v1/customers' and method == 'get':
+                result = {'object': 'list', 'url': path, 'has_more': False,
+                          'data': [customer for customer in self.customers.values()
+                                   if customer['email'] == fields['email'] and customer['id'] not in self.deleted_customers]}
+            elif path.startswith('/v1/customers/') and method == 'delete':
+                customer = path.rsplit('/', 1)[1]
+                self.deleted_customers.append(customer)
+                result = {'object': 'customer', 'deleted': True, 'id': customer}
+            elif path == '/v1/customers':
                 assert method == 'post' and key
-                result = self.customers.setdefault(key, {'id': f'cus_test{len(self.customers)}', 'object': 'customer'})
+                result = self.customers.setdefault(key, {'id': f'cus_test{len(self.customers)}', 'object': 'customer',
+                    'email': fields['email'], 'livemode': False, 'metadata': {'elo_account_id': fields['metadata[elo_account_id]']}})
             elif path == '/v1/checkout/sessions':
                 assert method == 'post' and key
                 session = f'cs_test_{len(self.checkouts)}'
@@ -214,6 +240,551 @@ def test_stripe_settings_keep_billing_optional_and_require_a_complete_safe_confi
     monkeypatch.setenv('STRIPE_APP_ORIGIN', 'https://elo.example.test/')
     monkeypatch.setenv('STRIPE_SECRET_KEY', 'sk_live_synthetic')
     assert stripe_settings('production').livemode is True
+
+
+def erase(client, headers):
+    return client.request('DELETE', BASE + '/account', headers=headers, json={'confirmation': 'DELETE'})
+
+
+@pytest.mark.parametrize('path, payload', [('checkout', {}), ('weeks', {'quantity': 1})])
+def test_erasure_blocks_checkout_during_the_peer_purge(billing, monkeypatch, path, payload):
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    statuses = []
+
+    def purge(_token):
+        statuses.append(client.post(BASE + '/billing/' + path, headers=headers, json=payload).status_code)
+
+    monkeypatch.setattr('app.api.v1.account_deletion.purge_account', purge)
+    assert erase(client, headers).status_code == 200
+    assert not accounts.find_one({'id': account})
+    assert not stripe.customers and not stripe.checkouts
+    assert statuses == [503]
+
+
+def test_erasure_reads_the_customer_linked_after_authentication(billing, monkeypatch):
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    revoke = AccountDeletionRepository.revoke_other_sessions
+
+    def after_authentication(repository, *args):
+        revoke(repository, *args)
+        assert client.post(BASE + '/billing/checkout', headers=headers).status_code == 200
+
+    monkeypatch.setattr(AccountDeletionRepository, 'revoke_other_sessions', after_authentication)
+    monkeypatch.setattr('app.api.v1.account_deletion.purge_account', lambda _token: None)
+    assert erase(client, headers).status_code == 200
+    assert not accounts.find_one({'id': account})
+    assert stripe.deleted_customers == ['cus_test0']
+
+
+def test_a_second_deletion_cannot_unlock_the_first_purge(billing, monkeypatch):
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    responses = []
+    purges = []
+
+    def purge(_token):
+        purges.append(True)
+        if len(purges) == 1:
+            responses.append(erase(client, headers).status_code)
+            responses.append(client.post(BASE + '/billing/checkout', headers=headers).status_code)
+
+    monkeypatch.setattr('app.api.v1.account_deletion.purge_account', purge)
+    assert erase(client, headers).status_code == 200
+    assert responses == [503, 503] and len(purges) == 1
+    assert not stripe.customers and not accounts.find_one({'id': account})
+
+
+def test_an_expired_deletion_claim_cannot_commit_after_checkout_resumes(billing, monkeypatch):
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    identity = {'id': account}
+    purges = []
+
+    def purge(_token):
+        purges.append(True)
+        if len(purges) == 1:
+            accounts.update_one(identity, {'$set': {'billing_closing.expires_at': now() - timedelta(seconds=1)}})
+            assert client.post(BASE + '/billing/checkout', headers=headers).status_code == 200
+
+    monkeypatch.setattr('app.api.v1.account_deletion.purge_account', purge)
+    assert erase(client, headers).status_code == 503
+    assert accounts.find_one(identity)['billing']['customer_id'] == 'cus_test0'
+    assert not stripe.deleted_customers
+    accounts.update_one(identity, {'$set': {'billing_closing': {'claim': 'crashed', 'expires_at': now() - timedelta(days=1)}}})
+    assert erase(client, headers).status_code == 200
+    assert stripe.deleted_customers == ['cus_test0'] and not accounts.find_one(identity)
+
+
+@pytest.mark.parametrize('expired', [False, True])
+def test_erasure_during_customer_creation_leaves_no_orphan(billing, monkeypatch, expired):
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    adapter = client.app.state.billing.stripe
+    create = adapter.create_customer
+    started, proceed = Event(), Event()
+    purges = []
+
+    def pause(*args):
+        started.set()
+        assert proceed.wait(10)
+        return create(*args)
+
+    monkeypatch.setattr(adapter, 'create_customer', pause)
+    monkeypatch.setattr('app.api.v1.account_deletion.purge_account', purges.append)
+    with ThreadPoolExecutor(1) as pool:
+        checkout = pool.submit(client.post, BASE + '/billing/checkout', headers=headers)
+        try:
+            assert started.wait(5)
+            if expired:
+                started_at = now() - timedelta(minutes=6)
+                accounts.update_one({'id': account}, {'$set': {'billing_customer_pending.started_at': started_at}})
+                assert erase(client, headers).status_code == 200
+                assert not accounts.find_one({'id': account}) and not stripe.customers
+            else:
+                assert erase(client, headers).status_code == 503
+                assert not purges and accounts.find_one({'id': account})
+        finally:
+            proceed.set()
+        assert checkout.result().status_code == (401 if expired else 200)
+    if expired:
+        assert not stripe.checkouts
+    else:
+        assert erase(client, headers).status_code == 200
+    assert len(stripe.customers) == 1
+    assert stripe.deleted_customers == ['cus_test0'] and len(purges) == 1
+
+
+@pytest.mark.parametrize('when', ['peer_purge', 'final_cleanup', 'after_erasure'])
+@pytest.mark.parametrize('failure', ['retrieve', 'delete'])
+def test_late_customer_cleanup_survives_an_outage_and_restart(billing, monkeypatch, when, failure):
+    from app.domain.subscriptions import BillingService
+
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    adapter = client.app.state.billing.stripe
+    create = adapter.create_customer
+    original_erase = AccountDeletionRepository.erase
+    started, release, returned = Event(), Event(), Event()
+    queue = accounts.database.billing_cleanup
+
+    def pause(*args):
+        started.set()
+        assert release.wait(10)
+        customer = create(*args)
+        if failure == 'retrieve':
+            stripe.unavailable.add('/v1/customers')
+        return customer
+
+    def checkout():
+        try:
+            return client.post(BASE + '/billing/checkout', headers=headers)
+        finally:
+            returned.set()
+
+    def resume():
+        release.set()
+        assert returned.wait(10)
+
+    def during_cleanup(repository, row):
+        if when == 'final_cleanup':
+            resume()
+        return original_erase(repository, row)
+
+    if failure == 'delete':
+        def unavailable(_identifier):
+            raise APIConnectionError('Timeout')
+        monkeypatch.setattr(adapter, 'delete_customer', unavailable)
+    monkeypatch.setattr(adapter, 'create_customer', pause)
+    monkeypatch.setattr(AccountDeletionRepository, 'erase', during_cleanup)
+    monkeypatch.setattr('app.api.v1.account_deletion.purge_account', lambda _: resume() if when == 'peer_purge' else None)
+    with ThreadPoolExecutor(1) as workers:
+        request = workers.submit(checkout)
+        try:
+            assert started.wait(5)
+            accounts.update_one({'id': account}, {'$set': {
+                'billing_customer_pending.started_at': now() - timedelta(minutes=6)}})
+            assert erase(client, headers).status_code == 200
+        finally:
+            release.set()
+        assert request.result().status_code in (401, 503)
+    assert not accounts.find_one({'id': account}) and not stripe.checkouts and not stripe.deleted_customers
+    pending = queue.find_one({'_id': account})
+    assert pending and pending['customer_id'] == 'cus_test0'
+    assert '@example.test' not in str(pending)
+    stripe.unavailable.clear()
+    restarted = StripeBilling(adapter.settings)
+    restarted.client = adapter.client
+    service = BillingService(BillingRepository(accounts), restarted)
+    queue.update_one({'_id': account}, {'$set': {'next_attempt': now() - timedelta(seconds=1)}})
+    service.retry_cleanup()
+    service.retry_cleanup()
+    assert stripe.deleted_customers == ['cus_test0']
+    assert not queue.find_one({'_id': account})
+
+
+def erase_unresolved_customer(billing, monkeypatch):
+    client, _, accounts, mail = billing
+    headers, account = register(client, mail)
+    pending = {'livemode': False, 'started_at': now() - timedelta(minutes=10)}
+    row = accounts.find_one_and_update({'id': account}, {'$set': {'billing_customer_pending': pending}})
+    monkeypatch.setattr('app.api.v1.account_deletion.purge_account', lambda _token: None)
+    assert erase(client, headers).status_code == 200
+    assert not accounts.find_one({'id': account})
+    job = accounts.database.billing_cleanup.find_one({'_id': account})
+    assert 'customer_id' not in job and row['email'] not in str(job)
+    return row
+
+
+def test_cleanup_finds_a_lost_creation_and_recovers_after_lost_delete_reply(billing, monkeypatch):
+    client, stripe, accounts, _ = billing
+    row = erase_unresolved_customer(billing, monkeypatch)
+    service = client.app.state.billing
+    queue = accounts.database.billing_cleanup
+
+    def run():
+        queue.update_one({'_id': row['id']}, {'$set': {'next_attempt': now()}})
+        service.retry_cleanup()
+
+    run()
+    assert queue.count_documents({}) == 1
+    customer = service.stripe.create_customer(row['id'], row['email'])
+    close = service.stripe.delete_customer
+
+    def lose_reply(identifier):
+        close(identifier)
+        raise APIConnectionError('Lost delete acknowledgement')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(service.stripe, 'delete_customer', lose_reply)
+        run()
+    assert stripe.deleted_customers == [customer]
+    assert queue.find_one({'_id': row['id']})['customer_id'] == customer
+    run()
+    assert stripe.deleted_customers == [customer]
+    assert queue.count_documents({}) == 0
+
+
+def test_late_customer_is_not_lost_when_empty_search_finishes_during_scheduling(billing, monkeypatch):
+    client, stripe, accounts, _ = billing
+    row = erase_unresolved_customer(billing, monkeypatch)
+    service = client.app.state.billing
+    queue = accounts.database.billing_cleanup
+    query = {'_id': row['id']}
+    queue.update_one(query, {'$set': {'check_until': now() - timedelta(hours=2), 'next_attempt': now()}})
+    job = service.cleanup.claim(False)
+    assert service.stripe.search_customer(row['id']) is None
+    customer = service.stripe.create_customer(row['id'], row['email'])
+    update = type(queue).update_one
+
+    def interleave(collection, *args, **kwargs):
+        result = update(collection, *args, **kwargs)
+        if collection.full_name == queue.full_name:
+            service.cleanup.complete(job)
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(type(queue), 'update_one', interleave)
+        service.cleanup.schedule(row, False, customer)
+    service.retry_cleanup()
+    assert stripe.deleted_customers == [customer]
+    assert not queue.find_one(query)
+
+
+@pytest.mark.parametrize('confirmed', [True, False])
+def test_erasure_accepts_only_confirmed_deletion_of_a_pending_customer(billing, monkeypatch, confirmed):
+    client, stripe, accounts, mail = billing
+    headers, identifier = register(client, mail)
+    row = accounts.find_one({'id': identifier})
+    adapter = client.app.state.billing.stripe
+    customer = adapter.create_customer(identifier, row['email'])
+    if confirmed:
+        adapter.delete_customer(customer)
+    else:
+        stripe.customers.clear()
+    pending = {'livemode': False, 'started_at': now() - timedelta(minutes=10), 'customer_id': customer}
+    accounts.update_one({'id': identifier}, {'$set': {'billing_customer_pending': pending}})
+    purges = []
+    monkeypatch.setattr('app.api.v1.account_deletion.purge_account', purges.append)
+    response = erase(client, headers)
+    assert response.status_code == (200 if confirmed else 503)
+    assert bool(purges) is confirmed
+    assert (accounts.find_one({'id': identifier}) is None) is confirmed
+    assert stripe.deleted_customers == ([customer] if confirmed else [])
+
+
+def test_empty_search_only_finishes_after_a_successful_late_check(billing, monkeypatch):
+    client, stripe, accounts, _ = billing
+    row = erase_unresolved_customer(billing, monkeypatch)
+    queue = accounts.database.billing_cleanup
+    query = {'_id': row['id']}
+    queue.update_one(query, {'$set': {'check_until': now() - timedelta(hours=2), 'next_attempt': now()}})
+    stripe.unavailable.add('/v1/customers/search')
+    client.app.state.billing.retry_cleanup()
+    assert queue.find_one(query)
+    stripe.unavailable.clear()
+    queue.update_one(query, {'$set': {'next_attempt': now()}})
+    client.app.state.billing.retry_cleanup()
+    assert not queue.find_one(query)
+    assert not stripe.deleted_customers
+
+
+@pytest.mark.parametrize('unsafe', ['linked', 'mode', 'duplicate', 'email', 'metadata', 'missing_metadata'])
+def test_cleanup_never_deletes_an_unverified_customer(billing, monkeypatch, unsafe):
+    client, stripe, accounts, _ = billing
+    row = erase_unresolved_customer(billing, monkeypatch)
+    queue = accounts.database.billing_cleanup
+    customer = client.app.state.billing.stripe.create_customer(row['id'], row['email'])
+    data = stripe.customers['elo-customer-' + row['id']]
+    if unsafe == 'linked':
+        accounts.insert_one({'id': str(uuid4()), 'billing': {'customer_id': customer}})
+    elif unsafe == 'mode':
+        data['livemode'] = True
+    elif unsafe == 'duplicate':
+        stripe.customers['other'] = {**data, 'id': 'cus_duplicate'}
+    elif unsafe == 'email':
+        data['email'] = 'other@example.test'
+    else:
+        queue.update_one({}, {'$set': {'customer_id': customer}})
+        if unsafe == 'missing_metadata':
+            data.pop('metadata')
+        else:
+            data['metadata']['elo_account_id'] = str(uuid4())
+    queue.update_one({}, {'$set': {'next_attempt': now()}})
+    client.app.state.billing.retry_cleanup()
+    assert queue.find_one({'_id': row['id']})
+    assert not stripe.deleted_customers
+
+
+def test_startup_resumes_a_claim_and_two_workers_close_only_once(billing, monkeypatch):
+    client, stripe, accounts, mail = billing
+    row = erase_unresolved_customer(billing, monkeypatch)
+    service = client.app.state.billing
+    customer = service.stripe.create_customer(row['id'], row['email'])
+    queue = accounts.database.billing_cleanup
+    queue.update_one({}, {'$set': {'claim': 'interrupted', 'next_attempt': now()}})
+    entered, proceed = Event(), Event()
+    close = StripeBilling.delete_customer
+
+    def wait_to_close(adapter, identifier):
+        entered.set()
+        assert proceed.wait(10)
+        close(adapter, identifier)
+
+    monkeypatch.setattr(StripeBilling, 'delete_customer', wait_to_close)
+    with TestClient(create_app(mailer=mail)):
+        try:
+            assert entered.wait(5)
+            service.retry_cleanup()
+            assert not stripe.deleted_customers
+        finally:
+            proceed.set()
+    assert stripe.deleted_customers == [customer]
+    assert not queue.find_one({'_id': row['id']})
+
+
+@pytest.mark.parametrize('lose_reply', [False, True])
+def test_delayed_purchase_interest_cannot_survive_deletion(billing, monkeypatch, lose_reply):
+    client, _, accounts, mail = billing
+    headers, owner = register(client, mail)
+    clicks = accounts.database.purchase_interest
+    insert = type(clicks).insert_one
+    monkeypatch.setattr('app.api.v1.account_deletion.purge_account', lambda _token: None)
+
+    def delayed(collection, document, *args, **kwargs):
+        if collection.full_name != clicks.full_name:
+            return insert(collection, document, *args, **kwargs)
+        assert erase(client, headers).status_code == 200
+        result = insert(collection, document, *args, **kwargs)
+        if lose_reply:
+            raise AutoReconnect('Lost acknowledgement')
+        return result
+
+    monkeypatch.setattr(type(clicks), 'insert_one', delayed)
+    result = client.post(BASE + '/billing/interest', headers=headers, json={'kind': 'premium_waitlist'})
+    assert not clicks.find_one({'account_id': owner})
+    assert result.status_code in (401, 503)
+
+
+def test_purchase_interest_is_provisional_until_the_owner_check_succeeds(billing, monkeypatch):
+    client, _, accounts, mail = billing
+    headers, identifier = register(client, mail)
+    clicks = accounts.database.purchase_interest
+    read = type(accounts).find_one
+
+    def interrupted(collection, *args, **kwargs):
+        if collection.full_name == accounts.full_name and clicks.count_documents({}):
+            raise AutoReconnect('Owner verification interrupted')
+        return read(collection, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(type(accounts), 'find_one', interrupted)
+        response = client.post(BASE + '/billing/interest', headers=headers, json={'kind': 'premium_waitlist'})
+    assert response.status_code == 503
+    provisional = clicks.find_one({'account_id': identifier})
+    assert provisional['created_at'] < provisional['expires_at'] <= provisional['created_at'] + timedelta(minutes=5)
+    assert clicks.index_information()['expires_at_1']['expireAfterSeconds'] == 0
+    assert client.post(BASE + '/billing/interest', headers=headers, json={'kind': 'premium_waitlist'}).status_code == 200
+    assert clicks.count_documents({'account_id': identifier, 'expires_at': {'$exists': False}}) == 1
+
+
+@pytest.mark.parametrize('method, path', [('GET', ''), ('POST', '/cancel'), ('POST', '/resume'), ('POST', '/portal')])
+def test_billing_cannot_cross_a_reused_federated_owner(billing, monkeypatch, method, path):
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    repository = client.app.state.accounts
+    read_session = repository.session
+
+    def replace_account(*args):
+        original = read_session(*args)
+        accounts.update_one({'id': account}, {'$set': {'id': str(uuid4()), 'billing': {
+            'customer_id': 'cus_replacement', 'livemode': False, 'subscription_state': 'none', 'revision': 0}}})
+        return original
+
+    monkeypatch.setattr(repository, 'session', replace_account)
+    assert client.request(method, BASE + '/billing' + path, headers=headers).status_code == 401
+    assert not stripe.requests
+
+
+def test_a_late_customer_response_preserves_the_other_checkouts_link(billing, monkeypatch):
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    adapter = client.app.state.billing.stripe
+    create = adapter.create_customer
+
+    def link_before_response(*args):
+        customer = create(*args)
+        assert client.post(BASE + '/billing/weeks', headers=headers, json={'quantity': 1}).status_code == 200
+        return customer
+
+    monkeypatch.setattr(adapter, 'create_customer', link_before_response)
+    assert client.post(BASE + '/billing/checkout', headers=headers).status_code == 200
+    assert accounts.find_one({'id': account})['billing']['customer_id'] == 'cus_test0'
+    assert len(stripe.customers) == 1 and not stripe.deleted_customers
+    assert len(stripe.checkouts) == 2
+
+
+@pytest.mark.parametrize('problem', ['wrong_mode', 'different_customer', 'lookup_failed'])
+def test_an_uncertain_late_customer_response_cannot_close_another_customer(billing, monkeypatch, problem):
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    adapter = client.app.state.billing.stripe
+    create = adapter.create_customer
+
+    def create_after_erasure(*args):
+        started_at = now() - timedelta(minutes=6)
+        accounts.update_one({'id': account}, {'$set': {'billing_customer_pending.started_at': started_at}})
+        assert erase(client, headers).status_code == 200
+        customer = create(*args)
+        record = stripe.customers['elo-customer-' + account]
+        if problem == 'wrong_mode':
+            record['livemode'] = True
+        elif problem == 'different_customer':
+            record['id'] = 'cus_unrelated'
+        else:
+            stripe.unavailable.add('/v1/customers')
+        return customer
+
+    monkeypatch.setattr('app.api.v1.account_deletion.purge_account', lambda _token: None)
+    monkeypatch.setattr(adapter, 'create_customer', create_after_erasure)
+    assert client.post(BASE + '/billing/checkout', headers=headers).status_code == 503
+    assert not accounts.find_one({'id': account}) and not stripe.deleted_customers
+    assert not stripe.checkouts and len(stripe.customers) == 1
+
+
+def test_erasure_closes_the_created_customer_while_the_response_is_in_flight(billing, monkeypatch):
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    adapter = client.app.state.billing.stripe
+    create = adapter.create_customer
+    created, proceed = Event(), Event()
+
+    def pause(*args):
+        customer = create(*args)
+        created.set()
+        assert proceed.wait(10)
+        return customer
+
+    monkeypatch.setattr(adapter, 'create_customer', pause)
+    monkeypatch.setattr('app.api.v1.account_deletion.purge_account', lambda _token: None)
+    with ThreadPoolExecutor(1) as pool:
+        checkout = pool.submit(client.post, BASE + '/billing/weeks', headers=headers, json={'quantity': 1})
+        try:
+            assert created.wait(5)
+            assert erase(client, headers).status_code == 200
+        finally:
+            proceed.set()
+        assert checkout.result().status_code == 401
+    assert stripe.deleted_customers == ['cus_test0']
+    assert not stripe.checkouts and not accounts.find_one({'id': account})
+
+
+def test_uncertain_creation_never_uses_another_mode_and_retries_lookup_and_close(billing, monkeypatch):
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    identity = {'id': account}
+    pending = {'started_at': now(), 'livemode': True}
+    accounts.update_one(identity, {'$set': {'billing_customer_pending': pending}})
+    stripe.customers['lost'] = {'id': 'cus_lost', 'object': 'customer', 'email': accounts.find_one(identity)['email'],
+                                'livemode': False, 'metadata': {'elo_account_id': account}}
+    purges = []
+    monkeypatch.setattr('app.api.v1.account_deletion.purge_account', purges.append)
+    assert client.post(BASE + '/billing/checkout', headers=headers).status_code == 503
+    assert erase(client, headers).status_code == 503
+    assert not stripe.requests and not purges
+    accounts.update_one(identity, {'$set': {'billing_customer_pending.livemode': False}})
+    for path in ['/v1/customers', '/v1/customers/cus_lost']:
+        stripe.unavailable = {path}
+        assert erase(client, headers).status_code == 503
+        assert not purges and not stripe.deleted_customers
+        assert 'billing_closing' not in accounts.find_one(identity)
+    assert accounts.find_one(identity)['billing']['customer_id'] == 'cus_lost'
+    stripe.unavailable.clear()
+    assert erase(client, headers).status_code == 200
+    assert stripe.deleted_customers == ['cus_lost'] and len(purges) == 1
+
+
+def test_a_failed_customer_creation_does_not_block_erasure_forever(billing, monkeypatch):
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    purges = []
+    monkeypatch.setattr('app.api.v1.account_deletion.purge_account', purges.append)
+    stripe.unavailable.add('/v1/customers')
+    assert client.post(BASE + '/billing/checkout', headers=headers).status_code == 503
+    stripe.unavailable.clear()
+    assert erase(client, headers).status_code == 503
+    assert not purges and not stripe.customers
+    accounts.update_one({'id': account}, {'$set': {'billing_customer_pending.started_at': now() - timedelta(days=1)}})
+    assert erase(client, headers).status_code == 200
+    assert len(purges) == 1 and not stripe.customers and not stripe.deleted_customers
+
+
+@pytest.mark.parametrize('retry', ['delete', 'checkout'])
+def test_lost_customer_response_is_reconciled_after_the_idempotency_window(billing, monkeypatch, retry):
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    adapter = client.app.state.billing.stripe
+    create = adapter.create_customer
+    monkeypatch.setattr('app.api.v1.account_deletion.purge_account', lambda _token: None)
+
+    def lose_response(*args):
+        create(*args)
+        raise APIConnectionError('Synthetic lost response')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(adapter, 'create_customer', lose_response)
+        assert client.post(BASE + '/billing/checkout', headers=headers).status_code == 503
+    customer = stripe.customers.pop('elo-customer-' + account)
+    stripe.customers['expired'] = customer
+    stripe.customers['unrelated'] = {**customer, 'id': 'cus_other', 'metadata': {'elo_account_id': str(uuid4())}}
+    accounts.update_one({'id': account}, {'$set': {'billing_customer_pending.started_at': now() - timedelta(days=3)}})
+    if retry == 'checkout':
+        assert client.post(BASE + '/billing/checkout', headers=headers).status_code == 200
+        assert accounts.find_one({'id': account})['billing']['customer_id'] == customer['id']
+    assert erase(client, headers).status_code == 200
+    assert stripe.deleted_customers == [customer['id']]
+    assert len(stripe.customers) == 2 and not accounts.find_one({'id': account})
 
 
 def test_checkout_and_portal_use_only_the_verified_owners_customer_and_server_price(billing):
@@ -463,6 +1034,31 @@ def test_free_accounts_get_one_week_token_each_singapore_month_after_creation(bi
     assert accounts.find_one({'id': account})['week_tokens']['monthly_grant'] == '2026-04'
 
 
+@pytest.mark.parametrize('lost_reply', [False, True])
+def test_daily_purchase_activity_cannot_recreate_data_after_erasure(billing, monkeypatch, lost_reply):
+    client, _, accounts, mail = billing
+    headers, identifier = register(client, mail)
+    monkeypatch.setenv('ADMIN_INTERNAL_TOKEN', uuid4().hex)
+    monkeypatch.setattr('app.api.v1.account_deletion.purge_account', lambda _token: None)
+    activity = accounts.database.daily_activity
+    write = type(activity).update_one
+
+    def delayed(collection, *args, **kwargs):
+        if collection.full_name != activity.full_name or not kwargs.get('upsert'):
+            return write(collection, *args, **kwargs)
+        assert erase(client, headers).status_code == 200
+        result = write(collection, *args, **kwargs)
+        if lost_reply:
+            raise AutoReconnect('Activity acknowledgement lost')
+        return result
+
+    monkeypatch.setattr(type(activity), 'update_one', delayed)
+    event = {'page': 'roadmap', 'seconds': 30, 'buy_week': True}
+    response = client.post(BASE + '/activity', headers=headers, json=event)
+    assert not activity.find_one({'account_id': identifier})
+    assert response.status_code == 503 if lost_reply else response.json() == {'ok': False}
+
+
 def test_private_analytics_and_complimentary_grants(billing, monkeypatch):
     from datetime import timedelta
     from app.core.security import now
@@ -498,6 +1094,11 @@ def test_private_analytics_and_complimentary_grants(billing, monkeypatch):
     assert client.post(private + 'users', json={**activity, 'cohort': 'daily'}, headers=secret).json()['total'] == 0
     assert client.post(private + 'users', json=activity, headers=user).status_code == 404
     assert report['pages'] == [{'page': 'roadmap', 'seconds': 114, 'users': 1}]
+    for kind in ['premium_waitlist', 'week_tokens']:
+        accounts.database.purchase_interest.insert_one({
+            'account_id': uid, 'kind': kind, 'created_at': now(), 'expires_at': now() + timedelta(minutes=5)})
+    report = client.get(private + 'overview?days=7', headers=secret).json()
+    assert report['waitlist_clickers'] == 0 and report['week_interest'] == 0
     for kind in ['premium_waitlist', 'premium_waitlist', 'premium_request', 'premium_request', 'week_tokens']:
         assert client.post(BASE + '/billing/interest', headers=user, json={'kind': kind}).status_code == 200
     report = client.get(private + 'overview?days=7', headers=secret).json()

@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from threading import Lock
 from time import monotonic
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from stripe import InvalidRequestError, RequestsClient, SignatureVerificationError, StripeClient, StripeError
 
@@ -103,6 +104,40 @@ class StripeBilling:
             options={'idempotency_key': f'elo-customer-{account_id}'},
         )
         return customer.id
+
+    def find_customer(self, account_id: str, email: str) -> str | None:
+        """Resolve interrupted creation even after Stripe has discarded its idempotency key."""
+        customers = self.client.v1.customers.list({'email': email, 'limit': 100})
+        match = None
+        for customer in customers.auto_paging_iter():
+            if customer.metadata.to_dict().get(ACCOUNT_METADATA) != account_id:
+                continue
+            if customer.livemode is not self.settings.livemode or match is not None:
+                raise BillingProviderError('Could not identify a unique billing customer.')
+            match = customer.id
+        return match
+
+    def search_customer(self, account_id: str) -> str | None:
+        matches = self.client.v1.customers.search({
+            'query': f"metadata['{ACCOUNT_METADATA}']:'{UUID(account_id)}'", 'limit': 2,
+        })
+        if matches.has_more or len(matches.data) > 1:
+            raise BillingProviderError('Could not identify a unique billing customer.')
+        return matches.data[0].id if matches.data else None
+
+    def cleanup_email(self, identifier: str, account_id: str) -> str | None:
+        customer = self.client.v1.customers.retrieve(identifier)
+        if getattr(customer, 'id', None) != identifier:
+            raise BillingProviderError('The customer identifier changed.')
+        if getattr(customer, 'deleted', False) is True:
+            return None
+        details = customer.to_dict()
+        metadata = details.get('metadata')
+        email = details.get('email')
+        if (details.get('livemode') is not self.settings.livemode or not isinstance(metadata, dict)
+                or metadata.get(ACCOUNT_METADATA) != account_id or not isinstance(email, str) or not email):
+            raise BillingProviderError('Could not confirm billing customer ownership.')
+        return email
 
     def delete_customer(self, customer: str) -> None:
         try:

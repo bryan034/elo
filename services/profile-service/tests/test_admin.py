@@ -1,5 +1,6 @@
 import os
 from types import SimpleNamespace
+from unittest.mock import patch
 from uuid import uuid4
 
 import httpx
@@ -65,10 +66,12 @@ def enroll(client, mail):
     info = client.post('/api/enroll', json={}).json()
     assert info['email'] == mail.address
     assert info['qr'] and len(info['qr']) == len(info['qr'][0])
-    credentials = dict(email=info['email'], password='Fixture!', code=pyotp.TOTP(info['secret']).now())
-    assert client.post('/api/login', json=credentials).status_code == 200
-    assert client.post('/api/enroll', json={}).json() == {'email': mail.address}
-    assert client.post('/api/login', json=credentials).status_code == 401
+    at = now()
+    credentials = dict(email=info['email'], password='Fixture!', code=pyotp.TOTP(info['secret']).at(at))
+    with patch('admin_portal.access.now', return_value=at):
+        assert client.post('/api/login', json=credentials).status_code == 200
+        assert client.post('/api/enroll', json={}).json() == {'email': mail.address}
+        assert client.post('/api/login', json=credentials).status_code == 401
     assert client.cookies.get(SESSION)
 
 
@@ -278,7 +281,9 @@ def test_workspace_entry_requires_same_live_member_and_separate_totp(portal, mon
     info = request('POST', '/api/enroll', json={}).json()
     assert info['email'] == address
     assert info['secret'] != db.members.find_one({'_id': mail.address})['secret']
-    data = dict(email=address, password='Fixture!', code=pyotp.TOTP(info['secret']).now())
+    at = now()
+    monkeypatch.setattr('admin_portal.access.now', lambda: at)
+    data = dict(email=address, password='Fixture!', code=pyotp.TOTP(info['secret']).at(at))
     for password in ('Short!', 'lowercase!', 'NoSpecial'):
         assert request('POST', '/api/login', json={**data, 'password': password}).status_code == 422
     assert request('POST', '/api/password-reset', json={}).status_code == 404

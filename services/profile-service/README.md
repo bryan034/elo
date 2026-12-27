@@ -233,7 +233,9 @@ See [verification and retry rules](SPECIFICATION.md#expert-work-email).
 
 Accounts report `legal_acceptance_required: true` until both current versions are
 stored, including accounts created before acceptance was recorded. The current
-versions are set in `app/domain/legal.py`.
+versions are set in `app/domain/legal.py`. Change them together with `LEGAL_VERSIONS`
+and the text in `apps/frontend/src/features/legal/documents.ts`; a frontend test
+compares the two.
 
 ## Privacy settings
 

@@ -134,6 +134,19 @@ After deploying the Caddy configuration, point the corresponding `www` hostname 
 
 Expect HTTPS redirection, a valid TLS response, the intended auth mode with `development_tools_enabled=false`, then 404 and 401. Test a new account, OTP, Google sign-in, LinkedIn sign-in if configured, reload, sign-out, password reset and a synthetic CV → goal → evaluation → roadmap journey. Check actual model access, costs, memory, disk, latency and restart recovery under expected concurrency. Review user-facing privacy, retention, support, refund and cancellation information before collecting real data.
 
+### Changing the Terms or Privacy Policy
+
+Deploy the version-aware frontend with the current beta text and IDs first. Check that an existing acceptance still works. Retire builds that copy IDs from `auth-config` before changing Profile's versions. Such builds can submit new IDs while showing old text.
+
+Before ending the beta, the release owner should verify the following outside Git. Keep recipient lists, delivery records and provider agreements private.
+
+1. Establish when the beta ends and whether users received the [promised email](https://elocareers.com/privacy) at least five days before it. Resolve any gap with the operator. A later announcement cannot establish prior notice.
+2. Confirm the contracting party and obtain review of the final terms. Check claims against actual operations, including the mail provider, AI retention and training settings, backup location, encryption and restore cycle. The supplied logging configuration rotates three 10 MB files by size. It establishes no 30-day expiry. Verify who handles inactivity warnings and deletion, and when.
+3. Give account holders access to the approved text by email at least five full days before the switch. Account for sign-ups during this window. Warn users to save drafts before a session refresh can bring up the acceptance screen.
+4. Use fresh IDs for changed documents. Coordinate the text, date and IDs in [the frontend](../apps/frontend/src/features/legal/documents.ts) with [Profile](../services/profile-service/app/domain/legal.py) in one release. Check the public pages, registration dialogs, `auth-config`, payment availability and acceptance by a returning user. Stale registration should return 422 and stale signed-in acceptance 409, both with a reload instruction.
+
+If a deployment fails, keep the frontend and Profile versions paired. Restoring older versions can require people who accepted the new documents to accept the older ones again.
+
 ## 4. Deploy from GitHub
 
 The [Deploy production workflow](../.github/workflows/deploy.yml) runs only when someone starts it: **Actions → Deploy production → Run workflow**, on `main`. It requires a passed `Test gate` for that commit, checks it out on the server and runs [deploy.sh](../infrastructure/docker/deploy.sh). After a successful start it removes every image no container uses and build cache older than seven days. Rolling back therefore means reverting on `main` and deploying again, which rebuilds.

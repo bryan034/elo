@@ -198,6 +198,8 @@ def _cli(argv=None):
     try:
         settings = mail_settings(environment)
         code, _ = SmtpMailer(settings).check_connection()
+        if not 200 <= code < 300:
+            raise smtplib.SMTPResponseException(code, b'NOOP failed')
     except Exception as exc:
         print(
             f'SMTP check failed ({type(exc).__name__}, smtp_code={getattr(exc, "smtp_code", None)}).',

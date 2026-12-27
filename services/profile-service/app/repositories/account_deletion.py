@@ -1,9 +1,16 @@
 """Erase an account from Profile and keep only the anonymous record of why it left."""
 from datetime import timedelta, timezone
+from pymongo import ReturnDocument
 from app.core.security import digest, keyed, now
+from app.repositories.billing_cleanup import BillingCleanup
 from app.repositories.product_feedback import erase_feedback
 
 FEEDBACK_HOURS = 24
+BILLING_LOCK_DURATION = timedelta(minutes=5)
+
+
+def not_deleting():
+    return {'deletion': {'$exists': False}, 'billing_closing.expires_at': {'$not': {'$gt': now()}}}
 
 
 class AccountDeletionRepository:
@@ -23,12 +30,26 @@ class AccountDeletionRepository:
         self.database.auth_sessions.update_many({'account_id': account_id, '_id': {'$ne': digest(token)}},
                                                 {'$set': {'revoked': True}})
 
-    def begin_cleanup(self, account: dict, credential: str):
+    def lock_billing(self, account_id: str, claim: str) -> dict | None:
+        return self.database.accounts.find_one_and_update(
+            {'id': account_id, 'email_verified': True, **not_deleting()},
+            {'$set': {'billing_closing': {'claim': claim, 'expires_at': now() + BILLING_LOCK_DURATION}}},
+            return_document=ReturnDocument.AFTER,
+        )
+
+    def unlock_billing(self, account_id: str, claim: str):
+        self.database.accounts.update_one({'id': account_id, 'billing_closing.claim': claim},
+                                          {'$unset': {'billing_closing': ''}})
+
+    def begin_cleanup(self, account: dict, credential: str, claim: str):
         marker = {'retry_hash': keyed(credential, 'deletion-retry'),
                   'token_hash': digest(keyed(credential, 'deletion-feedback', account['id'])),
                   'premium': account['account_type'] == 'premium'}
-        self.database.accounts.update_one({'id': account['id'], 'deletion': {'$exists': False}},
-                                          {'$set': {'deletion': marker}})
+        self.database.accounts.update_one(
+            {'id': account['id'], 'deletion': {'$exists': False}, 'billing_closing.claim': claim,
+             'billing_closing.expires_at': {'$gt': now()}},
+            {'$set': {'deletion': marker}, '$unset': {'billing_closing': ''}},
+        )
 
     def resume(self, credential: str) -> str | None:
         retry = keyed(credential, 'deletion-retry')
@@ -58,6 +79,8 @@ class AccountDeletionRepository:
 
     def erase(self, account: dict):
         database, identifier = self.database, account['id']
+        if pending := account.get('billing_customer_pending'):
+            BillingCleanup(database).schedule(account, pending['livemode'], pending.get('customer_id'))
         if account['provider'] == 'local_test':
             database.accounts.update_one({'id': identifier}, {'$set': {'feedback_erasing': True}})
             erase_feedback(database, identifier)

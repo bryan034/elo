@@ -36,6 +36,48 @@ Stripe session ID before returning its link. After five minutes Profile can
 replace a reservation whose link was never returned, and the old request can no
 longer publish its link. Existing account records need no migration.
 
+Both checkout paths record the Stripe mode and start time in
+`accounts.billing_customer_pending` before requesting a customer. Linking
+clears the marker. After an interrupted request, Profile looks up the
+customer by exact email and checks its account UUID metadata before
+retrying creation. This also covers retries after Stripe's idempotency
+key expires. Ambiguous matches and mode mismatches stop the operation.
+
+Deletion atomically claims `accounts.billing_closing` and reads the latest
+billing state. Checkout cannot link a new customer or save a session
+while this claim is active. The claim expires after five minutes so an
+interrupted deletion can be retried. Only its current holder can start
+final cleanup. Profile closes the customer in the matching Stripe mode
+before purging other services, including when Checkout is unreconciled.
+An unresolved customer creation blocks deletion for five minutes if no
+match is found. Stripe lookup or closure failures return 503 and preserve
+the billing information for a retry before deletion. Status, portal and
+subscription changes also check the authenticated account UUID when
+reloading the owner. A confirmed deleted Stripe object resolves a pending
+customer even when the email lookup is empty. An unexplained missing ID
+still blocks deletion. Purchase-interest writes expire after five minutes
+and stay out of reports until Profile verifies the account again. A failed
+owner check removes the write or leaves it subject to expiry. A new daily
+activity record also starts with a five-minute expiry. Profile extends it
+to the regular retention period only after checking the account again.
+
+An unfinished creation transfers to `billing_cleanup` before the account
+is removed. A late reply supplies the exact customer ID to the pending
+account or the cleanup record. The record contains the original UUID,
+Stripe mode, an account-specific email digest, optional customer ID and
+retry state. It contains no email address, authentication token or payment
+information. Recovery runs with matching billing credentials on startup
+and every minute, claiming at most ten due records per pass. A claim can
+be retried after five minutes, including after a process interruption.
+
+Recovery waits for account erasure. If creation was never acknowledged,
+Profile searches by account UUID metadata. Only an empty successful search
+after a full day can retire an unresolved record. A known ID is verified
+against the current Stripe customer, original mode, account metadata and
+email digest. A customer linked to any current account is protected.
+Confirmed deletion removes the record. Failed or ambiguous verification
+does not authorize deletion. The worker logs error classes without identifiers.
+
 Signed webhook events and authenticated visits to Plan and billing fetch the
 current Stripe subscriptions for that customer. Profile checks customer,
 account metadata and Price before granting access. Each read claims a revision
@@ -500,8 +542,15 @@ The browser integration suite sends OTPs to aliases of a dedicated Gmail account
 ## Legal acceptance and marketing consent
 
 `app/domain/legal.py` holds the current terms and privacy versions, published by
-`auth-config`. Completing a `register` attempt requires `legal` with both current
-versions and `marketing_emails`; anything else is 422 and creates no account.
+`auth-config`. The web app submits the versions bundled with its documents.
+Before changing Profile's versions, retire frontend builds that copy the IDs
+from `auth-config`. Those builds could submit new IDs while showing old text.
+A session refresh can replace an open workspace with the acceptance screen,
+so remind users to save drafts before the switch.
+
+Email registration requires `legal` with both current versions and
+`marketing_emails`. Missing or invalid consent returns 422 and creates no
+account. An outdated version also returns 422 and asks the user to reload.
 Google and LinkedIn registrations may omit `legal`: the account is created with no
 acceptance recorded, so `legal_acceptance_required` is true and the web app shows the
 acceptance gate after sign-in. A stale or malformed `legal` is still 422. The choice is held with the pending registration and stored on the account as
@@ -509,8 +558,9 @@ acceptance gate after sign-in. A stale or malformed `legal` is still 422. The ch
 `marketing_emails` once the email is verified. Login attempts ignore `legal`.
 
 `legal_acceptance_required` is true while the account lacks either current
-version. `POST /api/v1/profile/legal/acceptance` records it for the signed-in
-account, keeps the first `accepted_at` when repeated, and returns 409 for a stale
+version. `POST /api/v1/profile/legal/acceptance` writes and reads back consent
+for the authenticated account UUID, excluding accounts being deleted.
+It keeps the first `accepted_at` when repeated and returns 409 for a stale
 version. The marketing choice can be changed through the privacy settings.
 
 ## Expert email

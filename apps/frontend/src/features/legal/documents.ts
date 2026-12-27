@@ -1,7 +1,10 @@
+import type { LegalVersions } from '@/lib/api/legal';
+
 export type LegalDocumentId = 'terms' | 'privacy';
 export type LegalBlock = string | { list: string[]; ordered?: boolean } | { table: { head: string[]; rows: string[][] } };
 export type LegalDocumentText = { title: string; intro: LegalBlock[]; sections: { heading: string; blocks: LegalBlock[] }[] };
 
+export const LEGAL_VERSIONS: LegalVersions = { terms_version: '2026-12-15-beta-network', privacy_version: '2026-12-17-beta-analytics' };
 export const LEGAL_UPDATED = '20 December 2026';
 export const LEGAL_CONTACT = 'elosupportsg@gmail.com';
 

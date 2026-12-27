@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { ApiError } from '@/lib/api/profile';
+import { LEGAL_VERSIONS } from '@/features/legal/documents';
 import { WorkspaceGuard } from './workspace-guard';
 const replace = vi.hoisted(() => vi.fn());
 const acceptLegal = vi.hoisted(() => vi.fn());
@@ -10,7 +11,7 @@ const session = vi.hoisted(() => ({ gated: false }));
 vi.mock('@/lib/api/legal', () => ({ acceptLegal }));
 let developmentToolsEnabled = false; let complete = true;
 vi.mock('next/navigation', () => ({ usePathname: () => '/onboarding/preview', useRouter: () => ({ replace }) }));
-vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ developmentToolsEnabled, account: { id: 'synthetic', account_type: 'free', legal_acceptance_required: session.gated }, token: 'synthetic', legalVersions: { terms_version: '2026-12-15-beta-network', privacy_version: '2026-12-17-beta-analytics' }, refreshSession, signOut, paymentsEnabled: true, forgetDeletedAccount: vi.fn(), profile: { onboarding_complete: complete }, loading: false, configError: '', loadError: '' }) }));
+vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ developmentToolsEnabled, account: { id: 'synthetic', account_type: 'free', legal_acceptance_required: session.gated }, token: 'synthetic', legalVersions: { terms_version: 'synthetic-server-terms', privacy_version: 'synthetic-server-privacy' }, refreshSession, signOut, paymentsEnabled: true, forgetDeletedAccount: vi.fn(), profile: { onboarding_complete: complete }, loading: false, configError: '', loadError: '' }) }));
 beforeEach(() => { replace.mockReset(); acceptLegal.mockReset(); refreshSession.mockReset(); signOut.mockReset(); session.gated = false; developmentToolsEnabled = false; complete = true; });
 test('production cannot render the preview even through a direct URL or browser flag', async () => {
   localStorage.setItem('development_tools_enabled','true');
@@ -40,7 +41,7 @@ function tick(title: string, box: RegExp) {
   fireEvent.click(screen.getByRole('button', { name: 'Done' }));
   fireEvent.click(screen.getByRole('checkbox', { name: box }));
 }
-test('changed terms replace the workspace until both documents are opened and accepted', async () => {
+test('changed terms replace the workspace and record the versions shown, not the versions the server reports', async () => {
   session.gated = true; acceptLegal.mockResolvedValue({});
   render(<WorkspaceGuard><p>Preview content</p></WorkspaceGuard>);
   expect(screen.getByRole('heading', { name: 'Agree to our terms.' })).toBeInTheDocument();
@@ -58,7 +59,7 @@ test('changed terms replace the workspace until both documents are opened and ac
   tick('Privacy Policy', /I have read the Privacy Policy/);
   fireEvent.click(proceed);
   await waitFor(() => expect(refreshSession).toHaveBeenCalled());
-  expect(acceptLegal).toHaveBeenCalledWith('synthetic', { terms_version: '2026-12-15-beta-network', privacy_version: '2026-12-17-beta-analytics' });
+  expect(acceptLegal).toHaveBeenCalledWith('synthetic', LEGAL_VERSIONS);
 });
 test('a rejected acceptance is explained and the gate stays', async () => {
   session.gated = true; acceptLegal.mockRejectedValue(new ApiError('These documents changed. Reload to read the latest versions.', 409));
