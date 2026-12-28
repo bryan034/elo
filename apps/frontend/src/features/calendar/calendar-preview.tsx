@@ -254,14 +254,14 @@ export function CalendarPreview() {
  const weekItems = sessions.filter(item => week.includes(item.date));
  const weekDate = [selected, ...week].find(date => !blockedDay(blackouts, date));
  const monthDate = [selected, today, focus].find(date => monthKey(date) === monthKey(focus));
- const addDate = view === 'Month' ? monthDate : weekDate;
+ const addDate = view === 'Day' ? focus : view === 'Month' ? monthDate : weekDate;
  const startTask: StartTask = (day, slot) => {
   if (view === 'Month') pickMonth(day);
   else pick(day);
   taskEditor.startNew(day, slot);
  };
  const onAdd = taskEditor.canAdd ? startTask : null;
- const addButton = view !== 'Day' && <AddTaskButton disabled={!onAdd || !addDate} onClick={() => { if (addDate) onAdd?.(addDate); }} />;
+ const addButton = <AddTaskButton disabled={!onAdd || !addDate || addDate < today} onClick={() => { if (addDate) onAdd?.(addDate); }} />;
  const range = <h2 className="cal-range" aria-live="polite">{rangeTitle(view, focus, startDay)}</h2>;
  const failure = [roadmap, goal].find(section => section.state.status === 'error');
  const waiting = plan?.editable_tasks?.filter(task => !task.removed && task.status !== 'completed' && planner?.calendar_unplaced?.includes(task.id)) ?? [];

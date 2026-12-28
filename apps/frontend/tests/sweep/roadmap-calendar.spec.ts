@@ -55,7 +55,7 @@ async function setup(page: Page, width: number) {
  const state = workspace();
  state.planner = { ...state.planner, active: plan, active_review: review(plan), active_sessions: sessions, week_summary: summary, overview, week_planning: { action: 'plan_next', week_start: '2030-01-14', available: true, plan_day: '2030-01-13', week_done: false, unfinished_count: 2, unfinished: [{ task_id: 'a', title: 'Write the tests', minutes: 45 }], focus: 'Testing error cases' } } as never;
  await page.route('**/api/v1/roadmaps/**', route => route.fulfill({ json: state }));
- await page.route('**/api/v1/roadmaps/calendars**', route => route.fulfill({ json: { available: ['google', 'apple'], connections: [{ provider: 'google', calendars: [{ id: 'w', name: 'Work calendar with a long name' }, { id: 'f', name: 'Family' }], destination: 'elo', synced_at: '2030-01-09T02:00:00Z', error: null }], busy: [{ date: '2030-01-09', start_time: '10:00', end_time: '11:30', title: 'Busy' }], workspace_version: 1 } }));
+ await page.route('**/api/v1/roadmaps/calendars**', route => route.fulfill({ json: { available: ['google', 'apple'], connections: [{ provider: 'google', calendars: [{ id: 'w', name: 'Work calendar with a long name' }, { id: 'f', name: 'Family' }], destination: 'elo', synced_at: '2030-01-09T02:00:00Z', error: null }], busy: [{ start: '2030-01-09T02:00:00Z', end: '2030-01-09T03:30:00Z' }], workspace_version: 1 } }));
 }
 
 const urls: Record<string, string> = {

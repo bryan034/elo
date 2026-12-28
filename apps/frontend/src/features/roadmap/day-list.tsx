@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { clashWith, earliestTaskStart, isDone, isOverdue, listOrder, nextFree, onDay, shortLength, timeRange, toMinutes, type WeekLock } from './roadmap-day';
+import { clashWith, earliestTaskStart, isDone, isOverdue, listOrder, clockText, nextFree, onDay, shortLength, timeRange, toMinutes, type WeekLock } from './roadmap-day';
+import { busyLabel, type BusySpan } from '../calendar/busy-times';
 import { SkillLine } from './skill-gains';
 import { notesProblem } from './notes-editor';
 import { RatingScale, UnsavedDialog, blankDraft, changesOf, draftOf, isDirty, newSessionOf, type SkillOption, type TaskDraft } from './task-form';
@@ -16,7 +17,7 @@ export type RoadmapActions = {
  move: (moves: { session_id: string; date: string; start_time: string }[]) => Promise<boolean>;
  skip: (id: string) => Promise<boolean>;
  replan: (session: Session, reasons: string[], note: string) => Promise<boolean>;
- freeTimes: (minutes: number, sessionId?: string) => Promise<FreeTimes | null>;
+ freeTimes: (minutes: number, sessionId?: string, split?: boolean) => Promise<FreeTimes | null>;
  backlogPlan: (sessionIds?: string[]) => Promise<BacklogPlan | null>;
  recordOutcome: (milestone: PlanMilestone, demonstrated: boolean, note: string) => void;
  reachCheckpoint: (milestone: PlanMilestone, key: string, reached: boolean) => void;
@@ -25,7 +26,7 @@ export type RoadmapActions = {
  gradeCheck: (session: Session, answers: { question: string; answer: string }[]) => Promise<TaskCheckGrade>;
 };
 export type ViewName = 'day' | 'week' | 'month' | 'week-overview' | 'milestones' | 'progress' | 'backlog' | 'overview';
-export type ViewContext = { plan: PlannedRoadmap; review: PlanReview; sessions: Session[]; today: string; nowMinute: number | null; version: number; catalog: SkillOption[]; frozen: boolean; paused?: string | null; addFrozen?: boolean; lockedWeek: WeekLock; actions: RoadmapActions; go: (view: ViewName, date?: string) => void; weekAction?: { title: string; blocked: boolean; reason: string | null; request: () => void } | null };
+export type ViewContext = { onMoved?: (session: Session, message: string) => void; reschedule?: (session: Session) => void; busyDays?: Map<string, BusySpan[]>; plan: PlannedRoadmap; review: PlanReview; sessions: Session[]; today: string; nowMinute: number | null; version: number; catalog: SkillOption[]; frozen: boolean; paused?: string | null; addFrozen?: boolean; lockedWeek: WeekLock; actions: RoadmapActions; go: (view: ViewName, date?: string) => void; weekAction?: { title: string; blocked: boolean; reason: string | null; request: () => void } | null };
 
 export function useNowMinute(timeZone: string) {
  const read = useCallback(() => {
@@ -135,20 +136,29 @@ function RateCard({ session, actions, disabled, close }: { session: Session; act
  </section>;
 }
 
-export function TaskList({ items, context, editor, currentId = null, readOnly = false }: { items: Session[]; context: ViewContext; editor: TaskEditor | null; currentId?: string | null; readOnly?: boolean }) {
+export function TaskList({ items, context, editor, currentId = null, readOnly = false, day }: { day?: string; items: Session[]; context: ViewContext; editor: TaskEditor | null; currentId?: string | null; readOnly?: boolean }) {
  const { actions, frozen } = context;
  const [ticking, setTicking] = useState<Record<string, boolean>>({});
  const [rating, setRating] = useState<string | null>(null);
  const tick = (session: Session, done: boolean) => { setTicking(current => ({ ...current, [session.id]: done })); void actions.setDone(session, done).finally(() => setTicking(current => { const next = { ...current }; delete next[session.id]; return next; })); };
  const shown = items.map(item => item.id in ticking ? { ...item, status: ticking[item.id] ? 'completed' as const : 'scheduled' as const } : item).sort(listOrder);
- return <ul className="rv-list">
-  {shown.map(session => {
+ const rows = [
+  ...shown.map(session => ({ start: session.start_time ? toMinutes(session.start_time) : 1440, session })),
+  ...(day ? context.busyDays?.get(day) ?? [] : []).map(span => ({ start: span.start, span })),
+ ];
+ if (day) rows.sort((a, b) => a.start - b.start);
+ return <ul className={day ? 'rv-list study-list' : 'rv-list'}>
+  {rows.map(row => {
+   if ('span' in row) return <li key={`busy-${row.start}`} className="rv-task study-blocked">{busyLabel(row.span)} · Calendar</li>;
+   const { session } = row;
    const done = isDone(session); const now = session.id === currentId && !done; const overdue = !done && !now && isOverdue(session, context.today, context.nowMinute);
    return <li key={session.id} id={`row-${session.id}`} className={`rv-task${done ? ' done' : ''}${now ? ' now' : ''}${overdue ? ' overdue' : ''}${editor ? ' open' : ''}`} onClick={editor ? () => editor.open(session.id) : undefined}>
+    {day && <span className="study-time">{session.start_time ? clockText(session.start_time) : 'Anytime'}</span>}
     {readOnly ? <span className="rv-ck static" aria-hidden="true" /> : <button type="button" className="rv-ck" aria-pressed={done} aria-label={`${done ? 'Mark not done' : 'Mark done'}: ${session.title}`} disabled={frozen} onClick={event => { event.stopPropagation(); tick(session, !done); }}>{done && <Tick />}</button>}
     <div className="rv-task-body">
      {editor ? <button type="button" className="rv-ttl" aria-haspopup="dialog" onClick={event => { event.stopPropagation(); editor.open(session.id); }}>{session.title}</button> : <div className="rv-ttl">{session.title}</div>}
      <div className="rv-task-meta"><span className="rv-task-time">{timeRange(session)}</span><span className="rv-tag">{shortLength(session.duration_minutes)}</span>
+      {day && overdue && <span className="rv-overdue">Overdue</span>}
       {session.checkpoint_key && <span className="rv-tag rv-cp-tag"><Star size={12} />Checkpoint</span>}
       {session.label && <span className="rv-tag">{session.label}</span>}
       {session.kind === 'diagnostic' && <span className="rv-tag quiet">Diagnostic</span>}
@@ -161,8 +171,9 @@ export function TaskList({ items, context, editor, currentId = null, readOnly = 
     {done && !readOnly && (session.confidence != null
      ? <button type="button" className="rv-rated" aria-expanded={rating === session.id} aria-label={`Rated: ${session.title}. Change rating`} onClick={event => { event.stopPropagation(); setRating(rating === session.id ? null : session.id); }}><Tick size={16} /></button>
      : <button type="button" className="rv-rate-btn" aria-expanded={rating === session.id} disabled={frozen} onClick={event => { event.stopPropagation(); setRating(rating === session.id ? null : session.id); }}>Rate this task</button>)}
+    {day && !done && context.reschedule && <button type="button" className="rv-link" aria-label={`Move ${session.title}`} disabled={frozen} onClick={event => { event.stopPropagation(); context.reschedule?.(session); }}>Move</button>}
     {now && <span className="rv-now">Now</span>}
-    {overdue && <span className="rv-overdue">Overdue</span>}
+    {!day && overdue && <span className="rv-overdue">Overdue</span>}
    </li>;
   })}
  </ul>;

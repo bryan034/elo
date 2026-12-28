@@ -34,7 +34,7 @@
     background: var(--line);
     border-radius: 4px;
   }
-  .app .phone-actions[popover] button:is(.ws-btn,.rv-tab) {
+  .app .phone-actions[popover] button.ws-btn {
     display: flex;
     justify-content: space-between;
     width: 100%;
@@ -71,7 +71,7 @@
   .ws-page .phone-levels { display: block; color: var(--slate); font-size: 14px; }
   .ws-page .ws-goal .ws-ring-box svg { width: 64px; height: 64px; }
   .ws-page .ws-goal .ws-ring-box { gap: 12px; }
-  .career-briefing .ws-tabs, .rv .rv-tabs {
+  .career-briefing .ws-tabs {
     display: flex;
     width: 100%;
     border: none;
@@ -80,7 +80,7 @@
     gap: 0;
     background: var(--cloud);
   }
-  .career-briefing .ws-tabs a, .rv .rv-tabs > .rv-tab {
+  .career-briefing .ws-tabs a {
     display: flex;
     flex: 1 1 0;
     justify-content: center;
@@ -90,12 +90,6 @@
     font-size: clamp(12px, 3.5vw, 14px);
     gap: 5px;
   }
-  .rv .rv-tab[data-selected=true], .rv .rv-strip-day[aria-pressed=true] {
-    color: var(--on-fill);
-    background: var(--fill);
-    border-radius: 28px;
-  }
-  .rv .rv-strip-day[aria-pressed=true] :is(.rv-strip-name,.rv-strip-ring span) { color: inherit; }
   .rv .rv-meta-milestone, .onboarding .onboarding-header-note { display: none; }
   .goal-chooser .goal-chooser-head p,
   .onboarding-description:is([data-step=status],[data-step=previous],[data-step=pathway],[data-step=year]),

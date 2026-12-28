@@ -1035,6 +1035,11 @@ class PlannerView(Contract):
     overview:PlanOverview|None=Field(default=None,description='Milestones, realistic skill outcomes, time needed and the week-by-week outline of the active roadmap; null before one exists.')
     week_summary:WeekSummary|None=Field(default=None,description='The latest accepted week; null before one is accepted.')
 
+class SessionSplit(Contract):
+    minutes:int=Field(strict=True,ge=5,le=475,description='Minutes to keep in the original session.')
+    date:Day
+    start_time:Clock
+
 class SessionChanges(Contract):
     """Only the fields sent are changed. A null start_time makes the task anytime on its day."""
     title:TaskTitle|None=None
@@ -1048,6 +1053,7 @@ class SessionChanges(Contract):
     difficulty:int|None=Field(default=None,strict=True,ge=1,le=10)
     feel:TaskFeel|None=None
     restore_original:bool|None=None
+    split:SessionSplit|None=None
 class SaveSession(Mutation):
     session_id:str=Field(min_length=1,max_length=80)
     changes:SessionChanges
@@ -1078,6 +1084,7 @@ class MoveSessions(Mutation):
 class SkipSession(Mutation):
     session_id:str=Field(min_length=1,max_length=80)
 class FreeTimesRequest(Contract):
+    split:bool=Field(default=False,strict=True,description='Keep the first part reserved when finding a time for the remainder.')
     duration_minutes:int=Field(strict=True,ge=5,le=480)
     session_id:str|None=Field(default=None,max_length=80)
 class FreeDay(Contract):
