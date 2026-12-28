@@ -5,6 +5,7 @@ Editable tasks stay the saved record; nothing here is stored separately.
 """
 import copy
 from datetime import date, timedelta
+from uuid import uuid4
 from elo_shared.competence_scale import practised_level
 from elo_shared.runtime import Problem, stamp
 from elo_shared.skills import normalize
@@ -48,6 +49,22 @@ def session_gain(gain,levels,completed):
     projected=None if completed else practised_level(level,gain['points'])
     return {**gain,'level':level,'target':skill.get('target'),'projected_level':projected}
 
+def steps_for_slot(task,index):
+    steps=task.get('steps')
+    slots=task.get('schedule') or []
+    if not steps or len(slots)<2 or any(not step.get('minutes') for step in steps):
+        return steps
+    boundaries={0:0}
+    total=0
+    for count,step in enumerate(steps,1):
+        total+=step['minutes']
+        boundaries[total]=count
+    start=sum(slot['duration_minutes'] for slot in slots[:index])
+    end=start+slots[index]['duration_minutes']
+    if total!=sum(slot['duration_minutes'] for slot in slots) or start not in boundaries or end not in boundaries:
+        return steps
+    return steps[boundaries[start]:boundaries[end]]
+
 def session_views(plan,now,skill_levels=None):
     today=calendar(plan,now).today.isoformat()
     levels={identity(skill):skill for skill in skill_levels or []}
@@ -63,7 +80,7 @@ def session_views(plan,now,skill_levels=None):
         for index,day,start,minutes in places:
             ident=slot_id(task,index);done=task['status']=='completed' or ident in finished
             rows.append({'id':ident,'task_id':task['id'],'title':task['title'],'instructions':task['instructions'],'description':task.get('description'),
-                'label':task.get('label'),'materials':task.get('materials') or [],'category':task.get('category'),'outcome':task.get('outcome'),'steps':task.get('steps'),
+                'label':task.get('label'),'materials':task.get('materials') or [],'category':task.get('category'),'outcome':task.get('outcome'),'steps':steps_for_slot(task,index),
                 'check_questions':task.get('check_questions') or [],'prerequisites':prerequisite_views(task,by_id),'repeat_of':repeat_view(task,by_id),'completion_criterion':task['completion_outcome'],'date':day,'start_time':start,'duration_minutes':minutes,
                 'status':'completed' if done else 'scheduled','completed_at':task.get('completed_at') if task['status']=='completed' else None,'missed':not done and day<today,
                 'origin':task.get('origin','generated'),'kind':source.get('kind') or 'study','milestone_key':task.get('milestone_key'),'checkpoint_key':task.get('checkpoint_key'),
@@ -216,13 +233,27 @@ def horizon(capacity):
         yield day
         day+=timedelta(days=1)
 
-def free_times(plan,now,minutes,session_id=None):
+def free_times(plan,now,minutes,session_id=None,*,split=False):
     capacity=calendar(plan,now);skip=None
-    if session_id:
+    if split:
+        if not session_id:raise Problem('Choose a session to split.',422,'validation')
+        plan=copy.deepcopy(plan)
+        task,_=locate(plan,session_id)
+        first=single_slot(task)
+        keep=first['duration_minutes']-minutes
+        split_start(task,capacity,keep)
+        deadline=split_deadline(plan,task)
+        first['duration_minutes']=keep
+    elif session_id:
         task,index=locate(plan,session_id);skip=(task['id'],index)
     days=[]
     for day in horizon(capacity):
         options=day_options(plan,capacity,day,minutes,skip)
+        if split:
+            if deadline and day.isoformat()>=deadline:break
+            if day.isoformat()<str(first['date']):continue
+            if day.isoformat()==str(first['date']):
+                options['starts']=[m for m in options['starts'] if m>=to_minute(first['start_time'])+keep]
         days.append({'date':day.isoformat(),'rest_day':options['rest_day'],'kind':options['kind'],'starts':[to_clock(m) for m in options['starts']]})
     return {'today':capacity.today.isoformat(),'days':days}
 
@@ -274,9 +305,63 @@ def skip_session(plan,capacity,session_id):
     task.setdefault('history',[]).append({'at':now,'event':'removed','reason':SKIP_REASON})
     mark_membership_review(plan,[task.get('milestone_key')])
 
+def single_slot(task):
+    slots=task.get('schedule') or []
+    if len(slots)!=1 or task['status']=='completed' or finished_sessions(task):
+        raise Problem('Choose one unfinished, timed session.',409,'task_status_required')
+    return slots[0]
+
+def split_deadline(plan,task):
+    dates=[str(slot['date']) for other in ensure_tasks(plan)
+        if not other.get('removed') and other['status']!='completed' and task['id'] in (other.get('prerequisites') or [])
+        for slot in other.get('schedule') or [{'date':other.get('anytime_date')}] if slot.get('date')]
+    return min(dates,default=None)
+
+def split_start(task,capacity,keep):
+    first=single_slot(task)
+    current=date.fromisoformat(str(first['date']))
+    end=to_minute(first['start_time'])+keep
+    if current<capacity.today or keep<5 or first['duration_minutes']-keep<5 or end>1440 or (current==capacity.today and end<=capacity.now_minute):
+        raise Problem('Keep at least five minutes in each part and schedule the second part later.',422,'validation')
+    steps=task.get('steps') or []
+    if steps and all(step.get('minutes') for step in steps):
+        edges=set()
+        minutes=0
+        for step in steps:
+            minutes+=step['minutes']
+            edges.add(minutes)
+        if minutes!=first['duration_minutes'] or keep not in edges:
+            raise Problem('Choose a stopping point between steps.',422,'validation')
+    return current,end
+
+def split_session(plan,capacity,task,part,visible):
+    if visible and not visible(task):raise Problem('This task was not found in your active roadmap.',404,'not_found')
+    keep=part['minutes']
+    current,end=split_start(task,capacity,keep)
+    day=date.fromisoformat(str(part['date']))
+    deadline=split_deadline(plan,task)
+    if day<current or (day==current and to_minute(part['start_time'])<end) or (deadline and day.isoformat()>=deadline):
+        raise Problem('Schedule the second part after the first and before dependent tasks.',422,'validation')
+    slots=task['schedule']
+    first=slots[0]
+    remaining=first['duration_minutes']-keep
+    previous=copy.deepcopy(slots)
+    first['duration_minutes']=keep
+    check_time(plan,capacity,None,day,part['start_time'],remaining,strict=True,visible=visible)
+    slots.append({'id':str(uuid4()),'date':day.isoformat(),'start_time':part['start_time'],'duration_minutes':remaining})
+    fix_slot_ids(task)
+    if visible and not visible(task):
+        raise Problem('Choose a time within your open weeks.',409,'outside_plan')
+    record_edit(task,{'schedule':previous})
+
 def save_session(plan,capacity,source,session_id,changes,allow_overlap=False,*,visible=None):
     """Apply one saved draft of a task's details: wording, skills, time, notes and self-ratings."""
     task,index=locate(plan,session_id)
+    if 'split' in changes:
+        if not changes['split'] or len(changes)!=1 or allow_overlap:
+            raise Problem('Save other changes before splitting a session.',422,'validation')
+        split_session(plan,capacity,task,changes['split'],visible)
+        return
     if any(changes.get(name,'') is None for name in ('title','completion_criterion','skills','date','duration_minutes')):
         raise Problem('Task fields cannot be empty.',422,'validation')
     previous={};had_original=bool(task.get('original'))

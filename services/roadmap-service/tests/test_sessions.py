@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 
 from planner_fixtures import NOW, assignment, draft, gap, milestone
-from test_planner_flow import H, Scripted, accepted, client_for, generate, read
+from test_planner_flow import H, Scripted, accepted, client_for, generate, read, week_draft
 
 PREFIX = '/api/v1/roadmaps/planner'
 
@@ -254,3 +254,39 @@ def test_only_a_missed_session_can_be_skipped_and_it_leaves_the_list():
         assert sessions(state) == []
         task = state['planner']['active']['editable_tasks'][0]
         assert task['removed'] and task['removal']['reason'] == 'Skipped missed session.'
+
+
+def test_split_reserves_the_remainder_and_counts_progress_only_once():
+    week = week_draft([assignment()])
+    steps = [{'text': 'Write the endpoint', 'minutes': 30}, {'text': 'Run its tests', 'minutes': 30}]
+    week['tasks'][0]['steps'] = steps
+    with client_for(Scripted([rich_draft()], weeks=[week])) as client:
+        state = accepted(client)
+        notes = {'blocks': [{'type': 'paragraph', 'runs': [{'text': 'Run locally first.'}]}]}
+        state = save(client, '/sessions/save', state, session_id=only(state)['id'], changes={'notes': notes})
+        row = only(state)
+        split = {'minutes': 30, 'date': '2030-01-16', 'start_time': '19:00'}
+        proposal = client.post(PREFIX + '/sessions/free-times', headers=H, json={
+            'session_id': row['id'], 'duration_minutes': 30, 'split': True,
+        })
+        assert proposal.status_code == 200, proposal.text
+        choices = {day['date']: day['starts'] for day in proposal.json()['days']}
+        assert split['start_time'] in choices[split['date']]
+        assert row['start_time'] not in choices.get(row['date'], [])
+        assert only(read(client)) == row
+        for invalid in [dict(split, minutes=15), dict(split, minutes=60), dict(split, date=row['date']), dict(split, date='2030-01-12')]:
+            assert call(client, '/sessions/save', state, session_id=row['id'], changes={'split': invalid}).status_code in (409, 422)
+            assert read(client)['version'] == state['version']
+        state = save(client, '/sessions/save', state, session_id=row['id'], changes={'split': split})
+        first, second = sessions(state)
+        assert first['notes'] == row['notes'] == second['notes']
+        assert first['notes']['blocks'][0]['runs'][0]['text'] == 'Run locally first.'
+        assert first['id'] == row['id'] != second['id']
+        assert first['duration_minutes'] == second['duration_minutes'] == 30
+        assert first['task_id'] == second['task_id'] == row['task_id']
+        assert second['date'] == split['date']
+        assert first['steps'] == steps[:1] and second['steps'] == steps[1:]
+        assert call(client, '/sessions/save', state, session_id=row['id'], changes={'split': split}).status_code == 409
+        for session, status in [(first, 'in_progress'), (second, 'completed')]:
+            state = save(client, '/tasks/status', state, task_id=row['task_id'], session_id=session['id'], status='completed')
+            assert state['planner']['active']['editable_tasks'][0]['status'] == status

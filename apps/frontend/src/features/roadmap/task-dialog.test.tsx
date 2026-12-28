@@ -68,7 +68,7 @@ it('retains long formatted notes when closing the task and prevents partial save
 
 it('keeps an oversized note in the new task dialog until it is corrected', async () => {
  showDay([rich, after]);
- fireEvent.click(await screen.findByRole('button', { name: 'Add a task' }));
+ fireEvent.click(await screen.findByRole('button', { name: 'Add task' }));
  const dialog = screen.getByRole('dialog', { name: 'New task' });
  const notes = within(dialog).getByRole('textbox', { name: 'Notes for the new task' });
  const add = within(dialog).getByRole('button', { name: 'Add task' });

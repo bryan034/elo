@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BuyWeekDialog } from '@/features/profile/buy-week-dialog';
 import { useProfile } from '@/features/profile/profile-provider';
 import { deviceTimeZone } from '@/features/profile/planning-preferences';
-import { roadmapApi, RoadmapError, type TaskAnswer, type TaskCheckGrade, type TaskCheckQuestions } from '@/lib/api/roadmap';
+import { freeStudyTimes, roadmapApi, RoadmapError, type TaskAnswer, type TaskCheckGrade, type TaskCheckQuestions } from '@/lib/api/roadmap';
 import { openPremium } from '@/lib/api/premium';
 import { onWorkspaceChanged } from '@/lib/workspace-events';
 import { announceInputsChanged, useComparison, COMPARISON_REFRESH } from '@/features/assessment/comparison';
@@ -19,7 +19,7 @@ import type { RoadmapActions } from './day-list';
 import { WeeklyPlanning } from './weekly-planning';
 
 import { SettingsPanel, useSettingsDraft, weeklyMinutesFromDailyHours, type AutosaveState, type StudyChange } from './settings-panel';
-import type { BacklogPlan, Context, FreeTimes, Outline, Planner, Workspace, MessageRequest, PlannerConfig, StudyTimeChange } from './types';
+import type { BacklogPlan, Context, Outline, Planner, Workspace, MessageRequest, PlannerConfig, StudyTimeChange } from './types';
 import '@/styles/roadmap.css';
 import '@/styles/evaluate.css';
 import { errorText, friendlyOperationError } from '@/lib/errors';
@@ -320,7 +320,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   move: moves => change('/planner/sessions/move', { moves }),
   skip: id => change('/planner/sessions/skip', { session_id: id }),
   replan: (session, reasons, note) => change('/planner/tasks/replan', { task_id: session.task_id, session_id: session.id, reasons, note: note.trim() || null }),
-  freeTimes: (minutes, sessionId) => roadmapApi<FreeTimes>('/planner/sessions/free-times', token, { duration_minutes: minutes, ...(sessionId ? { session_id: sessionId } : {}) }).catch(() => null),
+  freeTimes: (minutes, sessionId, split) => freeStudyTimes(token, minutes, sessionId, split),
   backlogPlan: sessionIds => roadmapApi<BacklogPlan>('/planner/sessions/backlog-plan', token, sessionIds ? { session_ids: sessionIds } : {}).catch(() => null),
   recordOutcome: (milestone, demonstrated, note) => void change('/planner/milestones/outcome', { milestone_id: milestone.id, demonstrated, note: note || null }),
   reachCheckpoint: (milestone, key, reached) => void change('/planner/milestones/checkpoint', { milestone_id: milestone.id, checkpoint_key: key, reached }),
@@ -391,7 +391,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   {!activeView && notices}
   <div id="plan-panel">
    {!configuring && !activeView && weeklyPlanning()}
-   {activeView ? <RoadmapViews buyWeek={buyWeek} plan={plan!} review={review!} planner={planner} goal={goalName} version={workspace.version} frozen={frozen || misaligned} paused={paused} addFrozen={frozen} updates={updates} openSettings={openSettings} actions={actions} weeklyPlanning={weeklyPlanning} notices={notices} premium={premium} skillLevels={context.skill_levels} planWeek={weekStart => void change('/planner/weeks/generate', { week_start: weekStart })} />
+   {activeView ? <RoadmapViews token={token} refresh={() => void load()} buyWeek={buyWeek} plan={plan!} review={review!} planner={planner} goal={goalName} version={workspace.version} frozen={frozen || misaligned} paused={paused} addFrozen={frozen} updates={updates} openSettings={openSettings} actions={actions} weeklyPlanning={weeklyPlanning} notices={notices} premium={premium} skillLevels={context.skill_levels} planWeek={weekStart => void change('/planner/weeks/generate', { week_start: weekStart })} />
    : blocked || showOutline ? null : <>{!!plan && signals.length > 0 && <ul className="plan-updates" aria-label="Changes since this roadmap was prepared">{signals.map(signal => <li key={signal.kind + signal.message}>{signal.message}</li>)}</ul>}<SettingsPanel processing={starting} workspace={workspace} settings={settings} evaluation={evaluation} premium={premium} frozen={frozen} generate={() => void generate()} save={() => void saveSettings()} autosave={autosave} returnToReview={returnToRoadmap} studyChange={studyChange} dismissStudyChange={() => setStudyChange(current => current && { ...current, dismissed: true })} /></>}
 
   </div>
@@ -412,7 +412,7 @@ function RoadmapPlannedNotice({ outline, blocks }: { outline: Outline | null | u
  const latest = [...blocks].reverse().find(block => block.left_out?.length);
  const weekNotice = useRunNotice(latest ? `week:${latest.id}:${latest.revision ?? 1}` : null);
  if (!outlineNotice.open && !weekNotice.open) return null;
- return <PipNoticeDialog title="Roadmap planned!" description="Overviews can be found in their respective tabs" onClose={() => {
+ return <PipNoticeDialog title="Roadmap planned!" description="Open Overview to see your full plan, week overview and milestones." onClose={() => {
   outlineNotice.dismiss();
   weekNotice.dismiss();
  }} />;

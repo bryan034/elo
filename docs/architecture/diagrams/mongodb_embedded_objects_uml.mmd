@@ -978,6 +978,8 @@ class EditableRoadmapTask {
     +String[] prerequisites
     +String milestone_key?
     +Object[] schedule [date, start_time, duration_minutes, id?]
+    +String[] completed_sessions? [finished slot IDs]
+    +Object notes? [shared across slots]
     +String status [not_started|in_progress|completed]
     +Boolean removed
     +Object removal?

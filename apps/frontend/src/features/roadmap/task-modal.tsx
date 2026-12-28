@@ -3,10 +3,11 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode,
 import { createPortal } from 'react-dom';
 import { formatLevel } from '@/features/assessment/levels';
 import { NotesEditor, notesProblem } from './notes-editor';
-import { addDays, weekdayName } from './roadmap-calendar';
+import { addDays, shortDate, weekdayName } from './roadmap-calendar';
 import { clashWith, currentSession, earliestTaskStart, isDone, onDay, toMinutes } from './roadmap-day';
 import { DEFAULT_TASK_TITLE, RatingScale, SkillPicker, isDirty, resourceUrl, titleFits, titleWords } from './task-form';
 import { CheckYourself, CopyTask, DoneWhen, FeelScale, Outcome, Prerequisites, Replan, Resources, Steps, TaskTags, type TaskPanel } from './task-sections';
+import { useStudyTimes } from './study-times';
 import { TaskTimer } from './task-timer';
 import { EndBar, EndOfTasks, TaskNav } from './task-nav';
 import { TimingBar, type FullScreen } from './task-timing';
@@ -194,7 +195,7 @@ function ExistingTask({ context, editor, session }: { context: ViewContext; edit
   </div>
  </>;
  return <><Shell label={session.title} onClose={close} full={editor.full} setFull={editor.setFull} onStep={editor.step} onDelete={() => { if (!busy && !deleting) setConfirmDelete(true); }} foot={foot} inert={confirmDelete}
-  bar={fullScreen => <TimingBar fullScreen={fullScreen} lead={session.date === today ? 'Today' : weekdayName(session.date)} status={<span className={`rv-tag ${tone} tm-status`}>{label}</span>} timer={<TaskTimer sessionId={session.id} minutes={session.duration_minutes} />} nav={<TaskNav position={editor.position} total={editor.total} step={editor.step} />} draft={draft} others={others} days={dayChoices(context, session.date)} startDay={plan.config.week_start_day ?? 0} defaultTime={plan.config.blocks[0]?.start_time ?? '09:00'} locked={done || busy} onChange={editor.change} onClose={close} />}>
+  bar={fullScreen => <TimingBar fullScreen={fullScreen} lead={session.date === today ? 'Today' : weekdayName(session.date)} status={<span className={`rv-tag ${tone} tm-status`}>{label}</span>} timer={<TaskTimer key={session.id} sessionId={session.id} minutes={session.duration_minutes} />} nav={<TaskNav position={editor.position} total={editor.total} step={editor.step} />} draft={draft} others={others} days={dayChoices(context, session.date)} startDay={plan.config.week_start_day ?? 0} defaultTime={plan.config.blocks[0]?.start_time ?? '09:00'} locked={done || busy} onChange={editor.change} onClose={close} />}>
   <div className="tm-main">
    <h2 className="tm-title">{session.title}</h2>
    <TaskTags session={session} />
@@ -222,7 +223,7 @@ function ExistingTask({ context, editor, session }: { context: ViewContext; edit
  </>;
 }
 
-type NewTaskContext = Pick<ViewContext, 'sessions' | 'frozen' | 'catalog' | 'today' | 'nowMinute' | 'plan'>;
+type NewTaskContext = { freeTimes: ViewContext['actions']['freeTimes'] } & Pick<ViewContext, 'version' | 'sessions' | 'frozen' | 'catalog' | 'today' | 'nowMinute' | 'plan'>;
 type NewTaskEditor = Pick<TaskEditor, 'changeNew' | 'add' | 'leaveNew' | 'cancelNew' | 'problem' | 'busy' | 'full' | 'setFull'>;
 
 export function NewTask({ context, editor, adding, confirming }: {
@@ -233,6 +234,7 @@ export function NewTask({ context, editor, adding, confirming }: {
 }) {
  const { sessions, frozen, catalog } = context;
  const { draft, base } = adding;
+ const openings = useStudyTimes(context.freeTimes, context.version, draft.minutes, context.today, context.nowMinute, frozen);
  const id = useId();
  const change = editor.changeNew;
  const others = onDay(sessions, draft.date);
@@ -261,6 +263,13 @@ export function NewTask({ context, editor, adding, confirming }: {
    <input id={`${id}-title`} type="text" className="rv-input tm-name" maxLength={160} autoFocus placeholder={DEFAULT_TASK_TITLE} aria-describedby={`${id}-words`} value={draft.title}
     onChange={event => change({ title: event.target.value })} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); if (ready) void editor.add(!!clash); } }} />
    <p id={`${id}-words`} className="rv-note tm-words">{words} of 11 words</p>
+   {openings.length > 0 && <div className="rv-chips tm-openings" role="group" aria-label="Available study times">
+    <span className="rv-note">Free for {draft.minutes} min</span>
+    {openings.slice(0, 3).map(({ date, time }) => <button type="button" className="rv-opt" key={date} disabled={editor.busy}
+     aria-pressed={draft.date === date && draft.time === time} onClick={() => change({ date, time })}>
+     {date === context.today ? 'Today' : shortDate(date)} · {time}
+    </button>)}
+   </div>}
    <div className="tm-section"><SkillPicker id={`${id}-skill`} value={draft.skills} catalog={catalog} onChange={skills => change({ skills })} /></div>
    <fieldset className="tm-section tm-step-edit">
     <legend className="tm-lab">Steps to follow</legend>
@@ -287,7 +296,7 @@ export function TaskModal({ context, editor }: { context: ViewContext; editor: T
   bar={fullScreen => <EndBar fullScreen={fullScreen} nav={<TaskNav position={editor.position} total={editor.total} step={editor.step} />} onClose={editor.close} />}>
   <div className="tm-end-screen"><EndOfTasks context={context} editor={editor} /></div>
  </Shell>;
- if (editor.adding) return <NewTask context={{ ...context, frozen: context.addFrozen ?? context.frozen }} editor={editor} adding={editor.adding} />;
+ if (editor.adding) return <NewTask context={{ ...context, freeTimes: context.actions.freeTimes, frozen: context.addFrozen ?? context.frozen }} editor={editor} adding={editor.adding} />;
  if (editor.editing && editor.session) return <ExistingTask key={editor.session.id} context={context} editor={editor} session={editor.session} />;
  return null;
 }

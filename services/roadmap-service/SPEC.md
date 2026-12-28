@@ -443,7 +443,7 @@ A roadmap is outdated when a new career goal is set, a different CV is selected,
 
 ### Roadmap views and session planning
 
-The active roadmap offers Today, Week, Month, Milestones and Progress. Plan settings
+The active roadmap groups Day, Week and Month under Schedule. Backlog, Overview and Progress are adjacent tabs. Plan settings
 returns to configuration, source notices and adviser chat. A generated outline is active
 immediately; there is no preview step. Generation supplies short actionable task
 names, explicit skill-gap links and dated milestone checkpoints. Legacy plans derive
@@ -462,6 +462,17 @@ Without a session, it targets the earliest planned date.
 explicit move applies a proposal. Moves are validated together against the saved
 schedule and capacity. Checkpoint reached timestamps are explicit user reports,
 separate from demonstrated milestone outcomes.
+
+A split preview calls `free-times` with `split: true`, a session ID and the duration of
+the remainder. It reserves the shorter first part in a copy of the plan. Confirm with
+`save` using only `changes.split` containing `minutes` to keep, `date` and `start_time`
+for the remainder. The source must be a single unfinished timed session. Each part
+needs at least five minutes. Fully timed steps must add up to the original duration
+and the cut must fall between steps. The remainder must fit a valid session window
+after the first part, before the day of any scheduled unfinished dependent task.
+The second slot gets a new ID. Both slots share one task, notes and skill credit.
+The service projects each slot's steps when their boundaries match, and the task
+completes only after both sessions do. No new collection or stored field is needed.
 
 ### Scheduling and retry invariants
 

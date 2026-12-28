@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 type Saved = { startedAt: number | null; elapsedMs: number };
 type Tone = 'ok' | 'warn' | 'late';
@@ -23,6 +23,28 @@ function store(sessionId: string, saved: Saved | null) {
   if (saved) window.localStorage.setItem(key(sessionId), JSON.stringify(saved));
   else window.localStorage.removeItem(key(sessionId));
  } catch { return; }
+ window.dispatchEvent(new CustomEvent('elo:session-timer', { detail: sessionId }));
+}
+
+function subscribeTimers(refresh: () => void) {
+ window.addEventListener('elo:session-timer', refresh);
+ window.addEventListener('storage', refresh);
+ return () => {
+  window.removeEventListener('elo:session-timer', refresh);
+  window.removeEventListener('storage', refresh);
+ };
+}
+
+export function useRunningSession(ids: string[]) {
+ return useSyncExternalStore(subscribeTimers, () => {
+  let latest: string | undefined;
+  let time = -1;
+  for (const id of ids) {
+   const start = load(id)?.startedAt;
+   if (start != null && start > time) { latest = id; time = start; }
+  }
+  return latest;
+ }, () => undefined);
 }
 
 export function startSessionTimer(sessionId: string) {
@@ -44,9 +66,17 @@ export function formatCountdown(seconds: number) {
 export const timerTone = (secondsLeft: number): Tone => secondsLeft <= 300 ? 'late' : secondsLeft <= 600 ? 'warn' : 'ok';
 const announcements: Record<Phase, string> = { ok: '', warn: '10 minutes left', late: '5 minutes left', over: 'Time is up' };
 
-export function TaskTimer({ sessionId, minutes }: { sessionId: string; minutes: number }) {
+export function useSessionTimer(sessionId: string, minutes: number) {
  const [saved, setSaved] = useState<Saved | null>(() => load(sessionId));
  const [now, setNow] = useState(() => Date.now());
+ useEffect(() => {
+  const refresh = () => { setSaved(load(sessionId)); setNow(Date.now()); };
+  const changed = (event: Event) => { if ((event as CustomEvent).detail === sessionId) refresh(); };
+  const storage = (event: StorageEvent) => { if (event.key === key(sessionId)) refresh(); };
+  window.addEventListener('elo:session-timer', changed);
+  window.addEventListener('storage', storage);
+  return () => { window.removeEventListener('elo:session-timer', changed); window.removeEventListener('storage', storage); };
+ }, [sessionId]);
  const [note, setNote] = useState('');
  const running = saved?.startedAt != null;
  const lastPhase = useRef<Phase | null>(null);
@@ -77,6 +107,11 @@ export function TaskTimer({ sessionId, minutes }: { sessionId: string; minutes: 
  };
  const reset = () => write(null, 'Timer reset');
 
+ return { saved, running, secondsLeft, tone, note, start, toggle, reset };
+}
+
+export function TaskTimer({ sessionId, minutes }: { sessionId: string; minutes: number }) {
+ const { saved, running, secondsLeft, tone, note, start, toggle, reset } = useSessionTimer(sessionId, minutes);
  return <>
   {saved
    ? <span className={`tm-timer ${tone}${running ? '' : ' paused'}`}>

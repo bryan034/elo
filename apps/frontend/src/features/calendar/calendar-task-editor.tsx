@@ -6,7 +6,7 @@ import { skillCatalog } from '@/features/roadmap/roadmap-views';
 import { isDirty, newSessionOf, UnsavedDialog, type TaskDraft } from '@/features/roadmap/task-form';
 import { NewTask } from '@/features/roadmap/task-modal';
 import type { NewSession, PlannedRoadmap, Session, Workspace } from '@/features/roadmap/types';
-import { RoadmapError, roadmapApi } from '@/lib/api/roadmap';
+import { freeStudyTimes, RoadmapError, roadmapApi } from '@/lib/api/roadmap';
 import { loadRoadmap } from '@/lib/api/workspace-summary';
 import { emitWorkspaceChanged } from '@/lib/workspace-events';
 
@@ -126,7 +126,7 @@ function CalendarTaskDialog({ opening, snapshot, nowMinute, close }: { opening: 
  }
 
  return <>
-  <NewTask context={{ plan, sessions, today, nowMinute, catalog: skillCatalog(plan, workspace.planner), frozen }}
+  <NewTask context={{ plan, sessions, today, nowMinute, version: workspace.version, freeTimes: minutes => freeStudyTimes(token, minutes), catalog: skillCatalog(plan, workspace.planner), frozen }}
    adding={{ draft, base }} confirming={confirming} editor={{ busy, problem, add, leaveNew, cancelNew: close, full, setFull,
     changeNew: patch => { if (!request.current) setDraft(currentDraft => ({ ...currentDraft, ...patch })); },
    }} />

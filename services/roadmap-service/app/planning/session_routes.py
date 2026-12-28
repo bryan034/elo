@@ -30,7 +30,7 @@ def register_session_routes(app,mutate):
         row,plan,access=await snapshot(account)
         if body.session_id:
             access.require_task(locate(plan,body.session_id)[0])
-        return {'version':row['version'],**free_times(plan,app.state.clock(),body.duration_minutes,body.session_id)}
+        return {'version':row['version'],**free_times(plan,app.state.clock(),body.duration_minutes,body.session_id,split=body.split)}
 
     @app.post(prefix+'/backlog-plan',response_model=BacklogPlan)
     async def propose(body:BacklogPlanRequest,request:Request,account=Depends(authenticated)):
