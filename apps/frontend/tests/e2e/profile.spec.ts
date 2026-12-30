@@ -76,3 +76,28 @@ test('save, reload, browse international schools, switch status and retry', asyn
   await expect(page.getByRole('button', { name: 'Save background' })).toHaveCount(0);
 
 });
+
+test('profile guards an unsaved edit when following a workspace link', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('elo.access-epoch', '1');
+    sessionStorage.setItem('elo.session', JSON.stringify({ marker: 'synthetic', epoch: '1' }));
+  });
+  await page.route('**/api/v1/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/auth-config')) return route.fulfill({ json: { mode: 'email' } });
+    if (path.endsWith('/auth/session')) return route.fulfill({ json: { id: 'synthetic', name: 'Sam', provider: 'email', email_verified: true } });
+    if (path.endsWith('/school-categories')) return route.fulfill({ json: [] });
+    if (path === '/api/v1/profile') return route.fulfill({ json: { version: 1, onboarding_complete: true, occupational_status: 'employed', education: {} } });
+    return route.fulfill({ status: 404, json: {} });
+  });
+  await page.goto('/profile/edit');
+  const role = page.getByRole('textbox', { name: 'Role', exact: true });
+  await role.fill('Designer');
+  const calendar = page.getByRole('link', { name: 'Calendar', exact: true });
+  await calendar.click();
+  await page.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(role).toHaveValue('Designer');
+  await calendar.click();
+  await page.getByRole('button', { name: 'Leave without saving' }).click();
+  await expect(page).toHaveURL(/\/calendar$/);
+});

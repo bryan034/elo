@@ -72,7 +72,7 @@ export function WeeklyPlanning({ planner, frozen, paused = null, change, premium
   if (checkIn && (week !== checkIn.week || !available || generationId)) setCheckIn(null);
  }, [week, available, generationId, checkIn]);
  if (generationId) return <div className="weekly-continuation">
-  <ProcessingCard dark title={`Planning ${planThis ? 'this' : 'next'} week`} estimateMinutes={3}
+  <ProcessingCard dark title={`Planning ${planThis ? 'this' : 'next'} week`} estimateMinutes={3} footer={<p>You can leave this page. Return to Roadmap to review your week.</p>}
    tasks={[{ id: generationId, label: 'Prepare your weekly plan', detail: 'Reading your week, rescheduling and recalibrating', status: 'running' }]} />
  </div>;
  if (!next?.action && !revision && !failure) return null;

@@ -9,7 +9,7 @@ export function SettingSwitch({ label, hint, checked, disabled, onChange }: {
    <strong id={`${id}-label`}>{label}</strong>
    <span id={`${id}-hint`}>{hint}</span>
   </span>
-  <input type="checkbox" role="switch" aria-labelledby={`${id}-label`} aria-describedby={`${id}-hint`} checked={checked} disabled={disabled}
+  <input type="checkbox" role="switch" aria-labelledby={`${id}-label`} aria-describedby={`${id}-hint`} checked={checked} disabled={disabled} aria-busy={disabled}
    onChange={event => onChange(event.target.checked)}/>
  </label>;
 }

@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useState } from 'react';
+import { useBanner } from '@/components/ui/banner';
+import { CardSkeleton } from '@/components/ui/workspace-ui';
 import { useProfile } from '@/features/profile/profile-provider';
 import { notificationPreferences, saveNotificationPreferences, type NotificationPreferences } from '@/lib/api/notifications';
 import { errorText } from '@/lib/errors';
@@ -23,7 +25,9 @@ const groups: { title: string; hint: string; items: { key: Key; label: string; h
 export function NotificationSettings() {
  const { token } = useProfile();
  const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
- const [busy, setBusy] = useState(false);
+ const [pending, setPending] = useState<Partial<NotificationPreferences>>({});
+ const [attempt, setAttempt] = useState(0);
+ const [banner, show] = useBanner();
  const [error, setError] = useState('');
  useEffect(() => {
   if (!token) return;
@@ -33,22 +37,29 @@ export function NotificationSettings() {
    cause => { if (!controller.signal.aborted) setError(errorText(cause, 'Your notification settings could not be loaded.')); },
   );
   return () => controller.abort();
- }, [token]);
+ }, [token, attempt]);
  async function change(key: Key, value: boolean) {
-  if (!token) return;
-  setBusy(true); setError('');
-  try { setPreferences(await saveNotificationPreferences(token, { [key]: value })); }
-  catch (cause) { setError(errorText(cause, 'Your choice could not be saved. Try again.')); }
-  finally { setBusy(false); }
+  if (!token || pending[key] !== undefined) return;
+  setPending(current => ({ ...current, [key]: value }));
+  try {
+   const saved = await saveNotificationPreferences(token, { [key]: value });
+   setPreferences(current => current && { ...current, [key]: saved[key] });
+   show('Notification settings saved');
+  } catch (cause) {
+   show(errorText(cause, 'Your choice could not be saved. Try again.'), 'error');
+  } finally {
+   setPending(current => { const next = { ...current }; delete next[key]; return next; });
+  }
  }
  return <>
+  {banner}
   {groups.map(group => <section key={group.title} className="card settings-card" aria-label={group.title}>
    <div className="settings-card-copy"><h2>{group.title}</h2><p>{group.hint}</p></div>
-   {preferences && group.items.map(item => item.key === 'message_previews' && !preferences.direct_messages ? null
-    : <SettingSwitch key={item.key} label={item.label} hint={item.hint} checked={preferences[item.key]} disabled={busy} onChange={value => void change(item.key, value)}/>)}
-   {!preferences && !error && <p className="small" role="status">Loading…</p>}
+   {preferences && group.items.map(item => item.key === 'message_previews' && !(pending.direct_messages ?? preferences.direct_messages) ? null
+    : <SettingSwitch key={item.key} label={item.label} hint={item.hint} checked={pending[item.key] ?? preferences[item.key]} disabled={pending[item.key] !== undefined} onChange={value => void change(item.key, value)}/>)}
+   {!preferences && !error && <CardSkeleton label={`Loading ${group.title} preferences…`}/>}
   </section>)}
-  {error && <p role="alert" className="error">{error}</p>}
+  {error && <div role="alert" className="error">{error} <button className="btn ghost sm" onClick={() => { setError(''); setAttempt(value => value + 1); }}>Retry</button></div>}
   <PrivacySwitches title="Email" fields={['marketing_emails']}/>
  </>;
 }

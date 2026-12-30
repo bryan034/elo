@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { useBanner } from '@/components/ui/banner';
 import { Icon } from '@/components/ui/icon';
 import { CardSkeleton } from '@/components/ui/workspace-ui';
 import { loadQueue, loadReview, reviewApplication, type ApplicationReview, type ReviewDecision } from '@/lib/api/expert-listings';
@@ -67,12 +68,12 @@ export function ExpertReviews() {
  const { token } = useNetwork();
  const { state, retry } = useSection(loadQueue, token);
  const [selected, setSelected] = useState<string>();
- const [notice, setNotice] = useState('');
+ const [banner, setNotice] = useBanner();
  const [reviewed, setReviewed] = useState<string[]>([]);
  const items = state.status === 'ready' ? state.data.filter(item => !reviewed.includes(item.account_id)) : [];
  const current = items.find(item => item.account_id === selected) ?? items[0];
  function refreshQueue() {
-  setNotice('');
+
   setReviewed([]);
   retry();
  }
@@ -84,14 +85,14 @@ export function ExpertReviews() {
     <button type="button" className="btn ghost sm" onClick={refreshQueue}><Icon name="refresh"/>Refresh queue</button>
    </div>
   </div>
-  {notice && <p className="socials-notice" role="status">{notice}</p>}
+  {banner}
   {state.status === 'loading' && <CardSkeleton label="Loading queue"/>}
   {state.status === 'error' && <p role="alert">{state.message}</p>}
   {state.status === 'ready' && (current ? <div className="network-review">
    <div className="network-review-list" role="group" aria-labelledby="pending-reviews">
     <h3 id="pending-reviews">Pending review ({items.length})</h3>
     {items.map(item => <button type="button" className="network-person" key={item.account_id} aria-pressed={item.account_id === current.account_id}
-     onClick={() => { setSelected(item.account_id); setNotice(''); }}>
+     onClick={() => setSelected(item.account_id)}>
      <Avatar name={item.name}/><span><strong>{item.name}</strong><small>{item.role} at {item.organisation}</small></span>
     </button>)}
    </div>

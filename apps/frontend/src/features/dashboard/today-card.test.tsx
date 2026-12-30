@@ -34,3 +34,28 @@ it('keeps completion, undo and retries scoped to the selected study session', as
   ]);
   expect(new Set(commands.map(body => body.mutation_id)).size).toBe(3);
 });
+
+it('checks tasks immediately and saves queued changes against the latest roadmap version', async () => {
+  const date = '2030-01-09';
+  const workspace = { version: 3, planner: { active: {}, runway: { resolved: { today: date } } } } as Workspace;
+  const sessions: HomeSession[] = ['first', 'second'].map(id => ({
+    id, taskId: id, title: id, date, done: false, minutes: 15, skills: [],
+    instructions: '', criterion: '', startTime: null, missed: false, completedAt: null, milestoneKey: null,
+  }));
+  let release!: (value: Workspace) => void;
+  roadmapApi.mockClear().mockReturnValueOnce(new Promise(resolve => { release = resolve; })).mockResolvedValueOnce({ ...workspace, version: 5 });
+  const reload = vi.fn();
+  render(<TodayCard section={{ status: 'ready', data: workspace }} workspace={workspace} sessions={sessions} show={vi.fn()} reload={reload} retry={vi.fn()}/>);
+  const [first, second] = screen.getAllByRole('checkbox');
+  expect(screen.getByRole('link', { name: /first/ })).toHaveAttribute('href', '/roadmap?view=day&date=2030-01-09&task=first');
+  fireEvent.click(first);
+  expect(first).toBeChecked();
+  expect(first).toBeDisabled();
+  expect(second).toBeEnabled();
+  fireEvent.click(second);
+  expect(second).toBeChecked();
+  await waitFor(() => expect(roadmapApi).toHaveBeenCalledTimes(1));
+  release({ ...workspace, version: 4 });
+  await waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
+  expect(roadmapApi.mock.calls.map(([, , body]) => body.expected_version)).toEqual([3, 4]);
+});

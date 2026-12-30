@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useBanner } from '@/components/ui/banner';
 import { ApiError, profileApi } from '@/lib/api/profile';
 import { useProfile } from './profile-provider';
 import type { AvailabilityPeriod, PlanningInputs, Profile } from './types';
@@ -26,6 +27,7 @@ export function PlanningPreferences() {
  const [hoursDirty, setHoursDirty] = useState(false);
  const [period, setPeriod] = useState<PeriodDraft | null>(null);
  const [error, setError] = useState('');
+ const [banner, show] = useBanner();
  const [message, setMessage] = useState('');
  const [busy, setBusy] = useState(false);
  const [conflict, setConflict] = useState(false);
@@ -70,7 +72,7 @@ export function PlanningPreferences() {
    const result = await profileApi<Profile>(path, { method, signal: controller.signal,
     headers: { 'Idempotency-Key': pending.current.key }, ...(body ? { body: JSON.stringify(body) } : {}) }, token);
    if (controller.signal.aborted) return;
-   pending.current = null; setConflict(false); done(); setProfile(result); setMessage(success);
+   pending.current = null; setConflict(false); done(); setProfile(result); show(success);
   } catch(e) {
    if (controller.signal.aborted) return;
    setConflict(e instanceof ApiError && [404,409].includes(e.status));
@@ -115,11 +117,11 @@ export function PlanningPreferences() {
   <div className="grid c2">
    <form className="card pad planning-card" onSubmit={saveDeadline}><h3>Intended application date</h3><p className="small">The date you want to apply for your target role. Uses your device’s local time zone.</p>
     <label>Application date<input type="date" value={applicationDate} disabled={locked} onChange={e=>{setApplicationDate(e.target.value);setDateDirty(true);edit();}}/></label>
-    <div className="row"><button className="btn pri" disabled={locked} type="submit">Save application date</button><button className="btn ghost" type="button" disabled={busy || !dateDirty} onClick={()=>{setDateDirty(false);edit();}}>Cancel date changes</button></div>
+    <div className="row"><button className="btn pri" disabled={locked} aria-busy={busy} type="submit">Save application date</button><button className="btn ghost" type="button" disabled={busy || !dateDirty} onClick={()=>{setDateDirty(false);edit();}}>Cancel date changes</button></div>
    </form>
    <form className="card pad planning-card" onSubmit={saveHours}><h3>Normal weekly availability</h3><p className="small">Your normal budget, in hours per week. Decimals are allowed; no budget is assumed.</p>
     <label>Normal hours per week<input type="number" min="0" max="168" step="any" value={hours} disabled={locked} onChange={e=>{setHours(e.target.value);setHoursDirty(true);edit();}}/></label>
-    <div className="row"><button className="btn pri" disabled={locked} type="submit">Save weekly availability</button><button className="btn ghost" type="button" disabled={busy || !hoursDirty} onClick={()=>{setHoursDirty(false);edit();}}>Cancel hours changes</button></div>
+    <div className="row"><button className="btn pri" disabled={locked} aria-busy={busy} type="submit">Save weekly availability</button><button className="btn ghost" type="button" disabled={busy || !hoursDirty} onClick={()=>{setHoursDirty(false);edit();}}>Cancel hours changes</button></div>
    </form>
   </div>
   <div className="card pad planning-card"><div className="row between"><h3>Reduced-availability periods</h3><button className="btn ghost sm" type="button" disabled={locked || profile?.weekly_hours == null} onClick={()=>{setPeriod({start_date:'',end_date:'',hours:''});edit();}}>Add reduced period</button></div>
@@ -127,10 +129,11 @@ export function PlanningPreferences() {
    {profile?.weekly_hours == null && <p className="notice">Save normal weekly availability to add periods.</p>}
    {!(profile?.availability_periods?.length) && <p className="small">No reduced periods saved.</p>}
    <ul className="period-list">{profile?.availability_periods?.map(row=><li key={row.id} className="row"><div className="grow"><strong>{row.start_date} → {row.end_date}</strong><p className="small">{row.weekly_hours} hours/week · inclusive · Asia/Singapore</p>{snapshot?.issues.some(i=>i.period_ids?.includes(row.id)) && <p className="error">Review this period: its hours must be below your normal budget.</p>}</div><button className="btn ghost sm" type="button" disabled={locked} onClick={()=>editPeriod(row)}>Edit period {row.start_date}</button><button className="btn ghost sm" type="button" disabled={locked} onClick={()=>void mutate('DELETE',`/availability-periods/${row.id}?expected_version=${profile.version}`,undefined,'Reduced period removed.',()=>{if(period?.id===row.id)setPeriod(null);})}>Delete period {row.start_date}</button></li>)}</ul>
-   {period && <form aria-label="Reduced period editor" className="period-editor" onSubmit={savePeriod}><h4>{period.id?'Edit reduced period':'Add reduced period'}</h4><div className="grid c3"><label>Start date (Singapore)<input type="date" required disabled={locked} value={period.start_date} onChange={e=>{setPeriod({...period,start_date:e.target.value});edit();}}/></label><label>End date (Singapore)<input type="date" required disabled={locked} value={period.end_date} onChange={e=>{setPeriod({...period,end_date:e.target.value});edit();}}/></label><label>Reduced hours per week<input type="number" required min="0" max="168" step="any" disabled={locked} value={period.hours} onChange={e=>{setPeriod({...period,hours:e.target.value});edit();}}/></label></div><div className="row"><button className="btn pri" type="submit" disabled={locked}>Save reduced period</button><button className="btn ghost" type="button" disabled={busy} onClick={()=>{setPeriod(null);edit();}}>Cancel period changes</button></div></form>}
+   {period && <form aria-label="Reduced period editor" className="period-editor" onSubmit={savePeriod}><h4>{period.id?'Edit reduced period':'Add reduced period'}</h4><div className="grid c3"><label>Start date (Singapore)<input type="date" required disabled={locked} value={period.start_date} onChange={e=>{setPeriod({...period,start_date:e.target.value});edit();}}/></label><label>End date (Singapore)<input type="date" required disabled={locked} value={period.end_date} onChange={e=>{setPeriod({...period,end_date:e.target.value});edit();}}/></label><label>Reduced hours per week<input type="number" required min="0" max="168" step="any" disabled={locked} value={period.hours} onChange={e=>{setPeriod({...period,hours:e.target.value});edit();}}/></label></div><div className="row"><button className="btn pri" type="submit" disabled={locked} aria-busy={busy}>Save reduced period</button><button className="btn ghost" type="button" disabled={busy} onClick={()=>{setPeriod(null);edit();}}>Cancel period changes</button></div></form>}
   </div>
   {busy && <p role="status">Saving planning preferences…</p>}
   {error && <p role="alert" className="error">{error}</p>}
+  {banner}
   {message && <p role="status" className="success">{message}</p>}
   {conflict && <button className="btn ghost" type="button" disabled={busy} onClick={()=>void loadLatest()}>Load latest saved values (keep planning drafts)</button>}
   {snapshotError && <p role="alert" className="error">{snapshotError} <button type="button" className="btn ghost sm" onClick={refreshSnapshot}>Retry planning checks</button></p>}

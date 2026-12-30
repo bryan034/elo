@@ -2,6 +2,8 @@
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { Banner, useBanner } from '@/components/ui/banner';
+import { CardSkeleton } from '@/components/ui/workspace-ui';
 import { Icon } from '@/components/ui/icon';
 import {
  clearAllNotifications, clearNotificationSection, deleteNotification, listNotifications, markAllNotificationsRead, markNotificationRead,
@@ -11,8 +13,7 @@ import { groupNotifications, inAppPath, relativeTime, sectionIcons, sectionNames
 import { useSwipeClose } from '@/components/ui/use-swipe-close';
 import '@/styles/notifications.css';
 
-const LEAVE_MS = 220;
-const byNewest = (a: AppNotification, b: AppNotification) => Date.parse(b.created_at) - Date.parse(a.created_at);
+const UNDO_MS = 5000;
 
 function XMark() {
  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>;
@@ -27,15 +28,15 @@ function Tile({ section, count }: { section: NotificationSection; count?: number
 }
 
 type BubbleProps = {
- item: AppNotification; count?: number; leaving: boolean; clearLabel: string;
+ item: AppNotification; count?: number; disabled: boolean; clearLabel: string;
  onPress: () => void; onClear: () => void; showAction: boolean; onAction: () => void;
 };
 
-function Bubble({ item, count, leaving, clearLabel, onPress, onClear, showAction, onAction }: BubbleProps) {
+function Bubble({ item, count, disabled, clearLabel, onPress, onClear, showAction, onAction }: BubbleProps) {
  const unread = !item.read_at;
- return <div className={`notif-it${leaving ? ' is-leaving' : ''}${count ? ' is-stack' : ''}`}>
+ return <div className={`notif-it${count ? ' is-stack' : ''}`}>
   <div className="notif-inner">
-   <button type="button" className="notif-x" aria-label={clearLabel} onClick={onClear}><XMark/></button>
+   <button type="button" className="notif-x" disabled={disabled} aria-label={clearLabel} onClick={onClear}><XMark/></button>
    <div className={`notif-b${unread ? ' is-unread' : ''}`}>
     <Tile section={item.section} count={count}/>
     <div className="notif-text">
@@ -60,15 +61,23 @@ export function NotificationsPanel({ token, onClose, setUnread }: {
  const router = useRouter();
  const titleId = useId();
  const panel = useRef<HTMLDivElement>(null);
- useSwipeClose(panel, onClose);
+ useSwipeClose(panel, close);
  const [items, setItems] = useState<AppNotification[] | null>(null);
  const [unavailable, setUnavailable] = useState(false);
  const [attempt, setAttempt] = useState(0);
  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
  const [marking, setMarking] = useState(false);
- const [markFailed, setMarkFailed] = useState(false);
- const groups = useMemo(() => groupNotifications(items ?? []), [items]);
+ const [banner, show] = useBanner();
+ const [clearing, setClearing] = useState(false);
+ const staged = useRef<{ timer: number; commit: () => void } | null>(null);
+ const removing = leaving.size > 0;
+ function close() {
+  staged.current?.commit();
+  onClose();
+ }
+ useEffect(() => () => window.clearTimeout(staged.current?.timer), []);
+ const groups = useMemo(() => groupNotifications((items ?? []).filter(item => !leaving.has(item.id))), [items, leaving]);
 
  useEffect(() => {
   const abort = new AbortController();
@@ -84,25 +93,36 @@ export function NotificationsPanel({ token, onClose, setUnread }: {
  useEffect(() => panel.current?.focus(), []);
 
  function remove(targets: AppNotification[], call: () => Promise<void>) {
-  if (!targets.length) return;
+  if (!targets.length || removing || marking || staged.current) return;
   const ids = new Set(targets.map(target => target.id));
   const unread = targets.filter(target => !target.read_at).length;
-  const without = (current: ReadonlySet<string>) => new Set([...current].filter(id => !ids.has(id)));
-  setLeaving(current => new Set([...current, ...ids]));
-  setUnread(count => Math.max(0, count - unread));
-  const timer = window.setTimeout(() => {
-   setItems(current => current && current.filter(item => !ids.has(item.id)));
-   setLeaving(without);
-  }, LEAVE_MS);
-  call().catch(() => {
-   window.clearTimeout(timer);
-   setLeaving(without);
-   setItems(current => {
-    const present = new Set((current ?? []).map(item => item.id));
-    return [...(current ?? []), ...targets.filter(target => !present.has(target.id))].sort(byNewest);
-   });
-   setUnread(count => count + unread);
-  });
+  setLeaving(ids);
+  panel.current?.focus();
+  const commit = async () => {
+   if (!staged.current) return;
+   window.clearTimeout(staged.current.timer);
+   staged.current = null;
+   setClearing(true);
+   try {
+    await call();
+    setItems(current => current && current.filter(item => !ids.has(item.id)));
+    setUnread(count => Math.max(0, count - unread));
+   } catch {
+    show('Couldn’t clear notifications. Try again.', 'error');
+   } finally {
+    setLeaving(new Set());
+    setClearing(false);
+   }
+  };
+  staged.current = { timer: window.setTimeout(commit, UNDO_MS), commit };
+ }
+
+ function undo() {
+  if (!staged.current) return;
+  window.clearTimeout(staged.current.timer);
+  staged.current = null;
+  setLeaving(new Set());
+  panel.current?.focus();
  }
 
  const removeOne = (item: AppNotification) => remove([item], () => deleteNotification(item.id, token));
@@ -111,14 +131,14 @@ export function NotificationsPanel({ token, onClose, setUnread }: {
 
  async function markAll() {
   setMarking(true);
-  setMarkFailed(false);
   try {
    await markAllNotificationsRead(token);
    const read_at = new Date().toISOString();
    setItems(current => current?.map(item => item.read_at ? item : { ...item, read_at }) ?? null);
    setUnread(0);
+   show('All notifications marked as read');
   } catch {
-   setMarkFailed(true);
+   show('Could not mark notifications as read. Try again.', 'error');
   } finally {
    setMarking(false);
   }
@@ -129,12 +149,13 @@ export function NotificationsPanel({ token, onClose, setUnread }: {
    setItems(current => current && current.map(entry => entry.id === item.id ? { ...entry, read_at: new Date().toISOString() } : entry));
    setUnread(count => Math.max(0, count - 1));
    markNotificationRead(item.id, token).catch(() => {
-    setItems(current => current && current.map(entry => entry.id === item.id ? { ...entry, read_at: null } : entry));
     setUnread(count => count + 1);
+    setItems(current => current && current.map(entry => entry.id === item.id ? { ...entry, read_at: null } : entry));
+    show('Couldn’t mark this notification as read.', 'error');
    });
   }
   const path = inAppPath(item.link);
-  onClose();
+  close();
   if (path) router.push(path);
  }
 
@@ -148,11 +169,11 @@ export function NotificationsPanel({ token, onClose, setUnread }: {
   const { section } = stack;
   const first = stack.items[0];
   if (stack.items.length === 1) {
-   return <Bubble key={stack.key} item={first} leaving={leaving.has(first.id)} clearLabel={`Clear notification: ${first.title}`}
+   return <Bubble key={stack.key} item={first} disabled={removing} clearLabel={`Clear notification: ${first.title}`}
     onPress={() => open(first)} onClear={() => removeOne(first)} showAction onAction={() => open(first)}/>;
   }
   if (!expanded.has(stack.key)) {
-   return <Bubble key={stack.key} item={first} count={stack.items.length} leaving={stack.items.every(item => leaving.has(item.id))}
+   return <Bubble key={stack.key} item={first} count={stack.items.length} disabled={removing}
     clearLabel={`Clear all ${sectionNames[section]} notifications`} onPress={() => toggle(stack.key, true)}
     onClear={() => removeSection(section)} showAction={false} onAction={() => open(first)}/>;
   }
@@ -160,15 +181,15 @@ export function NotificationsPanel({ token, onClose, setUnread }: {
    <div className="notif-sech">
     <b>{sectionNames[section]}</b>
     <button type="button" className="notif-less" onClick={() => toggle(stack.key, false)}>Show less</button>
-    <button type="button" className="notif-round" aria-label={`Clear all ${sectionNames[section]} notifications`} onClick={() => removeSection(section)}><XMark/></button>
+    <button type="button" className="notif-round" disabled={removing} aria-label={`Clear all ${sectionNames[section]} notifications`} onClick={() => removeSection(section)}><XMark/></button>
    </div>
-   {stack.items.map(item => <Bubble key={item.id} item={item} leaving={leaving.has(item.id)} clearLabel={`Clear notification: ${item.title}`}
+   {stack.items.map(item => <Bubble key={item.id} item={item} disabled={removing} clearLabel={`Clear notification: ${item.title}`}
     onPress={() => open(item)} onClear={() => removeOne(item)} showAction onAction={() => open(item)}/>)}
   </div>;
  }
 
  function keys(event: React.KeyboardEvent) {
-  if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); return; }
+  if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }
   if (event.key !== 'Tab') return;
   const focusable = Array.from(panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? []);
   if (!focusable.length) { event.preventDefault(); return; }
@@ -180,26 +201,29 @@ export function NotificationsPanel({ token, onClose, setUnread }: {
  }
 
  const empty = items !== null && items.length === 0;
- return <div className="notif-veil" onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+ return <div className="notif-veil" onClick={event => { if (event.target === event.currentTarget) close(); }}>
   <div ref={panel} className="notif-panel" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={keys}>
    <div className="notif-head">
     <h2 id={titleId}>Notifications</h2>
-    {!empty && items !== null && <button type="button" className="notif-clear" aria-label="Clear all notifications" onClick={removeAll}><XMark/><span>Clear all</span></button>}
-    <button type="button" className="notif-close" aria-label="Close notifications" onClick={onClose}><Icon name="chevron"/></button>
+    {!empty && items !== null && <button type="button" className="notif-clear" aria-label="Clear all notifications" disabled={removing || marking} onClick={removeAll}><XMark/><span>Clear all</span></button>}
+    <button type="button" className="notif-close" aria-label="Close notifications" onClick={close}><Icon name="chevron"/></button>
    </div>
    {unavailable && <div className="notif-empty" role="alert">
     <p>Notifications could not be loaded.</p>
     <button type="button" className="notif-act" onClick={() => setAttempt(value => value + 1)}>Retry</button>
    </div>}
-   {!unavailable && items === null && <p className="visually-hidden" role="status">Loading notifications</p>}
+   {banner}
+   {removing && <Banner tone="info" message={clearing ? 'Clearing notifications…' : leaving.size === 1 ? 'Notification hidden' : 'Notifications hidden'}>
+    {!clearing && <button type="button" onClick={undo}>Undo</button>}
+   </Banner>}
+   {!unavailable && items === null && <div className="notif-list"><CardSkeleton label="Loading notifications" lines={5}/></div>}
    {empty && <div className="notif-empty">
     <Image src="/brand/pip-avatar.webp" alt="" width={60} height={60} unoptimized/>
     <strong>You're all caught up</strong>
     <p>Pip will tell you here when a week is ready or someone replies.</p>
    </div>}
-   {items !== null && !empty && <div className="notif-list">
-    {items.some(item => !item.read_at) && <button className="notif-clear" type="button" disabled={marking || leaving.size > 0} onClick={() => void markAll()}>Mark all as read</button>}
-    {markFailed && <p role="alert">Could not mark notifications as read. Try again.</p>}
+   {items !== null && !empty && <div className="notif-list" inert={marking}>
+    {items.some(item => !leaving.has(item.id) && !item.read_at) && <button className="notif-clear" type="button" aria-busy={marking} disabled={marking || removing} onClick={() => void markAll()}>Mark all as read</button>}
     {groups.map(group => <div key={group.label} className="notif-group" role="group" aria-label={group.label}>
      <h3 className="notif-grp">{group.label}</h3>
      {group.stacks.map(renderStack)}

@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useBanner } from '@/components/ui/banner';
 import { DeleteAccount } from '@/features/account/delete-account';
 import { meetsPasswordRules, PasswordRules } from '@/features/auth/password-rules';
 import { ProfilePhoto } from '@/features/chats-socials/profile-photo';
@@ -16,13 +17,14 @@ function PhotoAndName() {
  const photo = useAccountPhoto(token);
  const [choosing, setChoosing] = useState(false);
  const [editingName, setEditingName] = useState(false);
+ const [retrying, setRetrying] = useState(false);
  const [busy, setBusy] = useState(false);
  const [error, setError] = useState('');
- const [notice, setNotice] = useState('');
+ const [banner, setNotice] = useBanner();
  if (!account || !token) return null;
  const owner = token;
  async function savePhoto(next: string | null) {
-  setBusy(true); setError(''); setNotice('');
+  setBusy(true); setError('');
   try {
    const profile = await loadMemberProfile(owner);
    if (profile.photo !== photo && profile.photo !== next) {
@@ -41,7 +43,8 @@ function PhotoAndName() {
  async function saveName(event: FormEvent) {
   event.preventDefault();
   if (!identity.name.trim()) { setError('Enter a display name.'); return; }
-  setBusy(true); setError(''); setNotice('');
+  setBusy(true); setError('');
+  setRetrying(!!identity.pending);
   try {
    const updated = await identity.save();
    if (updated) rememberAccountPhoto(owner, updated.photo);
@@ -60,21 +63,21 @@ function PhotoAndName() {
    <AccountAvatar name={account.name} photo={photo} className="avatar settings-identity-avatar"/>
    <div className="settings-identity-copy"><strong>{account.name}</strong>{account.email && <span>{account.email}</span>}</div>
    {!choosing && <div className="settings-identity-actions">
-    <button type="button" className="btn ghost sm" disabled={busy} onClick={() => { setChoosing(true); setNotice(''); }}>{photo ? 'Change photo' : 'Add photo'}</button>
+    <button type="button" className="btn ghost sm" disabled={busy} onClick={() => { setChoosing(true); }}>{photo ? 'Change photo' : 'Add photo'}</button>
     {photo && <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void savePhoto(null)}>Remove photo</button>}
    </div>}
   </div>
   {choosing && <fieldset className="socials-form" disabled={busy}><ProfilePhoto change={next => void savePhoto(next)} cancel={() => setChoosing(false)}/></fieldset>}
   {!editingName
-   ? <button type="button" className="text-link settings-text-action" disabled={busy} onClick={() => { setEditingName(true); setNotice(''); }}>Change display name</button>
+   ? <button type="button" className="text-link settings-text-action" disabled={busy} onClick={() => { setEditingName(true); }}>Change display name</button>
    : <form className="settings-form settings-name-form" onSubmit={saveName}>
     <label>Display name<input value={identity.name} maxLength={80} autoComplete="name" onChange={event => identity.setName(event.target.value)} disabled={busy || !!identity.pending} required/></label>
     <div className="settings-form-actions">
      <button type="button" className="btn ghost sm" onClick={() => { identity.setName(null); setEditingName(false); }} disabled={busy || !!identity.pending}>Cancel</button>
-     <button type="submit" className="btn pri sm" disabled={busy || !identity.dirty}>{busy ? 'Saving…' : identity.pending ? 'Retry' : 'Save name'}</button>
+     <button aria-busy={busy} type="submit" className="btn pri sm" disabled={busy || !identity.dirty}>{(busy ? retrying : identity.pending) ? 'Retry' : 'Save name'}</button>
     </div>
    </form>}
-  {notice && <p role="status" className="small">{notice}</p>}
+  {banner}
   {error && <p role="alert" className="error">{error}</p>}
  </section>;
 }

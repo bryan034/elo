@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { useBanner } from '@/components/ui/banner';
 import { useState, type ReactNode } from 'react';
 import { Icon } from '@/components/ui/icon';
 import { CardSkeleton } from '@/components/ui/workspace-ui';
@@ -60,7 +61,7 @@ function ListingDialog({ listing, action, close, saved }: {
      </select></label>
     </>}
     {command.error && <p role="alert" className="socials-error">{command.error}</p>}
-    <button type="submit" className="btn pri expert-save" disabled={profile && (!bio.trim() || skills.length + custom.length === 0)}>{profile ? 'Save expert profile' : 'Save availability'}</button>
+    <button type="submit" className="btn pri expert-save" aria-busy={command.busy} disabled={profile && (!bio.trim() || skills.length + custom.length === 0)}>{profile ? 'Save expert profile' : 'Save availability'}</button>
    </fieldset>
   </form>
  </ChatDialog>;
@@ -90,7 +91,7 @@ export function ExpertListing({ children, reload }: { children: ReactNode; reloa
  const { token, data, refresh, refreshInbox } = useNetwork();
  const { state, retry } = useSection(loadListing, token);
  const [dialog, setDialog] = useState<{ action: Action; listing: HostListing } | null>(null);
- const [notice, setNotice] = useState('');
+ const [banner, setNotice] = useBanner();
  const listing = state.status === 'ready' ? state.data : undefined;
  function refreshAll() { refresh(); refreshInbox(); retry(); reload(); }
  return <section aria-labelledby="expert-inbox" className="network-stack">
@@ -99,14 +100,14 @@ export function ExpertListing({ children, reload }: { children: ReactNode; reloa
   <div className="network-split network-host-heading">
    <h2 id="expert-inbox">Expert inbox</h2>
    <div className="network-actions">
-    <button type="button" className="btn ghost sm" onClick={() => { setNotice(''); refreshAll(); }}><Icon name="refresh"/>Refresh requests</button>
+    <button type="button" className="btn ghost sm" onClick={refreshAll}><Icon name="refresh"/>Refresh requests</button>
     {listing?.active && <>
      <button type="button" className="btn ghost sm" onClick={() => setDialog({ action: 'listing', listing })}><Icon name="edit"/>Edit expert profile</button>
      <button type="button" className="btn pri sm" onClick={() => setDialog({ action: 'availability', listing })}><Icon name="cal"/>Availability</button>
     </>}
    </div>
   </div>
-  {notice && <p className="socials-notice" role="status">{notice}</p>}
+  {banner}
   {data.expert_application_status === 'inactive' && <p className="socials-notice">The elo team has paused your listing. You can still manage existing bookings.</p>}
   <div className="network-host">
    <div className="network-stack">{children}</div>

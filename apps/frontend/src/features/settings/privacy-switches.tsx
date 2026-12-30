@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useId, useState } from 'react';
+import { useBanner } from '@/components/ui/banner';
 import { useProfile } from '@/features/profile/profile-provider';
 import { privacySettings, savePrivacySettings, type PrivacyChange, type PrivacySettings } from '@/lib/api/privacy';
 import { errorText } from '@/lib/errors';
@@ -24,6 +25,8 @@ export function PrivacySwitches({ title, fields }: { title: string; fields: Fiel
  const id = useId();
  const { confirm, dialog } = useConfirm();
  const [settings, setSettings] = useState<PrivacySettings | null>(null);
+ const [banner, show] = useBanner();
+ const [attempt, setAttempt] = useState(0);
  const [busy, setBusy] = useState(false);
  const [error, setError] = useState('');
  useEffect(() => {
@@ -34,12 +37,12 @@ export function PrivacySwitches({ title, fields }: { title: string; fields: Fiel
    e => { if (!controller.signal.aborted) setError(errorText(e, 'Your privacy settings could not be loaded.')); },
   );
   return () => controller.abort();
- }, [token]);
+ }, [token, attempt]);
  async function change(update: PrivacyChange) {
   if (!token) return;
   setBusy(true); setError('');
-  try { setSettings(await savePrivacySettings(token, update)); }
-  catch (e) { setError(errorText(e, 'Your choice could not be saved. Try again.')); }
+  try { setSettings(await savePrivacySettings(token, update)); show('Preferences saved'); }
+  catch (e) { show(errorText(e, 'Your choice could not be saved. Try again.'), 'error'); }
   finally { setBusy(false); }
  }
  return <section className="card settings-card" aria-labelledby={`${id}-title`}>
@@ -51,6 +54,8 @@ export function PrivacySwitches({ title, fields }: { title: string; fields: Fiel
    }}/>)}
   {!settings && !error && <p className="small" role="status">Loading…</p>}
   {error && <p role="alert" className="error">{error}</p>}
+  {error && <button className="btn ghost sm" onClick={() => { setError(''); setAttempt(value => value + 1); }}>Retry</button>}
+  {banner}
   {dialog}
  </section>;
 }

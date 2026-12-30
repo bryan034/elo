@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useBanner } from '@/components/ui/banner';
 import { useProfile } from '@/features/profile/profile-provider';
 import { disconnectCalendar, loadCalendars, removeCalendar, syncCalendars, type CalendarConnection, type CalendarProvider, type CalendarRef, type CalendarState } from '@/lib/api/calendars';
 import { emitWorkspaceChanged } from '@/lib/workspace-events';
@@ -71,7 +72,7 @@ export function CalendarConnections({ heading = true }: { heading?: boolean }) {
  const [confirming, setConfirming] = useState<CalendarProvider | null>(null);
  const [busy, setBusy] = useState<Action | null>(null);
  const [flowWorking, setFlowWorking] = useState(false);
- const [notice, setNotice] = useState('');
+ const [banner, setNotice] = useBanner();
  const [failure, setFailure] = useState('');
 
  const fetchState = useCallback((signal?: AbortSignal) => {
@@ -90,7 +91,7 @@ export function CalendarConnections({ heading = true }: { heading?: boolean }) {
 
  const run = async (action: Action, work: () => Promise<CalendarState>, done: string, fallback: string) => {
   if (busy) return;
-  setBusy(action); setNotice(''); setFailure('');
+  setBusy(action); setFailure('');
   try {
    const state = await work();
    emitWorkspaceChanged('roadmap');
@@ -107,7 +108,7 @@ export function CalendarConnections({ heading = true }: { heading?: boolean }) {
  const googleSoon = process.env.NEXT_PUBLIC_GOOGLE_CALENDAR_COMING_SOON === 'true';
  const listed = PROVIDERS.filter(provider => connected.has(provider) || state?.available.includes(provider) || (provider === 'google' && googleSoon));
 
- const openFlow = (provider: CalendarProvider) => { setNotice(''); setFailure(''); setConfirming(null); setConnecting(provider); };
+ const openFlow = (provider: CalendarProvider) => { setFailure(''); setConfirming(null); setConnecting(provider); };
  const flow = (provider: CalendarProvider, mode: FlowMode, done: string) => connecting === provider && token
   ? <CalendarConnectFlow provider={provider} token={token} mode={mode} onWorkingChange={setFlowWorking}
    onCancel={() => setConnecting(null)}
@@ -126,7 +127,7 @@ export function CalendarConnections({ heading = true }: { heading?: boolean }) {
     flow={provider === 'apple' ? flow(provider, 'add', 'Calendar added.') : flow(provider, 'choose', 'Calendars updated.')}
     onOpenFlow={() => openFlow(provider)}
     onRefresh={() => void run('sync', () => syncCalendars(token!), 'Calendars refreshed.', 'We couldn’t refresh your calendars. Try again.')}
-    onAskDisconnect={() => { setConfirming(provider); setNotice(''); setFailure(''); }}
+    onAskDisconnect={() => { setConfirming(provider); setFailure(''); }}
     onCancelDisconnect={() => setConfirming(null)}
     onDisconnect={() => void run(`disconnect:${provider}`, () => disconnectCalendar(token!, provider), `${name} disconnected.`, `We couldn’t disconnect ${name}. Try again.`)}
     onRemove={calendar => void run(`remove:${provider}:${calendar.id}`, () => removeCalendar(token!, provider, calendar.id), `${calendar.name} removed.`, `We couldn’t remove ${calendar.name}. Try again.`)} />;
@@ -142,7 +143,7 @@ export function CalendarConnections({ heading = true }: { heading?: boolean }) {
    </li>;
   })}</ul>}
   {state && listed.length === 0 && <p className="cal-sync-note">Calendar connections aren’t available right now.</p>}
-  <p className="cal-sync-live" role="status" aria-live="polite">{notice}</p>
+  {banner}
   {failure && <p className="cal-sync-error" role="alert">{failure}</p>}
  </section>;
 }
