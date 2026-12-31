@@ -1,0 +1,54 @@
+.career-guide { --section-space: clamp(48px, 6vw, 84px); }
+.guide-intro {
+ display: grid;
+ grid-template-columns: 1.4fr 1fr;
+ gap: 7%;
+ align-items: center;
+ padding-block: clamp(32px, 4vw, 64px) var(--section-space);
+}
+.guide-intro h1 { font-size: clamp(46px, 4.7vw, 68px); line-height: 1.06; letter-spacing: -.055em; }
+.guide-intro p, .guide-invitation p { font-size: clamp(17px, 1.35vw, 19px); margin-top: 20px; max-width: 56ch; text-wrap: pretty; }
+.guide-intro a, .guide-prose a {
+ color: var(--forest);
+ text-decoration: underline;
+ text-decoration-thickness: 1px;
+ text-underline-offset: 4px;
+}
+.guide-intro a { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; margin-top: 14px; }
+.guide-intro a svg { transform: rotate(90deg); }
+.guide-intro a:hover, .guide-prose a:hover { text-decoration-thickness: 2px; }
+.guide-brief { --pip-size: clamp(116px, 10vw, 152px); position: relative; padding: 10px 0 60px 14px; }
+.guide-brief div {
+ transform: rotate(2deg);
+ padding: clamp(24px, 3vw, 40px);
+ padding-bottom: calc(var(--pip-size) - 48px);
+ background: var(--white);
+ border: 1px solid var(--mint-line-strong);
+ box-shadow: 0 6px var(--mint-line);
+ border-radius: 16px;
+}
+.guide-brief strong { color: var(--forest); font-weight: 600; }
+.guide-brief p { color: var(--ink); font-size: clamp(20px, 1.7vw, 25px); letter-spacing: -.025em; line-height: 1.4; margin-top: 10px; font-weight: 500; }
+.guide-brief img { position: absolute; bottom: 0; right: 4%; width: var(--pip-size); height: auto; }
+.guide-reading { padding-block: var(--section-space); background: var(--white); }
+.guide-prose { width: min(720px, 100% - 2 * var(--gutter)); margin-inline: auto; font-size: clamp(17px, 1.4vw, 19px); line-height: 1.75; }
+.guide-prose h2 { font-size: clamp(30px, 3vw, 40px); line-height: 1.15; letter-spacing: -.045em; }
+.guide-prose p, .guide-prose ol { margin-top: 20px; color: var(--slate); }
+.guide-prose ol { padding-left: 1.25em; }
+.guide-prose li { margin-top: 12px; padding-left: 6px; }
+.guide-prose strong, .guide-prose li::marker { color: var(--ink); font-weight: 600; }
+.guide-prose details { margin-top: 22px; border-block: 1px solid var(--line); }
+.guide-prose summary { color: var(--forest); font-weight: 600; cursor: pointer; padding-block: 14px; }
+.guide-prose details p:first-of-type { margin-top: 0; }
+.guide-prose details p:last-child { padding-bottom: 20px; }
+.guide-invitation { display: flex; justify-content: space-between; align-items: center; gap: 28px; padding-block: var(--section-space); }
+.guide-invitation .landing-actions { flex: none; }
+@media (max-width: 760px) {
+ .guide-intro { grid-template-columns: 1fr; gap: 26px; padding-block: 30px 34px; }
+ .guide-intro h1 { font-size: clamp(36px, 8.8vw, 48px); }
+ .guide-brief { padding: 0 4px 28px; max-width: 480px; }
+ .guide-brief div { transform: rotate(1deg); padding: 18px 76px 22px 20px; }
+ .guide-brief p { font-size: 18px; margin-top: 6px; }
+ .guide-brief img { width: 100px; right: -12px; }
+ .guide-invitation { flex-direction: column; align-items: flex-start; }
+}

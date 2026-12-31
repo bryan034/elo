@@ -8,14 +8,14 @@ export const SITE_DESCRIPTION =
 export const OG_IMAGE_PATH = '/brand/elo-og.png';
 export const NOINDEX_ROBOTS: Metadata['robots'] = { index: false, follow: false };
 
-export function publicMetadata(path: string, title: string, description: string): Metadata {
+export function publicMetadata(path: string, title: string, description: string, type: 'website' | 'article' = 'website'): Metadata {
  const fullTitle = path === '/' ? `${SITE_NAME} · ${title}` : `${title} · ${SITE_NAME}`;
  return {
   title: { absolute: fullTitle },
   description,
   alternates: { canonical: path },
   openGraph: {
-   type: 'website',
+   type,
    locale: 'en_SG',
    url: path,
    siteName: SITE_NAME,

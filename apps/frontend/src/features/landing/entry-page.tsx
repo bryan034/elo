@@ -1,7 +1,12 @@
 import Link from 'next/link';
 import { BrandLogo } from '@/components/ui/brand-logo';
+import { dataAnalyst } from '@/features/guides/data-analyst';
+import { GuideLinks } from '@/features/guides/guide-links';
+import { PlanSpread } from '@/features/guides/plan-spread';
 import { EntryActions } from './entry-actions';
 import { CareerPath } from './career-path';
+import { PublicFooter } from './public-footer';
+import { SectionLink } from './section-link';
 
 const steps = [
  ['Pick a direction', 'Paste a job description or explore roles with Pip, your career guide.'],
@@ -19,42 +24,26 @@ export const questions = [
 ];
 
 function ExamplePlan() {
- return <section id="example" className="plan-example" aria-labelledby="example-title">
+ return <section id="example" className="plan-example" tabIndex={-1} aria-labelledby="example-title">
   <div className="landing-width">
    <h2 id="example-title">A first week in data analysis</h2>
-   <p className="plan-intro">In this example, Mei is a polytechnic graduate applying for a junior data analyst role. The job asks her to combine sales records and explain what changed.</p>
-   <div className="plan-spread">
-    <div className="plan-evidence">
-     <h3>What Mei’s CV shows</h3>
-     <dl>
-      <div><dt>Excel <span className="plan-match">Demonstrated</span></dt><dd>Built a monthly sales report using pivot tables during her internship.</dd></div>
-      <div><dt>SQL <span className="plan-partial">Partial</span></dt><dd>Filtered one table in a school project. The role also needs joins across tables.</dd></div>
-      <div><dt>Data visualisation <span className="plan-gap">No evidence yet</span></dt><dd>Her CV has no example of presenting a trend to a team.</dd></div>
-     </dl>
-    </div>
-    <div className="plan-week">
-     <h3>Mei’s study roadmap</h3>
-     <ol>
-      <li><span>Monday · 25 min</span><strong>Match each sale to a customer</strong>Use a customer ID to join two sample tables in SQL.</li>
-      <li><span>Wednesday · 25 min</span><strong>Check the totals</strong>Compare monthly sales with the Excel report. Look for missing or duplicated rows.</li>
-      <li><span>Saturday · 30 min</span><strong>Explain one trend</strong>Chart the monthly totals and write two sentences about the biggest change.</li>
-     </ol>
-    </div>
-   </div>
+   <p className="plan-intro">In this example, {dataAnalyst.example.background}</p>
+   <PlanSpread example={dataAnalyst.example}/>
    <Link className="plan-return" href="/register">Create an account to build your own plan</Link>
   </div>
  </section>;
 }
 
 export function EntryPage() {
- return <div className="landing" id="top">
-  <a href="#start" className="skip-link">Skip to content</a>
-  <header className="access-header landing-width">
-   <a href="#top" aria-label="Elo home"><BrandLogo/></a>
+ return <div className="landing" id="top" tabIndex={-1}>
+  <SectionLink href="#start" className="skip-link">Skip to content</SectionLink>
+  <header className="access-header landing-width landing-header">
+   <SectionLink href="#top" aria-label="Elo home"><BrandLogo/></SectionLink>
    <nav aria-label="On this page">
-    <a href="#how">How it works</a>
-    <a href="#example">Example<span> plan</span></a>
-    <a href="#questions">FAQ</a>
+    <SectionLink href="#how">How it works</SectionLink>
+    <SectionLink href="#example">Example<span> plan</span></SectionLink>
+    <SectionLink href="#guides">Guides</SectionLink>
+    <SectionLink href="#questions">FAQ</SectionLink>
    </nav>
   </header>
   <main>
@@ -66,7 +55,7 @@ export function EntryPage() {
     </div>
     <CareerPath/>
    </section>
-   <section className="landing-steps" id="how" aria-labelledby="steps-title">
+   <section className="landing-steps" id="how" tabIndex={-1} aria-labelledby="steps-title">
     <div className="landing-width">
      <h2 id="steps-title">How elo works</h2>
      <ol>{steps.map(([name, text], index) => <li key={name}>
@@ -75,16 +64,14 @@ export function EntryPage() {
     </div>
    </section>
    <ExamplePlan/>
-   <section className="landing-faq landing-width" id="questions" aria-labelledby="faq-title">
+   <GuideLinks/>
+   <section className="landing-faq landing-width" id="questions" tabIndex={-1} aria-labelledby="faq-title">
     <h2 id="faq-title">Common questions</h2>
     <div>{questions.map(([title, answer]) => <details key={title}>
      <summary>{title}</summary><p>{answer}</p>
     </details>)}</div>
    </section>
   </main>
-  <footer className="landing-width">
-   <a href="#top">Back to top</a>
-   <nav aria-label="Legal"><Link href="/terms">Terms of Service</Link><Link href="/privacy">Privacy Policy</Link></nav>
-  </footer>
+  <PublicFooter/>
  </div>;
 }
