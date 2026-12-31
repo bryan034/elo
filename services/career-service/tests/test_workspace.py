@@ -15,6 +15,7 @@ from pymongo import MongoClient
 from app.main import create_app
 from app.ai.errors import AIError
 from app.repositories.goals import GoalError,now
+from app.domain.sub_skill_fill import attempt_key, MAX_FAILURES
 from app.schemas.analysis import Generation,ResearchSource
 from app.schemas.jd import JDExtraction,JDReply
 from app.schemas.research import SourcedTopics
@@ -301,3 +302,23 @@ def test_a_new_job_description_replaces_the_target_inside_the_same_goal(flow):
     assert second['_id']==first['_id'] and second['target_revision']==2 and second['version']==first['version']+1
     assert (second['changes'][-1]['kind'],second['changes'][-1]['source'])==('new_target','jd') and 'role' in second['changes'][-1]['fields']
     assert db.career_goals.count_documents({'user_id':OWNER})==1
+
+
+def test_progress_tracks_missing_breakdowns_without_loading_the_full_goal(flow, monkeypatch):
+    client, db, *_ = flow
+    assert ingest(flow).status_code == 202
+    workspace = wait(flow)
+    repo = client.app.state.workspace_store
+    goal = repo.goals.stored(OWNER)
+    key = attempt_key(goal.skills[0])
+    db.sub_skill_fills.insert_one({'_id': goal.id, 'owner': OWNER, 'attempts': {
+        key: {'state': 'failed', 'failures': MAX_FAILURES}}})
+    monkeypatch.setattr(repo.goals, 'current', lambda *_: pytest.fail('Progress loaded the full goal'))
+    progress = client.get(BASE + '/progress', headers=headers()).json()
+    assert progress['tasks'] == workspace['tasks']
+    assert progress['selection_version'] == workspace['current']['selection_version']
+    assert progress['unretrieved'] == [{'title': 'Skills breakdown', 'items': ['SQL']}]
+    db.career_goals.update_one({'user_id': OWNER, 'record_type': 'goal'}, {'$set': {
+        'skills.0.sub_skills': [{'item_id': 'sub-1', 'name': 'Joins', 'importance': 'essential'}]}})
+    assert client.get(BASE + '/progress', headers=headers()).json()['unretrieved'] == []
+    assert client.get(BASE + '/progress', headers=headers(other=True)).json()['goal_id'] is None

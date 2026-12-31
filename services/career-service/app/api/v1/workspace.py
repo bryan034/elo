@@ -51,12 +51,15 @@ async def state(request,account):
         await thread(repo.adopt_goal,account,row['goal_id'],review)
         row=await thread(repo.row,account);w=row.get('workspace',{})
     current=await thread(repo.current_for_workspace,account,w)
+    record=None
     if current['goal']:
         research_store=request.app.state.research_store
         record=await thread(research_store.read,account,current['goal'].id,current=True,goal_version=current['goal'].version) if research_store else None
         if request.app.state.sub_skills is not None:request.app.state.sub_skills.ensure(account,current['goal'])
         current['goal']=calibrated_goal(current['goal'],record)
-    research_version=await thread(repo.research_version,w['research_id']) if w.get('research_id') else None
+    research_version = None
+    if w.get('research_id'):
+        research_version = record.version if record and record.id == w['research_id'] else await thread(repo.research_version, w['research_id'])
     activities=[];waiting_job=None;job=None
     opportunities=getattr(request.app.state,'opportunities',None)
     if opportunities and current['goal']:
@@ -81,10 +84,9 @@ async def progress(request:Request,account=Depends(owner)):
     if workflow and w.get('phase') in ('research_pending','researching','waiting_quota'):workflow.launch(account)
     cooling=bool(job and not job['finished'] and job.get('error_code') in ('source_rate_limited','rate_limited') and job['next_attempt_at']>now())
     phase='waiting_quota' if cooling else w.get('phase','empty')
-    current=await thread(repo.current_for_workspace,account,w)
-    goal=current['goal']
+    goal=await thread(repo.progress_goal,account,row)
     return jsonable_encoder({'session_id':w.get('session_id'),'phase':phase,'tasks':timed_workspace_tasks(repo,account,w,goal,job,phase),'unretrieved':await read_unretrieved(request,goal,job),
-        'revision':goal.version if goal else 0,'goal_id':goal.id if goal else None,'selection_version':current['selection_version'],
+        'revision':goal.version if goal else 0,'goal_id':goal.id if goal else None,'selection_version':row.get('version',0),
         'activities':(job or {}).get('activities',[])[-12:],
         'categories':{key:{'status':value.get('status'),'error_code':value.get('error_code')} for key,value in (job or {}).get('categories',{}).items()},'research_id':w.get('research_id'),'result_version':(job or {}).get('updated_at'),
         'error':SEARCH_ALLOWANCE_WAIT if cooling and job.get('limit_scope')=='user' else w.get('error'),

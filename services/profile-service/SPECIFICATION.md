@@ -395,7 +395,9 @@ The owner directory accepts `all`, `free` and `premium` plans and case-insensiti
   new application microservice is introduced. MongoDB collections are `accounts`,
   `auth_flows`, `auth_sessions` and `auth_limits`. Unique identity/owner indexes
   prevent duplicate registration; TTL indexes clean
-  expired flows, sessions and rate counters.
+  expired flows, sessions and rate counters. Profile indexes `accounts.id` for
+  session checks and `auth_sessions.account_id` for device lists and revocation.
+  Device lists check the matching completed flows in one query.
 - `APP_ENV` is explicitly `development` or `production`; the default is production.
   `AUTH_MODE=local_test` is development-only and uses email/password accounts in a
   separate namespace. Its chooser only prefills an email, never authenticates.

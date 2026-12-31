@@ -1,5 +1,6 @@
 """Checkpointed role research with durable jobs and independently saved categories."""
 from contextlib import suppress
+from itertools import batched
 from elo_shared.leases import leased
 from app.workflows.opportunity.store import LEASE_SECONDS
 from app.repositories.research_budget import research_budget, ResearchLimit
@@ -30,6 +31,7 @@ from pymongo.errors import PyMongoError
 from app.core.user_messages import AI_FAILED, NOT_FOUND, OPPORTUNITY_UNAVAILABLE, UPDATED_ELSEWHERE
 
 logger=logging.getLogger('uvicorn.error.opportunity')
+PARALLEL_CATEGORIES = 2
 ACTIVITIES={
  'interview_intelligence':'searching_interviews',
  'internship_insights':'searching_internship',
@@ -114,17 +116,25 @@ class OpportunityEngine:
 
     async def research(self,state):
         job=await self.job(state)
-        for category in CATEGORIES:
-            if job['categories'][category]['status'] not in ('pending','running'):continue
-            row=await thread(self.app.state.workspace_store.row,job['owner'])
-            if row.get('version')!=job['selection'] or row.get('workspace',{}).get('run_id')!=job['run']:
+        pending = [key for key in CATEGORIES if job['categories'][key]['status'] in ('pending', 'running')]
+        if job.get('answer'):
+            pending = pending[:1]
+        for batch in batched(pending, PARALLEL_CATEGORIES):
+            row = await thread(self.app.state.workspace_store.row, job['owner'])
+            if row.get('version') != job['selection'] or row.get('workspace', {}).get('run_id') != job['run']:
                 raise GoalError(UPDATED_ELSEWHERE)
-            if await self.research_category(job,category):return {'cooling':True}
+            await self.announce(job, *(ACTIVITIES[key] for key in batch))
+            await thread(self.store.update, job['_id'], job['worker_token'], error_code=None,
+                         **{f'categories.{key}.status': 'running' for key in batch})
+            results = await asyncio.gather(*(self.research_category(job, key) for key in batch), return_exceptions=True)
+            for result in results:
+                if isinstance(result, BaseException):
+                    raise result
+            if any(results):
+                return {'cooling': True}
         return {}
 
     async def research_category(self,job,category):
-        await self.announce(job,ACTIVITIES[category])
-        await thread(self.store.update,job['_id'],job['worker_token'],error_code=None,**{f'categories.{category}.status':'running'})
         answer=ResearchAnswer();error_code=None;attempted=True;started=time.monotonic()
         try:
             saved=job.get('answers',{}).get(category) or job.get('answer')
@@ -160,7 +170,6 @@ class OpportunityEngine:
         if 'interview_intelligence' in results and kept:
             updates['skill_levels']=rated_skills(answer,job.get('skills') or [],results)
         await thread(self.store.update,job['_id'],job['worker_token'],**updates)
-        job['categories'].update({key:updates[f'categories.{key}'] for key in requested})
         return False
 
     def category_result(self,job,category,found,sources,*,error_code,attempted,answered,rejected,latency,unvalidated=False):

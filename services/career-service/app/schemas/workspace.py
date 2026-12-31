@@ -39,6 +39,20 @@ class UnretrievedSection(Contract):
     items:list[str]=Field(max_length=MAX_GOAL_SKILLS)
 
 
+class ProgressSkill(Contract):
+    item_id: str | None = None
+    version: Version = 1
+    name: str
+    sub_skills: list[dict] = Field(default_factory=list)
+
+
+class ProgressGoal(Contract):
+    id: DomainId = Field(alias='_id')
+    version: Version
+    requirements_source: str
+    skills: list[ProgressSkill] = Field(default_factory=list)
+
+
 class WorkspaceView(Contract):
     tasks: list[ProgressTask] = Field(default_factory=list)
     unretrieved:list[UnretrievedSection]=Field(default_factory=list,max_length=12)

@@ -18,13 +18,14 @@ flowchart LR
    skill names. Research starts only after the goal is saved. Saving a JD makes no research request.
 2. **Research.** `SourceAPIs.cited_answer` sends one OpenAI Responses API request per category. It uses
    `CAREER_RESEARCH_MODEL`, the native `web_search` tool and `max_tool_calls=1`.
-   Each category has a 20,000-token budget per explicit attempt.
+   Each category has a 20,000-token budget per explicit attempt. The worker runs up to two
+   pending categories at once and checks the selected goal before starting each pair.
 3. **Summarize.** Python picks overview references from the saved findings. No model call is made.
    Career chat also formats its overview from this report's saved goal and cited findings.
 4. **Validate and persist.** Python validates the report and saves it as an immutable
    `interview_research` revision, then attaches it to the goal if the goal is still current.
 
-The worker records dispatch before sending a request. It saves the parsed answer before it builds the category result. On recovery, it uses a saved answer to finish the category. If dispatch was recorded without an answer, the category fails so an explicit retry can decide whether to ask again. A provider rate limit delays the active category until the provider’s retry time.
+The worker records dispatch before sending a request. It saves the parsed answer before it builds the category result. On recovery, it uses a saved answer to finish the category. If dispatch was recorded without an answer, the category fails so an explicit retry can decide whether to ask again. On a provider rate limit, the worker saves any successful result in the pair and waits until the latest retry time before starting more requests.
 
 Retry keeps the same run and reopens requested categories with `failed`, `partial` or interrupted `running` status. Completed categories, citations and skill ratings stay saved. Once the remaining categories finish, Career prepares and attaches a new report revision.
 

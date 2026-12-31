@@ -8,6 +8,7 @@ from app.domain.goal_changes import same_target
 from app.assessment.inputs import inputs_changed
 from elo_shared.plans import singapore_month
 from app.schemas.goals import SaveGoal
+from app.schemas.workspace import ProgressGoal
 from app.core.user_messages import JOB_NOT_IDENTIFIED, NEWER_CONVERSATION, SAVE_FAILED, STILL_WORKING, UPDATED_ELSEWHERE
 
 
@@ -48,12 +49,24 @@ class WorkspaceStore:
             row=self.rows.find_one({'_id':owner}) or {}
         return row
 
+    def check_revision(self, workspace, goal):
+        if goal and workspace.get('review_id') == goal.id and workspace['revision'] != goal.version:
+            raise GoalError(UPDATED_ELSEWHERE)
+
     def current_for_workspace(self,owner,workspace):
         current=self.goals.current(owner)
-        goal=current['goal']
-        if goal and workspace.get('review_id')==goal.id and workspace['revision']!=goal.version:
-            raise GoalError(UPDATED_ELSEWHERE)
+        self.check_revision(workspace, current['goal'])
         return current
+
+    def progress_goal(self, owner, row):
+        if not row.get('goal_id'):
+            return None
+        data = self.goals.goals.find_one({'_id': row['goal_id'], 'user_id': owner},
+            {'version': 1, 'requirements_source': 1, 'skills.item_id': 1, 'skills.version': 1,
+             'skills.name': 1, 'skills.sub_skills.item_id': 1})
+        goal = ProgressGoal.model_validate(data) if data else None
+        self.check_revision(row.get('workspace', {}), goal)
+        return goal
 
     def ensure(self,owner,expires_at=None):
         initial={'version':0,'goal_id':None,'receipts':[]}
