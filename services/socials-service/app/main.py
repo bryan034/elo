@@ -16,6 +16,8 @@ from pymongo.errors import PyMongoError
 from starlette.concurrency import run_in_threadpool
 
 from app.bookings import Socials
+from app.community_events import hosting_enabled
+from app.community_routes import queue_notices, register_community_routes
 from app.dev_roles import RoleChange
 from app.erasures import deadline
 from app.external_events import discovery_enabled
@@ -110,6 +112,8 @@ async def recovery(store: Socials, stop: asyncio.Event):
 
 def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None, recover=True, notifications=None):
     discovery = discovery_enabled()
+    hosting = hosting_enabled()
+
     @asynccontextmanager
     async def lifespan(application):
         mongo = None
@@ -190,8 +194,11 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
         return {'status': 'ok'}
 
     @app.delete('/internal/v1/socials/account', status_code=204, include_in_schema=False)
-    def delete_account(socials: Store, account_id: Annotated[str, Depends(session_owner)]):
-        socials.delete_account(account_id)
+    def delete_account(request: Request, background: BackgroundTasks, socials: Store,
+                       account_id: Annotated[str, Depends(session_owner)]):
+        notices = []
+        socials.delete_account(account_id, notices.append if hosting else None)
+        queue_notices(request, background, notices)
 
     if discovery:
         from app.external_events.catalogue import EventCatalogue
@@ -217,6 +224,9 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
         def save_external_event(event_id: Identifier, command: Bookmark, request: Request,
                                 account: Annotated[dict, Depends(event_owner)]):
             return request.app.state.events.bookmark(account['id'], event_id, command.saved, request.state.publish_by)
+
+    if hosting:
+        register_community_routes(app, get_socials, discovery=discovery)
 
     if dev_reset_enabled():
         @app.get(f'{PREFIX}/dev/role', include_in_schema=False)
@@ -355,8 +365,11 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
         return socials.follow_up(account['id'], str(booking_id), command)
 
     @app.put(f'{PREFIX}/operator/members/{{member_id}}/access', response_model=Access, dependencies=[Depends(operator)])
-    def set_access(member_id: Identifier, command: AccessUpdate, socials: Store):
-        return socials.set_access(member_id, command)
+    def set_access(member_id: Identifier, command: AccessUpdate, socials: Store, request: Request, background: BackgroundTasks):
+        notices = []
+        result = socials.set_access(member_id, command, notices.append if hosting else None)
+        queue_notices(request, background, notices)
+        return result
 
     @app.get(REVIEWS, response_model=list[ApplicationQueueItem], dependencies=[Depends(reviewer)])
     def review_queue(account: Account, socials: Store):

@@ -59,6 +59,26 @@ def chat_requested(booking):
                   'View booking', '/chats-socials?tab=expert', f"socials:booking-requested:{booking['id']}")
 
 
+def event_notice(account_id, event, action, mutation_id, *, host=False):
+    titles = {
+        'register': 'New registration' if host else 'Registration confirmed',
+        'withdraw': 'An attendee withdrew' if host else 'Registration withdrawn',
+        'edit': 'Event details changed',
+        'cancel': 'Event cancelled',
+    }
+    return notice(account_id, None, titles[action], short(event['title'], PREVIEW_CHARS),
+                  'View event', f"/events/community/{event['_id']}",
+                  f"socials:event:{event['_id']}:{action}:{mutation_id}")
+
+
+def event_access_notice(account_id, event, action, mutation_id):
+    title = {'deleted': 'Event cancelled', 'paused': 'Event temporarily unavailable',
+             'restored': 'Event available again'}[action]
+    body = f"Event scheduled for {when(event['starts_at'])} (Singapore time)."
+    return notice(account_id, None, title, body, 'View my events', '/events/going',
+                  f"socials:event:{event['_id']}:{action}:{mutation_id}")
+
+
 def chat_accepted(member_id, booking):
     return notice(member_id, 'chat_accepted', 'Coffee chat confirmed',
                   f"{short(booking['expert_name'], NAME_CHARS)} accepted your chat on {when(booking['starts_at'])} (Singapore time).",

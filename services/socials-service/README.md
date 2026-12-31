@@ -15,6 +15,19 @@ All routes below are under `/api/v1/socials`.
 
 Both routes require `APP_ENV=development` and `ELO_EVENT_DISCOVERY=true`. See [provider access, refresh and matching](EXTERNAL_EVENTS.md) and the [development contract](../../contracts/api/socials-external-events.yaml).
 
+## Community events in development
+
+With `APP_ENV=development` and `ELO_EVENT_HOSTING=true`, verified onboarded members on either plan
+can host free one-off events. Networking holds still apply. See the [event contract](../../contracts/api/socials-community.yaml)
+and [registration rules](SPEC.md#community-events).
+
+- `GET /events/community` lists discoverable events. With discovery enabled, `?personalise=true` also provides match scores and reasons. `POST` saves a private draft or publishes an event.
+- `GET /events/community/hosting`, `/events/community/going` and `/events/community/calendar` read the caller's events.
+- `GET /events/community/{event_id}` returns details for the caller. `PUT` edits an event the caller hosts. `DELETE` with the current `expected_version` query parameter discards a private draft.
+- `POST /events/community/{event_id}/status` publishes a draft, closes registration or cancels an event.
+- `POST /events/community/{event_id}/registration` confirms or withdraws the caller's seat.
+- `GET /events/community/{event_id}/attendees` lists names and registration times for the organiser.
+
 ## Apply to host chats
 
 - `GET /expert-application/status` returns only the signed-in member's status.
@@ -76,7 +89,7 @@ Application review is open to verified login emails listed in `SOCIALS_REVIEWER_
 
 See the [pilot specification](SPEC.md) for operator payloads and booking rules
 and the [OpenAPI contract](../../contracts/api/socials.yaml) for schemas.
-In-person meetings and CV sharing are planned.
+In-person coffee chats and CV sharing are planned.
 
 ## Development view-as
 
@@ -85,5 +98,5 @@ Only when `APP_ENV=development`, `GET`/`PUT /api/v1/socials/dev/role` read and s
 ## Account deletion
 
 Private `DELETE /internal/v1/socials/account` erases the owner's member profile and photo, listing, application,
-bookings, connections, messages and reports. Other members' upcoming chats with a
+bookings, connections, messages, reports, external event bookmarks, hosted events and registrations. Other members' upcoming chats with a
 departed expert are cancelled, and the expert's name and link removed.

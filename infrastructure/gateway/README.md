@@ -23,6 +23,8 @@ The development application pilot under `/api/v1/jobs/pilot/` accepts up to 64 K
 
 The gateway forwards `/api/v1/socials/` to the pilot service with the same browser session translation, a 16 KiB request body limit, and a 45-second upstream timeout. Member profile requests at `/api/v1/socials/profile` allow 768 KiB for a JPEG data URL and experience entries. Private conversations use the 16 KiB limit with buffering and access logging disabled. Bookmark and connection requests are limited to 2 KiB. Expert application code, verification, submission, listing changes and availability requests are limited to 4 KiB. The private Profile verification routes stay behind the `/internal/` block.
 
+Discovery and bookmark requests under `/api/v1/socials/events/external` allow 2 KiB with a 15-second read timeout. Community event requests under `/api/v1/socials/events/community` allow 64 KiB, including edits and draft removal. Both disable access logging and response buffering. Socials returns 404 unless the corresponding development switch is enabled.
+
 The gateway forwards `/api/v1/notifications` to the notification service with the same browser session translation, a 2 KiB request body limit (the public routes take no body), access logging off and a 30-second upstream timeout. Service notification writes at `/internal/v1/notifications` stay behind the `/internal/` block.
 
 The active gateway also forwards `/api/v1/dashboard` to the stateless dashboard service on the private backend network, with a 60-second upstream timeout. The dashboard validates the owner session and reads Roadmap and Assessment through their APIs.
