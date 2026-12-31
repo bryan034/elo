@@ -1,5 +1,8 @@
 # Network with an Expert
 
+The [external events specification](EXTERNAL_EVENTS.md) covers development-only discovery, provider access,
+ranking and saved events. Its authorisation is independent of the Premium expert directory.
+
 ## Pilot setup
 
 The service reads pilot operators' Profile account IDs from

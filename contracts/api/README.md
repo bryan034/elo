@@ -1,5 +1,7 @@
 # API contracts
 
+[socials-external-events.yaml](socials-external-events.yaml) adds gated discovery operations to [socials.yaml](socials.yaml) in development. The service compares the combined contract with the enabled application's generated OpenAPI.
+
 [jobs.development.yaml](jobs.development.yaml) is the complete Jobs contract with the local application pilot enabled. [jobs.yaml](jobs.yaml) remains the default contract, including in production.
 
 Profile's [product feedback input](models/product-feedback.schema.json) and

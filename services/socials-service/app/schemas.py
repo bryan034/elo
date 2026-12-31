@@ -1,11 +1,13 @@
 import re
-from datetime import datetime
+from datetime import UTC, datetime, time, timedelta
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from elo_shared.skills import REGISTRY
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
+from pydantic import (AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, HttpUrl, StringConstraints,
+                      field_validator, model_validator)
 
 Identifier = Annotated[str, StringConstraints(min_length=1, max_length=128, pattern=r'^[A-Za-z0-9_-]+$')]
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
@@ -196,6 +198,86 @@ class Booking(Contract):
 
 class Bookmark(Contract):
     saved: bool = Field(strict=True)
+
+
+SGT = ZoneInfo('Asia/Singapore')
+EventProviderName = Literal['CommunityGoWhere', 'Engineers.SG']
+EventTitle = Annotated[str, StringConstraints(min_length=1, max_length=220)]
+EVENT_HOST = re.compile(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}')
+
+
+def public_event_url(value: str) -> str:
+    host = https_host(value)
+    parts = urlsplit(value)
+    if (not EVENT_HOST.fullmatch(host) or len(host) > 253
+            or host.endswith(('.internal', '.localhost', '.local', '.home', '.lan', '.arpa', '.onion'))
+            or parts.port not in (None, 443)
+            or any(char in value for char in '<>"\x7f')
+            or re.search(r'%0[ad]|%00', value, re.I)):
+        raise ValueError('Invalid event URL')
+    return parts.geturl()
+
+
+EventLink = Annotated[WebLink, AfterValidator(public_event_url)]
+
+
+class EventSource(Contract):
+    name: EventProviderName
+    url: EventLink
+
+
+class EventListing(Contract):
+    id: Identifier
+    title: EventTitle
+    description: str = Field(max_length=1600)
+    organiser_name: EventTitle | None
+    starts_at: AwareDatetime | None
+    ends_at: AwareDatetime | None
+    date_only: bool
+    date_label: EventTitle | None
+    location_label: str | None = Field(max_length=350)
+    format: Literal['online', 'in_person', 'unknown']
+    price: Literal['free', 'paid', 'unknown']
+    category: EventTitle
+    industries: list[EventTitle]
+    official_url: EventLink
+    registration_url: EventLink | None
+    registration_closes: AwareDatetime | None
+    requires_approval: bool
+    sources: list[EventSource] = Field(min_length=1)
+
+    @model_validator(mode='after')
+    def check_dates(self):
+        if self.starts_at is None and not self.date_label:
+            raise ValueError('Missing date')
+        if self.starts_at and self.starts_at.year == datetime.max.year:
+            raise ValueError('Invalid event date')
+        if self.ends_at and (not self.starts_at or self.ends_at <= self.starts_at):
+            raise ValueError('Invalid event time range')
+        return self
+
+    def expiry(self) -> datetime | None:
+        if self.ends_at or not self.starts_at:
+            return self.ends_at
+        return datetime.combine(self.starts_at.astimezone(SGT).date() + timedelta(days=1), time.min, SGT)
+
+
+class ExternalEvent(EventListing):
+    saved: bool
+    match_reasons: list[str]
+    match_score: int = 0
+
+
+class EventFeed(Contract):
+    name: EventProviderName
+    status: Literal['ready', 'refreshing', 'stale', 'unavailable']
+    refreshed_at: AwareDatetime | None
+
+
+class ExternalEvents(Contract):
+    items: list[ExternalEvent]
+    feeds: list[EventFeed]
+    matching_limited: bool
 
 
 class Connection(Contract):

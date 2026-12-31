@@ -8,6 +8,13 @@ request, an accepted chat and a new message through Notification.
 
 All routes below are under `/api/v1/socials`.
 
+## External events in development
+
+- `GET /events/external` lists current Singapore events with source links, feed status and the owner's bookmarks. Use `?personalise=true` to rank them against the current goal and Skills Profile.
+- `PUT /events/external/{event_id}/saved` sets a private bookmark. Registration happens on the organiser's site.
+
+Both routes require `APP_ENV=development` and `ELO_EVENT_DISCOVERY=true`. See [provider access, refresh and matching](EXTERNAL_EVENTS.md) and the [development contract](../../contracts/api/socials-external-events.yaml).
+
 ## Apply to host chats
 
 - `GET /expert-application/status` returns only the signed-in member's status.

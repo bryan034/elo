@@ -11,6 +11,7 @@ from pymongo.errors import DuplicateKeyError
 from app.applications import Applications
 from app.dev_roles import DevRoles
 from app.erasures import Erasures
+from app.external_events import discovery_enabled
 from app.listings import Listings, expert_view, require_accepting
 from app.matching import match_experts
 from app.messages import Messages
@@ -83,6 +84,8 @@ class Socials:
         self.listings = Listings(self.experts, self.schedules, self.profiles)
         self.reports = database.reports
         self.dev_roles = DevRoles(database, self.experts)
+        self.event_feeds = database.external_event_feeds
+        self.event_bookmarks = database.saved_external_events
 
     def ensure_indexes(self):
         self.erasures.ensure_indexes()
@@ -128,6 +131,7 @@ class Socials:
     def delete_account(self, account_id):
         """Erase the member's own records and listing, and remove them from other people's chats."""
         self.erasures.start(account_id)
+        self.event_bookmarks.delete_many({'member_id': account_id})
         self.applications.records.delete_one({'_id': account_id})
         self.experts.update_many({'account_id': account_id}, {'$set': {'active': False}})
         self.erase_wallet(account_id)
@@ -451,6 +455,8 @@ class Socials:
         ]
 
     def recover(self):
+        if discovery_enabled():
+            self.erasures.recover(self.event_bookmarks, 'member_id')
         self.applications.recover()
         self.network.recover()
         self.messages.recover()
