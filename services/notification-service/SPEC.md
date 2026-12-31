@@ -45,6 +45,7 @@ Authentication uses only the `X-Notification-Token` header, compared in constant
 | New `(account_id, dedupe_key)` | 201 with the stored notification |
 | Existing `(account_id, dedupe_key)` | 200 with the stored notification, unchanged |
 | The owner turned that `kind` off | 204 with no body; nothing is stored |
+| Event link with hosting disabled | 204 with no body. The notice is discarded. |
 | Invalid or unknown fields | 422 `validation` |
 
 Request body, with unknown fields rejected:
@@ -75,8 +76,7 @@ Notification does not check that `account_id` exists. Emitters send only an acco
 `PUT` saves any non-empty subset; unknown fields, `null` and non-booleans return 422. Preferences live in
 `notification_preferences`, one document per account, and are erased with the account.
 
-The optional `kind` on the create route ties a notification to a preference. A notification without `kind` is always
-stored.
+The optional `kind` on the create route ties a notification to a preference. Notices without a `kind` have no preference check. The hosting switch still applies to event links.
 
 | `kind` | Preference |
 |---|---|
@@ -96,10 +96,21 @@ stored.
 | Socials | Coffee chat requested | Expert | `chat_requested` | `network` | `/chats-socials?tab=expert` | `socials:booking-requested:<booking id>` |
 | Socials | Coffee chat accepted | Requesting member | `chat_accepted` | `network` | `/chats-socials?tab=coffee#booking-<booking id>` | `socials:booking-accepted:<booking id>` |
 | Socials | New direct message | The other participant | `direct_message` | `network` | `/chats-socials?tab=messages&thread=<connection id>` | `socials:message:<message id>` |
+| Socials (development) | Event registration or withdrawal | Organiser and member | None | `network` | `/events/community/<event id>` | `socials:event:<event id>:<action>:<mutation id>` |
+| Socials (development) | Event edits and cancellations | Confirmed attendees | None | `network` | `/events/community/<event id>` | `socials:event:<event id>:<action>:<mutation id>` |
+| Socials (development) | Organiser account deleted or network access paused or restored | Confirmed attendees | None | `network` | `/events/going` | `socials:event:<event id>:<deleted, paused or restored>:<mutation id>` |
 
 Emitters send after the change is saved, with a 2-second timeout and no retries or redirects. A 204 for a muted kind counts as sent. A blank token sends
 nothing, and a failure is logged without personal data. Previews of replies and messages are cut to 140 characters.
 Career sends nothing: Pip helper replies are produced inside the user's own request.
+
+## Event notices
+
+Socials and Notification both require `APP_ENV=development` and `ELO_EVENT_HOSTING=true` for community event notices.
+When hosting is off, Notification ignores incoming notices with a link to `/events` or its subpages.
+Existing event notices stay out of the bell, unread counts and pagination. Read and clear actions affect
+only visible notices. Enabling hosting again restores any retained notices with their previous read state.
+The 200-item retention limit and account deletion still cover all notices.
 
 ## Account deletion
 

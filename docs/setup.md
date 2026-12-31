@@ -734,7 +734,7 @@ To enable expert application review, set `SOCIALS_REVIEWER_EMAILS` in the same f
 
 Set `NOTIFICATION_DB_PASSWORD` in `infrastructure/docker/.env` before starting or rebuilding the stack. Generate a separate value with `openssl rand -hex 24`. The `mongodb-notification-init` job creates the scoped `elo_notification` user on both new and existing MongoDB volumes.
 
-`NOTIFICATION_INTERNAL_TOKEN` is the shared secret services send to create notifications. Generate it with `openssl rand -hex 32`. Blank keeps the bell working but refuses every service notification with HTTP 503. Recreate `notification-service` after changing it.
+`NOTIFICATION_INTERNAL_TOKEN` is the shared secret services send to create notifications. Generate it with `openssl rand -hex 32`. Blank keeps the bell working but refuses every service notification with HTTP 503. Recreate `notification-service`, `socials-service` and `roadmap-service` after changing it.
 
 ## Optional calendar sync
 

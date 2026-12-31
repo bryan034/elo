@@ -4,6 +4,8 @@ Stores in-app notifications for the bell. Each notification belongs to one Profi
 elo. The browser lists, reads and clears its own notifications. Other services create them through a private,
 token-guarded route. Status: Live (v1). Roadmap and Socials send notifications; see the [specification](SPEC.md#emitters).
 
+[Event notices](SPEC.md#event-notices) appear only while event hosting is enabled in development.
+
 ## Read and manage notifications
 
 These routes need a verified Profile session with finished onboarding.

@@ -1,6 +1,8 @@
 from datetime import datetime
 
-from app.store import OWNER_CAP
+import pytest
+
+from app.store import OWNER_CAP, Notifications
 from tests.conftest import OTHER, OWNER, TOKEN
 
 PREFIX = '/api/v1/notifications'
@@ -21,6 +23,57 @@ def page(client, actor=OWNER, query=''):
     response = call(client, 'GET', query, actor)
     assert response.status_code == 200, response.text
     return response.json()
+
+
+def test_event_notices_follow_hosting_across_restarts(stack, monkeypatch):
+    client, database = stack
+
+    def restart(environment, switch):
+        monkeypatch.setenv('APP_ENV', environment)
+        monkeypatch.setenv('ELO_EVENT_HOSTING', switch)
+        client.app.state.notifications = Notifications(database)
+
+    restart('development', 'true')
+    chat = emit(client, 'chat', section='network', link='/chats-socials').json()
+    event = emit(client, 'socials:event:sign-up', section='network', link='/events/community/one').json()
+    assert page(client) == {'items': [event, chat], 'unread_count': 2}
+
+    restart('development', 'false')
+    assert page(client, query='?limit=1') == {'items': [chat], 'unread_count': 1}
+    assert call(client, 'GET', '/unread-count').json() == {'unread_count': 1}
+    assert call(client, 'GET', '?before=' + event['id']).status_code == 404
+    assert call(client, 'POST', '/' + event['id'] + '/read').status_code == 404
+    assert call(client, 'POST', '/read-all').status_code == 204
+    assert page(client)['unread_count'] == 0
+    assert call(client, 'DELETE', '/' + event['id']).status_code == 204
+    assert call(client, 'DELETE', '?section=network').status_code == 204
+    assert call(client, 'DELETE').status_code == 204
+    assert page(client) == {'items': [], 'unread_count': 0}
+
+    restart('development', 'true')
+    assert page(client) == {'items': [event], 'unread_count': 1}
+    restart('production', 'true')
+    assert page(client) == {'items': [], 'unread_count': 0}
+    assert client.delete(INTERNAL + '/account', headers={'Authorization': f'Bearer {OWNER}'}).status_code == 204
+    assert database.notifications.count_documents({'owner': OWNER}) == 0
+
+
+@pytest.mark.parametrize('environment, switch', [
+    ('development', 'false'), ('development', 'True'), ('production', 'true'), ('test', 'true'), (None, None),
+])
+def test_disabled_hosting_ignores_late_event_notices(stack, monkeypatch, environment, switch):
+    client, database = stack
+    for key, value in [('APP_ENV', environment), ('ELO_EVENT_HOSTING', switch)]:
+        if value is None:
+            monkeypatch.delenv(key, raising=False)
+        else:
+            monkeypatch.setenv(key, value)
+    client.app.state.notifications = Notifications(database)
+    for link in ['/events/community/one', '/events/going']:
+        assert emit(client, 'socials:event:paused', section='network', link=link).status_code == 204
+    assert database.notifications.count_documents({}) == 0
+    assert emit(client, 'direct', section='network', link='/chats-socials').status_code == 201
+    assert page(client)['unread_count'] == 1
 
 
 def test_emitting_is_idempotent_per_owner_and_dedupe_key(stack):
