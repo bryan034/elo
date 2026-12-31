@@ -1,4 +1,3 @@
-"""Version 2 research briefs: the model condenses the goal and saved research into short structured, cited data."""
 import json
 import logging
 import re
@@ -13,6 +12,7 @@ from app.ai.routing import chat_models
 from app.repositories.goals import now
 from app.schemas.opportunity import FIELDS,plain_text
 from app.schemas.research_brief import FORMAT,WORD_LIMITS,InterviewBrief,RoleBrief
+from app.workflows.current import goal_revision
 from app.workflows.structured import structured_node
 
 CATEGORIES={'role':('internship_insights','career_progression','conversion_outcomes','company_intelligence'),
@@ -255,13 +255,8 @@ async def read_saved(request,account,goal,record,tab):
 async def generate(request,account,goal,record,tab):
     context,entries=context_for(goal,record,tab)
     encoded=json.dumps(jsonable_encoder(context),separators=(',',':'),ensure_ascii=False)
-    revision=f'{goal.id}:{goal.version}'
+    revision, current = goal_revision(request.app, account, goal)
     stage=STAGES[tab]
-    async def current():
-        state=await thread(request.app.state.goal_store.current,account)
-        saved=state['goal']
-        if not saved or saved.id!=goal.id or saved.version!=goal.version:raise AIError('stale_input',True)
-        return revision
     validate=validator(tab,entries)
     @structured_node
     async def present(state):

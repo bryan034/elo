@@ -2,8 +2,7 @@ const profile = db.getSiblingDB('elo_profile');
 const fs = require('fs');
 const password = fs.readFileSync('/run/feedback/database', 'utf8').trim();
 
-// The original demo had only a readWrite user, which cannot provision a narrower role.
-// Read its stopped volume through an authenticated, loopback-only copy. Never modify the original.
+// Never start MongoDB on the original demo volume. Read only from the authenticated loopback copy.
 if (fs.existsSync('/previous/WiredTiger')) {
   const run = (command, args) => require('child_process').execFileSync(command, args, {stdio: 'ignore', timeout: 60000});
   const copy = fs.mkdtempSync('/tmp/feedback-');

@@ -2,8 +2,7 @@ import hmac
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
-from io import StringIO
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from threading import Barrier, Event, Lock
 from time import time
 from urllib.parse import parse_qs, urlsplit
@@ -15,16 +14,15 @@ from pymongo import MongoClient
 from pymongo.errors import AutoReconnect
 from stripe import APIConnectionError, HTTPClient, StripeClient
 
-from app import premium_trial
 from app.clients.waitlist import Submission
 from app.clients.stripe_billing import StripeBilling
 from app.core.billing import stripe_settings
 from app.core.security import now
-from app.domain.billing import extended_access, singapore_date, singapore_month
+from app.domain.billing import singapore_date, singapore_month
 from app.domain.legal import PRIVACY_VERSION, TERMS_VERSION
 from app.main import create_app
 from app.repositories.account_deletion import AccountDeletionRepository
-from app.repositories.billing import BillingRepository, PremiumInviteRepository, TrialRepository
+from app.repositories.billing import BillingRepository
 
 BASE = '/api/v1/profile'
 API_KEY = 'sk_test_synthetic'

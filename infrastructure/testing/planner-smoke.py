@@ -10,7 +10,6 @@ from pathlib import Path
 import socket
 import subprocess
 import sys
-import tempfile
 import time
 from uuid import uuid4
 import httpx
@@ -75,7 +74,6 @@ class Model:
   if schema is ChatTurn:
    return ChatTurn.model_validate({'reply':'Review the settings and generate your outline.','settings':{'target_date':'2030-02-01','weekly_minutes':420,'preferred_session_minutes':60,'break_minutes_per_hour':0,'blocks':BLOCKS,'blackouts':[{'frequency':'once','start_date':'2030-01-12'}]}})
   return schema.model_validate(respond(schema,context))
-# Wednesday 2030-01-09, 08:00 in Singapore: a partial first week with one blackout.
 app=create_app(model=Model(),clock=lambda:datetime(2030,1,9,0,0,tzinfo=timezone.utc))
 '''
 def port():

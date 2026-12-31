@@ -8,28 +8,11 @@ export type SkillOption = { name: string; group: string };
 export const DEFAULT_TASK_TITLE = 'Untitled task';
 const emptyNotes = (): NotesDocument => ({ blocks: [] });
 
-export function TaskGuide({ description, materials }: { description?: string | null; materials?: string[] }) {
- return <>
-  {description && <div><span className="rv-flab">Steps</span><p className="rv-steps">{description}</p></div>}
-  {!!materials?.length && <div><span className="rv-flab">Materials</span><ul className="rv-materials">{materials.map(item => <li key={item}>{item}</li>)}</ul></div>}
- </>;
-}
-
 export const draftOf = (session: Session): TaskDraft => ({ title: session.title, doneWhen: session.completion_criterion, skills: session.skills.map(skill => skill.name), date: session.date, time: session.start_time, steps: [], resources: [], minutes: session.duration_minutes, notes: session.notes ?? emptyNotes(), confidence: session.confidence ?? null, difficulty: session.difficulty ?? null, feel: session.feel ?? null });
 export const blankDraft = (date: string, time: string | null): TaskDraft => ({ title: '', doneWhen: '', skills: [], date, time, steps: [''], resources: [], minutes: 30, notes: emptyNotes(), confidence: null, difficulty: null, feel: null });
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 export const isDirty = (draft: TaskDraft, base: TaskDraft) => !same(draft, base);
 
-export function changedParts(draft: TaskDraft, base: TaskDraft) {
- const parts: string[] = [];
- if (draft.title !== base.title) parts.push('the task name');
- if (draft.doneWhen !== base.doneWhen) parts.push('Done when');
- if (draft.date !== base.date || draft.time !== base.time || draft.minutes !== base.minutes) parts.push('the time');
- if (!same(draft.skills, base.skills)) parts.push('the skills');
- if (!same(draft.notes, base.notes)) parts.push('your notes');
- if (draft.confidence !== base.confidence || draft.difficulty !== base.difficulty || draft.feel !== base.feel) parts.push('your ratings');
- return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0] || 'this task';
-}
 export function changesOf(draft: TaskDraft, base: TaskDraft, session: Session): SessionChanges {
  const changes: SessionChanges = {};
  const title = draft.title.trim(), doneWhen = draft.doneWhen.trim();

@@ -1,4 +1,3 @@
-"""About the role digest: the model condenses the goal's requirements and duties into cited bullets."""
 import json
 import re
 from fastapi.encoders import jsonable_encoder
@@ -9,6 +8,7 @@ from app.ai.contracts import AIInput
 from app.ai.routing import chat_models
 from app.repositories.goals import now
 from app.schemas.role_summary import FORMAT,Bullet,CardDigest,RoleSummary,markup_issue
+from app.workflows.current import goal_revision
 from app.workflows.structured import structured_node
 
 NUMBER=re.compile(r'\d+(?:[.,]\d+)*')
@@ -73,12 +73,7 @@ async def generate(request,account,goal):
         context=jsonable_encoder({'role':goal.role,'company':goal.company,'field':goal.field,'location':goal.location,
             'employment_type':goal.employment_type,'seniority_level':goal.seniority_level,'cards':cards})
         encoded=json.dumps(context,separators=(',',':'),ensure_ascii=False)
-        revision=f'{goal.id}:{goal.version}'
-        async def current():
-            state=await thread(request.app.state.goal_store.current,account)
-            saved=state['goal']
-            if not saved or saved.id!=goal.id or saved.version!=goal.version:raise AIError('stale_input',True)
-            return revision
+        revision, current = goal_revision(request.app, account, goal)
         validate=validator(context['cards'])
         @structured_node
         async def present(state):

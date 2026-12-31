@@ -383,4 +383,3 @@ export function MonthView({ context, day, editor }: { context: ViewContext; day:
   {!selected.length && lockedWeek(day) === null && <p className="rv-empty">No study scheduled for this day.</p>}
  </section>;
 }
-export { Tick };

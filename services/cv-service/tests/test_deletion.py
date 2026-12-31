@@ -1,4 +1,3 @@
-"""Deletion erases CV content, fences writers and recovers across resource failures."""
 from copy import deepcopy
 from dataclasses import replace
 from uuid import uuid4
@@ -8,7 +7,7 @@ from pymongo.errors import AutoReconnect
 from app.schemas.cv import Mutation, SelectionMutation
 from app.domain.errors import Conflict
 from app.clients.career import CareerTargetProvider
-from tests.conftest import docx, ready, upload, mutation, select
+from tests.conftest import ready, upload, mutation, select
 
 
 def reset_ledger(repository):

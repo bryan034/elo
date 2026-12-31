@@ -19,7 +19,6 @@ export function rememberAccountPhoto(owner: string, photo: string | null) {
  listeners.forEach(listener => listener());
 }
 
-/** The signed-in account's Network profile photo, loaded once per session and shared by every avatar. */
 export function useAccountPhoto(token: string | null | undefined) {
  const photo = useSyncExternalStore(subscribe, () => (saved && saved.owner === token ? saved.photo : null), () => null);
  useEffect(() => {

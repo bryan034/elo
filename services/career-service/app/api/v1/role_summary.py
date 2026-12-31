@@ -1,9 +1,7 @@
-"""About the role digest, scoped to the owner's current goal version."""
-import asyncio
-
 from fastapi import APIRouter,Depends,Request
 from fastapi.encoders import jsonable_encoder
 from app.api.v1.dependencies import owner
+from app.api.v1.generation import shared_generation
 from app.api.v1.interview_prep import owned_goal
 from app.repositories.goals import GoalError
 from app.schemas.role_summary import SummaryCommand
@@ -16,18 +14,7 @@ router=APIRouter(prefix='/api/v1/career/goals',tags=['About the role summary'])
 async def generate_once(request, account, goal):
     pending = request.app.state.role_summary_tasks
     key = (account, goal.id, goal.version)
-    task = pending.get(key)
-    if task is None:
-        task = asyncio.create_task(digest.generate(request, account, goal))
-        pending[key] = task
-
-        def finished(completed):
-            pending.pop(key)
-            if not completed.cancelled():
-                completed.exception()
-
-        task.add_done_callback(finished)
-    return await asyncio.shield(task)
+    return await shared_generation(pending, key, digest.generate, request, account, goal)
 
 
 @router.get('/{goal_id}/role-summary')

@@ -55,7 +55,6 @@ def is_skip_request(text):
 
 
 def is_side_question(text):
-    """Identify an explicit user question without treating a short answer as one."""
     text = text.strip()
     return bool('?' in text or '？' in text or re.match(
         r"^(?:why|what|how|when|where|who|can|could|would|is|are|do|does|please explain)\b", text, re.I))
@@ -74,7 +73,7 @@ class InterviewHarness:
         self.lead = ''
         self.requested_topic = None
 
-    async def call(self, app, account, conversation_id, route_id, token, payload):
+    async def _renew_lease(self, app, account, conversation_id, route_id, token):
         service = self.service
         await service.authenticate(app, account)
         def renew(current):
@@ -82,22 +81,22 @@ class InterviewHarness:
             service.check_lease(action, token)
             action['_lease_until'] = now() + LEASE_SECONDS
         await run_in_threadpool(service.update, account['id'], conversation_id, renew)
-        result, metadata = await run_in_threadpool(service.route, account['id'], payload)
+
+    async def _check_lease(self, app, account, conversation_id, route_id, token):
+        service = self.service
         await service.authenticate(app, account)
         service.check_lease(action_in(service.get(account['id'], conversation_id), route_id), token)
+
+    async def call(self, app, account, conversation_id, route_id, token, payload):
+        await self._renew_lease(app, account, conversation_id, route_id, token)
+        result, metadata = await run_in_threadpool(self.service.route, account['id'], payload)
+        await self._check_lease(app, account, conversation_id, route_id, token)
         return result, metadata
 
     async def call_gate(self, app, account, conversation_id, route_id, token, payload, client):
-        service = self.service
-        await service.authenticate(app, account)
-        def renew(current):
-            action = action_in(current, route_id)
-            service.check_lease(action, token)
-            action['_lease_until'] = now() + LEASE_SECONDS
-        await run_in_threadpool(service.update, account['id'], conversation_id, renew)
-        classification = await run_in_threadpool(service.decide_input, account['id'], payload, client)
-        await service.authenticate(app, account)
-        service.check_lease(action_in(service.get(account['id'], conversation_id), route_id), token)
+        await self._renew_lease(app, account, conversation_id, route_id, token)
+        classification = await run_in_threadpool(self.service.decide_input, account['id'], payload, client)
+        await self._check_lease(app, account, conversation_id, route_id, token)
         return classification
 
     async def classify_input(self, app, account, conversation, route, token, client, mode):

@@ -1,6 +1,5 @@
-"""Request dependencies shared by Career routes."""
 from uuid import UUID
-from fastapi import Depends, Header, HTTPException, Request
+from fastapi import Depends, Header, HTTPException
 from app.core.auth import VerifiedAccount, current_account
 from app.repositories.goals import GoalError
 from app.schemas.analysis import object_id

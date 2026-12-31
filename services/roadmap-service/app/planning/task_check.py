@@ -1,4 +1,3 @@
-"""Pip's help on one task: free-form answers, and the "Check yourself" quiz with a monthly Free allowance."""
 import random
 import secrets
 from fastapi import Depends
@@ -7,7 +6,7 @@ from elo_shared.content_safety import SAFETY_REPLIES, safety_reply
 from elo_shared.persona import PIP_VOICE
 from elo_shared.plans import account_type, singapore_month, singapore_month_start
 from elo_shared.runtime import ErrorView, Problem, authenticated
-from app.planning.state import planner_state
+from app.planning.state import planner_state, require_active_plan
 from app.planning.task_questions import answer_task
 from app.planning.tasks import find_task
 from app.planning.visibility import active_visibility
@@ -96,8 +95,7 @@ def register_task_check(app):
         503:{'model':ErrorView,'description':'Pip is unavailable.'}}
 
     def owned_task(state,task_id,account):
-        plan=state['active']
-        if not plan:raise Problem('There is no active roadmap yet.',404,'not_found')
+        plan = require_active_plan(state)
         return active_visibility(state,account,app.state.clock()).require_task(find_task(plan,task_id))
 
     @app.post('/api/v1/roadmaps/planner/tasks/ask',response_model=TaskAnswer,responses={**errors,

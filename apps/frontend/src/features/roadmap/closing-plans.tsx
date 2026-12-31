@@ -8,16 +8,6 @@ type RoadmapTask = NonNullable<PlannedRoadmap['editable_tasks']>[number];
 export const formatLevel = (level: number | null | undefined) => typeof level === 'number' ? String(Math.round(level * 10) / 10) : 'unrated';
 export const levelRange = (plan: ClosingPlan) => `Baseline ${formatLevel(plan.baseline.level)} → target ${formatLevel(plan.target.level)}`;
 
-export type TaskOrigin = { plan: ClosingPlan; step: ClosingStep; number: number; total: number };
-export function taskOrigin(roadmap: PlannedRoadmap, taskId: string): TaskOrigin | null {
- const task = roadmap.editable_tasks?.find(item => item.id === taskId);
- if (!task?.plan_ref || !task.step_id) return null;
- const plan = roadmap.closing_plans?.find(item => item.ref === task.plan_ref);
- const index = plan ? plan.steps.findIndex(step => step.id === task.step_id) : -1;
- return plan && index >= 0 ? { plan, step: plan.steps[index], number: index + 1, total: plan.steps.length } : null;
-}
-export const originText = ({ plan, step, number, total }: TaskOrigin) => `${plan.name} · Step ${number} of ${total}, ${step.title}`;
-
 const stepTasks = (roadmap: PlannedRoadmap, plan: ClosingPlan, step: ClosingStep): RoadmapTask[] =>
  (roadmap.editable_tasks || []).filter(task => !task.removed && task.plan_ref === plan.ref && task.step_id === step.id);
 const stepFinished = (tasks: RoadmapTask[]) => tasks.length > 0 && tasks.every(task => task.status === 'completed');

@@ -1,11 +1,10 @@
-"""To-do sessions: generated names, skills and checkpoints, then the user's own edits, moves and skips."""
 from datetime import timedelta
 from uuid import uuid4
 
 import pytest
 
-from planner_fixtures import NOW, assignment, draft, gap, milestone
-from test_planner_flow import H, Scripted, accepted, client_for, generate, read, week_draft
+from planner_fixtures import NOW, assignment, draft, milestone
+from test_planner_flow import H, Scripted, accepted, client_for, read, week_draft
 
 PREFIX = '/api/v1/roadmaps/planner'
 
@@ -185,7 +184,7 @@ def test_manual_session_rejects_invalid_materials(materials):
 
 
 def missed_plan(client, clock, **changes):
-    state = accepted(client, **changes)
+    accepted(client, **changes)
     clock.now = NOW + timedelta(days=1)
     return read(client)
 

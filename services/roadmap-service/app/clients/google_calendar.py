@@ -5,7 +5,6 @@ from datetime import datetime
 from urllib.parse import quote, urlencode
 from zoneinfo import ZoneInfo
 
-import httpx
 
 API = 'https://www.googleapis.com/calendar/v3'
 TOKEN = 'https://oauth2.googleapis.com/token'

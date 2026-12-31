@@ -1,9 +1,8 @@
-"""Editable roadmap tasks through owner-scoped HTTP APIs, using synthetic plans."""
 import copy
 from uuid import uuid4
 
-from planner_fixtures import assignment, draft
-from test_planner_flow import H, Scripted, Sources, accepted, client_for, generate, read
+from planner_fixtures import draft
+from test_planner_flow import H, Scripted, Sources, accepted, client_for, read
 
 PREFIX = '/api/v1/roadmaps/planner'
 

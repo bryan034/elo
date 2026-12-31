@@ -37,11 +37,9 @@ export async function switchAccountType(token: string, accountType: AccountType)
   } catch { throw new Error('Could not switch plan: Profile is unreachable.'); }
   if (!response.ok) throw new Error(response.status === 404 ? `Plan switching is ${DISABLED}.` : `Could not switch plan (HTTP ${response.status}).`);
 }
-/** Development-only view-as roles on Socials: `expert` adds a sample verified listing to the account, `reviewer` unlocks the expert-application review queue. */
 export const viewRoles = ['member', 'expert', 'reviewer'] as const;
 export type ViewRole = typeof viewRoles[number];
 const isViewRole = (value: unknown): value is ViewRole => viewRoles.includes(value as ViewRole);
-/** Resolves to null when the route is unavailable, so the switcher stays hidden outside development. */
 export async function loadViewRole(token: string): Promise<ViewRole | null> {
   if (process.env.NEXT_PUBLIC_ELO_PRODUCTION === '1') return null;
   try {

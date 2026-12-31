@@ -4,7 +4,6 @@
 All HTTP is intercepted in memory. Results are bytes, not model tokens or costs.
 """
 import argparse
-from copy import deepcopy
 import json
 import os
 from pathlib import Path

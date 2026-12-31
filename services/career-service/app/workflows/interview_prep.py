@@ -1,4 +1,3 @@
-"""Fill empty interview-preparation slots (predicted questions with how to prepare, round length and wait) with labelled AI predictions."""
 import json
 from fastapi.encoders import jsonable_encoder
 from starlette.concurrency import run_in_threadpool as thread
@@ -11,6 +10,7 @@ from app.repositories.goals import now
 from app.schemas.interview_prep import Gap,InterviewSuggestions,Suggestion
 from app.schemas.opportunity import plain_text
 from app.schemas.opportunity_api import DURATION
+from app.workflows.current import goal_revision
 from app.workflows.structured import structured_node
 
 PROMPT_VERSION='interview-prep-3'
@@ -177,12 +177,7 @@ async def generate(request,account,goal,record):
     suggestions=InterviewSuggestions(goal_id=goal.id,goal_version=goal.version,research_id=research_key(record),generated_at=now(),gaps=gaps)
     if gaps:
         encoded=json.dumps(context,separators=(',',':'),ensure_ascii=False)
-        revision=f'{goal.id}:{goal.version}'
-        async def current():
-            state=await thread(request.app.state.goal_store.current,account)
-            saved=state['goal']
-            if not saved or saved.id!=goal.id or saved.version!=goal.version:raise AIError('stale_input',True)
-            return revision
+        revision, current = goal_revision(request.app, account, goal)
         validate=validator(context)
         @structured_node
         async def present(state):
