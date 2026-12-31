@@ -1,6 +1,6 @@
 # layout
 
-When discovery or hosting is enabled in development, **Events** appears between Network and Calendar on desktop and in the phone's More sheet. The shared Events navigation shows only the routes enabled for that build. On phones up to 600px wide, Events and Jobs move the Pip launcher to the top bar so that it stays clear of the forms. Hiding Pip also hides this launcher.
+When discovery or hosting is enabled in development, **Events** appears between Network and Calendar on desktop and in the phone's More sheet. The shared Events navigation shows only the routes enabled for that build. On phones up to 600px wide, Events, Jobs, Settings and the Roadmap prerequisites move the Pip launcher to the top bar so that it stays clear of the content. Hiding Pip also hides this launcher.
 
 `WorkspaceShell` provides a persistent left sidebar on desktop. At 820px and below it shows a compact top bar
 and a bottom tab bar instead. Sidebar links follow the journey:
@@ -13,15 +13,17 @@ If a history update fails, the workspace shows a brief notice without the messag
 reloads when opened and after a chat is saved; choosing a chat closes the phone’s More sheet and opens it in Pip’s side chat
 without leaving the page. The list ends with a note that chats are kept for 3 months after the last message. The workspace layout renders the shell outside
 `WorkspaceGuard`, so the sidebar stays on screen while the session is checked. Nested routes keep
-their parent navigation item active. CV review retains its focused full-screen layout.
+their parent navigation item active. The workspace uses shared navigation and account styles on every route.
+Browser titles identify the destination without including account or CV details. CV review retains its focused full-screen layout.
 
 On phones the top bar holds the elo mark, the page name and a profile link; the name stays out of sight while the
 page's own `h1` is on screen (`useBarTitle`). The tab bar holds the first four journey pages and **More**, which
 opens a bottom sheet (`MoreSheet`) with the remaining pages (Search Jobs when its flag is on, Network with an
 Expert, Calendar), Pip chats, Settings, the profile row and Sign out. Escape, the backdrop, Close or a link closes
-it; focus stays inside while it is open and returns to More.
+it. Focus stays inside while it is open and returns to More. Expanding the window to desktop width closes
+the sheet and moves focus to the current sidebar entry.
 
-A **Settings** link with a gear icon sits at the bottom of the sidebar, above the profile card, styled like the other links (hidden while the `settings` feature flag is off). On `/settings` pages the sidebar swaps its app links for **Back to app**, the Settings sections and a plan card, keeping the profile row. The profile row and top bar show the Network profile photo, or the display name's first letter in capitals.
+A **Settings** link with a gear icon sits at the bottom of the sidebar, above the profile card, styled like the other links (hidden while the `settings` feature flag is off). On `/settings` pages the sidebar swaps its app links for **Back to app**, the Settings sections and a plan card, keeping the profile row. At 820px and below, all six Settings links appear in a grid above the current section. The profile row and top bar show the Network profile photo, or the display name's first letter in capitals.
 
 The sidebar uses `BrandLogo` and the Elo visual tokens in
 `src/styles/elo-theme.css`. Profile details and sign-out use the existing Profile

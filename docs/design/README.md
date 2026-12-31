@@ -28,6 +28,7 @@ error and warning colours keep their semantic meaning. Desktop navigation uses a
 (Home, Career Goal, Skills Profile, Roadmap, then Search Jobs in development). Network, Events in development and Calendar sit below a divider. At 820px and below, phones get
 a compact sticky top bar (elo mark, the page title once the page heading scrolls away, and a profile link) and a bottom tab bar of
 the main sections plus More, which opens a bottom sheet with the remaining pages, Pip chats, Settings, the profile and Sign out.
+Settings displays all its sections together in a two- or three-column grid. Sidebar links, Pip chats and Notifications share the same type size, spacing and keyboard focus treatment across workspace pages.
 Pip docks above the tab bar. At 600px and below, dialogs and side chats become bottom sheets. Session time fields, timer buttons, session navigation and notes toolbar buttons have at least 44 × 44px touch targets at these widths.
 At 600px and below, the bottom tabs float above the safe area. Home puts the next session and Pip together, followed by the remaining checklist and weekly progress. Career Goal keeps Refine goal visible and groups replacement and deletion under Manage goal. Skills Profile links the active CV to the saved CVs. Roadmap keeps Schedule, Backlog, Overview and Progress visible. Schedule switches between Day, Week and Month. Overview groups Full plan, Week overview and Milestones. Calendar’s day view includes a seven-day picker.
 Phone pages use 16px gutters,

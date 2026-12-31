@@ -383,7 +383,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  </section>;
  return <section className="roadmap-adviser side-chat">
   <div className={`roadmap-workspace${helper ? ' helper-open' : ''}`}><div className="roadmap-main">
-  {blocked && <Prerequisites issues={context.issues} />}
+  {blocked && <Prerequisites context={context} />}
   {!showRoadmap && !blocked && <header className="roadmap-heading"><div><h1>Roadmap</h1>{plan && <p>Plan settings: change your schedule, then update your roadmap.</p>}</div>
    <div className="roadmap-heading-side">
     {!showOutline && returnToRoadmap && <button type="button" className="btn ghost" onClick={returnToRoadmap}>Return to roadmap</button>}
@@ -432,25 +432,39 @@ function GenerationProgress({ tasks, reconnecting, context }: { tasks: NonNullab
 }
 
 const requirements = [
- { source: 'career', tag: 'Your destination', title: 'Choose your goal', todo: 'Save and extract the role you want, so Pip knows what to plan towards.', done: 'Your Career goal is set.', href: '/career-goal', action: 'Open Career Goal' },
- { source: 'cv', tag: 'Your starting point', title: 'Upload your CV', todo: 'Upload, extract and select a CV so Pip knows the skills you already have.', done: 'Your CV is extracted and selected.', href: '/cv', action: 'Open CV' },
+ { source: 'career', title: 'Career Goal', todo: 'Choose a role or bring a job description so Pip knows what you’re aiming for.', done: 'Your goal is set.', href: '/career-goal' },
+ { source: 'cv', title: 'Skills Profile', todo: 'Upload your CV and review the skills Pip finds.', done: 'Your skills are available for comparison.', href: '/cv' },
 ] as const;
-const stopWords = ['', 'One stop', 'Two stops'];
 const previewTasks = [['Study session', '45 min', true], ['Practice task', '1 h', false], ['Review session', '30 min', false]] as const;
-function Prerequisites({ issues }: { issues: { source: string; message: string; href: string }[] }) {
- const open = requirements.filter(item => issues.some(entry => entry.source === item.source));
+function Prerequisites({ context }: { context: Context }) {
+ const open = requirements.filter(item => context.issues.some(entry => entry.source === item.source));
  const ready = requirements.length - open.length;
  return <div className="roadmap-prerequisites">
   <header className="start-hero">
-   <div><h1 className="start-eyebrow">Roadmap</h1><h2 className="start-title">{stopWords[open.length] || `${open.length} stops`} before your <em>road</em> begins.</h2></div>
-   <div><p className="start-lede">Pip builds your plan from the role you’re aiming for and the skills on your CV. Add both, and your first week of study is one click away.</p>
-    <p className="start-meter"><strong>{ready} / {requirements.length}</strong> ready to plan</p>
-    <div className="start-bar" role="progressbar" aria-label="Ready to plan" aria-valuemin={0} aria-valuemax={requirements.length} aria-valuenow={ready}><i style={{ width: `${ready / requirements.length * 100}%` }} /></div></div>
+   <div><h1>Roadmap</h1><h2 className="start-title">{open.length === 1 ? 'One step' : 'Two steps'} before your road begins.</h2></div>
+   <div>
+    <p className="start-meter"><strong>{ready} of {requirements.length}</strong> ready to plan</p>
+    <div className="start-bar" role="progressbar" aria-label="Ready to plan" aria-valuemin={0} aria-valuemax={requirements.length} aria-valuenow={ready}><i style={{ width: `${ready / requirements.length * 100}%` }} /></div>
+   </div>
   </header>
   <div className="start-layout">
-   <ol className="start-road" aria-label="Steps before your roadmap">{requirements.map((item, index) => { const issue = issues.find(entry => entry.source === item.source);
-    return <li key={item.source} className={`start-stop ${issue ? 'is-open' : 'is-done'}`}><span className="start-node" aria-hidden="true">{issue ? `0${index + 1}` : '✓'}</span><div className="start-card"><div><p className="start-tag">{item.tag}</p><h3>{item.title}</h3><p>{issue ? issue.message || item.todo : item.done}</p></div>{issue && <Link className={`btn ${item.source === open[0]?.source ? 'pri' : 'ghost'}`} href={issue.href || item.href}>{item.action} <span className="start-arrow" aria-hidden="true">→</span></Link>}</div></li>; })}
-    <li className="start-stop is-locked" data-tour="roadmap-start"><span className="start-node star" aria-hidden="true">★</span><div className="start-card"><div><p className="start-tag">Your roadmap</p><h3>Generate your plan</h3><p>Choose your weekly hours and start date, then Pip schedules your first week.</p></div><div className="start-lock"><span className="btn start-locked-action" aria-hidden="true">Generate roadmap</span><p>Unlocks after 01 and 02</p></div></div></li>
+   <ol className="start-road" aria-label="Steps before your roadmap">
+    {requirements.map((item, index) => {
+     const issue = context.issues.find(entry => entry.source === item.source);
+     const started = item.source === 'career' ? context.goal : context.cv;
+     const next = item === open[0];
+     return <li key={item.source} className={`start-stop ${issue ? 'is-open' : 'is-done'}`} aria-current={next ? 'step' : undefined}>
+      <span className="start-node" aria-hidden="true">{issue ? index + 1 : '✓'}</span>
+      <div className="start-card">
+       <div><h3>{item.title}</h3><p>{!issue ? item.done : started && issue.message ? issue.message : item.todo}</p></div>
+       {issue && <Link className={`btn ${next ? 'pri' : 'ghost'}`} href={item.href}>Open {item.title}</Link>}
+      </div>
+     </li>;
+    })}
+    <li className="start-stop is-locked" data-tour="roadmap-start">
+     <span className="start-node" aria-hidden="true">3</span>
+     <div className="start-card"><div><h3>Plan your week</h3><p>Once Pip compares your skills with your goal, choose your dates and study hours to build your roadmap.</p></div></div>
+    </li>
    </ol>
    <aside className="start-preview" aria-label="What you’ll get"><p className="start-tag">What you’ll get</p><h3>A week of study, sized to your schedule.</h3><p>Timed sessions on a daily to-do list, with a ring for each day you finish.</p>
     <div className="start-week" aria-hidden="true">{['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day, index) => <span key={index} className={index < 2 ? 'full' : index === 2 ? 'part' : undefined}>{day}</span>)}</div>

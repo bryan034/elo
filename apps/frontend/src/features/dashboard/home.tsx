@@ -28,16 +28,17 @@ export type StopState = 'done' | 'next' | 'later' | 'checking' | 'unavailable';
 const flag = <T,>(section: Section<T>, test: (data: T) => boolean): Flag => section.status === 'ready' ? test(section.data) : section.status;
 
 const stops = [
- { name: 'Background', href: '/profile', x: 6, y: 84 },
- { name: 'Career goal', href: '/career-goal', x: 28, y: 61 },
- { name: 'Skills profile', href: '/cv', x: 50, y: 38 },
- { name: 'Roadmap', href: '/roadmap', x: 72, y: 15 },
+ { name: 'Background', href: '/profile', x: 5, y: 88 },
+ { name: 'Career Goal', href: '/career-goal', x: 21, y: 68 },
+ { name: 'Skills Profile', href: '/cv', x: 37, y: 48 },
+ { name: 'Skill evaluation', href: '/career-goal', x: 53, y: 28 },
+ { name: 'Roadmap', href: '/roadmap', x: 69, y: 8 },
 ];
 const stateWords: Record<StopState, string> = { done: 'Done', next: 'Up next', later: 'Later', checking: 'Checking', unavailable: 'Not available' };
 
 export function journeyStates(flags: Flag[]): StopState[] {
  const settled = flags.every(value => value !== 'loading');
- const next = settled ? flags.indexOf(false) : -1;
+ const next = settled && !flags.includes('error') ? flags.indexOf(false) : -1;
  return flags.map((value, index) => value === true ? 'done' : value === 'loading' ? 'checking' : value === 'error' ? 'unavailable' : index === next ? 'next' : settled ? 'later' : 'checking');
 }
 
@@ -58,7 +59,7 @@ function SetupPath({ states }: { states: StopState[] }) {
    </svg>
    <ol aria-label="Setup steps">
     {stops.map((stop, index) => <li key={stop.name} className={`ws-stop is-${states[index]}`} style={{ left: `${stop.x}%`, top: `${stop.y}%` }}>
-     <Link href={stop.href} aria-current={states[index] === 'next' ? 'step' : undefined}><span className="ws-stop-node">{states[index] === 'done' && <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4 8.4 2.6 2.6L12 5.4"/></svg>}</span><span className="ws-stop-text"><strong>{stop.name}</strong><small>{stateWords[states[index]]}</small></span></Link>
+     <Link href={index === 0 && states[index] === 'next' ? '/profile/edit' : stop.href} aria-current={states[index] === 'next' ? 'step' : undefined}><span className="ws-stop-node">{states[index] === 'done' && <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4 8.4 2.6 2.6L12 5.4"/></svg>}</span><span className="ws-stop-text"><strong>{stop.name}</strong><small>{stateWords[states[index]]}</small></span></Link>
     </li>)}
    </ol>
   </div>
@@ -209,13 +210,12 @@ export function TodayCard({ section, retry, sessions, workspace, reload, show, p
  const next = day?.next;
  const nextLine = next ? <span className="ws-sub">Next: <b>{next.title}</b>, {shortDate(next.date)}{next.startTime ? `, ${next.startTime}` : ''}</span> : null;
  return <article className="ws-card" aria-labelledby="home-today-title" data-tour="home-today">
-  <div className="ws-k"><span id="home-today-title">Today{today ? ` · ${shortDate(today)}` : ''}</span>{planner?.active && <Link href={backlogHref}>Open roadmap</Link>}</div>
+  <div className="ws-k"><span id="home-today-title">Today{today ? ` · ${shortDate(today)}` : ''}</span>{planner?.active && <Link href={backlogHref}>Open Roadmap</Link>}</div>
   {section.status === 'loading' && <CardSkeleton label="Loading today’s tasks…"/>}
   {section.status === 'error' && <Unavailable message={section.message} retry={retry} label="roadmap"/>}
   {section.status === 'ready' && !planner?.active && <>
    <h3>Your daily tasks appear here</h3>
-   <p className="ws-sub">Once your roadmap is accepted, each day’s study sessions show up as a to-do list.</p>
-   <div className="ws-actions" style={{ marginTop: 'auto' }}><Link className="ws-mini solid" href="/roadmap">Open roadmap</Link></div>
+   <p className="ws-sub">When your first week is ready, you can start a session here and tick it off when you finish.</p>
   </>}
   {planner?.active && day && (!day.items.length ? <div className="ws-daydone rest">
    <h3>Rest day</h3>
@@ -249,7 +249,7 @@ function PaceCard({ section, retry, sessions, compact }: { compact: boolean; sec
   <div className="ws-k"><span id="home-pace-title">This week</span>{badge}</div>
   {section.status === 'loading' && <CardSkeleton label="Loading your week…"/>}
   {section.status === 'error' && <Unavailable message={section.message} retry={retry} label="roadmap"/>}
-  {section.status === 'ready' && !pace && <p className="ws-sub">How you’re tracking against your plan appears once your roadmap is accepted.</p>}
+  {section.status === 'ready' && !pace && <p className="ws-sub">Your weekly progress will appear here when you have a study schedule.</p>}
   {pace && strip.length > 0 && <>
    {pace.total ? <div className="ws-big">{pace.done}<small>of {plural(pace.total, 'session')} done</small></div> : <h3>No sessions this week</h3>}
    {pace.total > 0 && <div className="ws-track" role="progressbar" aria-label="Sessions done this week" aria-valuemin={0} aria-valuemax={pace.total} aria-valuenow={pace.done}><i style={{ width: `${pace.done / pace.total * 100}%` }}/></div>}
@@ -284,12 +284,12 @@ function RoadmapCard({ section, retry, sessions, lockedWeek }: { section: Sectio
   {checkpoint.total > 0 && <><div className="ws-track" role="progressbar" aria-label="Milestone progress" aria-valuemin={0} aria-valuemax={checkpoint.total} aria-valuenow={checkpoint.done}><i style={{ width: `${checkpoint.done / checkpoint.total * 100}%` }}/></div><span className="ws-sub">{checkpoint.done} of {plural(checkpoint.total, 'session')} done</span></>}
  </>;
  return <article className="ws-card" aria-labelledby="home-roadmap-title">
-  <div className="ws-k"><span id="home-roadmap-title">Roadmap</span><Link href="/roadmap">Open roadmap</Link></div>
+  <div className="ws-k"><span id="home-roadmap-title">Roadmap</span><Link href="/roadmap">Open Roadmap</Link></div>
   {section.status === 'loading' && <CardSkeleton label="Loading your roadmap…"/>}
   {section.status === 'error' && <Unavailable message={section.message} retry={retry} label="roadmap"/>}
   {planner && <>
    {days !== null && target ? <div className="ws-big">{days}<small>{days === 1 ? 'day' : 'days'} to {formatDayMonthYear(target)}</small></div>
-    : <><h3>Plan your roadmap</h3><p className="ws-sub">Choose a target date and the hours you can give each week.</p><div className="ws-actions"><Link className="ws-mini solid" href="/roadmap">{planner.candidate ? 'Review your draft roadmap' : 'Plan your roadmap'}</Link></div></>}
+    : <><h3>Plan your roadmap</h3><p className="ws-sub">Choose a target date and the hours you can give each week.</p></>}
    {week && weeks && start && target ? <>
     <div className="ws-cptl">
      <div className="ws-cptl-nums">{marks.map(mark => {
@@ -321,7 +321,8 @@ function SkillsCard({ goal, skills, comparison, retry }: { goal: Section<Current
  const current = goal.status === 'ready' ? goal.data.goal : null;
  const matches = comparison.matches;
  const total = current?.skills.length ?? 0;
- const ready = skills.status === 'ready' ? skills.data : null;
+ const summary = skills.status === 'ready' ? skills.data : null;
+ const ready = summary?.reviewNeeded ? null : summary;
  const onTrack = current && matches ? current.skills.filter(skill => skill.item_id && ['supported', 'covered'].includes(matches[skill.item_id] ?? '')).length : 0;
  const ranked = current && matches && ready ? current.skills.flatMap(skill => {
   const outcome = skill.item_id ? comparison.outcomes?.[skill.item_id] : undefined;
@@ -353,21 +354,23 @@ function SkillsCard({ goal, skills, comparison, retry }: { goal: Section<Current
   <div className="ws-k"><span id="home-skills-title">Skills on track</span><Link href="/cv">Skills Profile</Link></div>
   {(skills.status === 'loading' || goal.status === 'loading') && <CardSkeleton label="Loading your skills…"/>}
   {skills.status === 'error' && <Unavailable message={skills.message} retry={retry} label="skills profile"/>}
+  {summary?.reviewNeeded && <>
+   <div className="ws-big">{summary.total}<small>{summary.total === 1 ? 'skill' : 'skills'} in your profile</small></div>
+   <p className="ws-sub">Check the skills Pip found in your CV before comparing them with your goal.</p>
+  </>}
   {ready && ready.total === 0 && <>
-   <h3>Upload your skills</h3>
-   <p className="ws-sub">Add your CV or declare skills you already have. Pip then shows which skills for your goal are on track.</p>
-   <div className="ws-actions"><Link className="ws-mini solid" href="/cv">Build Skills Profile</Link></div>
+   <h3>Build your Skills Profile</h3>
+   <p className="ws-sub">Upload your CV to see which skills match your goal and which ones need practice.</p>
   </>}
   {ready && ready.total > 0 && goal.status === 'error' && <Unavailable message={goal.message} retry={retry} label="career goal"/>}
   {ready && ready.total > 0 && goal.status === 'ready' && !current && <>
    <div className="ws-big">{ready.total}<small>{ready.total === 1 ? 'skill' : 'skills'} in your profile</small></div>
    <p className="ws-sub">Choose a career goal to see which of your skills are on track for it.</p>
-   <div className="ws-actions"><Link className="ws-mini solid" href="/career-goal">Set Career Goal</Link></div>
   </>}
   {ready && ready.total > 0 && current && !matches && <>
    <div className="ws-big">{ready.total}<small>{ready.total === 1 ? 'skill' : 'skills'} in your profile</small></div>
-   <p className="ws-sub">{comparison.error ? comparison.error : 'Your skills have not been compared with this role yet.'}</p>
-   <div className="ws-actions"><Link className="ws-mini solid" href="/career-goal">{comparison.current ? 'Compare my skills' : 'Open Career Goal'}</Link></div>
+   {comparison.phase === 'error' ? <p className="ws-sub">{comparison.error}</p>
+    : <p className="ws-sub">{comparison.phase === 'loading' ? 'Checking your skill comparison…' : comparison.phase === 'updating' ? 'Pip is evaluating your skills.' : 'Your skills have not been compared with this role yet.'}</p>}
   </>}
   {ready && ready.total > 0 && current && matches && <>
    <div className="ws-big">{onTrack}<small>of {plural(total, 'goal skill')} on track</small></div>
@@ -394,55 +397,75 @@ export function HomeDashboard() {
  const comparison = withSavedEvaluation(useComparison(token));
  const goal = useSection(loadGoal, token), skills = useSection(loadSkills, token), roadmap = useSection(loadRoadmap, token);
  const [banner, show] = useBanner();
+ const workspace = roadmap.state.status === 'ready' ? roadmap.state.data : null;
+ const planner = workspace?.planner ?? null;
+ const reviewNeeded = skills.state.status === 'ready' && skills.state.data.reviewNeeded;
+ const hasPlan = Boolean(planner?.active);
+ const skillsReady = flag(skills.state, data => data.total > 0 && (!data.reviewNeeded || hasPlan));
+ const goalReady = flag(goal.state, data => Boolean(data.goal));
+ const needsEvaluation = !hasPlan && goalReady === true && skillsReady === true;
+ const evaluationReady = comparison.phase === 'loading' || comparison.phase === 'error' ? comparison.phase : comparison.phase === 'current';
  const flags: Flag[] = [
   loading ? 'loading' : configError || loadError ? 'error' : Boolean(profile?.occupational_status),
-  flag(goal.state, data => Boolean(data.goal)),
-  flag(skills.state, data => data.total > 0),
+  goalReady,
+  skillsReady,
+  needsEvaluation ? evaluationReady : hasPlan,
   flag(roadmap.state, data => Boolean(data.planner.active)),
  ];
  const states = journeyStates(flags);
  const settled = !flags.includes('loading');
- const workspace = roadmap.state.status === 'ready' ? roadmap.state.data : null;
- const planner = workspace?.planner ?? null;
  const today = planner?.runway.resolved.today ?? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Singapore', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
  const lockedWeek = weekLock(planner?.overview, premium);
  const sessions = useMemo(() => homeSessions(planner, premium), [planner, premium]);
  const allSet = states.every(state => state === 'done');
  const todayFirst = usePhoneLayout() && allSet;
  const reload = (saved?: Workspace) => saved?.planner ? roadmap.replace(saved) : roadmap.retry();
- const reviewNeeded = skills.state.status === 'ready' && skills.state.data.reviewNeeded;
 
  const open = states.indexOf('next');
  const step: Step | null = (() => {
-  const base = { when: `Step ${open + 1} of ${stops.length}`, chips: [] as string[], after: 'Once your roadmap is accepted, your daily tasks will appear here.' };
-  if (open === 0) return { ...base, title: 'Tell Pip about your background', go: 'Add your background', href: '/profile' };
-  if (open === 1) return { ...base, title: 'Choose the role you are aiming for', go: 'Set Career Goal', href: '/career-goal' };
-  if (open === 2) return { ...base, title: reviewNeeded ? 'Finish your CV review so Pip understands what you did' : 'Add your CV so Pip can see your skills', go: reviewNeeded ? 'Continue CV review' : 'Build Skills Profile', href: '/cv' };
-  if (open === 3) return !comparison.current ? null : !comparison.result
-   ? { ...base, title: 'Compare your skills with your career goal', go: 'Compare my skills', href: '/career-goal' }
-   : { ...base, title: planner?.candidate ? 'Review and accept your roadmap' : 'Turn your gaps into a study plan', go: planner?.candidate ? 'Review roadmap' : 'Generate roadmap', href: '/roadmap', chips: goal.state.status === 'ready' && goal.state.data.goal ? [[goal.state.data.goal.role, goal.state.data.goal.company].filter(Boolean).join(', ')] : [] };
+  if (open < 0) return null;
+  const base = { when: `Step ${open + 1} of ${stops.length}`, href: stops[open].href, chips: [] as string[] };
+  if (open === 0) return { ...base, title: 'Tell Pip about your background', go: 'Add your background', href: '/profile/edit', after: 'Add your current work or study details to get started.' };
+  if (open === 1) return { ...base, title: 'Choose the role you’re aiming for', go: 'Set Career Goal', after: 'Bring a job description or explore possible roles with Pip.' };
+  if (open === 2) return reviewNeeded
+   ? { ...base, title: 'Finish your CV review', go: 'Continue CV review', after: 'Confirm what you’ve done so Pip can compare your skills with your goal.' }
+   : { ...base, title: 'Add your CV to your Skills Profile', go: 'Build Skills Profile', after: 'Pip will find your skills and ask you to check them.' };
+  if (open === 3) {
+   if (comparison.phase === 'updating') return { ...base, title: 'Pip is evaluating your skills', go: 'View progress', after: 'You can plan your roadmap once the evaluation is ready.' };
+   if (comparison.context?.research_pending) return { ...base, title: 'Pip is researching your goal', go: 'Open Career Goal', after: 'Once the research is ready, you can compare your skills.' };
+   return { ...base, title: 'Compare your skills with your career goal', go: 'Compare my skills', after: 'The comparison helps Pip decide what to include in your roadmap.' };
+  }
+  if (open === 4) {
+   return { ...base, title: 'Turn your gaps into a study plan', go: 'Generate roadmap', after: 'Choose your dates and study hours before Pip builds your plan.', chips: goal.state.status === 'ready' && goal.state.data.goal ? [[goal.state.data.goal.role, goal.state.data.goal.company].filter(Boolean).join(', ')] : [] };
+  }
   return null;
  })();
  const firstName = account?.name?.trim().split(/\s+/)[0];
- const failed = [{ section: goal, label: 'career goal' }, { section: skills, label: 'skills profile' }].filter(item => item.section.state.status === 'error');
+ const failed = [{ section: goal, label: 'career goal' }, { section: skills, label: 'skills profile' }, { section: roadmap, label: 'roadmap' }].filter(item => item.section.state.status === 'error');
  const overview = <section className={`ws-hero${settled && allSet && planner?.active ? ' is-timeline' : ''}`} aria-labelledby={todayFirst ? 'home-milestones' : 'home-hi'}>
    {todayFirst ? <h2 className="ws-hero-head" id="home-milestones">Milestones</h2> : <div className="ws-hero-head"><div className="ws-eyebrow">{longDay(today)}</div><h1 id="home-hi">Welcome back{firstName ? `, ${firstName}` : ''}.</h1></div>}
+   {step && <NextStep step={step}/>}
+   {!settled && <p role="status" data-tour-pending className="ws-hero-next ws-sub">Checking your progress…</p>}
+   {settled && flags.includes('error') && <div className="ws-hero-next ws-hero-error" role="alert">
+    <span>We couldn’t check your progress.</span>
+    {failed.map(item => <button key={item.label} type="button" className="ws-chip warn" onClick={item.section.retry}>Retry {item.label}</button>)}
+    {needsEvaluation && comparison.phase === 'error' && <button type="button" className="ws-chip warn" onClick={comparison.retry}>Retry comparison</button>}
+   </div>}
    {settled && (allSet && planner?.active ? <RoadmapTimeline planner={planner} today={today} sessions={sessions} lockedWeek={lockedWeek}/> : <SetupPath states={states}/>)}
-   {settled && !flags.includes('error') && !allSet && step && <NextStep step={step}/>}
-   {!settled && <p role="status" data-tour-pending className="ws-hero-next ws-sub" style={{ color: '#94a3b8' }}>Checking your progress…</p>}
-   {settled && flags.includes('error') && <div className="ws-hero-next ws-hero-error" role="alert"><span className="ws-sub" style={{ color: '#fcd34d' }}>Some of your information could not be loaded.{failed.length ? '' : ' Retry it in the cards below.'}</span>{failed.map(item => <button key={item.label} type="button" className="ws-chip warn" onClick={item.section.retry}>Retry {item.label}</button>)}</div>}
   </section>;
+ const skillsCard = <SkillsCard goal={goal.state} skills={skills.state} comparison={comparison} retry={() => { goal.retry(); skills.retry(); }}/>;
+ const showPlan = roadmap.state.status === 'loading' || hasPlan || Boolean(planner?.config.target_date || planner?.runway.resolved.target_date);
  return <section className="page on ws-page ws-home">
   {banner}
   {!todayFirst && <>{overview}<AccountPanel/></>}
   <section className="ws-grid2" aria-label="Today">
    <TodayCard section={roadmap.state} retry={roadmap.retry} sessions={sessions} workspace={workspace} reload={reload} show={show} phone={todayFirst}/>
-   <PaceCard compact={todayFirst} section={roadmap.state} retry={roadmap.retry} sessions={sessions}/>
+   {showPlan ? <PaceCard compact={todayFirst} section={roadmap.state} retry={roadmap.retry} sessions={sessions}/> : skillsCard}
   </section>
   {todayFirst && <>{overview}<AccountPanel/></>}
-  <section className="ws-grid2 even" aria-label="Roadmap">
+  {showPlan && <section className="ws-grid2 even" aria-label="Roadmap">
    <RoadmapCard section={roadmap.state} retry={roadmap.retry} sessions={sessions} lockedWeek={lockedWeek}/>
-   <SkillsCard goal={goal.state} skills={skills.state} comparison={comparison} retry={() => { goal.retry(); skills.retry(); }}/>
-  </section>
+   {skillsCard}
+  </section>}
  </section>;
 }

@@ -153,7 +153,7 @@
 
 @media (max-width: 600px) {
  .workspace-topbar > strong:has(+ .phone-pip) { padding-inline-start: 6px; }
- .app:has(.workspace-pip) .workspace-topbar .phone-pip {
+ .app:has(.events-workspace, .jobs, .settings-home, .roadmap-prerequisites):has(.workspace-pip) .workspace-topbar .phone-pip {
   display: grid;
   place-items: center;
   flex: none;
@@ -164,7 +164,7 @@
   background: none;
   border: 0;
  }
- .app:has(.workspace-topbar .phone-pip) .workspace-pip { display: none; }
+ .app:has(.events-workspace, .jobs, .settings-home, .roadmap-prerequisites, .phone-today .phone-pip) .workspace-pip { display: none; }
 }
 
 .workspace-pip[data-size="small"] { --pip-size: min(72px, 34svh); }

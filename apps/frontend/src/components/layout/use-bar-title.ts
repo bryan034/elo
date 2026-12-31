@@ -7,13 +7,15 @@ export function useBarTitle(bar: RefObject<HTMLElement | null>, pathname: string
   if (!main || !window.IntersectionObserver) { setShown(true); return; }
   let heading: Element | null | undefined;
   let observer: IntersectionObserver | undefined;
+  let edge = -1;
   const watch = () => {
    const next = main.querySelector('h1');
-   if (next === heading) return;
+   const height = bar.current?.offsetHeight ?? 0;
+   if (next === heading && height === edge) return;
+   edge = height;
    heading = next;
    observer?.disconnect();
    if (!next) { setShown(true); return; }
-   const edge = bar.current?.offsetHeight ?? 0;
    observer = new IntersectionObserver(entries => {
     const { isIntersecting, boundingClientRect } = entries[entries.length - 1];
     setShown(boundingClientRect.height <= 1 || (!isIntersecting && boundingClientRect.top < edge));
@@ -23,7 +25,9 @@ export function useBarTitle(bar: RefObject<HTMLElement | null>, pathname: string
   watch();
   const changes = new MutationObserver(watch);
   changes.observe(main, { childList: true, subtree: true });
-  return () => { changes.disconnect(); observer?.disconnect(); };
+  const resize = new ResizeObserver(watch);
+  if (bar.current) resize.observe(bar.current);
+  return () => { resize.disconnect(); changes.disconnect(); observer?.disconnect(); };
  }, [bar, pathname]);
  return shown;
 }

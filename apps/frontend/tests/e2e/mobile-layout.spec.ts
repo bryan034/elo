@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
-import { review, roadmap, workspace } from '../fixtures/roadmap-workspace';
+import { blankPlanner, review, roadmap, workspace } from '../fixtures/roadmap-workspace';
 import careerWorkspace from '../fixtures/career-workspace.json';
-import { emptyDeclarations, emptySkillList, policy } from '../fixtures/cv';
+import { emptyDeclarations, emptySkillList, policy, savedCv } from '../fixtures/cv';
 import { featureFlags } from '../../src/lib/feature-flags';
 
 test.use({ viewport: { width: 390, height: 844 } });
@@ -302,6 +302,49 @@ test('phone calendar changes days and keeps the selection on resize', async ({ p
  await expect(days).toBeHidden();
  await page.setViewportSize({ width: 600, height: 844 });
  await expect(next).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('Home keeps an unreviewed CV with skills ahead of evaluation and planning', async ({ page }, testInfo) => {
+ await signIn(page);
+ const cv = savedCv();
+ await page.route('**/career/goals/current', route => route.fulfill({ json: careerWorkspace.current }));
+ await page.route('**/cv/skills', route => route.fulfill({ json: { ...emptySkillList, cv_id: cv.id, cv_version: cv.version, skills: [{ key: 'python', name: 'Python', basis: 'declared', sources: [] }] } }));
+ await page.route('**/cv/' + cv.id, route => route.fulfill({ json: cv }));
+ await page.route('**/roadmaps/workspace*', route => route.fulfill({ json: workspace({ planner: blankPlanner() }) }));
+ await page.goto('/dashboard');
+ const hero = page.getByRole('region', { name: /Welcome back/ });
+ await expect(hero.getByRole('link', { name: 'Continue CV review' })).toHaveAttribute('href', '/cv');
+ await expect(hero.locator('[aria-current=step]')).toContainText('Skills Profile');
+ await expect(page.getByRole('link', { name: 'Compare my skills' })).toHaveCount(0);
+ for (const width of [320, 390, 820, 960, 1280]) {
+  await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+  const action = hero.getByRole('link', { name: 'Continue CV review' });
+  await expect(action).toBeInViewport({ ratio: 1 });
+  if (width <= 820) {
+   const box = (await action.boundingBox())!;
+   expect(box.y + box.height).toBeLessThanOrEqual((await tabbar(page).boundingBox())!.y);
+  }
+  await expect.poll(() => hero.evaluate(el => {
+   const bounds = el.getBoundingClientRect();
+   return Array.from(el.querySelectorAll('a')).every(link => link.getBoundingClientRect().right <= bounds.right);
+  })).toBe(true);
+  if (width === 390 || width === 1280) await page.screenshot({ path: testInfo.outputPath(`setup-${width}.png`), animations: 'disabled' });
+ }
+});
+
+test('More closes when switching to the sidebar and stays closed on return', async ({ page }) => {
+ await signIn(page);
+ await page.goto('/calendar');
+ await moreTab(page).click();
+ const sheet = page.getByRole('dialog', { name: 'More' });
+ await expect(sheet.getByRole('button', {name:'Close'})).toBeFocused();
+ await page.keyboard.press('Shift+Tab');
+ await expect(sheet.getByRole('button', {name:'Sign out'})).toBeFocused();
+ await page.setViewportSize({ width: 1024, height: 768 });
+ await expect(page.getByRole('complementary', {name:'Workspace'}).getByRole('link', {name:'Calendar', exact:true})).toBeFocused();
+ await page.setViewportSize({ width: 390, height: 844 });
+ await expect(moreTab(page)).toHaveAttribute('aria-expanded', 'false');
+ await expect(sheet).toHaveCount(0);
 });
 
 test('More opens a sheet with the remaining pages and returns focus when closed', async ({ page }, testInfo) => {

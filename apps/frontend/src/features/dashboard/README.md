@@ -2,7 +2,10 @@
 
 Home reads saved data from other services through their APIs and only presents it. A failed service shows its own retry and is never counted as done.
 
-- **Home** shows the open setup step until Background, Career goal, Skills profile and Roadmap are ready. Wider screens then lead with the roadmap timeline. On desktop, Start session opens the first unfinished task and starts its timer. Individual task links open details without starting the timer.
+- **Home** shows the next step across Background, Career Goal, Skills Profile, skill evaluation and Roadmap.
+  Before a plan is active, an unfinished CV review keeps the user on Skills Profile even if Pip has already found skills.
+  Evaluation opens Career Goal. Home offers a retry if the comparison fails to load and waits for a current evaluation before suggesting roadmap generation.
+  Today and Skills on track share a row until a target date or plan is available. Wider screens then lead with the roadmap timeline. On desktop, Start session opens the first unfinished task and starts its timer. Individual task links open details without starting the timer.
 - **Today first** appears at 600px and below after setup. The first unfinished session leads the page with its own checkbox. The remaining sessions appear below it once each. Start session starts or resumes its timer and opens the Roadmap task. Tapping a task row opens it without starting the timer. The checklist stays in time order, with flexible tasks last, and remains available for undo. A failed checklist save shows an error and Retry directly under the affected task, above the tab bar. Pip opens from the card when enabled. Weekly progress and milestones follow the list.
 - **Timeline** shows up to four milestones that have not ended. For Free accounts, consecutive locked milestones share one Pip preview across their columns. If only checkpoints are hidden, one preview sits below the cards.
 - **Cards** show today's sessions, this week's progress and backlog, the roadmap timeline, and skill progress. Ticking a session uses Roadmap's `POST /planner/tasks/status` with the workspace version and a mutation ID. Each checkbox responds immediately. Home applies writes in order, updates the dashboard from each confirmed workspace and restores a failed checkbox with Retry.

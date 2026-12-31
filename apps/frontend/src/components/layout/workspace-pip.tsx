@@ -141,7 +141,8 @@ function FloatingPip({ announce }: { announce: (message: string) => void }) {
  useEffect(() => {
   if (chatOpen || !restorePhoneFocus.current || dock === 'no-room') return;
   restorePhoneFocus.current = false;
-  (document.querySelector<HTMLButtonElement>('.phone-pip') ?? toggle.current)?.focus();
+  const phoneButton = document.querySelector<HTMLButtonElement>('.phone-pip');
+  (phoneButton?.getClientRects().length ? phoneButton : toggle.current)?.focus();
  }, [chatOpen, dock]);
  useEffect(() => onPageSideChatOpened(() => closeChat(false)), []);
  useEffect(() => () => setPipChatOpen(false), []);

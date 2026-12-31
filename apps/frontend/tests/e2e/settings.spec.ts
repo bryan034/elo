@@ -140,12 +140,24 @@ test('Settings swaps the sidebar for its own sections and saves each choice wher
   expect(await page.evaluate(() => localStorage.getItem('elo.pip.hidden'))).toBe('1');
 });
 
-test('phones pick a Settings section from the page', async ({ page }) => {
+test('phones pick a Settings section from the page', async ({ page }, testInfo) => {
   await signIn(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/settings');
   const sections = page.getByRole('main').getByRole('navigation', { name: 'Settings sections' });
+  await expect(sections.getByRole('link')).toHaveCount(6);
+  for (const width of [320, 390, 768]) {
+    await page.setViewportSize({width, height: 844});
+    for (const link of await sections.getByRole('link').all()) {
+      await expect(link).toBeInViewport({ratio: 1});
+      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+  }
+  await page.setViewportSize({width: 390, height: 844});
   await sections.getByRole('link', { name: 'Privacy & data' }).click();
+  await expect(page).toHaveTitle('Privacy & data · Settings · elo');
+  await expect(sections.getByRole('link', { name: 'Privacy & data' })).toHaveAttribute('aria-current', 'page');
+  await page.screenshot({path: testInfo.outputPath('settings-mobile.png')});
   await expect(page.getByRole('heading', { name: 'Privacy & data', level: 1 })).toBeVisible();
   await expect(page.getByText('Discovery is off. Existing connections see only your name.')).toBeVisible();
   await expect(page.getByText(/Turning off discovery hides your member card and photo/)).toBeVisible();

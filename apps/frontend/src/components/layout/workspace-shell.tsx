@@ -68,7 +68,10 @@ function NavStatus({ status }: { status: GoalActivity }) {
  return <span className={`nav-status is-${status}`}><span className="visually-hidden">{status === 'working' ? ': Pip is working' : ': ready to view'}</span></span>;
 }
 export function pageTitle(pathname: string) {
- if (pathname.startsWith('/settings')) return 'Settings';
+ if (pathname.startsWith('/settings/')) return settingsSections.find(item => item.href === pathname)?.label ?? 'Settings';
+ if (pathname === '/settings') return 'Settings';
+ if (pathname === '/profile/edit') return 'Edit profile';
+ if (pathname === '/reviews') return 'Progress reviews';
  if (pathname === '/profile/billing') return 'Plan and billing';
  if (pathname === '/profile/buy-week') return 'Buy a week';
  if (pathname === '/profile' || pathname.startsWith('/profile/')) return 'My profile';
@@ -151,11 +154,23 @@ function Shell({ children }: { children: ReactNode }) {
  const pathname = usePathname();
  const [moreOpen, setMoreOpen] = useState(false);
  const moreButton = useRef<HTMLButtonElement>(null);
+ const sidebar = useRef<HTMLElement>(null);
  const bar = useRef<HTMLDivElement>(null);
  const [notifOpen, setNotifOpen] = useState(false);
  const [sideWidth, setSideWidth, commitSideWidth] = useSidebarWidth();
  const notifOpener = useRef<HTMLElement | null>(null);
  useEffect(() => setMoreOpen(false), [pathname]);
+ useEffect(() => {
+  if (!moreOpen) return;
+  const desktop = window.matchMedia('(min-width: 821px)');
+  const switchToSidebar = () => {
+   if (!desktop.matches) return;
+   setMoreOpen(false);
+   sidebar.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
+  };
+  desktop.addEventListener('change', switchToSidebar);
+  return () => desktop.removeEventListener('change', switchToSidebar);
+ }, [moreOpen]);
  useEffect(() => setNotifOpen(false), [pathname]);
  const closeMore = () => { moreButton.current?.focus(); setMoreOpen(false); };
  const isActive = (href: string) => matches(pathname, href);
@@ -227,7 +242,7 @@ function Shell({ children }: { children: ReactNode }) {
   <div ref={bar} className="workspace-topbar" hidden={locked} data-title={titleShown ? 'shown' : 'hidden'}>
    <WorkspaceLink href={home} className="brand" aria-label={`elo: back to ${pageTitle(home)}`} onClick={goHome}><BrandLogo compact decorative/></WorkspaceLink>
    <strong>{(jobsPage && section(pathname)?.tab) || pageTitle(pathname)}</strong>
-   {(jobsPage || eventsPage) &&
+   {(jobsPage || eventsPage || settingsMode || isActive('/roadmap')) &&
     <button type="button" className="phone-pip" aria-label="Open Pip" aria-haspopup="dialog" onClick={() => openPipChat(null)}>
      <Image src="/brand/pip-the-sprout.svg" alt="" width={44} height={44} unoptimized/>
     </button>}
@@ -236,7 +251,7 @@ function Shell({ children }: { children: ReactNode }) {
    </button>}
    <WorkspaceLink href="/profile" className="workspace-topbar-me" aria-current={isActive('/profile') ? 'page' : undefined} aria-label={profileLabel}><AccountAvatar name={account?.name} photo={photo}/></WorkspaceLink>
   </div>
-  <aside hidden={locked} inert={locked} className="side" aria-label="Workspace">
+  <aside ref={sidebar} hidden={locked} inert={locked} className="side" aria-label="Workspace">
    <WorkspaceLink href={home} className="brand" aria-label={`elo: back to ${pageTitle(home)}`} onClick={goHome}><BrandLogo/></WorkspaceLink>
    {settingsMode ? <>
     <WorkspaceLink href="/dashboard" className="settings-back"><Icon name="chevronLeft"/>Back to app</WorkspaceLink>

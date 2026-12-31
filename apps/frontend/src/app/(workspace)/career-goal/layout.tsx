@@ -1,8 +1,8 @@
-"use client";
-import type {ReactNode} from 'react';
-import {useProfile} from '@/features/profile/profile-provider';
-import {CareerSessionProvider} from '@/features/career/career-session';
-export default function CareerLayout({children}:{children:ReactNode}){
- const {account,token}=useProfile();
- return <CareerSessionProvider key={`${account?.id}:${token}`}>{children}</CareerSessionProvider>;
+import type { ReactNode } from 'react';
+import { CareerSessionProvider } from '@/features/career/career-session';
+
+export const metadata = { title: 'Career Goal' };
+
+export default function CareerLayout({ children }: { children: ReactNode }) {
+ return <CareerSessionProvider>{children}</CareerSessionProvider>;
 }

@@ -382,13 +382,10 @@ Screens follow the "elo — Redesigned Screens" design canvas (sample content on
   enable Search Jobs after Roadmap and Events after Network. Phones put these pages in More.
   [The request proxy](src/proxy.ts) returns HTTP 404 for disabled pages before the workspace
   starts streaming. Each page checks its own switch too.
-- Home: dated "Welcome back" hero. While set-up is unfinished it shows the four set-up steps and
-  the one step still open; afterwards it shows only the roadmap timeline (milestones, checkpoints, buffer
-  to the target date). Below: Today (the day's sessions as a to-do list that ticks tasks done or not done,
-  or a done-for-today or rest-day message), This week (sessions done, a missed/planned/done day strip and
-  the backlog of missed sessions with a link to reschedule them in the roadmap), Roadmap (days to the
-  target date, week n of m, next checkpoint), an empty reserved card and a daily tip or interview question
-  taken from saved, cited Career research.
+- [Home](src/features/dashboard/README.md) shows the next action and tracks five setup steps across
+  Background, Career Goal, Skills Profile, skill evaluation and Roadmap. When the plan is active,
+  phones lead with today's sessions and larger screens lead with the milestone timeline.
+  The dashboard also shows weekly progress, backlog, upcoming checkpoints and skill progress.
 - Career Goal: three tab pages; see the [Career Goal README](src/features/career/README.md).
 - Skills Profile: header with counts and the compared goal; your skills as chips (those the
   goal needs first, with level against the role's target; the rest behind Show all skills). A chip opens
