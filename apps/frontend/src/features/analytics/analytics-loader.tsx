@@ -7,7 +7,7 @@ import { onAnalyticsChoice } from './choice';
 import { clickLabel } from './click-label';
 import { createPageTimer } from './page-timer';
 import { recordActivity } from '@/lib/api/activity';
-import { sanitizePath, WORKSPACE_ROUTES } from './sanitize';
+import { isTrackedPage, sanitizePath } from './sanitize';
 import { loadTracker, setPrivateTerms, startSending, stopSending, whenTrackerReady } from './tracker';
 
 const SESSION_FLUSH_MS = 5 * 60 * 1000;
@@ -38,7 +38,7 @@ function AnalyticsTracking({ websiteId, accountName, token }: { websiteId: strin
  const consent = useRef(true);
  const activity = useCallback((path: string, seconds = 0, buyWeek = false) => {
   const page = path.split('/')[1];
-  if (consent.current && WORKSPACE_ROUTES.includes(page)) recordActivity(token, page, seconds, buyWeek);
+  if (consent.current && isTrackedPage(page)) recordActivity(token, page, seconds, buyWeek);
  }, [token]);
  const pathname = usePathname();
  const [timer] = useState(() => createPageTimer((path, seconds) => {

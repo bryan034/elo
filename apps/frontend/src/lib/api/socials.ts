@@ -129,16 +129,17 @@ const isBookingList = (value: unknown): value is ChatBooking[] => isList(value, 
 const isSlotList = (value: unknown): value is ChatSlot[] => isList(value, isSlot);
 
 export async function request<T>(path: string, token: string, check: (value: unknown) => value is T, init?: RequestInit): Promise<T> {
+ const unavailable = path.startsWith('/events/') ? 'Events aren’t loading right now. Try again in a moment.' : 'Chats aren’t loading right now. Try again in a moment.';
  const response = await fetch(`/api/v1/socials${path}`, browserRequest({
   cache: 'no-store', headers: { 'Content-Type': 'application/json' }, ...init,
  }, token));
  const value: unknown = await response.json().catch(() => null);
  if (!response.ok) {
   if (response.status === 401) window.dispatchEvent(new CustomEvent('elo:expired', { detail: token }));
-  throw new SocialsError(isObject(value) && typeof value.detail === 'string' ? value.detail : 'Chats aren’t loading right now. Try again in a moment.', response.status,
+  throw new SocialsError(isObject(value) && typeof value.detail === 'string' ? value.detail : unavailable, response.status,
    isObject(value) && isText(value.code) ? value.code : undefined);
  }
- if (!check(value)) throw new SocialsError('Chats aren’t loading right now. Try again in a moment.', 502);
+ if (!check(value)) throw new SocialsError(unavailable, 502);
  return value;
 }
 

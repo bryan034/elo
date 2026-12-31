@@ -23,6 +23,8 @@ test('production builds override development settings', async () => {
   vi.stubEnv('NEXT_PUBLIC_ELO_PRODUCTION', '1');
   for (const key of Object.values(switches)) vi.stubEnv(key, 'true');
   const { featureFlags } = await import('./feature-flags');
+  const { eventInvitation } = await import('./event-links');
+  expect(eventInvitation('59c4887b-8535-4fa8-a3a7-1915d3e184c3')).toBeUndefined();
   expect(featureFlags).toMatchObject({ eventDiscovery: false, eventHosting: false, jobs: false });
 });
 

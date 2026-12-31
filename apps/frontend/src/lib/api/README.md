@@ -8,9 +8,12 @@ progress, research, chat and completed background operations before rendering.
 Malformed successful responses become safe recoverable errors rather than React
 failures. Canonical schemas remain in `contracts/api/` and the owning service.
 
-`jobs.ts` searches listings and manages the owner's tracked applications, validating responses before rendering.
+`jobs.ts` searches listings and manages the owner's tracked applications. In development it also reads the local test employer's questions and handles review and confirmation.
 
 `socials.ts` reads the expert directory and member agenda, and sends booking, decision, report and follow-up commands through the gateway.
+`external-events.ts` reads development-only listings and private bookmarks and validates outgoing event links.
+
+`community-events.ts` manages development-only member events, registrations, attendee lists and Calendar dates. Discovery loads these listings independently of external feeds.
 
 `assessment.ts` reads the saved skill comparison for Career Goal. It is read-only and never starts an analysis.
 

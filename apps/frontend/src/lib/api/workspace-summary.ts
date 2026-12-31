@@ -11,9 +11,10 @@ import { listApplications } from './jobs';
 import { roadmapApi } from './roadmap';
 import { errorText } from '@/lib/errors';
 
-export type Section<T> = { status: 'loading' } | { status: 'ready'; data: T } | { status: 'error'; message: string };
+export type Section<T> = { status: 'loading' } | { status: 'ready'; data: T; refreshFailed?: boolean } | { status: 'error'; message: string };
 
-export function useSection<T>(load: (token: string, signal: AbortSignal) => Promise<T>, token: string | undefined) {
+export function useSection<T>(load: (token: string, signal: AbortSignal) => Promise<T>, token: string | undefined,
+ keepOnFailure?: (cause: unknown) => boolean) {
  const [state, setState] = useState<Section<T>>({ status: 'loading' });
  const [attempt, setAttempt] = useState(0);
  const loadedFor = useRef<string | undefined>(undefined);
@@ -25,10 +26,14 @@ export function useSection<T>(load: (token: string, signal: AbortSignal) => Prom
   load(token, controller.signal).then(data => {
    if (!controller.signal.aborted) setState({ status: 'ready', data });
   }).catch((cause: unknown) => {
-   if (!controller.signal.aborted) setState({ status: 'error', message: errorText(cause, 'Something went wrong loading this. Try again.') });
+   if (controller.signal.aborted) return;
+   const keep = same && keepOnFailure?.(cause);
+   setState(previous => keep && previous.status === 'ready'
+    ? { ...previous, refreshFailed: true }
+    : { status: 'error', message: errorText(cause, 'Something went wrong loading this. Try again.') });
   });
   return () => controller.abort();
- }, [load, token, attempt]);
+ }, [load, token, attempt, keepOnFailure]);
  const retry = useCallback(() => setAttempt(value => value + 1), []);
  return { state, retry };
 }
