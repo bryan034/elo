@@ -21,7 +21,6 @@
  .ws-home .ws-big{font-size:32px}
 
  .app:has(.phone-today) > #main-content{padding-top:12px}
- .app:has(.phone-pip) .workspace-pip{display:none}
 
  .phone-today{letter-spacing:-.02em;overflow-wrap:anywhere}
  .phone-today header{display:flex;align-items:center;justify-content:space-between;margin:0 3px 16px}

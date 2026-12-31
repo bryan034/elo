@@ -61,6 +61,13 @@ test('workspace uses saved profile data, preserves navigation and leaves missing
   return route.fulfill({json:saved});
  });
  await page.goto('/profile/edit');
+ await expect(page).toHaveTitle('Edit profile · elo');
+ const navStyles = () => page.locator('.side a[href="/calendar"], .side .me, .side .pip-chats-toggle, .side .notif-toggle').evaluateAll(items => items.map(item => {
+  const style = getComputedStyle(item);
+  return [style.fontSize, style.color, style.padding, style.borderRadius, style.minHeight];
+ }));
+ await expect(page.locator('.side .notif-toggle')).toBeVisible();
+ const initialStyles = await navStyles();
  const pip = page.getByRole('button', { name: 'Open Pip' });
  await expect(pip).toBeVisible();
  const bell = page.getByRole('button', { name: 'Notifications' });
@@ -112,13 +119,18 @@ test('workspace uses saved profile data, preserves navigation and leaves missing
  await expect(page.getByText('Profile saved.')).toBeVisible();
  await page.getByRole('link',{name:'Home',exact:true}).first().click();
  await expect(page.locator('.side-bottom .me')).toContainText('Synthetic College');
+ await expect(page).toHaveURL(/\/dashboard$/);
  await page.reload();
+ await expect(page).toHaveTitle('Home · elo');
+ await expect(page.getByRole('list', { name: 'Setup steps' })).toBeVisible();
+ expect(await navStyles()).toEqual(initialStyles);
  await expect(page.locator('.side-bottom .me')).toContainText('Synthetic College');
  await page.screenshot({path:testInfo.outputPath('home-desktop.png'),fullPage:true});
  for (const [label,heading] of [['Roadmap','Roadmap'],['Skills Profile','Skills Profile'],...jobsPages,['Calendar','Calendar']]) {
   const link=page.getByRole('complementary',{name:'Workspace'}).getByRole('link',{name:label,exact:true});
   await link.click();
   await expect(link).toHaveAttribute('aria-current','page');
+  await expect(page).toHaveTitle(heading + ' · elo');
   await expect(page.getByRole('heading',{level:1,name:heading})).toBeVisible();
   if(label==='Skills Profile'){await page.screenshot({path:testInfo.outputPath('skills-desktop.png'),fullPage:true});await expect(page.getByRole('heading',{name:'Upload your CV'})).toBeVisible();await expect(page.getByRole('textbox',{name:'Message Pip'})).toHaveCount(0);}
   else if(label==='Search Jobs'){
@@ -145,9 +157,10 @@ test('workspace uses saved profile data, preserves navigation and leaves missing
   }
   else if(label==='Roadmap') {
    await expect(page.getByRole('heading',{name:/before your road begins/})).toBeVisible();
-   await expect(page.getByRole('link',{name:'Open CV'})).toHaveAttribute('href','/cv');
+   await expect(page.getByRole('link',{name:'Open Skills Profile'})).toHaveAttribute('href','/cv');
    await expect(page.getByRole('link',{name:'Open Career Goal'})).toHaveAttribute('href','/career-goal');
    await expect(page.getByRole('button',{name:'Generate roadmap'})).toHaveCount(0);
+   await expect(page.getByRole('list', { name: 'Steps before your roadmap' }).locator('[aria-current=step] a')).toHaveAttribute('href', '/career-goal');
   } else await expect(page.getByRole('group',{name:'Calendar view'})).toBeVisible();
  }
  await page.getByRole('button',{name:'Month',exact:true}).click();
@@ -168,9 +181,19 @@ test('workspace uses saved profile data, preserves navigation and leaves missing
  const main = await page.locator('main').boundingBox();
  expect(sidebar!.x + sidebar!.width).toBeLessThanOrEqual(main!.x);
  await expect(page.locator('.journey-visual, .path-mark')).toHaveCount(0);
+ await expect(page.getByRole('button', {name:'Sign out'})).toBeInViewport({ratio:1});
  await page.screenshot({path:testInfo.outputPath('sidebar-desktop.png'),fullPage:true});
  await page.setViewportSize({width:390,height:844});
  await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeHidden();
+ await expect(page.getByRole('link', {name:'Open Career Goal'})).toBeInViewport();
+ const phonePip = page.locator('.workspace-topbar').getByRole('button', { name:'Open Pip' });
+ await expect(phonePip).toBeVisible();
+ await expect(pip).toHaveCount(1);
+ await page.screenshot({path:testInfo.outputPath('roadmap-setup-mobile.png')});
+ await phonePip.click();
+ await expect(page.getByRole('dialog', {name:'Ask Pip for help'})).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(phonePip).toBeFocused();
  const tabs=page.getByRole('navigation',{name:'Main sections'});
  const more=tabs.getByRole('button',{name:'More'});
  const sheet=page.getByRole('dialog',{name:'More'});

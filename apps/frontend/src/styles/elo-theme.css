@@ -108,10 +108,6 @@ h1{ font-size: clamp(34px, 3.6vw, 52px); letter-spacing: -.05em; }
 .app{ grid-template-columns: 236px minmax(0, 1fr); background: var(--snow); }
 .side{ padding: 32px 18px 24px; }
 .side .brand{ padding-left: 12px; margin-bottom: 46px; }
-.nav a{ font-weight: 500; padding: 12px; border-radius: 8px; color: var(--slate); }
-.nav a:hover{ background: var(--cloud); }
-.nav a.on{ color: var(--ink); background: var(--mint-mist); border-color: transparent; }
-.nav a.on svg{ color: var(--green); }
 .side-bottom > .btn{ margin: 16px 6px 0; }
 .app > main{ max-width: 1500px; padding: 44px clamp(24px, 3.5vw, 64px) 64px; }
 .ptitle{ margin-bottom: 28px; }
@@ -347,13 +343,21 @@ html{ scroll-padding-top: var(--top-offset); }
 .side .brand{ margin: 0 12px 40px; padding: 0; flex-shrink: 0; }
 .side .brand-logo{ width: 96px; height: 34px; }
 .nav{ display: flex; flex-direction: column; align-items: stretch; gap: 5px; flex: 0 0 auto; width: auto; min-width: 0; margin: 0; }
-.nav a{ display: flex; align-items: center; gap: 12px; margin: 0; padding: 12px; border-radius: 8px; font-size: 13px; white-space: normal; }
-.nav a svg{ display: block; width: 18px; height: 18px; flex-shrink: 0; }
-.nav a.on{ color: var(--ink); background: var(--mint-mist); box-shadow: inset 3px 0 var(--mint); }
+.nav a, .nav .pip-chats-toggle, .nav .notif-toggle{ display: flex; align-items: center; gap: 12px; box-sizing: border-box; min-height: 44px; margin: 0; padding: 10px 12px; border: 0; border-radius: 12px; background: none; color: var(--slate); font-size: 15px; font-weight: 400; text-align: left; white-space: normal; }
+.nav a svg, .nav .notif-toggle svg{ display: block; width: 18px; height: 18px; flex-shrink: 0; }
+.nav a:hover, .nav .pip-chats-toggle:hover, .nav .notif-toggle:hover{ background: var(--cloud); }
+.nav a.on, .workspace-more-account .me[aria-current]{ background: var(--mint-mist); color: var(--forest); font-weight: 600; }
+.nav a.on svg{ color: inherit; }
+.nav a:focus-visible, .nav button:focus-visible, .me:focus-visible{ outline: 2px solid var(--forest); outline-offset: 2px; }
+.side .nav-more{ border-top: 1px solid var(--line); padding-top: 8px; }
 .side-bottom{ position: static; display: flex; flex-direction: column; align-items: stretch; gap: 12px; margin: auto 0 0; padding-top: 12px; }
-.side-bottom .me{ display: flex; gap: 10px; padding: 16px 8px 0; border-top: 1px solid var(--line); }
+.side-bottom .me{ display: flex; align-items: center; gap: 10px; padding: 10px; border: 0; border-radius: 16px; background: var(--cloud); }
+.side-bottom .me:hover, .side-bottom .me[aria-current]{ background: var(--mint-mist); }
 .side-bottom .me > div:last-child{ min-width: 0; }
-.side-bottom .me strong{ display: block; overflow-wrap: anywhere; }
+.side-bottom .me strong{ display: block; overflow-wrap: anywhere; font-size: 13.5px; font-weight: 600; }
+.side-bottom .me .small{ font-size: 12px; color: var(--slate); }
+.side-bottom .me .avatar{ width: 34px; height: 34px; background: var(--haze); font-size: 13px; font-weight: 600; }
+.avatar-photo{ object-fit: cover; }
 .side-bottom > .btn{ align-self: flex-start; margin: 0 8px; height: 34px; padding: 0 12px; font-size: 12px; }
 .app > main{ width: 100%; min-width: 0; max-width: none; padding: 40px clamp(24px, 4vw, 64px) 72px; }
 .app:has(.cv-review-screen) > main{ padding: 0; }
@@ -503,21 +507,23 @@ html{ scroll-padding-top: var(--top-offset); }
 .side .nav-more:not(:has(.pip-chats-panel)), .side .pip-chats:not(:has(.pip-chats-panel)){ flex: 1 0 auto; }
 .side .nav-more:has(.pip-chats-panel){ min-height: 290px; }
 @media (min-width: 821px) and (max-height: 800px) {
-  .side:has(a[href="/events"]){ padding-block: 16px; }
-  .side:has(a[href="/events"]) .brand{ margin-bottom: 16px; }
-  .side:has(a[href="/events"]) .nav{ gap: 2px; }
+  .side{ padding-block: 16px; }
+  .side .brand{ margin-bottom: 16px; }
+  .side .nav{ gap: 2px; }
+  .side-bottom{ gap: 8px; padding-top: 6px; }
+}
+@media (min-width: 821px) and (max-height: 740px) {
+  .side{ padding-block: 12px; }
+  .side .brand{ margin-bottom: 10px; }
+  .side .nav{ gap: 0; }
 }
 .nav-more > a{ flex-shrink: 0; }
-.nav-more > a[href="/chats-socials"]{ gap: 9px; letter-spacing: -.023em; line-height: 1.35; }
-.nav-more > a[href="/chats-socials"].on, .nav-more > a[href="/chats-socials"].on svg{ color: var(--forest-ink); font-weight: 600; }
 .nav-status{ width: 14px; height: 14px; flex-shrink: 0; margin-left: auto; border-radius: 50%; }
 .nav-status.is-working{ border: 2px solid var(--line); border-top-color: var(--mint); animation: nav-status-spin 1.8s linear infinite; }
 .nav-status.is-done{ width: 8px; height: 8px; margin-right: 3px; background: var(--mint); }
 @keyframes nav-status-spin{ to{ transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce){ .nav-status.is-working{ animation: none; } }
 .pip-chats{ display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; }
-.nav .pip-chats-toggle{ display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; border: 0; border-radius: 8px; background: none; color: var(--slate); font-size: 13px; font-weight: 500; text-align: left; }
-.nav .pip-chats-toggle:hover{ background: var(--cloud); }
 .nav .pip-chats-toggle .pip-avatar{ width: 22px; height: 22px; margin: 0 -2px; flex-shrink: 0; }
 .nav .pip-chats-toggle svg{ width: 14px; height: 14px; flex-shrink: 0; margin-left: auto; }
 .nav .pip-chats-toggle[aria-expanded="true"] svg{ transform: rotate(180deg); }
@@ -559,7 +565,7 @@ html{ scroll-padding-top: var(--top-offset); }
   .workspace-more-sheet .pip-chats-panel{ flex: none; max-height: none; overflow: visible; font-size: 15px; }
   .workspace-more-sheet .pip-chats-list button{ min-height: 44px; }
   .workspace-more-account{ display: grid; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
-  .workspace-more-account .me{ display: flex; align-items: center; gap: 12px; min-height: 56px; margin: 0; padding: 0 12px; border: 0; color: var(--ink); text-decoration: none; }
+  .workspace-more-account .me{ display: flex; align-items: center; gap: 12px; min-height: 56px; margin: 0; padding: 0 12px; border: 0; border-radius: 12px; color: var(--ink); text-decoration: none; }
   .workspace-more-account .me > div:last-child{ min-width: 0; }
   .workspace-more-account .me strong{ display: block; font-size: 15px; overflow-wrap: anywhere; }
   .workspace-more-account .me .small{ max-width: none; font-size: 13px; }
@@ -579,7 +585,7 @@ html{ scroll-padding-top: var(--top-offset); }
   .workspace-tabbar[hidden]{ display: none; }
   html:has(.workspace-tabbar:not([hidden])){ scroll-padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 80px); }
   .workspace-tabbar :is(a, button){ position: relative; display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; min-height: 48px; padding: 0; border: 0; background: none; font-size: 11px; font-weight: 600; color: var(--slate); text-decoration: none; cursor: pointer; }
-  .workspace-tabbar :is(a, button).on{ color: var(--ink); }
+  .workspace-tabbar :is(a, button).on{ color: var(--forest); background: var(--mint-mist); border-radius: 24px; }
   .workspace-tabbar svg{ width: 22px; height: 22px; }
   .workspace-tabbar .nav-status{ position: absolute; top: 3px; left: calc(50% + 9px); margin: 0; }
   .app:not(:has(.cv-review-screen, .goal-chat-screen, .career-agent-page)) > #main-content{ padding: 20px var(--page-gutter) calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 80px); }
@@ -723,9 +729,7 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 :root[data-theme="dark"] .token.empty{ background: none; }
 :root[data-theme="dark"] .token.off{ background: var(--cloud); }
 :root[data-theme="dark"] .ai-made-legend .ai-made{ background: var(--gap-bg); }
-:root[data-theme="dark"] .side-bottom .me .avatar{ background: var(--cloud); }
 :root[data-theme="dark"] .goal-target-actions .btn{ border-color: var(--line); }
-:root[data-theme="dark"] .ws-stop.is-done .ws-stop-node{ border-color: var(--on-fill); }
 :root[data-theme="dark"] :is(.cv-review-rail, .cv-item){ --flag-bg: #3a3118; }
 :root[data-theme="dark"] :is(.results-skill, .results-key, .results-tag){ --o-line: var(--haze-strong); }
 :root[data-theme="dark"] :is(.cv-chat-composer-footer > button.btn[type="submit"]):disabled{ background: var(--cloud); border-color: var(--cloud); color: var(--slate); }
@@ -739,7 +743,6 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 :root[data-theme="dark"] :is(.app .cv-chat-composer, .app .cv-workspace .cv-chat .cv-chat-composer, .app .agent-compose-row):focus-within{ border-color: var(--slate); box-shadow: 0 0 0 3px rgb(148 163 184 / .12); }
 :root[data-theme="dark"] :is(.add-task-options button, .evidence-banner p, .cv-chat-pill.is-out, .cv-skip-confirm p, .cv-answer-hints ul, .results-note p:last-child){ color: var(--slate); }
 :root[data-theme="dark"] .add-task-title::placeholder{ color: var(--slate); opacity: .6; }
-:root[data-theme="dark"] :is(.side .nav a.on){ color: var(--forest); }
 :root[data-theme="dark"] :is(.cv-chat-done-head p, .cv-chat-pill){ color: var(--ready-ink); }
 :root[data-theme="dark"] .ws-pill.part{ color: var(--partial-ink); }
 :root[data-theme="dark"] .ws-page .ws-check{ border-color: var(--haze-strong); }
@@ -752,7 +755,6 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 :root[data-theme="dark"] :is(.ws-skills-hero .ws-skills-hero-meta, .ws-skills-hero .ws-skills-coverage-label){ color: var(--slate); }
 :root[data-theme="dark"] .cal-head.is-today small{ color: var(--forest); }
 :root[data-theme="dark"] .career-briefing .skill-priority.priority-required{ background: var(--fill); }
-:root[data-theme="dark"] .ws-stop.is-done .ws-stop-node{ color: var(--ink); }
 :root[data-theme="dark"] :is(.rv-route p, .rv-route li small, .rv-rs-sug[aria-pressed=true] span){ color: var(--slate); }
 :root[data-theme="dark"] .career-briefing .briefing-assessment p{ color: color-mix(in srgb, var(--on-fill) 74%, transparent); }
 :root[data-theme="dark"] :is(.task-row, .task-subrow).is-pending:not(.processing-card.dark *){ color: color-mix(in srgb, var(--slate) 70%, var(--white)); }

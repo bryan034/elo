@@ -94,7 +94,7 @@
   .goal-chooser .goal-chooser-head p,
   .onboarding-description:is([data-step=status],[data-step=previous],[data-step=pathway],[data-step=year]),
   .onboarding .onboarding-choice-icon, .profile-dashboard p.k, .calendar-page .cal-daytask p { display: none; }
-  .settings-home .settings-mobile-nav a, .network-header + .network-nav a {
+  .network-header + .network-nav a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
