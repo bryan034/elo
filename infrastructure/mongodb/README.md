@@ -8,7 +8,7 @@ Profile's existing `accounts` collection is the logical `users` authority, retai
 
 Assessment owns `skill_gap_analyses` and `roadmap_assessments` in `elo_assessment`. Roadmap owns plans and progress in `elo_roadmap`. The `mongodb-planning-init` job sets up both users. Dashboard remains stateless. Review is planned.
 
-Jobs owns private `job_applications` in `elo_jobs`, set up by `mongodb-jobs-init`. It fetches public listings live and ignores legacy `job_postings` and `job_sources` collections.
+Jobs owns private `job_applications`, erasure records and development pilot attempts in `elo_jobs`, set up by `mongodb-jobs-init`. It fetches public listings live and ignores legacy `job_postings` and `job_sources` collections.
 
 Services access foreign records through authenticated APIs. CV IDs remain UUID strings; Career's internal CV projection also accepts existing ObjectId references without remapping. Career-owned goal/research identities remain ObjectIds. There is no account or CV-ID migration.
 

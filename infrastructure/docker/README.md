@@ -178,7 +178,7 @@ This improves JavaScript-page support; it does not guarantee access to blocked s
 
 ## Jobs service
 
-`jobs-service` fetches public boards on request and uses `elo_jobs` only for private application snapshots. `compose.test.yaml` disables provider access through the existing synthetic-test flag. Apply the [required setting](../../docs/setup.md#jobs-service) before rebuilding.
+`jobs-service` fetches public boards on request. Its `elo_jobs` database holds private application snapshots, erasure records and development pilot attempts. `compose.test.yaml` disables provider access through the existing synthetic-test flag. Apply the [required setting](../../docs/setup.md#jobs-service) before rebuilding.
 
 `socials-service` stores member profiles and photos, expert listings, bookmarks, connections, direct messages, appointments and reports in `elo_socials`. Set the [Socials environment values](../../docs/setup.md#network) before rebuilding an existing Compose checkout.
 

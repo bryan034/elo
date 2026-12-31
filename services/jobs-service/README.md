@@ -1,24 +1,25 @@
 # Jobs service
 
-Lets users find jobs and internships in Singapore live from public employer boards, then apply on the employer's own site and track their progress in elo. It owns the `elo_jobs` database. It does not submit applications or send CV or profile data to employers.
+Find Singapore jobs from public employer boards and track them in `elo_jobs`. Real applications stay on employer sites. The optional [development pilot](APPLICATIONS.md) accepts synthetic applications locally. No employer receives a CV, profile or application from elo.
 
 ## API by feature
 
-No Jira stories exist for this service yet; add the story IDs here once they are created. All endpoints are under `/api/v1/jobs` and require a verified account with completed onboarding.
+All endpoints below are under `/api/v1/jobs` and require a verified account with completed onboarding.
 
 | Feature | Available endpoints |
 |---|---|
-| Search and filter | `GET /search` accepts `q`, `job_type`, `industry`, `workplace`, `company`, `posted_within_days`, `posted_from`, `posted_to`, `cursor` and `limit`. `GET /filters` returns the available values and counts. `GET /postings/{id}` reads one listing. |
+| Search and filter | `GET /search` accepts keywords, filters, `sort` (newest or recommended), cursor and limit. `GET /filters` returns values and counts. `GET /postings/{identifier}` reads one listing. |
 | Search elsewhere | `GET /external-searches?q=` returns search links for Prosple, Huzzle, LinkedIn and Indeed. Only the keywords go into the links, and elo reads nothing from those sites. |
-| Track applications | `GET /applications` lists the owner's saved jobs. `POST /applications` saves a listing and is safe to repeat. `POST /applications/link` saves a job from a pasted link with its title and employer, and is also safe to repeat. `PATCH /applications/{id}` changes the self-reported status with `expected_version`. `DELETE /applications/{id}?expected_version=` removes it. |
+| Track jobs | `GET /applications` lists saved jobs and applications. `POST /applications` saves a listing. `POST /applications/link` saves a pasted link. Both saves are safe to repeat. `PATCH /applications/{identifier}` edits status, dates and notes. Updates and `DELETE /applications/{identifier}` require `expected_version`. |
+| Development test employer | `GET /pilot/postings` lists local roles. `GET /pilot/postings/{identifier}/form` reads questions and the owner's ready CV choices. `POST /pilot/postings/{identifier}/review` prepares a ten-minute review. `POST /pilot/postings/{identifier}/submit` requires explicit confirmation of that exact review. |
 
-**Not implemented:** submitting applications from elo, tailored application answers, fit scoring, alerts and setting a listing as the Career Goal automatically.
+External submission, automated answers, fit scores and outbound alerts are unavailable. [Integration research and privacy review](APPLICATIONS.md#external-release) explain the remaining permissions.
 
 ## Filters
 
 | Filter | Source | Limit |
 |---|---|---|
-| Keywords | Title, employer, department and description terms | Results are newest first, with no relevance ranking |
+| Keywords | Title, employer, department and description terms | Recommended uses available goal and skill evidence. Newest orders by published date. |
 | Job type | Provider field; a title naming an internship or graduate role takes priority | Roles with no stated type are labelled "Not stated" |
 | Date posted | Provider's published date; unknown dates are excluded from date filters | Application deadlines are shown when supplied, but providers rarely supply them, so there is no deadline filter |
 | Industry | Assigned per employer in [`sources.json`](app/sources.json), because providers do not supply it | One industry per employer |
@@ -29,16 +30,16 @@ No Jira stories exist for this service yet; add the story IDs here once they are
 
 Searches fetch public Greenhouse, Lever and Ashby boards at request time without an API key. There is no pre-populated listing database or scheduled worker. The reviewed employer registry is [`sources.json`](app/sources.json); edit it and rebuild `jobs-service` to change coverage. Overlapping search, filter and posting requests share one in-progress provider read per service process, with at most eight boards fetched concurrently. Once that read finishes, the next request fetches fresh data; completed listings are not cached. Partial failures are reported alongside results; total provider failure returns 503.
 
-MongoDB stores only private application snapshots and status history. Listing availability is checked when reading a posting or first saving it; saved applications show availability as unknown until the user checks the employer site. Existing saved records remain readable. Existing catalogue/sync collections are ignored and are not automatically deleted.
+MongoDB stores private snapshots, status history, dates and notes. Development adds local receipts and duplicate protection. Existing records remain readable. Check availability on the employer site.
 
 Only an excerpt and an unordered word index are held transiently, not the full description, and users read the full job on the employer's site. See [SPEC.md](SPEC.md) for the rules and [Commercial terms](SPEC.md#commercial-terms) for what is still unconfirmed.
 
-See the [contract](../../contracts/api/jobs.yaml), [tests](tests/README.md) and [setup](../../docs/setup.md#jobs-service).
+See the [production contract](../../contracts/api/jobs.yaml), [development contract](../../contracts/api/jobs.development.yaml), [tests](tests/README.md) and [setup](../../docs/setup.md#jobs-service).
 
 ## Account deletion
 
-Private `DELETE /internal/v1/jobs/account` (called by Profile) erases the owner's application records.
+Private `DELETE /internal/v1/jobs/account` (called by Profile) erases the owner's tracker records and any test attempts, even when the pilot is disabled.
 
 ## Private admin reports
 
-`POST /internal/v1/jobs/admin/records` returns saved job summaries and application status for one account to Profile. It requires a separate records token and has no public gateway route.
+`POST /internal/v1/jobs/admin/records` returns saved job summaries and application status for one account to Profile. It excludes test records, requires a separate records token and has no public gateway route.

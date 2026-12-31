@@ -8,11 +8,13 @@ from elo_shared.runtime import Problem, application, authenticated
 from fastapi import Depends, Path, Query, Response
 from starlette.concurrency import run_in_threadpool as thread
 
+from app.application_pilot import enabled, register_pilot
 from app.external import external_searches
 from app.schemas import (Application, ApplicationList, CreateApplication, ExternalSearchList, FilterOptions, Industry, JobType,
-                         Posting, SaveJobLink, SearchResult, UpdateApplication, Workplace)
+                         PilotApplication, PilotApplicationList, Posting, SaveJobLink, SearchResult, UpdateApplication, Workplace)
 from app.store import JobsStore, search_filter
 from app.live import LiveJobs
+from app.local_employer import LocalEmployer
 
 SINGAPORE_TIME = ZoneInfo('Asia/Singapore')
 Identifier = Annotated[str, Path(pattern=r'^[0-9a-f]{32}$')]
@@ -23,10 +25,18 @@ def start_of_day(value):
 
 
 def create_app(store=None, upstream=None, clock=None, catalogue=None):
-    app = application('elo Jobs API', 'JOBS', store=store, upstream=upstream, model=object())
+    employer = LocalEmployer() if enabled() else None
+
+    async def before_purge(application, owner):
+        if getattr(application.state.store, 'database', None) is not None:
+            await thread(lambda: jobs().begin_erasure(owner))
+
+    app = application('elo Jobs API', 'JOBS', store=store, upstream=upstream, model=object(),
+                      before_purge=before_purge if employer else None)
+    tracker_model = PilotApplication if employer else Application
     register_records(app, 'jobs', lambda state: state.store.database.job_applications,
                      ['snapshot.title', 'snapshot.company', 'snapshot.location', 'snapshot.job_type',
-                      'status', 'created_at', 'updated_at'])
+                      'status', 'created_at', 'updated_at'], filters={'source': {'$ne': 'test'}})
     app.state.clock = clock or (lambda: datetime.now(timezone.utc))
 
     catalogue = catalogue if catalogue is not None else LiveJobs(clock=app.state.clock)
@@ -37,7 +47,7 @@ def create_app(store=None, upstream=None, clock=None, catalogue=None):
             return cached
         if app.state.store.database is None:
             raise Problem('This isn’t available right now. Please try again later.', 503, 'storage')
-        store = JobsStore(app.state.store.database, live=catalogue if isinstance(catalogue, LiveJobs) else None)
+        store = JobsStore(app.state.store.database, live=catalogue if isinstance(catalogue, LiveJobs) else None, employer=employer)
         store.ensure_indexes()
         app.state.jobs = store
         return store
@@ -101,19 +111,22 @@ def create_app(store=None, upstream=None, clock=None, catalogue=None):
             raise Problem('Enter a job title or keywords.', 422, 'validation')
         return {'items': external_searches(keywords)}
 
-    @app.get('/api/v1/jobs/applications', response_model=ApplicationList)
+    if employer:
+        register_pilot(app, jobs, employer)
+
+    @app.get('/api/v1/jobs/applications', response_model=PilotApplicationList if employer else ApplicationList)
     async def applications(account=Depends(authenticated)):
         return await thread(lambda: jobs().list_applications(account['id']))
 
-    @app.post('/api/v1/jobs/applications', response_model=Application)
+    @app.post('/api/v1/jobs/applications', response_model=tracker_model)
     async def create_application(body: CreateApplication, account=Depends(authenticated)):
         return await thread(lambda: jobs().create_application(account['id'], body.posting_id, app.state.clock()))
 
-    @app.post('/api/v1/jobs/applications/link', response_model=Application)
+    @app.post('/api/v1/jobs/applications/link', response_model=tracker_model)
     async def save_link(body: SaveJobLink, account=Depends(authenticated)):
         return await thread(lambda: jobs().save_link(account['id'], body, app.state.clock()))
 
-    @app.patch('/api/v1/jobs/applications/{identifier}', response_model=Application)
+    @app.patch('/api/v1/jobs/applications/{identifier}', response_model=tracker_model)
     async def update_application(identifier: Identifier, body: UpdateApplication, account=Depends(authenticated)):
         return await thread(lambda: jobs().update_application(account['id'], identifier, body.expected_version, body.status, app.state.clock(), body.model_dump(mode='json',exclude_unset=True,exclude={'expected_version','status'})))
 

@@ -702,6 +702,8 @@ Then rebuild with your usual Compose command. The `mongodb-jobs-init` job adds t
 
 To change employers, edit [`sources.json`](../services/jobs-service/app/sources.json) and rebuild `jobs-service`.
 
+The [development override](#development-events-and-applications) enables Find jobs, Saved and Applications. Use a disposable Free account and the development sample CV to [exercise local submission](../services/jobs-service/APPLICATIONS.md#try-the-local-receiver). No employer API key is used. All real applications remain on the employer site.
+
 ## Analytics (Umami)
 
 The stack runs self-hosted [Umami](https://github.com/umami-software/umami) with its own PostgreSQL database. Before starting or rebuilding, set `UMAMI_DB_PASSWORD` and `UMAMI_APP_SECRET` in `infrastructure/docker/.env`, generating each with `openssl rand -hex 24`. Compose refuses to start without them, including for the other services. Preserve the database password: editing it later does not update the existing database.
