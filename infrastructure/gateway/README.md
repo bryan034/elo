@@ -19,7 +19,11 @@ Roadmap's "Check yourself" quiz routes (`/api/v1/roadmaps/planner/tasks/check/`)
 
 Jobs requests have a 60-second upstream timeout for bounded live employer-board aggregation. No scheduled catalogue worker is required.
 
+The development application pilot under `/api/v1/jobs/pilot/` accepts up to 64 KiB of JSON. Access logging, buffering and upstream retries are disabled for these requests. Jobs obtains original documents directly from the owner-authenticated CV API. The service registers these routes only with both [development settings](../../services/jobs-service/APPLICATIONS.md#try-the-local-receiver).
+
 The gateway forwards `/api/v1/socials/` to the pilot service with the same browser session translation, a 16 KiB request body limit, and a 45-second upstream timeout. Member profile requests at `/api/v1/socials/profile` allow 768 KiB for a JPEG data URL and experience entries. Private conversations use the 16 KiB limit with buffering and access logging disabled. Bookmark and connection requests are limited to 2 KiB. Expert application code, verification, submission, listing changes and availability requests are limited to 4 KiB. The private Profile verification routes stay behind the `/internal/` block.
+
+Discovery and bookmark requests under `/api/v1/socials/events/external` allow 2 KiB with a 15-second read timeout. Community event requests under `/api/v1/socials/events/community` allow 64 KiB, including edits and draft removal. Both disable access logging and response buffering. Socials returns 404 unless the corresponding development switch is enabled.
 
 The gateway forwards `/api/v1/notifications` to the notification service with the same browser session translation, a 2 KiB request body limit (the public routes take no body), access logging off and a 30-second upstream timeout. Service notification writes at `/internal/v1/notifications` stay behind the `/internal/` block.
 

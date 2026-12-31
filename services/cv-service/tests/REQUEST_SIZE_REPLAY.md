@@ -1,13 +1,20 @@
 # Synthetic CV request-size replay
 
-From `services/cv-service`, install the service's test dependencies and run:
+From `services/cv-service`, [install the shared package and test dependencies](README.md), activate the virtual environment and run
 
 ```sh
 python scripts/measure_request_sizes.py > /tmp/cv-request-sizes.json
 python scripts/measure_request_sizes.py --baseline tests/fixtures/request-size-baseline.json
 python scripts/measure_request_sizes.py --baseline tests/fixtures/request-size-before-7b33a07.json
 python scripts/measure_request_sizes.py --baseline tests/fixtures/request-size-before-eb6eab8.json
-python -m pytest tests/test_request_size_replay.py
+```
+
+Each comparison should report `provider_calls: 0` and 24 fixture/stage pairs.
+If Windows reports `ssl.SSLError` while creating the first SSL context, initialise
+it before the replay clears the process environment. For example, in PowerShell run
+
+```powershell
+python -c "import ssl, runpy; ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT); runpy.run_path('scripts/measure_request_sizes.py',run_name='__main__')" --baseline tests/fixtures/request-size-baseline.json
 ```
 
 The replay builds synthetic sparse, clear, long and ambiguous contexts using the

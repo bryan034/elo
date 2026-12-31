@@ -41,9 +41,9 @@ save it separately. Planning resumes once the actions settle.
 The planner can choose any source. When the current topic has no remaining
 question options, the first planning request includes the next eligible source
 and retains the previous topic's evidence for validating coverage. The harness
-still hydrates other sources and recalls exact answers on request. Up to three
-invalid-decision attempts and three context-loading calls share a six-call
-planning bound. An invalid proposal is rejected. Errors retain the saved turn
+still hydrates other sources and recalls exact answers on request. Each planning
+pass allows up to four calls, stopping after two invalid decisions and allowing
+up to two context loads. An invalid proposal is rejected. Errors retain the saved turn
 for explicit retry.
 Model-capacity denial during interpretation/planning pauses the interview; a denial
 inside evidence interpretation retains the existing failed-action recovery path.
@@ -284,7 +284,7 @@ does not end baseline review: missing personal skill application/support remains
 a reason for targeted questions, within the applicable group budget.
 Sources with a complete supported baseline need no repeated questions. Old unvisited optional-only
 topics and obsolete active prompts retire through conversation reconciliation.
-Extraction prompt provenance is `cv-extraction-11`; graph provenance is
+Extraction prompt provenance is `cv-extraction-17`; graph provenance is
 `cv-extraction-6`. Distinct review facts may share a field and normalized skill
 name. Each retains its value, attribution and source quotations; only identical
 facts are deduplicated. Review readers keep the whole group, including unresolved

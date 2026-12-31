@@ -79,6 +79,8 @@ The workspace baseline now expects CV API reads while still checking other
 unimplemented services remain disconnected. These fixtures use synthetic data and
 mocked API responses; real service/database coverage lives under `tests/integration`.
 
+With the Jobs feature enabled, [Jobs browser journeys](e2e/jobs.spec.ts) exercise desktop and phone search, preparation, keyboard tabs, self-reported employer visits and the local test application flow. They mock the API with synthetic responses for accepted, declined and uncertain deliveries. The disabled branch checks that Jobs stays hidden without requests. The [Jobs service tests](../../../services/jobs-service/tests/README.md) exercise the receiver, CV access and persistence independently.
+
 
 Confirmed-target checks cover structured draft review, explicit confirmation and
 selection, reloaded targets, source excerpt validation, request identity and stale

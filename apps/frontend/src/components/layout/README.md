@@ -1,5 +1,7 @@
 # layout
 
+When discovery or hosting is enabled in development, **Events** appears between Network and Calendar on desktop and in the phone's More sheet. The shared Events navigation shows only the routes enabled for that build. On phones up to 600px wide, Events and Jobs move the Pip launcher to the top bar so that it stays clear of the forms. Hiding Pip also hides this launcher.
+
 `WorkspaceShell` provides a persistent left sidebar on desktop. At 820px and below it shows a compact top bar
 and a bottom tab bar instead. Sidebar links follow the journey:
 Home, Career Goal, Skills Profile, Roadmap and Search Jobs (hidden while the `jobs` feature flag is off). Network and

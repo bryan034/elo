@@ -591,16 +591,39 @@ class job_applications["elo_jobs.job_applications"] {
     +String user_id
     +String posting_id
     +Integer capacity_slot [unique per owner, absent on legacy records]
-    +String source [listing or link; absent means listing]
+    +String source [listing, link, or development test]
     +Integer version
-    +String status [self-reported]
+    +String status
+    +String deadline?
+    +String applied_at?
+    +String follow_up_at?
+    +String notes?
+    +TestDelivery delivery?
+    +String attempt_id? [in flight]
     +JobApplicationSnapshot snapshot
     +JobStatusChange[] history
     +Date created_at
     +Date updated_at
 }
 users "1" --> "0..*" job_applications : tracks
-note for job_applications "Private and owner-scoped. Snapshot keeps the record readable after a listing closes or is removed. Applied means the user reported it; Elo never submits applications."
+note for job_applications "Real application stages are self-reported. Development test receipts are local only. Missing source means listing."
+
+class job_test_attempts["elo_jobs.job_test_attempts"] {
+    +String _id [owner and posting digest]
+    +String user_id
+    +String state [review, uncertain, failed, received]
+    +String review_id?
+    +String proof?
+    +Date expires_at? [review TTL]
+}
+users "1" --> "0..*" job_test_attempts : development only
+note for job_test_attempts "One per owner and test posting. A review expires after ten minutes. Duplicate protection survives tracker removal and is erased with the owner."
+
+class job_account_erasures["elo_jobs.job_account_erasures"] {
+    +String _id [owner digest]
+    +Date expires_at [one-hour TTL]
+}
+note for job_account_erasures "Prevents an in-flight development write from restoring a deleted account's records."
 
 class expert_email_challenges["elo_profile.expert_email_challenges"] {
   string _id
@@ -662,6 +685,24 @@ class SavedExpert["elo_socials.saved_experts"] {
   string expert_account_id?
   datetime publish_by?
 }
+class ExternalEventFeed["elo_socials.external_event_feeds"] {
+  string _id [provider]
+  datetime next_attempt
+  datetime refreshed_at?
+  string lease?
+  bool failed?
+  EventListing[] listings
+  string[] withdrawn
+}
+class SavedExternalEvent["elo_socials.saved_external_events"] {
+  string member_id
+  string[] event_ids
+  string[] session_keys
+  datetime publish_by?
+  datetime expires_at?
+}
+users "1" --> "0..*" SavedExternalEvent : privately saves event
+note for ExternalEventFeed "Development only. One bounded snapshot per public feed. No member fields."
 class AccountErasure["elo_socials.account_erasures"] {
   string _id [domain-separated account digest]
   datetime expires_at [TTL, one hour]
@@ -707,6 +748,34 @@ class SocialsWallet["elo_socials.wallets"] {
   SocialBooking[] bookings
   object receipts
 }
+class CommunityEvent["elo_socials.community_events"] {
+  uuid _id
+  string organiser_id
+  string organiser_name
+  uuid create_id
+  string create_payload
+  string creation_day
+  int creation_slot
+  datetime discarded_until? [TTL, 24 hours]
+  datetime publish_by?
+  int version
+  string status
+  string title
+  string description
+  string category?
+  string[] industries
+  string[] skills
+  datetime starts_at?
+  datetime ends_at?
+  datetime registration_deadline?
+  string format
+  string venue?
+  string meeting_url?
+  int capacity?
+  EventRegistration[] attendees
+  EventReceipt[] receipts
+}
+note for CommunityEvent "Discarded drafts retain only the IDs, version, creation day, slot and expiry until TTL cleanup."
 class SocialsReport["elo_socials.reports"] {
   uuid _id
   uuid booking_id
@@ -731,6 +800,9 @@ users "1" --> "0..*" SocialConnection : requests
 SocialsExpert "0..1" --> "0..*" SocialConnection : decides
 SocialConnection "1" --> "0..*" DirectMessage : current channel
 users "1" --> "0..1" SocialsWallet : owns
+users "1" --> "0..*" CommunityEvent : organises
+users "0..*" --> "0..*" CommunityEvent : registers
+note for CommunityEvent "Development only. One versioned document per event includes private seats and bounded retry receipts. Unique organiser_id and create_id."
 SocialsExpert "1" --> "0..*" SocialsSchedule : publishes
 SocialsWallet "1" --> "0..*" SocialsReport : embedded booking
 note for SocialsSchedule "elo_socials schedules. One document per expert and Singapore date."

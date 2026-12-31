@@ -2,14 +2,16 @@
 import { visitKey } from './visit-storage';
 import {useEffect,useState} from 'react';
 import {useProfile} from '@/features/profile/profile-provider';
-import {JobsError,saveApplication,updateApplication,type Posting} from '@/lib/api/jobs';
+import {JobsError,listApplications,saveApplication,updateApplication,type Posting} from '@/lib/api/jobs';
+import {emitWorkspaceChanged} from '@/lib/workspace-events';
 
 export const APPLICATION_RECORDED='elo:job-application-recorded';
 const VISITED='elo:job-apply-visit';
 const MAX_VISITS=20;
 
-type Visit={id:string;title:string;company:string};
-const isVisit=(value:Visit)=>typeof value?.id==='string'&&typeof value?.title==='string'&&typeof value?.company==='string';
+type Visit={id:string;title:string;company:string;applicationId?:string};
+const isVisit=(value:Visit)=>typeof value?.id==='string'&&typeof value?.title==='string'&&typeof value?.company==='string'
+ &&(value.applicationId===undefined||typeof value.applicationId==='string');
 
 function readVisits(accountId:string):Visit[]{
  try{
@@ -25,8 +27,8 @@ function writeVisits(accountId:string,visits:Visit[]){
 }
 const adding=(visits:Visit[],visit:Visit)=>[...visits.filter(other=>other.id!==visit.id),visit].slice(-MAX_VISITS);
 
-export function noteApplyVisit(accountId:string,{id,title,company}:Posting){
- const visit={id,title,company};
+export function noteApplyVisit(accountId:string,{id,title,company}:Pick<Posting,'id'|'title'|'company'>,applicationId?:string){
+ const visit={id,title,company,applicationId};
  writeVisits(accountId,adding(readVisits(accountId),visit));
  window.dispatchEvent(new CustomEvent(VISITED,{detail:visit}));
 }
@@ -63,11 +65,15 @@ function Check({accountId,token}:{accountId:string;token:string}){
  async function confirm(){
   setBusy(true);setError('');
   try{
-   const publish=(detail:unknown)=>window.dispatchEvent(new CustomEvent(APPLICATION_RECORDED,{detail}));
-   const item=await saveApplication(token,visit.id);publish(item);
-   if(item.status==='saved')publish(await updateApplication(token,item,'applied'));
+   const item=visit.applicationId
+    ?(await listApplications(token)).find(row=>row.id===visit.applicationId&&row.posting_id===visit.id)
+    :await saveApplication(token,visit.id);
+   if(!item){setError('This job was removed. Close this check with No.');return;}
+   const application=item.status==='saved'?await updateApplication(token,item,'applied'):item;
+   window.dispatchEvent(new CustomEvent(APPLICATION_RECORDED,{detail:{accountId,application}}));
+   emitWorkspaceChanged('jobs');
    finish();
-  }catch(problem){setError(problem instanceof JobsError?problem.message:'The job service is temporarily unavailable. Retry shortly.');}
+  }catch(problem){emitWorkspaceChanged('jobs');setError(problem instanceof JobsError?problem.message:'The job service is temporarily unavailable. Retry shortly.');}
   finally{setBusy(false);}
  }
 

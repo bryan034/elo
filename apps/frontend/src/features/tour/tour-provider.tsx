@@ -7,7 +7,7 @@ import { useProfile } from '@/features/profile/profile-provider';
 import { PremiumWelcome } from './premium-welcome';
 import { ProductTour } from './product-tour';
 import { tourSteps, type TourStepId } from './tour-steps';
-import { clearPendingTour, isTourPending } from './tour-storage';
+import { clearPendingTour, pendingTour } from './tour-storage';
 import { completedChecks } from './tour-completion';
 
 export type TourSource = 'first-run' | 'settings';
@@ -34,7 +34,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
  const welcoming = !!account?.premium_welcome && greeted !== account.id;
 
  useEffect(() => {
-  setTour(account?.id && isTourPending(account.id) ? begin('first-run') : null);
+  setTour(account?.id && pendingTour(account.id) ? begin('first-run') : null);
  }, [account?.id]);
 
  useEffect(() => {
@@ -63,9 +63,10 @@ export function TourProvider({ children }: { children: ReactNode }) {
 
  function end(finished: boolean) {
   if (!tour) return;
+  const destination = tour.source === 'first-run' && account ? pendingTour(account.id)?.destination : undefined;
   clearPendingTour();
   setTour(null);
-  router.push(tour.source === 'settings' ? '/settings' : finished ? '/career-goal' : '/dashboard');
+  router.push(destination ?? (tour.source === 'settings' ? '/settings' : finished ? '/career-goal' : '/dashboard'));
  }
 
  function greet() {

@@ -1,11 +1,14 @@
 "use client";
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { eventInvitation } from '@/lib/event-links';
 import { useRef, useState, type FormEvent } from 'react';
 import { requestPasswordCode, resetPassword } from '@/lib/api/account';
 import { AccessFrame, accessErrorText } from './access-screen';
 import { meetsPasswordRules, PasswordRules } from './password-rules';
 
 export function PasswordRecovery() {
+ const query = eventInvitation(useSearchParams().get('event'))?.query ?? '';
  const [email, setEmail] = useState('');
  const [challenge, setChallenge] = useState('');
  const [code, setCode] = useState('');
@@ -43,5 +46,5 @@ export function PasswordRecovery() {
  </form>}
  {error && <p className="error" role="alert">{error}</p>}
  {challenge && <button className="btn ghost" disabled={busy} onClick={()=>{setChallenge('');setCode('');setPassword('');setMessage('');setError('');}}>Request another code or change email</button>}
- <p className="small access-switch"><Link className="text-link" href="/login">Back to sign in</Link></p></AccessFrame>;
+ <p className="small access-switch"><Link className="text-link" href={'/login'+query}>Back to sign in</Link></p></AccessFrame>;
 }

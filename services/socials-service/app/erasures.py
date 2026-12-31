@@ -29,6 +29,12 @@ class Erasures:
             'expires_at': {'$gt': datetime.now(UTC)},
         }, {'_id': 1}) is not None
 
+    def active_accounts(self, account_ids):
+        accounts = {key(actor): actor for actor in account_ids}
+        return {accounts[row['_id']] for row in self.records.find({
+            '_id': {'$in': list(accounts)}, 'expires_at': {'$gt': datetime.now(UTC)},
+        }, {'_id': 1})}
+
     def publish(self, collection, row, *account_ids):
         """Check first inserts after the write in case a concurrent purge already ran."""
         if 'publish_by' not in row:

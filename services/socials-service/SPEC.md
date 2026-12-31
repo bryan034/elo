@@ -1,5 +1,8 @@
 # Network with an Expert
 
+The [external events specification](EXTERNAL_EVENTS.md) covers development-only discovery, provider access,
+ranking and saved events. Its authorisation is independent of the Premium expert directory.
+
 ## Pilot setup
 
 The service reads pilot operators' Profile account IDs from
@@ -268,7 +271,7 @@ reporting after a member loses booking access.
 ## Account deletion
 
 Private `DELETE /internal/v1/socials/account` erases the owner's member
-profile and photo, listing, application, bookings, connections, messages and
+profile and photo, listing, application, bookings, connections, messages, saved external events and
 reports. Upcoming chats of other members with a departed expert are
 cancelled and the expert's name and link removed.
 
@@ -285,7 +288,7 @@ including one created by a first read, and a first expert application
 draft check the owner after insertion and before any further edits.
 New bookmarks, reports and first invitations stay hidden until the
 request or the recovery worker checks for erasure after insertion.
-Invitations and bookmarks check both participants. A bookmark temporarily
+Invitations and expert bookmarks check both participants. An expert bookmark temporarily
 stores `expert_account_id` for that check. Reports check the reporter.
 Successful checks remove the temporary fields. Recovery discards
 unverified records after the deadline.
@@ -304,6 +307,85 @@ the service removes messages from all current and past channels, including
 legacy channels identified by connection ID. New messages stay hidden
 until the sender or recovery worker confirms the channel is still open.
 If it has closed, the pending message is removed.
+
+## Community events
+
+Socials mounts `/api/v1/socials/events/community` and runs event recovery only with
+`APP_ENV=development` and `ELO_EVENT_HOSTING=true`. The [community OpenAPI document](../../contracts/api/socials-community.yaml)
+extends the default contract only in that configuration. Every read and write requires a verified,
+onboarded Profile session and checks networking holds on Free and Premium accounts. A hold
+also hides the organiser's events until access is restored.
+
+These are free, one-off group events lasting up to seven days. The development pilot allows
+each organiser to create up to 50 events per Singapore calendar day, including drafts.
+A unique daily slot on the event document enforces this across simultaneous requests.
+Retries with the original mutation ID reuse the same event. A draft only needs a title.
+An organiser can discard an unchanged draft with a version-checked DELETE. Its content
+is erased immediately. A 24-hour marker keeps the organiser, creation identifiers, daily
+slot and version to reject late writes, enforce the daily limit and recognise retries.
+Publishing also needs a
+description, category, future start, later end, a future registration deadline no later than the
+start, 1 to 1,000 seats excluding the organiser and either a venue or an HTTPS meeting link.
+Industries and skills are optional labels, up to 10 each. Discovery includes these labels and
+the category for keyword search and filtering. With both switches enabled, `?personalise=true`
+also matches the title, description, industries and skill labels against the caller’s goal and
+Skills Profile. The [matching rules](EXTERNAL_EVENTS.md) are shared with public listings.
+Organiser labels never change anyone’s Skills Profile.
+Times are offset-aware ISO 8601, stored in UTC and entered in Singapore time.
+Public fields reject URLs. The service never fetches a meeting link.
+
+Only the organiser sees a draft. Discovery includes published events before registration closes,
+including full events with zero remaining seats. Shared links use the public event ID. A
+signed-out visitor returns to the event after sign-in and any required setup. Opening the
+link does not take a seat. Only the organiser and confirmed attendees get a meeting link in event details. The
+organiser can see names and registration times through a separate attendee route. Lists, the
+Calendar projection, and notifications never include meeting URLs or attendee identities.
+
+Discovery, Hosting, Going and Calendar read at most 100 events per page in ID order.
+Pass a non-null `next_after` as the next request's `after` parameter until the cursor is
+null. A page may be empty when organisers are hidden. Explore orders results by date.
+For you compares the scores across all pages and both sources before ordering ties by date.
+
+The organiser may edit before the event starts, close registration permanently or cancel before
+the end. Capacity cannot fall below the confirmed count. A confirmed attendee can withdraw
+before the start, even when registration is closed. Cancellation removes the link and the
+Calendar entry. Cancelled events remain visible to the organiser and registered members in
+their histories. The deadline closes registration and the end time makes the event completed
+on read. The Calendar projection contains only the caller's published and closed events,
+including completed history. No Roadmap sessions are created or exported.
+
+Each event owns one `community_events` document. Send a fresh UUID `mutation_id` and the
+current `expected_version` (zero at creation). Retry an uncertain response with the same
+body and UUID. A unique organiser and creation-ID index prevents duplicate events. Each
+subsequent change checks the event version and deadline using MongoDB server time in the
+same conditional write as the new attendee list, version and receipt. Two registrations for the
+last seat cannot both commit. The latest 256 receipts identify replays and return current
+caller-scoped state. An edit or signup can proceed across other members’ registrations and
+withdrawals only if every intervening version is accounted for. This rechecks current capacity
+and timing and preserves all registrations. Conflicting edits, the same member's other changes,
+erasure gaps and older versions fail with 409. Reloading an edit retains changes to untouched
+fields and lets the organiser explicitly restore conflicting values before saving again.
+If the reply to a new draft is lost, the editor keeps its creation ID. If an edited retry
+conflicts with a saved draft, the organiser can copy the unsaved details and open Hosting
+to continue from the stored version.
+
+A temporary connection failure or server error during a refresh leaves the last event
+details and Calendar dates visible with a warning. The detail page withholds the private
+meeting link and roster until refresh succeeds. An access denial or missing event clears
+the cached view.
+
+New events and seats carry a temporary `publish_by` until the request or recovery worker
+checks erasure. An unconfirmed seat reserves capacity without disclosing meeting details.
+Account deletion removes hosted events, embedded registrations and the owner's receipts,
+including when hosting has since been turned off. A later recovery cannot revive erased data.
+After a confirmed write, Socials sends best-effort in-app notices to the organiser and member
+on registration or withdrawal, and to confirmed attendees on cancellation or changes to
+the title, description, times, format, venue or meeting link. While hosting is enabled, account
+deletion also sends a cancellation notice for each active event. A networking hold and its
+release send temporary availability notices. These notices give the event time and link to
+Going without identifying the organiser or the reason. Each process sends at most eight
+event notices at once. Delivery stops after 30 seconds per change, including waiting for capacity.
+The existing private Notification token is sufficient. A failed notice does not undo a change.
 
 ## Verification
 

@@ -1,6 +1,8 @@
 export type Payload = Record<string, unknown>;
 
-export const WORKSPACE_ROUTES = ['calendar', 'career', 'career-goal', 'chats-socials', 'cv', 'dashboard', 'jobs', 'profile', 'reviews', 'roadmap', 'settings'];
+export const WORKSPACE_ROUTES = ['calendar', 'career', 'career-goal', 'chats-socials', 'cv', 'dashboard', 'events', 'jobs', 'profile', 'reviews', 'roadmap', 'settings'];
+
+export const isTrackedPage = (page: string) => page !== 'events' && WORKSPACE_ROUTES.includes(page);
 
 const NEXT_BUNDLE = /((?:https?:\/\/[^\s'"\/@]+)?\/_next\/[^\s'"?#]*?\.js(?::\d+:\d+)?)/;
 const URL_OR_PATH = /(https?:\/\/[^\s'"()<>]+)|(\/[^\s'"()<>]*)/g;
@@ -30,7 +32,7 @@ export function sanitizeReferrer(value: unknown) {
  if (typeof value !== 'string' || !value) return '';
  try {
   const url = new URL(value, window.location.origin);
-  if (url.origin === window.location.origin) return sanitizePath(value);
+  if (url.origin === window.location.origin) return url.pathname.split('/')[1] === 'events' ? '' : sanitizePath(value);
   return url.origin === 'null' ? '' : url.origin;
  } catch { return ''; }
 }
@@ -65,7 +67,7 @@ function sanitizeValue(value: unknown, privateTerms: readonly string[]): unknown
 
 export function sanitizePayload(payload: Payload, privateTerms: readonly string[] = []): Payload | null {
  const url = sanitizePath(typeof payload.url === 'string' ? payload.url : '');
- if (!WORKSPACE_ROUTES.includes(url.split('/')[1])) return null;
+ if (!isTrackedPage(url.split('/')[1])) return null;
  const clean: Payload = { ...payload, url };
  delete clean.id;
  if ('referrer' in clean) clean.referrer = sanitizeReferrer(clean.referrer);

@@ -2,7 +2,7 @@
 
 ## Scope
 
-Search fetches Singapore jobs live from the configured public Greenhouse, Lever and Ashby employer boards. A listing qualifies only when its location text or Ashby postal country names Singapore. Users apply on the employer site; Elo sends no CV/profile data and records application statuses as self-reported.
+Search fetches Singapore jobs live from the configured public Greenhouse, Lever and Ashby employer boards. A listing qualifies only when its location text or Ashby postal country names Singapore. Users apply on real employers' sites and self-report outcomes. The [development pilot](APPLICATIONS.md) separately accepts synthetic data for an in-process test employer. No personal data is sent to employer boards.
 
 ## Provider API references
 
@@ -18,15 +18,27 @@ Every search, including subsequent pages, starts a fresh provider operation or j
 
 ## Search and untrusted content
 
-Keyword matching requires all escaped terms, preserves C++, C# and .NET, and allows common word endings. Results sort newest first, without relevance ranking. Singapore calendar days define date ranges. Missing/implausible dates are marked `posted_at_estimated`, represented internally by the Unix epoch for stable sorting, shown as “Posting date not supplied”, and excluded from date filters. Retrieval time never establishes a publication date. `last_synced_at` remains null for compatibility; use `retrieved_at`.
+Keyword matching requires all escaped terms, preserves C++, C# and .NET, and allows common word endings. The API defaults to newest first. The workspace requests recommended order by default using available Career Goal, Profile declarations and selected CV skills. Matches indicate skill names in the listing. Singapore calendar days define date ranges. Missing/implausible dates are marked `posted_at_estimated`, represented internally by the Unix epoch for stable sorting, shown as “Posting date not supplied”, and excluded from date filters. Retrieval time never establishes a publication date. `last_synced_at` remains null for compatibility. Use `retrieved_at`.
 
 HTML is reduced to visible text, scripts/styles are removed, text fields are bounded and contact details are removed from excerpts/search terms. Required links must be HTTPS without credentials or non-default ports. Full descriptions are transient; only bounded listing/application fields reach the client. No model calls occur.
 
 ## Persistence and applications
 
-The Jobs-owned `elo_jobs` database stores only `job_applications`: private owner ID, listing snapshot, version and status history. Search/filter/posting reads work without database storage. Saving a job re-reads the provider data and snapshots a validated listing. Repeated saves return the existing owner-scoped record even when the provider is unavailable. Updates/removal require `expected_version`; stale writes return 409. History retains 50 changes and each owner can save 500 records. A unique owner and slot index enforces the cap for listings and links. Older records reserve the lowest slots until removed. All routes require verified accounts and completed onboarding through Profile's API.
+The Jobs-owned `elo_jobs.job_applications` collection stores private owner ID, listing snapshot, version, status history, dates and notes. Search/filter/posting reads work without database storage. Saving a real job re-reads provider data and snapshots a validated listing. Repeated saves return the existing owner-scoped record even when the provider is unavailable. Updates/removal require `expected_version`. Stale writes return 409. History retains 50 changes and each owner can save 500 records. A unique owner and slot index enforces the cap for listings and links. Older records reserve the lowest slots until removed. All public routes require verified accounts and completed onboarding through Profile's API.
 
 Application lists and updates make no provider calls and report `posting_status: unknown`, so a provider outage or missing catalogue never falsely labels a saved job removed. The UI directs users to check the employer site. Existing snapshots remain valid; legacy `job_postings` and `job_sources` collections are ignored and never destructively migrated. Legacy catalogue helpers/tests remain for compatibility, but are not used by the deployed API.
+
+## Local application pilot
+
+Only startup with both `APP_ENV=development` and `ELO_JOB_APPLICATIONS=true` registers the four pilot routes and extended tracker responses. Other configurations keep the [production contract](../../contracts/api/jobs.yaml) and exclude test records from reads, updates and removals. The private admin projection always excludes them. The [enabled contract](../../contracts/api/jobs.development.yaml) adds `source: test` and optional `delivery`. User and Pip status writes cannot create a receipt, promote an unacknowledged test application or move a received one back to Saved.
+
+A form reads eligible owner-scoped CV summaries. Review and submit each revalidate posting, answers, CV ID/version, availability, MIME and original bytes via the CV service. Jobs accepts only PDF or DOCX up to 2 MiB. It applies basic file structure checks and never extracts or executes content. A missing original requires another file. Only the user can request a sample or confirm a reviewed application.
+
+The development collection `job_test_attempts` has one document per owner and test posting. A new review replaces the previous review for that pair. The ten-minute review holds a random ID, expiry and digest of the recipient, form, draft and original file metadata including SHA-256. The submit request resupplies the reviewed draft and explicit confirmation. A conditional update consumes the unexpired matching proof once and removes its TTL before the local receiver is invoked. The tracker reserves an uncertain result with a version check. The receiver validates the wire request independently and returns a synthetic receipt, a refusal or a lost acknowledgement. A matching receipt alone sets Applied, uses the Singapore application date and extends history. Later stage changes are self-reported. A refusal requires a fresh review. A missing or ambiguous acknowledgement blocks another submission, even after tracker removal. A confirmed version conflict before reservation releases the claim and requires a fresh review. A storage interruption during reservation, the following account check or delivery keeps the duplicate guard in place. The service never resends automatically.
+
+No original file, answers, employer key or applicant contact details are persisted by Jobs for this flow. The completed attempt retains owner, hashed pair identifier and state to prevent duplicates. Unconsumed reviews expire and are removed by a Mongo TTL index. Account deletion and Jobs development reset cover both collections by `user_id`. The [pilot guide](APPLICATIONS.md) details the integration boundary and remaining release decisions.
+
+In the development pilot, newly saved application deadlines use the Singapore calendar date. Existing manually entered dates stay unchanged. Before deleting an account, Jobs records an owner digest and a one-hour expiry in `job_account_erasures`. A late save, review or submission checks this marker and removes any re-created owner rows. Jobs checks again before local delivery. The TTL index expires the marker without retaining the account ID.
 
 ## Pasted job links
 
@@ -40,7 +52,7 @@ Application lists and updates make no provider calls and report `posting_status:
 
 Checked on 5 November 2026; not legal advice. The Greenhouse, Lever and Ashby terms that could be read bind their customers. They neither clearly permit nor clearly prohibit an outside company's commercial use of public listings, and job content appears to belong to employers. This design therefore limits exposure by storing and showing an excerpt rather than the full description, crediting the employer and provider, linking to the employer's site, and supporting per-employer removal.
 
-Before launch, get written confirmation from each provider and review each provider's terms and Singapore personal-data obligations with a qualified adviser. Adzuna is deliberately excluded because its licence terms did not suit this product. MyCareersFuture is excluded because no official API or terms were found.
+Before launch, get written confirmation from each provider and review each provider's terms and Singapore personal-data obligations with a qualified adviser. Adzuna remains excluded. No authorised external application API was verified for MyCareersFuture. See the [provider assessment](APPLICATIONS.md#provider-assessment).
 
 ## Known limits
 

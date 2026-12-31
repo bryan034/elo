@@ -63,4 +63,11 @@ describe('analytics sanitizer', () => {
    .filter(entry => entry.isDirectory()).map(entry => entry.name);
   expect([...WORKSPACE_ROUTES].sort()).toEqual(folders.sort());
  });
+
+ it('keeps event activity and event referrers out of analytics during the pilot', () => {
+  const event = origin + '/events/community/3f2504e0-4f89-41d3-9a0c-0305e82c3301?room=private';
+  expect(sanitizePayload({ url: event, title: 'Private workshop' })).toBeNull();
+  expect(sanitizePayload({ url: '/events/hosting/new' })).toBeNull();
+  expect(sanitizePayload({ url: '/calendar', referrer: event })).toEqual({ url: '/calendar', referrer: '' });
+ });
 });

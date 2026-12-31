@@ -9,8 +9,10 @@ from elo_shared.runtime import Problem, digest
 from pymongo.errors import DuplicateKeyError
 
 from app.applications import Applications
+from app.community_events import CommunityEvents, hosting_enabled
 from app.dev_roles import DevRoles
 from app.erasures import Erasures
+from app.external_events import discovery_enabled
 from app.listings import Listings, expert_view, require_accepting
 from app.matching import match_experts
 from app.messages import Messages
@@ -73,6 +75,7 @@ def order_by_time(bookings):
 class Socials:
     def __init__(self, database):
         self.erasures = Erasures(database)
+        self.community_events = CommunityEvents(database, self.erasures)
         self.profiles = Profiles(database, self.erasures)
         self.network = Network(database, self.profiles, self.erasures)
         self.messages = Messages(database)
@@ -83,9 +86,13 @@ class Socials:
         self.listings = Listings(self.experts, self.schedules, self.profiles)
         self.reports = database.reports
         self.dev_roles = DevRoles(database, self.experts)
+        self.event_feeds = database.external_event_feeds
+        self.event_bookmarks = database.saved_external_events
 
     def ensure_indexes(self):
         self.erasures.ensure_indexes()
+        if hosting_enabled():
+            self.community_events.ensure_indexes()
         self.profiles.ensure_indexes()
         self.network.ensure_indexes()
         self.messages.ensure_indexes()
@@ -125,9 +132,11 @@ class Socials:
         wallet = self.wallets.find_one({'_id': account_id}) or new_wallet(account_id)
         return Access(access='enabled' if wallet['enabled'] else 'locked')
 
-    def delete_account(self, account_id):
+    def delete_account(self, account_id, notify=None):
         """Erase the member's own records and listing, and remove them from other people's chats."""
         self.erasures.start(account_id)
+        self.event_bookmarks.delete_many({'member_id': account_id})
+        self.community_events.delete_account(account_id, notify)
         self.applications.records.delete_one({'_id': account_id})
         self.experts.update_many({'account_id': account_id}, {'$set': {'active': False}})
         self.erase_wallet(account_id)
@@ -199,16 +208,20 @@ class Socials:
                 return
         raise busy()
 
-    def set_access(self, account_id, command):
+    def set_access(self, account_id, command, notify=None):
         for _ in range(RETRIES):
             previous = self.writable_wallet({'_id': account_id})
             wallet = deepcopy(previous) if previous else new_wallet(account_id)
             key, payload, existing = mutation_key(wallet, 'access', command)
             if existing is not None:
                 return self.access(account_id)
+            changed = wallet['enabled'] != command.enabled
             wallet['enabled'] = command.enabled
             wallet['receipts'][key] = {'payload': payload}
             if save_revision(self.wallets, previous, wallet):
+                if changed and notify is not None:
+                    action = 'restored' if command.enabled else 'paused'
+                    self.community_events.access_notices(account_id, action, str(command.mutation_id), notify)
                 return Access(access='enabled' if wallet['enabled'] else 'locked')
         raise busy()
 
@@ -451,6 +464,10 @@ class Socials:
         ]
 
     def recover(self):
+        if discovery_enabled():
+            self.erasures.recover(self.event_bookmarks, 'member_id')
+        if hosting_enabled():
+            self.community_events.recover()
         self.applications.recover()
         self.network.recover()
         self.messages.recover()

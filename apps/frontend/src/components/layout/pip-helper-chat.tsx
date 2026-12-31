@@ -42,6 +42,7 @@ const isNetwork = (path: string) => path === '/chats-socials' || path === '/chat
 const onPage = (destination: PipDestination, pathname: string) => destination.kind === 'page' && (isNetwork(pathname)
  ? destination.href === pathname + window.location.search : destination.href.split(/[?#]/)[0] === pathname);
 const showsDestination = (destination: PipDestination, pathname: string) => destination.target === 'upgrade_premium'
+ || (pathname === '/jobs' && destination.target === 'jobs' && destination.href !== pathname + window.location.hash)
  || destination.target === 'network_premium' || !onPage(destination, pathname);
 const inPip = (destination: PipDestination) => destination.target === 'roadmap_adviser_chat' ? roadmapPlanning : destination;
 function destinationLabel({ target, kind, label }: PipDestination) {
@@ -180,7 +181,12 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
 
  function go(destination: PipDestination, handoff?: string) {
   if (destination.kind === 'chat' && handoff && isPipHandoffTarget(destination.target)) storePipHandoff(destination.target, handoff);
-  if (destination.target !== 'roadmap_adviser_chat' || !onPage(destination, pathname)) router.push(destination.href);
+  if (destination.target === 'jobs' && pathname === '/jobs') {
+   const hash = new URL(destination.href, window.location.origin).hash || '#find-jobs';
+   const oldURL = window.location.href;
+   if (window.location.hash !== hash) window.history.pushState(null, '', hash);
+   window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL, newURL: window.location.href }));
+  } else if (destination.target !== 'roadmap_adviser_chat' || !onPage(destination, pathname)) router.push(destination.href);
   if (destination.kind === 'chat' || destination.href.startsWith('/chats-socials')) closing.current(false);
  }
 

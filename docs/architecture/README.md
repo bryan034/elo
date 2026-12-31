@@ -48,9 +48,10 @@ The [deployment diagram](diagrams/dockerised-mvp.puml) maps each route to its se
 - **Pip** runs in Career. It reads Roadmap and Jobs with the owner’s bearer and forwards requested task or application changes to the owning API. For planning messages from the Roadmap page, Career calls the Roadmap adviser and checks progress. The browser resolves networking suggestions through Socials.
 - **Planning** starts from a current Evaluation. Roadmap requests closing plans through Assessment’s private API. Assessment checks the Evaluation again before saving. Roadmap stores outlines and weekly blocks in its own workspace and sends completed-task skill points back to Assessment.
 - **Calendar** sync runs in Roadmap. Public iCloud feeds supply busy times. Google Calendar can also sync sessions to a chosen writable calendar. Roadmap accepts new Google connections only in development. Existing links continue to sync in production.
-- **Models** run through the OpenAI Python SDK with OpenRouter defaults and per-service overrides. Career uses OpenAI Responses for web research. CV, Career and Roadmap can call OpenAI Decisions directly for input checks and routing.
-- **Notifications** live in their own service. The browser lists and clears them through `/api/v1/notifications`. Other services will create them through a private route guarded by a shared service token.
-- **Jobs** reads employer boards live. The browser opens external search and application links. Jobs stores self-reported application snapshots and never submits applications.
+- **Models** run through the OpenAI Python SDK with OpenRouter defaults and per-service overrides. Career uses OpenAI Responses for web research. CV, Career, Assessment and Roadmap can call OpenAI Decisions directly for input checks and routing.
+- **Notifications** live in their own service. The browser lists and clears them through `/api/v1/notifications`. Socials and Roadmap create them through a private route guarded by a shared service token.
+- **Events** runs in Socials in development. Discovery reads public feeds and ranks them with the owner's goal and skills. Hosting stores member events and registrations. Calendar reads the member's dates without creating study sessions.
+- **Jobs** reads employer boards live. Real listings use the employer's application link and the user reports the outcome. In development a local test employer can issue a separate receipt for a synthetic application.
 
 ## Boundaries
 
@@ -66,7 +67,7 @@ The [deployment diagram](diagrams/dockerised-mvp.puml) maps each route to its se
 
 ## Authentication status
 
-Profile supports verified email and password accounts and optional Google sign-in. New accounts verify an emailed OTP before they receive a revocable 24-hour elo session. Local email uses Gmail SMTP, and production requires authenticated, encrypted SMTP. Canonical profile completion controls initial onboarding and workspace access. Browser credentials live in a Profile-issued HttpOnly cookie; a matching tab marker and browser header let NGINX forward the owner bearer to services for validation. Sign-out/account changes clear other tabs. Set the matching Google Web Client ID on both sides for Google mode. See the [application setup guide](../setup.md) for setup and remaining integration limits.
+Profile supports verified email and password accounts and optional Google sign-in. New accounts verify an emailed OTP before they receive a revocable 24-hour elo session. Local email can use Gmail SMTP or a test inbox. Production requires authenticated, encrypted SMTP. Canonical profile completion controls initial onboarding and workspace access. Browser credentials live in a Profile-issued HttpOnly cookie; a matching tab marker and browser header let NGINX forward the owner bearer to services for validation. Sign-out/account changes clear other tabs. Set the matching Google Web Client ID on both sides for Google mode. See the [application setup guide](../setup.md) for setup and remaining integration limits.
 
 See [service boundaries](service-boundaries.md), [API planning](../api/README.md), and [MongoDB guidance](../../infrastructure/mongodb/README.md).
 
@@ -82,8 +83,9 @@ Career reads saved CVs through the CV API and preserves their original UUIDs, so
 
 CV owns each upload, review item, source-specific correction and clarification;
 Profile owns declarations embedded in the existing account. CV composes their
-independent versions through authenticated APIs. Selection is explicit and stored
-separately from upload status. Same-name evidence requires an attach/distinct
+independent versions through authenticated APIs. Selection is stored separately
+from upload status. The newest ready CV activates on first extraction. The owner
+can switch to another ready CV. Same-name evidence requires an attach/distinct
 choice and never becomes extra proof merely through repetition. See
 [service boundaries](service-boundaries.md#c-facing-ownership-and-compatibility),
 [CV rules](../../services/cv-service/SPEC.md) and

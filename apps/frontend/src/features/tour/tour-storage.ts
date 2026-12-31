@@ -1,14 +1,19 @@
+import { eventInvitation } from '@/lib/event-links';
+
 const key = 'elo.tour';
 
 export function markTourPending(accountId: string) {
- try { sessionStorage.setItem(key, JSON.stringify({ account: accountId, source: 'first-run' })); } catch {}
+ const event = eventInvitation(new URLSearchParams(window.location.search).get('event'))?.id;
+ try { sessionStorage.setItem(key, JSON.stringify({ account: accountId, source: 'first-run', event })); } catch {}
 }
 
-export function isTourPending(accountId: string) {
+export function pendingTour(accountId: string) {
  try {
   const saved: unknown = JSON.parse(sessionStorage.getItem(key) ?? 'null');
-  return !!saved && typeof saved === 'object' && 'account' in saved && saved.account === accountId;
- } catch { return false; }
+  if (saved && typeof saved === 'object' && 'account' in saved && saved.account === accountId) {
+   return { destination: 'event' in saved ? eventInvitation(saved.event)?.href : undefined };
+  }
+ } catch {}
 }
 
 export function clearPendingTour() {

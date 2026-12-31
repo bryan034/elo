@@ -3,7 +3,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { BrandLogo } from '@/components/ui/brand-logo';
 import { AccessStatus } from './access-status';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { eventInvitation } from '@/lib/event-links';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useProfile } from '@/features/profile/profile-provider';
 import { LegalConsent, NO_CONSENT } from '@/features/legal/legal-consent';
@@ -38,10 +39,13 @@ function WavingPip({ className }: { className: string }) {
 }
 function HeaderAction() {
  const pathname = usePathname();
- return pathname === '/login' ? <Link href="/register" className="btn ghost">Create account</Link> : <Link href="/login" className="btn ghost">Sign in</Link>;
+ const query = eventInvitation(useSearchParams().get('event'))?.query ?? '';
+ return pathname === '/login' ? <Link href={'/register'+query} className="btn ghost">Create account</Link> : <Link href={'/login'+query} className="btn ghost">Sign in</Link>;
 }
 export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
  const { mode, googleEnabled, linkedinEnabled, beginLinkedIn, legalVersions, verification, account, profile, loading, configError, loadError, beginAccess, completeAccess, cancelAccess, reload, signOut } = useProfile();
+ const invite = eventInvitation(useSearchParams().get('event'));
+ const query = invite?.query ?? '';
  const router = useRouter(); const pathname=usePathname(); const accessPath=intent==='login'?'/login':'/register'; const [nonce, setNonce] = useState(''); const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [confirm, setConfirm] = useState('');
  const [accounts, setAccounts] = useState<{ id: string; name: string; email: string }[]>([]); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [revision, setRevision] = useState(0); const locked = useRef(false);
  const [newHere, setNewHere] = useState<'email' | Provider | null>(null); const [accountExists, setAccountExists] = useState(false); const passwordInput = useRef<HTMLInputElement>(null);
@@ -60,16 +64,17 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
   setEmail(handoff.email);
   if (intent === 'register') setNewHere(handoff.provider || 'email');
  }, [intent, pathname, accessPath]);
+ const restoringInvitation = !!invite && loading;
  const formShown = !loading && !!mode && !configError && !account && !verification;
  useEffect(() => { if (formShown && newHere === 'email') passwordInput.current?.focus(); }, [formShown, newHere]);
  useEffect(() => {
-  if (pathname!==accessPath || account || !mode || configError) return;
+  if (pathname!==accessPath || restoringInvitation || account || !mode || configError) return;
   let active = true; setNonce(''); setError(''); setAccountExists(false);
   beginAccess(intent).then(access => { if (active) setNonce(access.nonce); }).catch(e => { if (active) setError(e.message); });
   if (process.env.NEXT_PUBLIC_ELO_PRODUCTION !== '1' && mode === 'local_test' && intent === 'login') profileApi<{ id: string; name: string; email: string }[]>('/auth/local-accounts').then(list => { if (active) setAccounts(list); }).catch(e => { if (active) setError(e.message); });
   return () => { active = false; cancelAccess(); };
- }, [mode, configError, intent, beginAccess, cancelAccess, revision, account, pathname, accessPath]);
- useEffect(() => { if (pathname===accessPath && account && profile && !loading) router.replace(profile.onboarding_complete ? startPage() : '/onboarding'); }, [account, profile, loading, pathname, accessPath, router]);
+ }, [mode, restoringInvitation, configError, intent, beginAccess, cancelAccess, revision, account, pathname, accessPath]);
+ useEffect(() => { if (pathname===accessPath && account && profile && !loading) router.replace(profile.onboarding_complete ? invite?.href ?? startPage() : '/onboarding'+query); }, [account, profile, loading, pathname, accessPath, router, invite?.href, query]);
  const finish = useCallback(async (provider?: Provider, credential?: string) => {
   if (locked.current) return; locked.current = true; setBusy(true); setError(''); setAccountExists(false);
   try {
@@ -98,21 +103,21 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
    if (e instanceof SignInCancelled) return;
    const status = e instanceof ApiError ? e.status : 0;
    if (intent === 'login' && status === 404) {
-    pendingEmail = { email: provider ? '' : email, provider, destination: '/register', expires: Date.now() + 60_000 }; cancelAccess(); router.push('/register');
+    pendingEmail = { email: provider ? '' : email, provider, destination: '/register', expires: Date.now() + 60_000 }; cancelAccess(); router.push('/register'+query);
    } else if (status === 401 && !provider) setError('Wrong email address or password.');
    else if (status === 401 || status === 409) { setError((e as ApiError).message); setAccountExists(/already exists/i.test((e as ApiError).message)); }
    else setError(accessErrorText(e, 'That didn’t go through. Try again.'));
   }
   finally { locked.current = false; setBusy(false); }
- }, [intent, name, email, password, completeAccess, beginLinkedIn, beginAccess, cancelAccess, router]);
+ }, [intent, name, email, password, completeAccess, beginLinkedIn, beginAccess, cancelAccess, router, query]);
  function submit(event: FormEvent) { event.preventDefault(); void finish(); }
  if (account && !loadError) return null;
  const nameField = <div className="access-field"><label htmlFor="account-name">Display name <span className="access-optional">(optional)</span></label><input id="account-name" autoComplete="nickname" maxLength={80} value={name} onChange={e => setName(e.target.value)} disabled={busy}/></div>;
  const mismatch = confirm.length > 0 && confirm !== password;
- const passwordField = <div className="access-field"><div className="access-label-row"><label htmlFor="account-password">Password</label>{intent === 'login' && <Link className="text-link small" href="/forgot-password">Forgot password?</Link>}</div><input ref={passwordInput} id="account-password" type="password" autoComplete={intent === 'register' ? 'new-password' : 'current-password'} minLength={8} maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} required disabled={busy}/></div>;
+ const passwordField = <div className="access-field"><div className="access-label-row"><label htmlFor="account-password">Password</label>{intent === 'login' && <Link className="text-link small" href={'/forgot-password'+query}>Forgot password?</Link>}</div><input ref={passwordInput} id="account-password" type="password" autoComplete={intent === 'register' ? 'new-password' : 'current-password'} minLength={8} maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} required disabled={busy}/></div>;
  const confirmField = <div className="access-field"><label htmlFor="account-confirm">Confirm password</label><input id="account-confirm" type="password" autoComplete="new-password" maxLength={128} value={confirm} onChange={e => setConfirm(e.target.value)} required aria-invalid={mismatch || undefined} disabled={busy}/></div>;
  const emailField = <div className="access-field"><label htmlFor="account-email">Email address</label><input id="account-email" type="email" autoComplete="email" maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} required disabled={busy}/></div>;
- return <AccessFrame cardClass={intent === 'register' ? ' access-register' : ''}>{intent === 'login' && <WavingPip className="access-card-pip"/>}{(verification || intent === 'login') && <p className="k">{verification ? 'Check your inbox' : 'Welcome back'}</p>}<h2>{verification ? 'Verify your email.' : intent === 'register' ? 'Create your account.' : 'Good to see you again.'}</h2><p className="muted">{verification ? 'One small step to make this account yours.' : intent === 'register' ? 'A fresh start for your next career move.' : 'Your next chapter is right where you left it.'}</p><AccessStatus/>
+ return <AccessFrame cardClass={intent === 'register' ? ' access-register' : ''}>{intent === 'login' && <WavingPip className="access-card-pip"/>}{(verification || intent === 'login') && <p className="k">{verification ? 'Check your inbox' : 'Welcome back'}</p>}<h2>{verification ? 'Verify your email.' : intent === 'register' ? 'Create your account.' : 'Good to see you again.'}</h2><p className="muted">{verification ? 'One small step to make this account yours.' : intent === 'register' ? 'A fresh start for your next career move.' : 'Your next chapter is right where you left it.'}</p>{invite && !verification && <p className="small">Continue to elo to view the shared event. You can choose whether to register there.</p>}<AccessStatus/>
  {account ? <><p role="status">{loadError}</p><button className="btn ghost" onClick={reload}>Retry profile</button><button className="btn ghost" onClick={signOut}>Sign out</button></> : verification ? <VerificationForm showSpamHint={intent === 'register'}/> : loading || !mode ? <p role="status">Checking account access…</p> : !configError && <>
  {process.env.NEXT_PUBLIC_ELO_PRODUCTION !== '1' && mode === 'local_test' && <p className="access-note">Development mode · use a test email and password. Verification messages appear in your local test inbox.</p>}
  {!nonce && !error && <p role="status">Preparing secure access…</p>}
@@ -122,7 +127,7 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
  {intent === 'register' ? <div className="access-pair">{nameField}{emailField}</div> : emailField}
  {intent === 'register' ? <><div className="access-pair">{passwordField}{confirmField}</div><PasswordRules password={password}/>{mismatch && <p className="access-mismatch" role="status">Passwords don’t match.</p>}</> : passwordField}
  {intent === 'register' && <><LegalConsent value={consent} onChange={setConsent} marketing={{ checked: marketing, onChange: setMarketing }} disabled={busy}/></>}
- {error && <div role="alert"><p className="error">{error}</p>{accountExists && <Link className="text-link small" href="/login" onClick={() => { pendingEmail = { email, destination: '/login', expires: Date.now() + 60_000 }; cancelAccess(); }}>Sign in instead</Link>}{!nonce && <button type="button" className="btn ghost sm" onClick={() => setRevision(n => n + 1)}>Try again</button>}</div>}
+ {error && <div role="alert"><p className="error">{error}</p>{accountExists && <Link className="text-link small" href={'/login'+query} onClick={() => { pendingEmail = { email, destination: '/login', expires: Date.now() + 60_000 }; cancelAccess(); }}>Sign in instead</Link>}{!nonce && <button type="button" className="btn ghost sm" onClick={() => setRevision(n => n + 1)}>Try again</button>}</div>}
  <button className="btn pri" disabled={busy || !nonce || !email || password.length < 8 || (intent === 'register' && (!meetsPasswordRules(password) || password !== confirm || !consented))}>{busy ? 'Please wait…' : intent === 'register' ? 'Create account' : 'Sign in'}</button></form>
  {(googleEnabled || linkedinEnabled) && nonce && <div className="access-providers">
   <p className="access-or"><span>or continue with</span></p>
@@ -132,11 +137,12 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
   </div>
  </div>}
  {busy && <div className="access-wait" role="status"><span className="access-wait-dot" aria-hidden="true"/><span className="access-wait-text"><strong>{waiting ? 'Waiting for LinkedIn…' : 'Finishing account access…'}</strong>{waiting && <small>Complete sign-in in the LinkedIn window.</small>}</span>{waiting && <button type="button" className="btn ghost" aria-label="Cancel LinkedIn sign-in" onClick={() => popup.current?.abort()}>Cancel</button>}</div>}
- <p className="small access-switch">{intent === 'register' ? 'Already have an account?' : 'New to elo?'} <Link className="text-link" href={intent === 'register' ? '/login' : '/register'}>{intent === 'register' ? 'Sign in' : 'Create account'}</Link></p></>}
+ <p className="small access-switch">{intent === 'register' ? 'Already have an account?' : 'New to elo?'} <Link className="text-link" href={(intent === 'register' ? '/login' : '/register')+query}>{intent === 'register' ? 'Sign in' : 'Create account'}</Link></p></>}
  </AccessFrame>;
 }
 function VerificationForm({ showSpamHint }: { showSpamHint: boolean }) {
  const { verification, verifyEmail, resendVerification, cancelAccess }=useProfile();
+ const query = eventInvitation(useSearchParams().get('event'))?.query ?? '';
  const [code,setCode]=useState(''); const [error,setError]=useState(''); const [message,setMessage]=useState(''); const [busy,setBusy]=useState(false); const [clock,setClock]=useState(Date.now()); const locked=useRef(false);
  useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),1000);return()=>clearInterval(timer);},[]);
  if(!verification)return null;
@@ -151,5 +157,5 @@ function VerificationForm({ showSpamHint }: { showSpamHint: boolean }) {
  <button className="btn pri" disabled={busy||code.length!==6||expired}>{busy?'Please wait…':'Verify email'}</button></form>
  <button type="button" className="btn ghost access-resend" disabled={busy||seconds>0} onClick={()=>void resend()}>{seconds>0?`Resend code in ${seconds}s`:'Resend code'}</button>
  {error&&<p role="alert" className="error">{error}</p>}{message&&<p role="status" className="success">{message}</p>}
- <p className="small access-switch"><Link href="/login" className="text-link" onClick={cancelAccess}>Cancel and sign in again</Link></p></>;
+ <p className="small access-switch"><Link href={'/login'+query} className="text-link" onClick={cancelAccess}>Cancel and sign in again</Link></p></>;
 }

@@ -25,7 +25,7 @@ and career briefings share the visual language without changing their APIs.
 Inter remains bundled locally. Display headings use regular/medium weights and
 tight spacing. Dark green (`#116149`) is an accessible text companion to mint;
 error and warning colours keep their semantic meaning. Desktop navigation uses a persistent left sidebar ordered by the journey
-(Home, Career Goal, Skills Profile, Roadmap, Search Jobs; Search Jobs is currently hidden by a feature flag), with coming-soon pages below a divider. At 820px and below, phones get
+(Home, Career Goal, Skills Profile, Roadmap, then Search Jobs in development). Network, Events in development and Calendar sit below a divider. At 820px and below, phones get
 a compact sticky top bar (elo mark, the page title once the page heading scrolls away, and a profile link) and a bottom tab bar of
 the main sections plus More, which opens a bottom sheet with the remaining pages, Pip chats, Settings, the profile and Sign out.
 Pip docks above the tab bar. At 600px and below, dialogs and side chats become bottom sheets. Session time fields, timer buttons, session navigation and notes toolbar buttons have at least 44 × 44px touch targets at these widths.
@@ -91,9 +91,17 @@ without executing its scripts in the application. The live app uses typed React
 components, Next.js page navigation and existing profile endpoints.
 
 The original Resume & Tracker reference is historical. The live navigation now
-separates Skills Profile (`/cv`) from Search Jobs (`/jobs`). Job search shows real listings
-from the Jobs service and sends users to employers' sites to apply; it does not present
-sample applications or invented results.
+separates Skills Profile (`/cv`) from Search Jobs (`/jobs`). The development Jobs workspace
+uses Find jobs, Saved and Applications. Real listings send users to employer sites to apply.
+A separate, explicitly labelled local employer accepts test applications for development checks.
+
+The development Events workspace uses For you, Explore, Saved, Going and Hosting. External
+registration links lead to the organiser. Member events show remaining seats and a separate
+registration confirmation. Only confirmed attendees and organisers see private meeting links.
+
+Events and Jobs leave space beside the content for Pip above 600px. Opening the side chat hides
+the default floating launcher until the chat closes. A member’s custom position takes precedence.
+On phones the launcher sits in the top bar.
 
 The visual reference defines the sidebar, typography, colour tokens, cards, tables
 and responsive layouts. Sample users and activity are not live application data:

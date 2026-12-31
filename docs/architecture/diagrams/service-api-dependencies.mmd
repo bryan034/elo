@@ -28,12 +28,13 @@ flowchart TB
 
     Jobs -->|Session and onboarding<br/>Declarations for ranking| Profile
     Jobs -->|Recommended ranking only| Career
-    Jobs -->|Recommended ranking only| CV
+    Jobs -->|Ranking skills and selected CV<br/>Test application file in development| CV
     Socials -->|Session, plan and onboarding<br/>Expert email verification| Profile
-    Socials -->|Goal for member and expert matching| Career
+    Socials -->|Goal for member and expert matching<br/>Event recommendations in development| Career
+    Socials -->|Skill list for development event discovery| CV
     Notification -->|Session and onboarding| Profile
     Roadmap -.->|Week ready, Pip replied<br/>Backlog of missed sessions| Notification
-    Socials -.->|Chat requested or accepted<br/>New message| Notification
+    Socials -.->|Chat requested or accepted, new message<br/>Event notices in development| Notification
     Dashboard -->|Session and background| Profile
     Dashboard -->|Progress and baseline| Roadmap
     Dashboard -->|Evaluation snapshot| Assessment

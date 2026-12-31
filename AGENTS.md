@@ -17,24 +17,24 @@ Browser → **NGINX gateway** (`127.0.0.1:${GATEWAY_PORT:-8080}`) → Next.js fr
 | Service (folder under `services/`) | API prefix | Database | Status | Owns |
 |---|---|---|---|---|
 | `profile-service` | `/api/v1/profile` | `elo_profile` | Live | Accounts, email/OTP, sessions, Stripe Premium access and bought roadmap weeks, onboarding, background, planning defaults, manual skill declarations |
-| `cv-service` | `/api/v1/cv` | `elo_ingestion` | Live | Saved CVs and temporary original uploads, extraction, clarification, private CV conversations, CV selection |
+| `cv-service` | `/api/v1/cv` | `elo_ingestion` | Live | Saved CVs and private originals, extraction, clarification, private CV conversations, CV selection |
 | `career-service` | `/api/v1/career` | `elo_career` | Live | Canonical goal + chat, JD extraction, public research, discovery, Opportunity Intelligence, CV confirmation stamp |
 | `assessment-service` | `/api/v1/assessments` | `elo_assessment` | Live | Evaluation (immutable versioned skill-gap comparisons) and roadmap Assessment (closing plans) |
-| `roadmap-service` | `/api/v1/roadmaps` | `elo_roadmap` | Live | Study settings, adviser chat, LLM roadmaps, timed sessions, progress |
-| `jobs-service` | `/api/v1/jobs` | `elo_jobs` | Live | Live Singapore employer-board search, self-reported application tracking |
-| `socials-service` | `/api/v1/socials` | `elo_socials` | Pilot | Member profiles, expert listings, connections, messages, coffee-chat bookings, follow-up and reports |
+| `roadmap-service` | `/api/v1/roadmaps` | `elo_roadmap` | Live | Study settings, calendar sync, adviser chat, LLM roadmaps, timed sessions, progress |
+| `jobs-service` | `/api/v1/jobs` | `elo_jobs` | Live | Live Singapore employer-board search, self-reported application tracking and a development-only test employer |
+| `socials-service` | `/api/v1/socials` | `elo_socials` | Pilot | Member profiles, expert listings, connections, messages, coffee-chat bookings, follow-up, reports and development-only events |
 | `notification-service` | `/api/v1/notifications` | `elo_notification` | Live (v1) | In-app notifications: list, unread count, read, delete/clear; private token-guarded create for other services |
 | `dashboard-service` | `/api/v1/dashboard` | none (stateless) | Backend only | Progress aggregation from Roadmap/Assessment |
 | `review-service` | `/api/v1/reviews`, `/api/v1/review-schedules` | — | Scaffold | Planned pace reviews; not routed by the gateway (404); the only service allowed an empty test suite |
 
-Service-to-service dependencies (through APIs only, forwarding the owner's revocable bearer):
+Service-to-service dependencies (through APIs only, with the owner's revocable bearer for user requests):
 
-- Profile → every data-owning service (account deletion only, through `DELETE /internal/v1/<prefix>/account`; a new store of owner data must be covered there)
-- Profile → CV (validate matched source evidence); CV → Profile (session, declarations, confirmed additions), CV → Career (confirmed goal for clarification)
+- Profile → every other data-owning service for account deletion through `DELETE /internal/v1/<prefix>/account`. Include any new store of owner data. Private admin record and presence reads use a separate token.
+- Profile → CV (validate matched source evidence); CV → Profile (session, declarations, confirmed additions), CV → Career (confirmed goal for clarification and Pip review cleanup on CV deletion)
 - Career → Profile (session/onboarding), Career → CV (saved CV evidence), Career → Roadmap/Jobs (best-effort live reads, owner-authorised task and application-status writes, and Roadmap-page adviser messages for the Pip helper)
 - Assessment → Profile/CV/Career (including interview-prep reads); Profile/CV/Career → Assessment (legacy inputs-changed acknowledgement); Roadmap → Assessment (including internal roadmap Assessment) and Profile (including confirmed practice evidence writes and bought-week spends); Dashboard → Profile/Roadmap/Assessment
-- Jobs → Profile (session and declarations); recommended ranking also reads Career (current goal) and CV (selected skills)
-- Socials → Profile (session and onboarding), Career (current goal for expert and member matching)
+- Jobs → Profile (session and declarations). Recommended ranking also reads Career (current goal) and CV (selected skills). The development application pilot reads the chosen CV through its API.
+- Socials → Profile (session and onboarding), Career (current goal for expert and member matching). Development event discovery also reads the Skills Profile through CV.
 - Notification → Profile (session and onboarding); Roadmap and Socials → Notification (best-effort, after commit) only through `POST /internal/v1/notifications` with `X-Notification-Token` (`NOTIFICATION_INTERNAL_TOKEN`), keyed by Profile account `id`
 - Full table and rationale: [service boundaries](docs/architecture/service-boundaries.md). Private `/internal/v1` routes are never exposed by the gateway.
 
@@ -42,14 +42,15 @@ MongoDB 8.2 runs locally with one-shot `mongodb-*-init` containers that run `inf
 
 Analytics: self-hosted `umami` with its own PostgreSQL (`umami-db`, daily `umami-retention` purge); the gateway exposes only `/analytics/script.js` and `/analytics/api/send`.
 
-AI: all model calls use the OpenAI Python SDK, routed to OpenRouter by default (shared `OPENROUTER_API_KEY`/`OPENROUTER_MODEL`, per-service overrides `CAREER_/CV_/ASSESSMENT_/ROADMAP_LLM_*`). Career public research uses native web search directly through the OpenAI Responses API (`CAREER_RESEARCH_*`). Opportunity Intelligence uses one OpenAI web search request per run. CV's interview input gate, Pip's page-help and next-week detection, and the Roadmap side chat's next-week and Free curation-window routing call the OpenAI Decisions API directly (`CV_DECISIONS_*`, `CAREER_DECISIONS_*`, `ROADMAP_DECISIONS_*`). Tests use synthetic providers; live-model quality is unverified.
+Model inference uses the OpenAI Python SDK with OpenRouter defaults (shared `OPENROUTER_API_KEY`/`OPENROUTER_MODEL`, per-service overrides `CAREER_/CV_/ASSESSMENT_/ROADMAP_LLM_*`). Career public research uses native web search directly through the OpenAI Responses API (`CAREER_RESEARCH_*`). Opportunity Intelligence sends one search request per uncached category, up to five for a full report. CV's interview input gate, the Assessment Skills Helper safety check, Pip's page-help and next-week detection, and the Roadmap side chat's next-week and Free curation-window routing use the OpenAI Decisions API (`CV_DECISIONS_*`, `ASSESSMENT_DECISIONS_*`, `CAREER_DECISIONS_*`, `ROADMAP_DECISIONS_*`). Tests use synthetic providers; live-model quality is unverified.
 
 ## Where things are
 
 ```text
 apps/frontend/               Next.js 16 App Router, React 19, TS. Routes: src/app/{(auth),(setup),(workspace)}
   src/features/<domain>/     Feature UI/logic (assessment, auth, calendar, career, career-assessment,
-                             cv-ingestion, dashboard, jobs, profile, reviews, roadmap, chats-socials)
+                             cv-ingestion, dashboard, jobs, profile, reviews, roadmap, chats-socials,
+                             events, community-events)
   src/lib/api/               Typed API clients per service (keep in sync with contracts/)
   src/styles/ + public/      elo theme tokens (elo-theme.css), bundled fonts, brand assets
   tests/                     Playwright e2e; unit tests (Vitest) sit beside source as *.test.ts(x)
@@ -70,7 +71,8 @@ docs/                        App-wide docs only: setup.md, testing.md, api/READM
                              design/ (visual system, canvas)
 outputs/                     Historical deliverables (may describe old PostgreSQL design) — not current
 work/                        Git-ignored scratch/reports — not source
-tools/lint/                  Ruff + elo quick-fix checker, per-service baselines (baselines/*.json), checker tests
+tools/lint/                  Service, gateway and repository checks, Ruff + elo quick-fix checker,
+                             per-service baselines (baselines/*.json), checker tests
 .github/workflows/ci.yml     CI definition
 ```
 
@@ -113,13 +115,13 @@ npm run test:e2e --workspace apps/frontend -- tests/e2e/career-goal.spec.ts
 python -m pip install -e ../../packages/elo-shared -e '.[test]'
 python -m pytest
 
-# Lint (from repo root; career-service only)
+# Repository checks and Career lint (from repo root)
 python -m pip install -r tools/lint/requirements.txt
 python -m pytest tools/lint
 python tools/lint/quickfix_check.py services/career-service           # add --prune after fixing a baselined violation
 ```
 
-- Profile, CV and Career integration tests need a disposable MongoDB (`MONGODB_TEST_URI`); ordinary unit tests do not. Career needs its tiktoken tokenizer cache (see CI). Full-stack browser journeys and fixtures: [testing](docs/testing.md), `compose.test.yaml`, `infrastructure/testing/`.
+- Mongo integration cases in Profile, CV, Career, Assessment, Jobs, Socials and Notification need a disposable MongoDB (`MONGODB_TEST_URI`). Ordinary unit tests do not. Career needs its tiktoken tokenizer cache (see CI). Full-stack browser journeys and fixtures: [testing](docs/testing.md), `compose.test.yaml`, `infrastructure/testing/`.
 - Run local checks for the code and behavior you touched. Use targeted Vitest or pytest checks for isolated logic. When a user journey or browser behavior needs verification, run the affected cases with the checked-in Playwright runner and its one-worker default. Skip browser runs for changes with no browser impact. Install Chromium only if the selected check needs it and it is missing.
 - When agents share a host, group related Playwright cases in one invocation so they share a build. Have one worktree run combined stack checks. Under memory pressure, separate VM rehearsals from Docker builds. If a long run is interrupted, hand off the revision, commands, completed checks and pending work so the next agent can resume and recheck anything affected by later edits.
 - CI (`.github/workflows/ci.yml`) runs Career and Roadmap static analysis, vulture for every service, frontend typecheck/unit, the full fixture and integration Playwright suites, a backend test matrix, shared-package tests (via the assessment job), and Mongo integration jobs. Leave full browser runs to CI unless the change spans many journeys or the user requests one. Changes to `elo-shared` affect every service: run more than one service's tests.
@@ -131,7 +133,7 @@ python tools/lint/quickfix_check.py services/career-service           # add --pr
 - Backend: FastAPI + Pydantic schemas; repositories wrap Mongo access; clients wrap calls to other services; long work runs in workers/workflows (LangGraph in CV, Career and the Roadmap chat). Follow the layout of the neighbouring service.
 - Frontend: feature-folder structure; use the elo theme tokens (no ad-hoc colours); no runtime font requests; unimplemented actions show empty states and make no API calls.
 - Frontend env: `GOOGLE_CLIENT_ID` is public and used in the build; no secret may reach a browser bundle.
-- Product decisions already made (see memory/design docs): commercial product, Singapore first, users apply on employers' sites (Jobs never submits applications), no Adzuna.
+- Product decisions already made (see memory/design docs): commercial product, Singapore first, users apply for real jobs on employers' sites (only the local test employer receives synthetic applications through elo), no Adzuna.
 
 ## Git workflow
 
@@ -160,7 +162,7 @@ python tools/lint/quickfix_check.py services/career-service           # add --pr
 - **Opportunity Intelligence**: Career's cited five-category research on a role. **Discovery**: conversational flow that researches a career direction and updates the goal.
 - **Evaluation**. Immutable, versioned comparison of CV and Profile evidence against the career goal and interview research.
 - **Assessment**. Roadmap-only closing plans for job skill and interview preparation gaps.
-- **Roadmap**: user-reviewed, LLM-generated study plan with timed sessions and an adviser chat.
+- **Roadmap**: LLM-generated study plan with timed sessions and an adviser chat.
 - **CAS**: compare-and-swap version checks used to reject stale writes.
 
 ## Documentation

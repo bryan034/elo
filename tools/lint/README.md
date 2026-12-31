@@ -2,7 +2,9 @@
 
 `quickfix_check.py` runs Ruff and the elo quick-fix rules over a service's `app/` code and compares the result with `baselines/<service>.json`. CI fails on any violation that is not baselined, and on any baselined violation that has been fixed but not pruned, so the baseline can only shrink. Ruff runs with `--ignore-noqa`, so `# noqa` and `# ruff: noqa` comments have no effect; a violation is either fixed or baselined. Files that cannot be parsed stop the check with their location, and `--init` refuses a folder without `app/`.
 
-Enabled for: `career-service`.
+The quick-fix checker runs on `career-service`. Its baseline is now empty.
+
+The same pytest job checks [service dependencies, account erasure and gateway routing](test_service_boundaries.py) and [local documentation links, test references and blank credential defaults](test_repository.py). The dependency checks inspect explicit references. Dynamic destinations and owner authorisation still need service tests.
 
 ```sh
 python3.12 -m pip install -r tools/lint/requirements.txt

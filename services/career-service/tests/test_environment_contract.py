@@ -32,7 +32,7 @@ def test_public_example_covers_every_active_compose_input_without_real_secrets()
     keys={key for key,_ in pairs}
     assert len(keys)==len(pairs)
     compose='\n'.join((ROOT/'infrastructure/docker'/filename).read_text()
-                      for filename in ('compose.yaml', 'compose.production.yaml'))
+                      for filename in ('compose.yaml', 'compose.production.yaml', 'compose.dev.yaml'))
     inputs=set(re.findall(r'\$\{([A-Z][A-Z0-9_]*)',compose))
     aliases={'GEMINI_API_KEY'}
     values=dict(pairs)

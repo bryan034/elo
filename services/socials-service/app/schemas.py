@@ -1,11 +1,13 @@
 import re
-from datetime import datetime
+from datetime import UTC, datetime, time, timedelta
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from elo_shared.skills import REGISTRY
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
+from pydantic import (AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, HttpUrl, StringConstraints,
+                      field_validator, model_validator)
 
 Identifier = Annotated[str, StringConstraints(min_length=1, max_length=128, pattern=r'^[A-Za-z0-9_-]+$')]
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
@@ -198,6 +200,86 @@ class Bookmark(Contract):
     saved: bool = Field(strict=True)
 
 
+SGT = ZoneInfo('Asia/Singapore')
+EventProviderName = Literal['CommunityGoWhere', 'Engineers.SG']
+EventTitle = Annotated[str, StringConstraints(min_length=1, max_length=220)]
+EVENT_HOST = re.compile(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}')
+
+
+def public_event_url(value: str) -> str:
+    host = https_host(value)
+    parts = urlsplit(value)
+    if (not EVENT_HOST.fullmatch(host) or len(host) > 253
+            or host.endswith(('.internal', '.localhost', '.local', '.home', '.lan', '.arpa', '.onion'))
+            or parts.port not in (None, 443)
+            or any(char in value for char in '<>"\x7f')
+            or re.search(r'%0[ad]|%00', value, re.I)):
+        raise ValueError('Invalid event URL')
+    return parts.geturl()
+
+
+EventLink = Annotated[WebLink, AfterValidator(public_event_url)]
+
+
+class EventSource(Contract):
+    name: EventProviderName
+    url: EventLink
+
+
+class EventListing(Contract):
+    id: Identifier
+    title: EventTitle
+    description: str = Field(max_length=1600)
+    organiser_name: EventTitle | None
+    starts_at: AwareDatetime | None
+    ends_at: AwareDatetime | None
+    date_only: bool
+    date_label: EventTitle | None
+    location_label: str | None = Field(max_length=350)
+    format: Literal['online', 'in_person', 'unknown']
+    price: Literal['free', 'paid', 'unknown']
+    category: EventTitle
+    industries: list[EventTitle]
+    official_url: EventLink
+    registration_url: EventLink | None
+    registration_closes: AwareDatetime | None
+    requires_approval: bool
+    sources: list[EventSource] = Field(min_length=1)
+
+    @model_validator(mode='after')
+    def check_dates(self):
+        if self.starts_at is None and not self.date_label:
+            raise ValueError('Missing date')
+        if self.starts_at and self.starts_at.year == datetime.max.year:
+            raise ValueError('Invalid event date')
+        if self.ends_at and (not self.starts_at or self.ends_at <= self.starts_at):
+            raise ValueError('Invalid event time range')
+        return self
+
+    def expiry(self) -> datetime | None:
+        if self.ends_at or not self.starts_at:
+            return self.ends_at
+        return datetime.combine(self.starts_at.astimezone(SGT).date() + timedelta(days=1), time.min, SGT)
+
+
+class ExternalEvent(EventListing):
+    saved: bool
+    match_reasons: list[str]
+    match_score: int = 0
+
+
+class EventFeed(Contract):
+    name: EventProviderName
+    status: Literal['ready', 'refreshing', 'stale', 'unavailable']
+    refreshed_at: AwareDatetime | None
+
+
+class ExternalEvents(Contract):
+    items: list[ExternalEvent]
+    feeds: list[EventFeed]
+    matching_limited: bool
+
+
 class Connection(Contract):
     id: UUID
     expert_id: Identifier
@@ -226,6 +308,148 @@ class Workspace(Suggestions):
 
 class Mutation(Contract):
     mutation_id: UUID
+
+
+EventFormat = Literal['online', 'in_person']
+EventStatus = Literal['draft', 'published', 'closed', 'cancelled', 'completed']
+EventCategory = Literal['Networking', 'Workshop', 'Talk', 'Mock interview', 'Portfolio review', 'Study group', 'Other']
+EventTag = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+EventCapacity = Annotated[int, Field(strict=True, ge=1, le=1000)]
+
+
+class EventFields(Contract):
+    title: ShortText
+    description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)] = ''
+    category: EventCategory | None = None
+    industries: Annotated[list[EventTag], Field(max_length=10)] = Field(default_factory=list)
+    skills: Annotated[list[EventTag], Field(max_length=10)] = Field(default_factory=list)
+    starts_at: AwareDatetime | None = None
+    ends_at: AwareDatetime | None = None
+    registration_deadline: AwareDatetime | None = None
+    format: EventFormat = 'in_person'
+    venue: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=240)] | None = None
+    meeting_url: WebLink | None = None
+    capacity: EventCapacity | None = None
+
+    @field_validator('starts_at', 'ends_at', 'registration_deadline', mode='before')
+    @classmethod
+    def iso_timestamp(cls, value):
+        if value is not None and not isinstance(value, datetime) and (
+                not isinstance(value, str) or 'T' not in value):
+            raise ValueError('Enter a date and time with a timezone.')
+        return value
+
+    @field_validator('starts_at', 'ends_at', 'registration_deadline')
+    @classmethod
+    def event_time(cls, value):
+        if value is None:
+            return value
+        if value.year in (1, 9999) or value.astimezone(UTC).year in (1, 9999):
+            raise ValueError('Choose a valid calendar date.')
+        return value.astimezone(UTC).replace(microsecond=value.microsecond // 1000 * 1000)
+
+    @field_validator('industries', 'skills')
+    @classmethod
+    def unique_labels(cls, labels):
+        if len({item.casefold() for item in labels}) != len(labels):
+            raise ValueError('List each topic once.')
+        return labels
+
+    @model_validator(mode='after')
+    def consistent_fields(self):
+        if self.starts_at and self.ends_at and self.starts_at >= self.ends_at:
+            raise ValueError('Choose an end time after the start.')
+        if self.starts_at and self.ends_at and self.ends_at - self.starts_at > timedelta(days=7):
+            raise ValueError('One-off events can last up to seven days.')
+        if self.starts_at and self.registration_deadline and self.registration_deadline > self.starts_at:
+            raise ValueError('Close registration by the start time.')
+        if self.format == 'online' and self.venue or self.format == 'in_person' and self.meeting_url:
+            raise ValueError('Use a venue for in-person events and a private meeting link for online events.')
+        if self.meeting_url:
+            if not https_host(self.meeting_url) or not HttpUrl(self.meeting_url).host:
+                raise ValueError('Enter a valid HTTPS meeting link.')
+        public = [self.title, self.description, self.venue or '', *self.industries, *self.skills]
+        if any('://' in value for value in public):
+            raise ValueError('Keep links out of public event details.')
+        return self
+
+
+class EventSave(Mutation):
+    expected_version: Annotated[int, Field(strict=True, ge=0, le=9007199254740991)]
+    details: EventFields
+    publish: bool = Field(default=False, strict=True)
+
+
+class EventAction(Mutation):
+    expected_version: Annotated[int, Field(strict=True, ge=1, le=9007199254740991)]
+    action: Literal['publish', 'close', 'cancel']
+
+
+class RegistrationAction(Mutation):
+    expected_version: Annotated[int, Field(strict=True, ge=1, le=9007199254740991)]
+    action: Literal['register', 'withdraw']
+
+
+class DiscoverableEvent(Contract):
+    id: UUID
+    title: str
+    description: str
+    category: EventCategory
+    industries: Annotated[list[EventTag], Field(max_length=10)]
+    skills: Annotated[list[EventTag], Field(max_length=10)]
+    starts_at: AwareDatetime
+    ends_at: AwareDatetime
+    organiser_name: str
+    location_label: str
+    format: EventFormat
+    capacity: EventCapacity
+    remaining_seats: int
+    match_reasons: list[str] = Field(default_factory=list)
+    match_score: int = 0
+
+
+class CommunityDiscovery(Contract):
+    items: list[DiscoverableEvent]
+    matching_limited: bool = False
+    next_after: UUID | None = None
+
+
+class CommunityEvent(EventFields):
+    id: UUID
+    version: Version
+    organiser_name: str
+    status: EventStatus
+    viewer: Literal['organiser', 'attendee', 'visitor']
+    remaining_seats: int | None
+    registration_open: bool
+    started: bool
+
+
+class CommunityEventList(Contract):
+    items: list[CommunityEvent]
+    next_after: UUID | None = None
+
+
+class EventAttendee(Contract):
+    name: str
+    registered_at: AwareDatetime
+
+
+class EventAttendees(Contract):
+    items: list[EventAttendee]
+
+
+class CalendarEvent(Contract):
+    id: UUID
+    title: str
+    starts_at: AwareDatetime
+    ends_at: AwareDatetime
+    role: Literal['organiser', 'attendee']
+
+
+class EventCalendar(Contract):
+    items: list[CalendarEvent]
+    next_after: UUID | None = None
 
 
 class ChangeConnection(Mutation):

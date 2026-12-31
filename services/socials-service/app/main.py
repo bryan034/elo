@@ -16,8 +16,11 @@ from pymongo.errors import PyMongoError
 from starlette.concurrency import run_in_threadpool
 
 from app.bookings import Socials
+from app.community_events import hosting_enabled
+from app.community_routes import queue_notices, register_community_routes
 from app.dev_roles import RoleChange
 from app.erasures import deadline
+from app.external_events import discovery_enabled
 from app.listings import require_accepting
 from app.notifications import Notifications
 from app.schemas import (
@@ -108,10 +111,14 @@ async def recovery(store: Socials, stop: asyncio.Event):
 
 
 def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None, recover=True, notifications=None):
+    discovery = discovery_enabled()
+    hosting = hosting_enabled()
+
     @asynccontextmanager
     async def lifespan(application):
         mongo = None
         task = None
+        event_task = None
         stop = asyncio.Event()
         async with httpx.AsyncClient(trust_env=False, follow_redirects=False) as http:
             try:
@@ -134,11 +141,20 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
                 )
                 if active_store is not None:
                     await run_in_threadpool(active_store.ensure_indexes)
+                    if discovery:
+                        events = EventCatalogue(active_store)
+                        await run_in_threadpool(events.ensure_indexes)
+                        application.state.events = events
+                        if recover:
+                            event_task = asyncio.create_task(events.run())
                     if recover:
                         task = asyncio.create_task(recovery(active_store, stop))
                 yield
             finally:
                 stop.set()
+                if event_task is not None:
+                    event_task.cancel()
+                    await asyncio.gather(event_task, return_exceptions=True)
                 if task is not None:
                     await task
                 if mongo is not None:
@@ -178,8 +194,39 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
         return {'status': 'ok'}
 
     @app.delete('/internal/v1/socials/account', status_code=204, include_in_schema=False)
-    def delete_account(socials: Store, account_id: Annotated[str, Depends(session_owner)]):
-        socials.delete_account(account_id)
+    def delete_account(request: Request, background: BackgroundTasks, socials: Store,
+                       account_id: Annotated[str, Depends(session_owner)]):
+        notices = []
+        socials.delete_account(account_id, notices.append if hosting else None)
+        queue_notices(request, background, notices)
+
+    if discovery:
+        from app.external_events.catalogue import EventCatalogue
+        from app.external_events.matching import interests, recommend
+        from app.schemas import ExternalEvents
+
+        def event_owner(account: Account, socials: Store):
+            if not socials.peer_access(account):
+                raise Problem('Your networking access is paused. Contact the elo team.', 403, 'access_required')
+            return account
+
+        @app.get(f'{PREFIX}/events/external', response_model=ExternalEvents)
+        async def external_events(request: Request, account: Annotated[dict, Depends(event_owner)],
+                                  personalise: bool = False):
+            result = await run_in_threadpool(request.app.state.events.browse, account['id'])
+            if personalise and result.items:
+                goal, skills, limited = await interests(request.app.state.upstream, account['token'])
+                ranked = await run_in_threadpool(recommend, result.items, goal, skills)
+                return ExternalEvents(items=ranked, feeds=result.feeds, matching_limited=limited)
+            return result
+
+        @app.put(f'{PREFIX}/events/external/{{event_id}}/saved', response_model=Bookmark)
+        def save_external_event(event_id: Identifier, command: Bookmark, request: Request,
+                                account: Annotated[dict, Depends(event_owner)]):
+            return request.app.state.events.bookmark(account['id'], event_id, command.saved, request.state.publish_by)
+
+    if hosting:
+        register_community_routes(app, get_socials, discovery=discovery)
 
     if dev_reset_enabled():
         @app.get(f'{PREFIX}/dev/role', include_in_schema=False)
@@ -318,8 +365,11 @@ def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None,
         return socials.follow_up(account['id'], str(booking_id), command)
 
     @app.put(f'{PREFIX}/operator/members/{{member_id}}/access', response_model=Access, dependencies=[Depends(operator)])
-    def set_access(member_id: Identifier, command: AccessUpdate, socials: Store):
-        return socials.set_access(member_id, command)
+    def set_access(member_id: Identifier, command: AccessUpdate, socials: Store, request: Request, background: BackgroundTasks):
+        notices = []
+        result = socials.set_access(member_id, command, notices.append if hosting else None)
+        queue_notices(request, background, notices)
+        return result
 
     @app.get(REVIEWS, response_model=list[ApplicationQueueItem], dependencies=[Depends(reviewer)])
     def review_queue(account: Account, socials: Store):

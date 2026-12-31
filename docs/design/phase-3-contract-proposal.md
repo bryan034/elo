@@ -1,6 +1,9 @@
 # Phase 3 contract proposal
 
-Status: contract direction and ratio rubric approved by the user on 10 November 2026. Implementation and verification in progress.
+The user approved the contract direction and ratio rubric on 10 November 2026.
+This document records the proposal as approved. The [current scoring rules](../../services/assessment-service/app/competence.py)
+now use a different scale and rounding policy. [Account deletion](../../services/profile-service/tests/test_account_deletion.py)
+has since been implemented.
 Existing service ownership, authentication, CAS versions and mutation receipts remain.
 No new deployment settings or service databases are proposed.
 
@@ -71,5 +74,5 @@ for review; it must not replace a goal directly.
 Conversation and calendar views aggregate owning APIs, not foreign databases.
 Onboarding's optional goal/CV handoffs begin after canonical background completion
 and can be skipped; no partially completed account may bypass the guard.
-Profile links to the implemented password recovery flow. Account deletion/export
-remain explicitly unavailable until a separate lifecycle design is approved.
+Profile links to the implemented password recovery flow. This proposal deferred
+account deletion and export pending a separate lifecycle design.

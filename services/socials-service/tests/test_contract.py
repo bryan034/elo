@@ -11,6 +11,25 @@ def test_published_contract_matches_the_running_service():
     assert json.loads(contract.read_text()) == app.openapi()
 
 
+def test_both_event_features_extend_the_same_contract(monkeypatch):
+    contracts = Path(__file__).resolve().parents[3] / 'contracts/api'
+    document = json.loads((contracts / 'socials.yaml').read_text(encoding='utf-8'))
+    for name in ('socials-external-events.yaml', 'socials-community.yaml'):
+        extension = json.loads((contracts / name).read_text(encoding='utf-8'))
+        assert document['paths'].keys().isdisjoint(extension['paths'])
+        document['paths'].update(extension['paths'])
+        for kind, definitions in extension['components'].items():
+            shared = document['components'][kind]
+            for key in shared.keys() & definitions.keys():
+                assert shared[key] == definitions[key]
+            shared.update(definitions)
+
+    monkeypatch.setenv('APP_ENV', 'development')
+    monkeypatch.setenv('ELO_EVENT_DISCOVERY', 'true')
+    monkeypatch.setenv('ELO_EVENT_HOSTING', 'true')
+    assert create_app().openapi() == document
+
+
 def test_socials_requires_an_authenticated_session():
     with TestClient(create_app(recover=False)) as client:
         for path in ('workspace', 'profile', 'agenda', 'expert/listing', 'expert/requests', 'operator/reports', 'expert-application',

@@ -5,8 +5,9 @@ import hashlib
 import re
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
-from elo_shared.runtime import Problem
+from elo_shared.runtime import Problem, digest
 from pymongo import ASCENDING, DESCENDING, ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
@@ -58,8 +59,15 @@ def _posting_view(row):
 
 
 class JobsStore:
-    def __init__(self, database, live=None):
+    def __init__(self, database, live=None, employer=None):
         self.live = live
+        self.employer = employer
+        self.visible = {} if employer else {'source': {'$ne': 'test'}}
+        if employer:
+            self.attempts = database.job_test_attempts
+            self.attempts.create_index('expires_at', expireAfterSeconds=0)
+            self.erasures = database.job_account_erasures
+            self.erasures.create_index('expires_at', expireAfterSeconds=0)
         self.postings = database.job_postings
         self.sources = database.job_sources
         self.applications = database.job_applications
@@ -149,18 +157,33 @@ class JobsStore:
         self.sources.delete_many({'_id': {'$nin': enabled}})
 
     def _application_view(self, row, statuses):
-        fallback = 'unknown' if self.live or row.get('source') == 'link' else 'removed'
+        fallback = 'unknown' if self.live or row.get('source') in ('link', 'test') else 'removed'
         return {'id': row['_id'], 'posting_status': statuses.get(row['posting_id'], fallback),
-                **{k: v for k, v in row.items() if k not in ('_id', 'user_id', 'capacity_slot')}}
+                **{k: v for k, v in row.items() if k not in ('_id', 'user_id', 'capacity_slot', 'attempt_id')}}
 
     def list_applications(self, owner):
-        rows = list(self.applications.find({'user_id': owner}).sort('updated_at', DESCENDING).limit(MAX_APPLICATIONS_PER_OWNER))
+        rows = list(self.applications.find({'user_id': owner, **self.visible}).sort('updated_at', DESCENDING).limit(MAX_APPLICATIONS_PER_OWNER))
         statuses = {} if self.live else {r['_id']: r['status'] for r in self.postings.find({'_id': {'$in': [r['posting_id'] for r in rows]}}, {'status': 1})}
         return {'items': [self._application_view(r, statuses) for r in rows]}
 
+    def begin_erasure(self, owner):
+        self.erasures.update_one(
+            {'_id': digest(['jobs-erasure', owner])},
+            {'$max': {'expires_at': datetime.now(timezone.utc) + timedelta(hours=1)}}, upsert=True,
+        )
+
+    def check_owner_write(self, owner):
+        if not self.employer or not self.erasures.find_one({
+            '_id': digest(['jobs-erasure', owner]), 'expires_at': {'$gt': datetime.now(timezone.utc)},
+        }):
+            return
+        self.attempts.delete_many({'user_id': owner})
+        self.applications.delete_many({'user_id': owner})
+        raise Problem('Your account is being removed.', 409, 'account_removed')
+
     def _insert_application(self, row):
         owner = row['user_id']
-        existing = {'_id': row['_id'], 'user_id': owner}
+        existing = {'_id': row['_id'], 'user_id': owner, **self.visible}
         # Legacy rows reserve the lowest slots. New rows claim a slot with the same atomic insert as the application.
         legacy = self.applications.count_documents({'user_id': owner, 'capacity_slot': {'$exists': False}})
         occupied = set(self.applications.distinct('capacity_slot', {'user_id': owner}))
@@ -174,6 +197,8 @@ class JobsStore:
                 saved = self.applications.find_one(existing)
                 if saved:
                     return saved
+            finally:
+                self.check_owner_write(owner)
         saved = self.applications.find_one(existing)
         if saved:
             return saved
@@ -182,18 +207,27 @@ class JobsStore:
     def create_application(self, owner, posting_id, now):
         """The identity comes from owner and posting, so a repeated save returns the same record."""
         identifier = hashlib.sha256(f'{owner}:{posting_id}'.encode()).hexdigest()[:32]
-        existing = self.applications.find_one({'_id': identifier, 'user_id': owner})
-        if existing and self.live:
+        existing = self.applications.find_one({'_id': identifier, 'user_id': owner, **self.visible})
+        if existing and (self.live or existing.get('source') == 'test'):
             return self._application_view(existing, {})
-        posting = self.live.posting(posting_id) if self.live else self.postings.find_one({'_id': posting_id})
+        test = self.employer and posting_id in self.employer.roles
+        if test:
+            posting = {**self.employer.posting(posting_id, now).model_dump(), 'listing_url': '', 'apply_url': '', 'status': 'open'}
+        else:
+            posting = self.live.posting(posting_id) if self.live else self.postings.find_one({'_id': posting_id})
         if not posting:
             raise Problem('This job is no longer listed.', 404, 'not_found')
         if existing:
             return self._application_view(existing, {posting_id: posting['status']})
+        deadline = posting.get('application_deadline')
+        if deadline and self.employer:
+            deadline = deadline.astimezone(ZoneInfo('Asia/Singapore'))
         row = {'_id': identifier, 'user_id': owner, 'posting_id': posting_id, 'version': 1, 'status': 'saved',
                'snapshot': {k: posting[k] for k in ('title', 'company', 'location', 'job_type', 'listing_url', 'apply_url')},
-               'deadline':posting.get('application_deadline').date().isoformat() if posting.get('application_deadline') else None,
+               'deadline': deadline.date().isoformat() if deadline else None,
                'history': [{'status': 'saved', 'at': now}], 'created_at': now, 'updated_at': now}
+        if test:
+            row['source'] = 'test'
         row = self._insert_application(row)
         return self._application_view(row, {posting_id: posting['status']})
 
@@ -205,7 +239,7 @@ class JobsStore:
         title, company, location = (plain_text(value) for value in (body.title, body.company, body.location))
         if not title or not company:
             raise Problem('Add the job title and the employer.', 422, 'validation')
-        existing = self.applications.find_one({'user_id': owner, 'snapshot.listing_url': url})
+        existing = self.applications.find_one({'user_id': owner, 'snapshot.listing_url': url, **self.visible})
         if existing:
             return self._application_view(existing, {})
         identifier = hashlib.sha256(f'{owner}:link:{url}'.encode()).hexdigest()[:32]
@@ -217,10 +251,16 @@ class JobsStore:
         return self._application_view(row, {})
 
     def update_application(self, owner, identifier, expected_version, status, now, metadata=None):
-        criteria = {'_id': identifier, 'user_id': owner, 'version': expected_version}
-        current = self.applications.find_one(criteria, {'status': 1})
+        criteria = {'_id': identifier, 'user_id': owner, 'version': expected_version, **self.visible}
+        current = self.applications.find_one(criteria, {'status': 1, 'source': 1, 'delivery': 1})
         if not current:
             self._raise_missing_or_changed(owner, identifier)
+        if current.get('source') == 'test':
+            received = (current.get('delivery') or {}).get('state') == 'received'
+            if received and status == 'saved':
+                raise Problem('A received test application stays in Applications.', 409, 'receipt_recorded')
+            if not received and (status != 'saved' or (metadata or {}).get('applied_at')):
+                raise Problem('A test receipt is required to track this application.', 409, 'receipt_required')
         update = {'$set': {'status': status, 'updated_at': now, **(metadata or {})}, '$inc': {'version': 1}}
         if current['status'] != status:
             update['$push'] = {'history': {'$each': [{'status': status, 'at': now}], '$slice': -MAX_HISTORY}}
@@ -232,10 +272,10 @@ class JobsStore:
         self._raise_missing_or_changed(owner, identifier)
 
     def delete_application(self, owner, identifier, expected_version):
-        if not self.applications.delete_one({'_id': identifier, 'user_id': owner, 'version': expected_version}).deleted_count:
+        if not self.applications.delete_one({'_id': identifier, 'user_id': owner, 'version': expected_version, **self.visible}).deleted_count:
             self._raise_missing_or_changed(owner, identifier)
 
     def _raise_missing_or_changed(self, owner, identifier):
-        if self.applications.find_one({'_id': identifier, 'user_id': owner}, {'_id': 1}):
+        if self.applications.find_one({'_id': identifier, 'user_id': owner, **self.visible}, {'_id': 1}):
             raise Problem('This was updated somewhere else. Refresh to see the latest, then try again.', 409, 'conflict')
         raise Problem('This saved job was not found.', 404, 'not_found')

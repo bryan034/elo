@@ -1,15 +1,25 @@
 # Roadmap tests
 
-Run this service separately with its pinned dependencies and `packages/elo-shared` installed (or on `PYTHONPATH`). Tests use synthetic model/source adapters and explicit in-memory stores, covering selected-day allocation, effort conservation, prerequisites/cycles, reduced periods, reviewed activation, stale-source/proposal guards, immutable history, completion/reopening, retries, quotas and process-independent saved state.
+Run this service separately with its pinned dependencies and `packages/elo-shared` installed (or on `PYTHONPATH`). Tests use synthetic model and source adapters, synthetic accounts and explicit in-memory stores.
 
 The shared runtime also has disposable MongoDB CAS/lease/result tests. `infrastructure/testing/planner-smoke.py` exercises real cross-service HTTP and MongoDB restart persistence with synthetic sources/models. Frontend unit/browser coverage lives with the Roadmap feature. See [testing guidance](../../../docs/testing.md#assessment-and-roadmap-adviser). No tests read environment files or call a live provider.
 
-`planner_fixtures.py` holds the synthetic timed-roadmap scenario; its `settings()` blacks out the 09:00–23:00 extra time around the study blocks unless `extra_time=True`. `test_extra_time.py` covers extra time: study blocks fill first, and nothing is placed or offered inside a blackout. `test_planner_capacity.py`, `test_planner_validator.py` and `test_planner_flow.py` cover runway arithmetic, each validation rule and the Configure → Generate → Review → Revise API flow. `test_planner_model.py` sends plans through the real model client and OpenAI SDK with a mock transport. `test_planner.py` covers chat retry, quota and restart recovery, and read-only earlier plans. `test_retired_settings.py` covers the startup removal of retired settings, using a small fake collection; the smoke script repeats it on real MongoDB. `test_contract.py` keeps the published contracts equal to the running models and free of untyped roadmap objects.
+## Fixtures and current tests
 
-`test_editable_tasks.py` covers owner-scoped mutations, retries, stale versions and requirement links, unscheduled work, readiness, history, removal and revision decisions. `test_revision_reservations.py` checks saved schedule reservations and revision preservation, including multi-segment tasks. `test_task_schedule_warnings.py` checks conflict warnings and bounded overlap processing. These tests use synthetic accounts and model responses.
+`planner_fixtures.py` holds the synthetic timed-roadmap scenario. Its `settings()` blacks out the 09:00–23:00 extra time around the study blocks unless `extra_time=True`. The default `closing_plan()` is the synthetic Assessment plan whose derived gap is `gap()`.
 
-`test_review_followups.py` covers fail-closed evaluation checks, stable session IDs after a skip, batch-move conflicts, permitted requirement refs, clamped milestones, per-period reduced-availability validation and the capacity search. `test_code_rules.py` rejects branching on error text, permissive defaults for gate fields, `hasattr` shape checks, duplicated session-ID derivation, routes without a response model and untyped objects in published schemas.
+`test_planner_flow.py` exercises configuration, automatic outline activation, first-week planning, week revisions and stale-write handling. `test_generation_evaluation.py` checks Evaluation status before generation and freshness at publication. `test_outline.py` covers dependency cycles, overloaded milestones, revisions and versioned preview edits and acceptance. The smoke script also checks removal of retired settings on real MongoDB.
 
-`test_dashboard_source.py` verifies the passive owner-scoped projection, no pending-operation launch or read-time migration, and immutable pace-baseline identity across acceptance, task progress, revision and retry.
-`test_preview_receipts.py` verifies action-bound accept/discard retries and safe rejection of ambiguous older preview receipts.
-`test_briefs.py` covers gaps derived from closing plans and the weekly brief checks; `test_week_agent.py` covers waiting for Assessment's closing plans, the first-week chain on roadmap reads and the week agent's handoff. `planner_fixtures.closing_plan()` is the synthetic plan whose derived gap is `gap()`.
+`test_contract.py` compares the published contracts with the running models, checks the operation response used for polling and rejects untyped objects in a saved roadmap except the Assessment snapshot.
+
+`test_editable_tasks.py` covers owner-scoped mutations, retries, stale versions and requirement links, unscheduled work, readiness, history, removal and overlap warnings. `test_sessions.py` covers free time, backlog proposals, blackout and batch-move conflicts, skips and split reservations. `test_replan_and_carry.py` checks the week chosen for revision and carried prerequisites. `test_calendar_connections.py` covers Google consent, iCloud feeds, busy intervals and session sync.
+
+`test_dashboard_source.py` verifies a passive read without launching pending work or migrating data, and preserves the accepted pace baseline through task edits and progress.
+
+## Additional regression scenarios
+
+- Check runway arithmetic, selected days, reduced availability per period, capacity search, milestone bounds, permitted requirement references and effort conservation. Study blocks should fill before extra time. Never offer or place work inside a blackout.
+- Check stable session IDs after skips, saved reservations across revisions, multi-segment tasks, completion and reopening, bounded overlap processing and pace baselines after revisions and retries.
+- Exercise the real model client and OpenAI SDK with a mock transport. Verify gaps from closing plans, weekly brief validation, waiting for Assessment, first-week planning on workspace reads and the week agent's handoff.
+- Check chat retries, quotas, saved state after restart, read-only earlier plans and startup cleanup of retired settings with a fake collection. For older previews, bind accept and discard retries to their original action and reject ambiguous receipts.
+- During code review, look for branching on error text, permissive defaults for gate fields, `hasattr` shape checks, duplicated session-ID derivation, missing response models and untyped schema objects.

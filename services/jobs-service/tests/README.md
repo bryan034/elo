@@ -1,6 +1,6 @@
 # Jobs tests
 
-Tests use synthetic listings and adapters; none calls a live provider or reads environment files. Store, sync and API tests run on `mongomock`, and also on real MongoDB when `MONGODB_TEST_URI` points to a disposable server. Each run creates and drops a uniquely named database.
+Tests use synthetic listings and adapters; none calls a live provider or reads environment files. Tests using the `database` fixture run on `mongomock` and also on real MongoDB when `MONGODB_TEST_URI` points to a disposable server. Each run creates and drops a uniquely named database.
 
 ```sh
 python -m pip install -e ../../packages/elo-shared -e '.[test]'
@@ -10,8 +10,15 @@ MONGODB_TEST_URI=mongodb://localhost:27017 python -m pytest
 
 | File | Covers |
 |---|---|
-| `test_normalise.py` | Job type and work arrangement rules, link safety, text cleaning, excerpts, search terms and dates |
-| `test_live.py` | Request-time refresh, shared overlapping reads, concurrency bounds, failure recovery, filtering/paging, no catalogue writes and independent saved applications |
-| `test_sync.py` | Legacy catalogue compatibility: Provider mapping, Singapore scope, closing rules, outages and backoff, leases, registry validation and removal |
-| `test_api.py` | Authentication, every search filter, paging, owner isolation, version conflicts, capacity, pasted job links and external search links |
-| `test_contract.py` | `contracts/api/jobs.yaml` matches the running service |
+| `test_api.py` | Authentication, keyword and job filters, paging, owner isolation, version conflicts, pasted link safety, status history and private admin projections using synthetic catalogue data |
+| `test_recommended_pages.py` | Live search with synthetic responses, stable posting windows across pages, equal timestamps and rejected stale or mismatched cursors |
+| `test_capacity.py` | Shared last tracker slot for listings and pasted links |
+| `test_contract.py` | Full production and enabled development OpenAPI snapshots |
+| `test_application_pilot.py` | Two independent server gates, ownership, session revocation, original CV validation, exact review and confirmation, concurrent attempts, interrupted persistence, receipts, local refusals, duplicate protection, tracker consistency, reset and deletion |
+| `test_greenhouse_applications.py` | Offline Job Board API form parsing, wire format, unsupported question fallback, document checks and conservative acknowledgement handling |
+
+## Additional regression scenarios
+
+- Check job type and work arrangement rules, text cleaning, excerpts, search terms, dates, link safety and external search links.
+- For live search, verify fresh reads, sharing of overlapping requests, concurrency bounds, failure recovery, filtering and paging. Check that reads never write catalogue entries or change saved applications.
+- For legacy catalogue compatibility, check provider mapping, Singapore scope, closing rules, outages and backoff, leases, registry validation and removal.

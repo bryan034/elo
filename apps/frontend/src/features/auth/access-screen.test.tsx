@@ -19,7 +19,7 @@ const navigation = vi.hoisted(()=>({pathname:'/login',push:vi.fn()}));
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>access}));
 vi.mock('@/lib/api/account',()=>({requestPasswordCode:vi.fn(),resetPassword:vi.fn()}));
 vi.mock('@/lib/auth/linkedin-sign-in',()=>({authorizeLinkedIn:vi.fn().mockResolvedValue({code:'synthetic-code',state:'synthetic-state'}),SignInCancelled:class extends Error{}}));
-vi.mock('next/navigation',()=>({usePathname:()=>navigation.pathname,useRouter:()=>({replace:vi.fn(),push:navigation.push})}));
+vi.mock('next/navigation',()=>({usePathname:()=>navigation.pathname,useSearchParams:()=>new URLSearchParams(),useRouter:()=>({replace:vi.fn(),push:navigation.push})}));
 
 beforeEach(()=>{
  vi.clearAllMocks();

@@ -7,8 +7,8 @@
 | Career | J01–J13; G01–G07; SCRUM-282/310 | Canonical career_goals, one career_state workspace and CV confirmation stamp, public interview/opportunity research, workflow checkpoints, saved Pip chats (90 days after the last message) and read-only Evaluation input exports; raw JD text is kept only in an unfinished background operation, for at most 24 hours |
 | Assessment | G01–G07 | Immutable Evaluations in `skill_gap_analyses`, comparison checkpoints, skill points from completed Roadmap tasks, and closing plans in `roadmap_assessments` |
 | Roadmap | R01-R09; E01-E07; T01-T06; A02-A04 | Study settings, consumed planning-input snapshots, milestones, timed sessions, progress history, self-reported outcomes, and proposed and applied revisions |
-| Jobs | No Jira stories yet | Live public Singapore listings from employer boards; private self-reported application snapshots, including user-supplied job links that Jobs never fetches |
-| Socials | Network | Member profiles, photos, expert applications, review, approved and curated listings, bookmarks, member connections, private messaging, career matching, weekly availability, bookable windows, booking decisions, private follow-up and reports |
+| Jobs | No Jira stories yet | Live Singapore listings, private tracking and pasted links. Development additionally owns local test application reviews, receipts and duplicate protection. |
+| Socials | Network | Member profiles, photos, expert applications, review, approved and curated listings, bookmarks, member connections, private messaging, career matching, weekly availability, bookable windows, booking decisions, private follow-up and reports. In development, Socials also owns imported event listings, private event bookmarks, community events and registrations. |
 | Notification | In-app notifications | Per-account in-app notifications (section, title, body, optional action label, in-app link, read time) with a unique dedupe key per account; the newest 200 per account are kept |
 | Dashboard | D01-D06 | No persistent domain records; aggregate responses |
 | Review | A01 orchestration; S01-S06 | Planned only: review state, pace analysis, schedules and approval preferences; no ASGI application, Compose service or gateway route |
@@ -45,13 +45,16 @@ or database. Decisions can veto a fixture before its local investigation.
 - Roadmap owns access to generated plan details. Browser views, Career's Pip helper and Dashboard read the owner's visible Roadmap data. Manual study tasks stay visible alongside the locked plan dates.
 - Planned Career -> Profile: versioned background/planning inputs; manual additions use the Profile declaration API, while CV-specific corrections use CV.
 - Jobs -> Profile: validate the account/session and completed onboarding; `sort=recommended` additionally reads manual declarations.
-- Jobs -> Career/CV: for `sort=recommended` only, read the current goal and selected CV skills to rank live results. Other search orders do not make these reads.
+- Jobs -> Career/CV for `sort=recommended` reads the current goal and selected CV skills to rank live results. Other search orders do not make these reads.
+- Jobs -> CV in the optional development pilot reads the owner's ready CV summaries and selected original using the owner's bearer. The only receiver is local to Jobs. It never sends a file or applicant data to an external service.
 - Socials -> Profile: validate the account/session and completed onboarding. Private work-email code requests use Profile’s SMTP and rate limits. Socials owns the private application, proof timestamp and approval. Any onboarded account can apply. Profile supplies the effective Premium plan for discovery and new bookings. Socials checks the verified login email against its reviewer allowlist. Members on either plan can publish a profile with adult attestation and respond to inbound requests.
 - Socials -> Career: read the current goal’s role and company for matching published experience, plus field and canonical skill IDs for expert recommendations. Socials never sends the goal to other members. The browser supplies only the profile fields the owner saves. Socials has no access to CV documents. The browser reads confirmed chats from Socials to show follow-up in Roadmap. Pip uses fixed Career destinations for networking. The browser resolves live matches and host status through Socials without sharing directory entries, conversation IDs or booking details with Career.
+- Socials -> Career and CV in development: the optional [event catalogue](../../services/socials-service/EXTERNAL_EVENTS.md) reads the current goal and the owner's combined Skills Profile to explain recommendations. It keeps only public provider snapshots and private bookmark identifiers. CommunityGoWhere and Engineers.SG receive no member information.
 - Notification -> Profile: validate the account/session and completed onboarding for the public `/api/v1/notifications` routes. The owner is Profile's account `id` from `GET /api/v1/profile/auth/session`.
 - Services -> Notification: a service creates a notification for an account with `POST /internal/v1/notifications`, sending the shared `NOTIFICATION_INTERNAL_TOKEN` as `X-Notification-Token` and the recipient's Profile account `id` as `account_id`. This is the only route that accepts the token, and the token grants nothing else; with no token configured the route refuses every call. The gateway never exposes it. Compose gives the token and `NOTIFICATION_SERVICE_URL` only to `notification-service` and the emitters below.
 - Roadmap -> Notification: after a background week or adviser-chat operation is saved, Roadmap notifies the owner that a first or next week is ready (not a revision) or that Pip replied in the Roadmap chat. A workspace read notifies the owner when missed sessions first appear in a week and as they reach 5, 10 and 20.
-- Socials -> Notification: after the change is saved and the response is sent, Socials notifies the other party, never the actor: the expert of a new coffee chat request, the member when the expert accepts it, and the other participant of a new message.
+- Socials owns development-only [community events](../../services/socials-service/SPEC.md#community-events) and embedded registrations. Profile supplies the verified onboarded member on either plan. Calendar reads only that member's hosted and confirmed dates through Socials. These dates never become Roadmap sessions.
+- Socials -> Notification: after the change is saved and the response is sent, Socials notifies the other party of coffee chat requests, acceptances and new messages. Development-only event registration and withdrawal notify the organiser and registering member. Event edits and cancellations notify confirmed attendees. Notification checks the [hosting switch](../../services/notification-service/SPEC.md#event-notices) on delivery and when building the bell list and unread count.
 - Emitters send best effort with a 2-second timeout, no retries or redirects, and a dedupe key that names the event, so a replay never duplicates. A blank token sends nothing; a failure is logged without personal data and never affects the user's change. Career sends nothing: every Pip helper reply is produced inside the user's own request.
 - Planned Roadmap -> Review: verify the current automatic-application policy.
 - Dashboard -> Profile/Roadmap/Assessment: session/background validation and passive owner-scoped progress/assessment snapshots, with bounded version rechecks; no cross-service database access. The home dashboard instead uses browser calls to the domain APIs; it does not consume this aggregation API.
@@ -71,8 +74,8 @@ verify ownership. Current CV/Profile calls forward the revocable owner bearer an
 keep both services private; public IDs do not confer access. A future autonomous
 service caller needs an explicit authenticated service identity plus validated
 owner context. This slice does not introduce that separate credential protocol.
-The one exception is the Notification write route, which trusts a shared service
-token instead of an owner bearer. It only creates notifications and returns the one
+Private admin record and presence reads use the separate `ADMIN_RECORDS_TOKEN`.
+The Notification write route trusts a shared service token instead of an owner bearer. It only creates notifications and returns the one
 matching the sent dedupe key; it cannot list, change or delete them.
 
 ## CV extraction runtime
@@ -99,21 +102,23 @@ preserve source identities; repeated text is not independent proof. Unknown
 proficiency, duration and independence remain unknown.
 
 One CV-owned `cv_selections` operational record per user stores the selected CV
-and its revision. Upload success never changes this record. Declaration mutation
+and its revision. Upload alone leaves the selection unchanged. On first successful
+extraction, the newest ready CV becomes active if the captured selection revision
+still matches. Reprocessing respects the user's later choice. Declaration mutation
 receipts and CV operation/history metadata are operational records allowed beside
 the five logical domain collections; they do not add competing capability stores.
 
 CV also owns the bounded `cv_upload_capacity` operational ledger. Its journaled
-CAS reservation covers record counts and private original bytes before filesystem
-publication. Shared POSIX file locks and generation-bound recovery preserve the
+CAS reservation covers record counts and private original bytes before publication
+in the private `cv_originals` collection. Shared POSIX file locks and generation-bound recovery preserve the
 standalone MongoDB deployment. Capacity is released only after original bytes are
 removed; saved evidence/history remains. Per-account quotas and legacy bootstrap
 rules are specified in the CV service, and public listings use projected keyset
 pages rather than loading every full history.
 
-The separate CV-owned `cv_model_usage` operational document bounds daily provider
-attempts using hashed account identities. Account-specific POSIX lock files enforce
-per-account concurrency through each synchronous provider callback.
+CV uses hashed account identities for its POSIX lock files. They limit
+concurrent model calls per account for the duration of each synchronous
+provider callback. This limit does not cap daily provider usage.
 Routing, extraction and clarification use the same guard; cancellation cannot
 release a slot while its thread continues. No Career budget or new capability
 authority is introduced.
@@ -188,7 +193,7 @@ The Roadmap adviser supports reviewed plan generation and weekly workloads. Resu
 
 ## Career research and discovery
 
-LangGraph runs inside Career. Career model inference uses an HTTPS OpenAI-compatible adapter and defaults to OpenRouter. Career uses OpenAI's native web search directly for public research. Each Opportunity Intelligence run sends one OpenAI web search request. Public retrieval uses only permitted public role/employer context, with owner-linked reports and typed citations. Private CV evidence, manual declarations and CV conversation messages do not enter shared research. Discovery and JD intake publish through the same goal persistence path automatically; Discovery research runs only for a direction the user chose from three suggestions. Discovery publication checks the captured selection revision and active conversation marker; a restarted chat, a new JD or a changed goal prevents stale replacement. CV-context acknowledgement remains separate. Each account has one Discovery conversation in `research_contexts`, resumed after refresh/re-entry. Start over deletes that conversation and the current goal through the goal store's version check, then opens a fresh one. Messages outlive workflow checkpoints. Current goals use owner/version-checked edits; research revisions remain immutable and compact progress/evidence reads avoid repeating full source payloads.
+LangGraph runs inside Career. Career model inference uses an HTTPS OpenAI-compatible adapter and defaults to OpenRouter. Career uses OpenAI's native web search directly for public research. Opportunity Intelligence sends one OpenAI web search request for each uncached category. A retry can reuse the successful categories. Public retrieval uses only permitted public role/employer context, with owner-linked reports and typed citations. Private CV evidence, manual declarations and CV conversation messages do not enter shared research. Discovery and JD intake publish through the same goal persistence path automatically; Discovery research runs only for a direction the user chose from three suggestions. Discovery publication checks the captured selection revision and active conversation marker; a restarted chat, a new JD or a changed goal prevents stale replacement. CV-context acknowledgement remains separate. Each account has one Discovery conversation in `research_contexts`, resumed after refresh/re-entry. Start over deletes that conversation and the current goal through the goal store's version check, then opens a fresh one. Messages outlive workflow checkpoints. Current goals use owner/version-checked edits; research revisions remain immutable and compact progress/evidence reads avoid repeating full source payloads.
 
 Career's 512 KiB CV transport/projection admission limit is separate from CV's 12 MiB stored-record boundary and conversation limits. An over-limit response is actionable failure, not an empty CV or permission to truncate sources. Model-specific context selection remains separately bounded. Synthetic provider tests do not measure live-provider quality, cost or comparative usability.
 
@@ -239,8 +244,8 @@ The original CV and literal answers remain in CV-owned history. Stable topic IDs
 and coverage stay in existing conversation memory; progress counts experiences
 needing clarification, with no new collection, dependency or service boundary.
 
-Uploaded-CV review limits each source topic to three issued questions, covering
-material ambiguity using the CV as context; scope, personal responsibilities and
+Uploaded-CV review limits each source topic to two issued questions, covering
+material ambiguity using the CV as context. Scope, personal responsibilities and
 self-reported replication confidence are optional clarification areas. Counts
 rebuild from CV-owned question history across conversation segments. Confidence
 does not establish proficiency, and assistant prose omits internal evidence IDs;
@@ -282,7 +287,9 @@ Self-hosted Umami is third-party infrastructure with its own PostgreSQL database
 
 ## Job search
 
-Jobs owns live public board aggregation and private application snapshots in its own `elo_jobs` database. Searches call configured Greenhouse, Lever and Ashby boards at request time and filter transient normalised results; no listing catalogue or scheduled worker is used. Only application snapshots and user-reported status history persist. Recommended ranking reads the owner's current Career goal, Profile declarations and selected CV skills through APIs; these inputs stay internal and are not sent to employer boards. External-search endpoints only generate browser links. Partial provider failures are visible; saved listings have unknown current availability until checked on the employer site. Career's single-job URL intake remains separate. See the [Jobs specification](../../services/jobs-service/SPEC.md).
+Jobs owns live public board aggregation and private tracking in `elo_jobs`. Searches query configured Greenhouse, Lever and Ashby boards at request time and filter transient results without a listing catalogue or scheduled worker. Recommended ranking reads the owner's current Career goal, Profile declarations and selected CV skills through APIs. These inputs stay internal. External searches only generate browser links. Partial failures are visible and current availability of saved jobs is unknown until checked with the employer. Career's single-job URL intake remains separate.
+
+Real applications take place on the employer site. Jobs persists private snapshots, dates, notes and self-reported history. The [development pilot](../../services/jobs-service/APPLICATIONS.md) uses a local receiver, a short-lived review digest, owner-scoped duplicate protection and test receipts. It stores no applicant answers or original CV. Profile account deletion covers all owner records. See the [Jobs specification](../../services/jobs-service/SPEC.md).
 
 Phase 2 allows Assessment to capture saved Profile declarations without a selected
 CV. Its source-mode and nullable CV revisions distinguish that snapshot from the

@@ -1,8 +1,9 @@
 """Public response and request models. Listing fields are derived from untrusted provider data."""
 from datetime import datetime, date
-from typing import Literal
+from typing import Annotated, Literal
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, field_validator
 
 JobType = Literal['internship', 'graduate', 'full_time', 'part_time', 'contract', 'temporary', 'unknown']
 Workplace = Literal['onsite', 'hybrid', 'remote', 'unknown']
@@ -125,3 +126,101 @@ class UpdateApplication(Strict):
     notes: str = Field(default='', max_length=4000)
     expected_version: int = Field(ge=1)
     status: ApplicationStatus
+
+
+class TestDelivery(BaseModel):
+    state: Literal['received', 'failed', 'uncertain']
+    recorded_at: datetime
+    receipt_id: str | None = None
+
+
+class PilotApplication(Application):
+    source: Literal['listing', 'link', 'test'] = 'listing'
+    delivery: TestDelivery | None = None
+
+
+class PilotApplicationList(BaseModel):
+    items: list[PilotApplication]
+
+
+class TestPosting(BaseModel):
+    id: str
+    company: str
+    title: str
+    location: str
+    job_type: JobType
+    excerpt: str
+    scenario: Literal['receipt', 'decline', 'lost_response']
+    application_deadline: datetime | None = None
+
+
+class AnswerOption(BaseModel):
+    value: int
+    label: str
+
+
+class ApplicationQuestion(BaseModel):
+    name: str
+    label: str
+    kind: Literal['text', 'email', 'textarea', 'select']
+    required: bool
+    options: list[AnswerOption] = Field(default_factory=list)
+    max_length: int = 255
+
+
+class CvChoice(BaseModel):
+    id: UUID
+    version: int = Field(ge=0, strict=True)
+    file_name: str = Field(min_length=1, max_length=200)
+    display_name: str | None = None
+    file_type: Literal['pdf', 'docx']
+    source_available: StrictBool
+
+
+class TestForm(BaseModel):
+    posting: TestPosting
+    questions: list[ApplicationQuestion]
+    prefill: dict[str, str]
+    cvs: list[CvChoice]
+
+
+class ApplicationDraft(Strict):
+    cv_id: UUID
+    cv_version: int = Field(ge=0, strict=True)
+    answers: dict[str, Annotated[str, StringConstraints(max_length=1000)]] = Field(max_length=32)
+    synthetic_data_only: StrictBool
+
+    @field_validator('synthetic_data_only')
+    @classmethod
+    def require_test_data(cls, value):
+        if not value:
+            raise ValueError('Use only test data.')
+        return value
+
+
+class ReviewedCv(CvChoice):
+    attachment_name: str
+    size: int
+    sha256: str
+
+
+class ApplicationReview(BaseModel):
+    review_id: UUID
+    expires_at: datetime
+    posting: TestPosting
+    questions: list[ApplicationQuestion]
+    draft: ApplicationDraft
+    document: ReviewedCv
+
+
+class SubmitApplication(Strict):
+    review_id: UUID
+    draft: ApplicationDraft
+    confirmed: StrictBool
+
+    @field_validator('confirmed')
+    @classmethod
+    def require_confirmation(cls, value):
+        if not value:
+            raise ValueError('Confirm the reviewed application.')
+        return value

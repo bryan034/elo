@@ -760,3 +760,17 @@ it('does not offer an expert shortcut in a task-only conversation', async () => 
  await within(chat()).findByText('Review your notes.');
  noButton('Find an expert');
 });
+
+it('opens tracked jobs from an offer without routing to the same Jobs page again', async () => {
+ visit('/jobs');
+ const jobs: PipDestination = { kind: 'page', target: 'jobs', href: '/jobs#saved-jobs', label: 'Search Jobs' };
+ vi.mocked(routePipMessage).mockResolvedValue(answered('Check your tracked roles.', null,
+  { text: 'Open your saved jobs?', action: { label: 'Search Jobs', destination: jobs, handoff: null } }));
+ open();
+ type('What next?');
+ const hash = new Promise(resolve => window.addEventListener('hashchange', resolve, { once: true }));
+ fireEvent.click(await within(chat()).findByRole('button', { name: 'Yes' }));
+ expect(location.hash).toBe('#saved-jobs');
+ await hash;
+ expect(push).not.toHaveBeenCalled();
+});

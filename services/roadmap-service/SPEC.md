@@ -427,7 +427,7 @@ See setup for required service-scoped credentials. All model calls go through th
 
 ## Remaining scope
 
-No external calendar or course integrations, automatic revision without a user request, scheduled reviews, actual-time recording, conversation continuation. The frontend supports weekly outline and task reviews, task editing, period views, session scheduling and backlog proposals. Live-model plan quality and effort estimates have not been evaluated, and the local 16K-context model is unlikely to fit full planning.
+Roadmap supports [optional Google and iCloud calendars](#optional-connected-calendars). Course integrations, automatic revision without a user request, scheduled reviews, actual-time recording and conversation continuation remain unimplemented. The frontend supports weekly outline and task reviews, task editing, period views, session scheduling and backlog proposals. Live-model plan quality and effort estimates have not been evaluated, and the local 16K-context model is unlikely to fit full planning.
 
 
 ## Saved evaluation handoff
