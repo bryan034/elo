@@ -50,7 +50,11 @@ function nextEpoch() {
  localStorage.setItem(EPOCH, value); return value;
 }
 export function ProfileProvider({ children }: { children: ReactNode }) {
- const home = usePathname() === '/';
+ const pathname = usePathname();
+ if (pathname.startsWith('/careers/') || pathname.startsWith('/guides/')) return children;
+ return <AccountSession home={pathname === '/'}>{children}</AccountSession>;
+}
+function AccountSession({ home, children }: { home: boolean; children: ReactNode }) {
  const [needsAccount, setNeedsAccount] = useState(!home);
  useEffect(() => {
   if (!home || sessionStorage.getItem(SESSION) || sessionStorage.getItem(PENDING)) setNeedsAccount(true);

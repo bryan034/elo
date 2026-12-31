@@ -109,6 +109,7 @@
  .landing-steps p { margin-top: 5px; }
 }
 @media (max-width: 475px) {
+ .landing .landing-header { flex-wrap: wrap; gap: 6px 10px; }
  .landing .access-header nav span { display: none; }
  .landing .access-header nav { gap: 12px; font-size: 13px; }
  .career-path span { font-size: 3.6cqi; }
@@ -119,6 +120,8 @@
 }
 @media (max-width: 365px) {
  .landing .access-header nav, .landing-actions .btn { font-size: 13px; }
+ .landing .landing-header { flex-direction: column; padding-bottom: 0; }
+ .landing .landing-header nav { width: 100%; gap: 9px; }
  .landing-actions .btn { padding-inline: 18px; }
  .landing .brand-logo { width: 68px; }
 }

@@ -11,7 +11,9 @@ the Inter OFL licence; no runtime font request is needed. The browser tab icon u
 
 | URL | Status |
 |---|---|
-| `/` | Public career planner introduction, sample skills comparison, weekly study plan, FAQ and account links. Pip’s skippable 4.1-second welcome plays once per browser on a first direct visit and respects device and elo reduced motion settings. New visitors need no Profile API calls. Returning sessions resume onboarding or the saved start page. |
+| `/` | Public career planner introduction, sample skills comparison, weekly study plan, Singapore career guides, FAQ and account links. Pip’s skippable 4.1-second welcome plays once per browser on a first direct visit and respects device and elo reduced motion settings. New visitors need no Profile API calls. Returning sessions resume onboarding or the saved start page. |
+| `/careers/[slug]` | Public role guides for junior data analysts and software engineers in Singapore |
+| `/guides/[slug]` | Public guides to comparing a CV with a job description, planning a first job after NS and switching careers |
 | `/dashboard` | Protected **Home**: welcome hero with the roadmap timeline, today's to-do list, this week's progress and backlog, roadmap and next checkpoint, and a cited tip or practice question; see the [dashboard README](src/features/dashboard/README.md) |
 | `/career-goal` | Saved career briefing with the skills the role needs by category, marked from a saved comparison when one exists, collapsible role/research context, guided refinement and CV handoff; accounts with no goal see the route chooser |
 | `/career-goal?new=1` | Route chooser for replacing the goal; the previous goal stays saved until a new one replaces it |
@@ -73,6 +75,14 @@ A walkthrough of up to seven steps covering Career Goal, Skills Profile, Evaluat
 The web app displays and submits the version IDs bundled with the text in `src/features/legal/documents.ts`. Profile publishes its current IDs in `auth-config` and rejects stale versions. Keep the text and IDs in sync with Profile’s `app/domain/legal.py`. See the [release checks](../../docs/production.md#changing-the-terms-or-privacy-policy) before changing either document.
 
 Email registration requires both checkboxes. Users can read the documents in dialogs without leaving the form. Opening the dialogs is optional. The news and offers box starts unticked. Google and LinkedIn users who registered without consent are asked to accept after sign-in. When a session reports `legal_acceptance_required`, the workspace or setup is replaced by a screen where users can accept through `POST /api/v1/profile/legal/acceptance`, sign out or delete their account.
+
+## Public career guides
+
+The [guide catalogue](src/features/guides/catalogue.ts) supplies the homepage links, related reading, allowed route parameters and sitemap entries. Each [guide](src/features/guides/types.ts) contains Markdown with inline sources, a fictional brief, a skills comparison, a study week and a practice question with an answer. The homepage reuses the data analyst example.
+
+The server renders the checked-in content with the request’s security nonce. Reading a guide requires no Profile requests, workspace analytics or model calls. Opening registration starts the usual account flow.
+
+To add a guide, verify the Singapore sources, add its typed content to the catalogue and extend [the guide tests](tests/e2e/guides.spec.ts) with the expected URL, source and exercise. Run `npm run test:e2e --workspace apps/frontend -- tests/e2e/guides.spec.ts tests/e2e/seo.spec.ts` from the repository root.
 
 ## Usage analytics
 
