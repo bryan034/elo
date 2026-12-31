@@ -1,9 +1,7 @@
 """C07 repository invariants run against memory and disposable real MongoDB."""
-from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 import os
 from threading import RLock
-from threading import Event
 from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
@@ -11,11 +9,11 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from pymongo import MongoClient
-from pymongo.errors import AutoReconnect, DuplicateKeyError
-from app.domain.capabilities import CapabilityConflict, CapabilityLimit, revise_declarations, skill_id
+from pymongo.errors import DuplicateKeyError
+from app.domain.capabilities import CapabilityConflict
 from app.main import create_app
 from app.repositories.capabilities import CapabilityRepository
-from app.schemas.capabilities import CapabilityAttachment, CapabilityCreate
+from app.schemas.capabilities import CapabilityCreate
 
 
 def matches(document, query):
@@ -55,6 +53,8 @@ class MemoryCollection:
                 if matches(row, query):
                     before = deepcopy(row)
                     row.update(deepcopy(update["$set"]))
+                    for key in update.get("$unset", {}):
+                        row.pop(key, None)
                     return SimpleNamespace(matched_count=1, modified_count=int(row != before))
             return SimpleNamespace(matched_count=0, modified_count=0)
 
@@ -108,6 +108,8 @@ def test_before_cv_fields_versions_and_account_preservation(repo):
     before = repo.account("alice")
     saved = repo.create("alice", payload())
     assert saved["user_id"] == "alice-id" and saved["version"] == 1
+    receipt = repo.receipts.find_one({"user_id": "alice-id", "mutation_id": "add-one"})
+    assert receipt["completed"] and "declarations" not in receipt
     row = saved["declarations"][0]
     assert row["provenance"] == "user_declared" and row["attached_to"] is None
     assert row["proficiency"] is row["experience_months"] is row["independence"] is None
@@ -170,12 +172,6 @@ def test_api_auth_owner_input_rejection_limits_and_no_cv_dependency(client):
     assert client.post(path, headers=headers, json={**body, "user_id": "bob-id"}).status_code == 422
     assert client.post(path, headers=headers, json=body).json()["code"] == "matching_capability"
     assert client.get(path, headers=headers).json()["version"] == 1
-
-
-def attachment(declaration_id, **updates):
-    return CapabilityAttachment(expected_version=updates.pop("expected_version", 1),
-        mutation_id=updates.pop("mutation_id", "link-one"), declaration_id=declaration_id,
-        cv_match=updates.pop("cv_match", {"cv_id": "source-one", "item_id": "project-one", "cv_version": 8}), **updates)
 
 
 def source_item(fingerprint="a" * 64):

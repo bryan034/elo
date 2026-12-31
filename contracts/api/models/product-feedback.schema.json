@@ -1,0 +1,56 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "area": {
+      "enum": [
+        "notifications",
+        "sign_in",
+        "cv",
+        "calendar",
+        "roadmap",
+        "jobs",
+        "settings",
+        "privacy",
+        "billing",
+        "other"
+      ],
+      "title": "Area",
+      "type": "string"
+    },
+    "kind": {
+      "anyOf": [
+        {
+          "enum": [
+            "problem",
+            "idea",
+            "question"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Kind"
+    },
+    "mutation_id": {
+      "format": "uuid",
+      "title": "Mutation Id",
+      "type": "string"
+    },
+    "text": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Text",
+      "type": "string"
+    }
+  },
+  "required": [
+    "mutation_id",
+    "area",
+    "text"
+  ],
+  "title": "ProductFeedback",
+  "type": "object"
+}

@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { loadMemberProfile, saveMemberProfile, SocialsError, type Member, type MemberProfile, type WorkExperience } from '@/lib/api/socials';
 import { loadNetworkExperience } from '@/lib/api/network-experience';
 import { useSection } from '@/lib/api/workspace-summary';
-import { useToast } from '@/components/ui/toast';
+import { useBanner } from '@/components/ui/banner';
 import { errorText } from '@/lib/errors';
 import { ChatDialog } from './chat-controls';
 import { Avatar, Cover } from './network-art';
@@ -266,7 +266,7 @@ function Section({ variant, title, desc, action, children }: { variant: 'rows' |
 
 export function MemberProfileFields({ edit, variant, disabled = false }: { edit: MemberProfileEdit; variant: 'rows' | 'cards'; disabled?: boolean }) {
  const { profile, setProfile, cv } = edit;
- const [toast, showToast] = useToast();
+ const [banner, showBanner] = useBanner();
  const [item, setItem] = useState<Edit>();
  const [photo, setPhoto] = useState(false);
  if (!profile) return null;
@@ -285,7 +285,7 @@ export function MemberProfileFields({ edit, variant, disabled = false }: { edit:
      <div className="network-actions">
       <button type="button" className="btn ghost sm" onClick={() => setPhoto(true)}>{profile.photo ? 'Change photo' : 'Add photo'}</button>
       {profile.photo !== edit.base?.photo && <button type="button" className="btn ghost sm" onClick={() => setProfile({ ...profile, photo: edit.base?.photo ?? null })}>Undo photo change</button>}
-      {edit.base?.photo && <button type="button" className="btn ghost sm" onClick={async () => { if (await edit.removePhoto()) showToast('Photo removed'); }}>Remove saved photo now</button>}
+      {edit.base?.photo && <button type="button" className="btn ghost sm" onClick={async () => { if (await edit.removePhoto()) showBanner('Photo removed'); }}>Remove saved photo now</button>}
      </div>
      {edit.base?.photo && <p className="small">Removing your photo takes effect immediately. Discard can’t bring it back.</p>}
     </div>
@@ -323,7 +323,7 @@ export function MemberProfileFields({ edit, variant, disabled = false }: { edit:
  </fieldset>
  {edit.error && <p role="alert" className="socials-error form-error">{edit.error}</p>}
  {edit.recovery?.stage === 'check' && <button type="button" className="btn ghost" disabled={edit.busy} onClick={async () => {
-  if (await edit.retryCheck()) showToast(edit.recovery?.stage === 'check' && edit.recovery.removal ? 'Photo removed' : 'Network profile saved');
+  if (await edit.retryCheck()) showBanner(edit.recovery?.stage === 'check' && edit.recovery.removal ? 'Photo removed' : 'Network profile saved');
  }}>Check saved profile</button>}
  {edit.recovery?.stage === 'review' && <section className="member-block">
   <div className="member-comparison">
@@ -356,7 +356,7 @@ export function MemberProfileFields({ edit, variant, disabled = false }: { edit:
    <div className="member-preview"><p>{edit.dirty ? 'Draft preview. ' : ''}{edit.sharing}</p><MemberCard member={{ ...profile, name: edit.name }}/></div>
   </ChatDialog>}
  </>, document.body)}
- {toast}
+ {banner}
  </>;
 }
 

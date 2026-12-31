@@ -1,5 +1,6 @@
 "use client";
 
+import { useDraftGuard } from '@/components/ui/use-draft-guard';
 import Link from 'next/link';
 import { PageSkeleton } from '@/components/ui/workspace-ui';
 import { useProfile } from '@/features/profile/profile-provider';
@@ -11,8 +12,9 @@ function ProfilePage({ token }: { token: string }) {
  const edit = useMemberProfileEdit(token);
  const [banner, showBanner] = useBanner();
  const { profile } = edit;
+ const guard = useDraftGuard(edit.dirty);
  return <div className="page on socials-page member-page">
-  {banner}
+  {guard}{banner}
   <Link className="btn ghost member-back" href="/chats-socials">← Network</Link>
   <header className="member-page-head"><h1>My profile</h1><PreviewCardButton edit={edit}/></header>
   {edit.status === 'loading' && <PageSkeleton label="Loading profile"/>}
@@ -36,8 +38,8 @@ function ProfilePage({ token }: { token: string }) {
     {edit.needsAge ? <AgeReminder/> : <span>{edit.dirty ? 'Unsaved changes' : ''}</span>}
     <div className="network-actions">
      <button type="button" className="btn ghost" disabled={!edit.dirty || edit.busy || !!edit.recovery || !!edit.pendingName} onClick={edit.discard}>Discard</button>
-     <button type="button" className="btn pri" disabled={!edit.dirty || !!edit.recovery || edit.busy || edit.needsAge}
-      onClick={() => void edit.save().then(ok => { if (ok) showBanner('Changes saved'); })}>{edit.busy ? 'Saving…' : edit.pendingName ? 'Retry save' : 'Save profile'}</button>
+     <button aria-busy={edit.busy} type="button" className="btn pri" disabled={!edit.dirty || !!edit.recovery || edit.busy || edit.needsAge}
+      onClick={() => void edit.save().then(ok => { if (ok) showBanner('Changes saved'); })}>{edit.pendingName ? 'Retry save' : 'Save profile'}</button>
     </div>
    </div>
   </>}

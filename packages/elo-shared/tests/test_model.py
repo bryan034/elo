@@ -167,11 +167,9 @@ def test_worker_correlates_requests_and_records_prompt_and_schema_versions(monke
 
 
 @pytest.mark.parametrize('prefix', ['ASSESSMENT', 'ROADMAP'])
-def test_schema_repairs_ignore_retired_daily_allowance(monkeypatch, tmp_path, prefix):
+def test_repeated_invalid_output_stops_after_one_repair(monkeypatch, prefix):
     from elo_shared.runtime import Problem
     monkeypatch.setenv(prefix + '_LLM_API_KEY', 'synthetic')
-    monkeypatch.setenv('MODEL_BUDGET_PATH', str(tmp_path / 'usage.sqlite3'))
-    monkeypatch.setenv('MODEL_BUDGET_OWNER_CALLS_PER_DAY', '1')
     calls = []
     def invalid(request):
         calls.append(request)

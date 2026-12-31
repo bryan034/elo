@@ -11,7 +11,7 @@ the Inter OFL licence; no runtime font request is needed. The browser tab icon u
 
 | URL | Status |
 |---|---|
-| `/` | Public account entry, with distinct sign-in and create-account actions |
+| `/` | Public career planner introduction, sample skills comparison, weekly study plan, FAQ and account links. Pip’s skippable 4.1-second welcome plays once per browser on a first direct visit and respects device and elo reduced motion settings. New visitors need no Profile API calls. Returning sessions resume onboarding or the saved start page. |
 | `/dashboard` | Protected **Home**: welcome hero with the roadmap timeline, today's to-do list, this week's progress and backlog, roadmap and next checkpoint, and a cited tip or practice question; see the [dashboard README](src/features/dashboard/README.md) |
 | `/career-goal` | Saved career briefing with the skills the role needs by category, marked from a saved comparison when one exists, collapsible role/research context, guided refinement and CV handoff; accounts with no goal see the route chooser |
 | `/career-goal?new=1` | Route chooser for replacing the goal; the previous goal stays saved until a new one replaces it |
@@ -53,26 +53,34 @@ gateway failures with bounded backoff, without resubmitting model tasks. Saved
 results and the completion summary update in place when connectivity recovers;
 terminal model or authentication errors still require the existing recovery flow.
 
+## Workspace feedback
+
+Save buttons keep their labels while muted. Short confirmations and alerts use the top banner, including new unread notifications detected while the workspace is open. The bell keeps notification history. Clearing items offers Undo for five seconds or until the panel is closed. A failed clear keeps the items available.
+
+The workspace tracks CV processing, evaluation and roadmap operations observed in the current session. Navigation indicators stay visible when you move between workspace pages. Progress checks use existing read APIs and pause in hidden or offline tabs. A background completion banner links back to the relevant page. A full page reload resumes tracking when the source page reads the running operation again.
+
+Profile, Network profile and weekly study settings warn about unsaved changes before following links to other workspace pages or unloading the document.
+
 ## Pip's tour
 
 A walkthrough of up to seven steps covering Career Goal, Skills Profile, Evaluation, Roadmap, Home and Pip chats, leaving out those already completed. It starts once, right after a new account finishes onboarding, and can be replayed from `/settings`. See the [tour README](src/features/tour/README.md).
 
 ## Terms and privacy consent
 
-The web app submits the version IDs bundled with the text in `src/features/legal/documents.ts`. Profile publishes its current versions in `auth-config` and rejects outdated submissions. Keep the text and IDs in sync with `app/domain/legal.py` in Profile.
+The web app displays and submits the version IDs bundled with the text in `src/features/legal/documents.ts`. Profile publishes its current IDs in `auth-config` and rejects stale versions. Keep the text and IDs in sync with Profile’s `app/domain/legal.py`. See the [release checks](../../docs/production.md#changing-the-terms-or-privacy-policy) before changing either document.
 
-On `/register`, users can read each document in a dialog. Email registration requires both checkboxes. Opening the dialogs is not enforced. The optional news and offers box starts unticked. Google and LinkedIn sign-ups ask for acceptance after sign-in. When a sign-in or session refresh reports `legal_acceptance_required`, the acceptance screen replaces the workspace or setup. Users can accept through `POST /api/v1/profile/legal/acceptance`, sign out or delete their account.
+Email registration requires both checkboxes. Users can read the documents in dialogs without leaving the form. Opening the dialogs is optional. The news and offers box starts unticked. Google and LinkedIn users who registered without consent are asked to accept after sign-in. When a session reports `legal_acceptance_required`, the workspace or setup is replaced by a screen where users can accept through `POST /api/v1/profile/legal/acceptance`, sign out or delete their account.
 
 ## Usage analytics
 
 `src/features/analytics` loads the self-hosted Umami tracker from `/analytics/script.js`, inside the signed-in workspace only. It loads when `NEXT_PUBLIC_UMAMI_WEBSITE_ID` (read at build time; blank turns analytics off) is set and the account's `analytics_enabled` choice is on.
 
-It records page views, visible time per page (`page-time`), visible time per session (`session-time`, sent every 5 minutes while the tab is visible and when it is hidden or closed), clicks on buttons, links and tabs (the event name is the button's label), Core Web Vitals and uncaught errors. Before anything is sent, URLs lose their query, hash and ID segments, and text loses the account name, emails and long numbers. `identify` is never used.
+It records page views, visible time per page (`page-time`), visible time per session (`session-time`, sent every 5 minutes while the tab is visible and when it is hidden or closed), clicks on buttons, links and tabs (with fixed event names), Core Web Vitals and uncaught errors. Before anything is sent, URLs lose their query, hash and ID segments, and text loses the account name, emails and long numbers. `identify` is never used.
 
 After privacy acceptance, the same analytics choice also controls daily account totals in Profile. Only a workspace section, visible seconds and a Buy a week flag go to `POST /api/v1/profile/activity`. Profile checks eligibility again. Direct Premium requests use billing interest independently of analytics. The external form link records a separate waitlist click.
 
 - Code that changes the choice calls `announceAnalyticsChoice(enabled)` from `features/analytics/choice`; `savePrivacySettings` already does.
-- A click label is `data-analytics`, else `aria-label` up to the first `: `, else the visible text. Give a control `data-analytics` when its label holds user content, and wrap user-written regions in `data-analytics-ignore`.
+- Clicks use fixed actions from `src/features/analytics/click-label.ts` or the control type. To distinguish a new action, add a constant `data-analytics` label to that list and the control. Never derive events from visible text, accessible names or user data. Wrap regions that should send no clicks in `data-analytics-ignore`.
 
 ## Profile and authentication
 
@@ -396,3 +404,10 @@ HttpOnly cookie into a bearer for private services. The frontend's `token` conte
 property is this public marker, never the bearer. Existing bearer-based browser
 sessions require sign-in again after this upgrade; their legacy storage is cleared.
 Backend ownership checks remain authoritative.
+
+### Roadmap and Calendar responsive checks
+
+Run `npm run test:e2e -- tests/sweep/roadmap-calendar.spec.ts --config playwright.sweep.config.ts`
+from this folder for the optional 13-width Chromium sweep. It uses synthetic data,
+checks for page overflow and writes screenshots to `test-results/screenshots`.
+Set `SWEEP_WIDTHS=375,1024` and `SWEEP_PAGES=week,calendar` for a smaller run.

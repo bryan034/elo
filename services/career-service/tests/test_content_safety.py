@@ -45,7 +45,7 @@ def test_block_precedes_routing_even_when_choices_are_missing(monkeypatch, answe
     safety = asyncio.run(decisions.check_safety('Can you help?', surface='discovery', context={'stage': 'start'}))
     assert safety == verdict.safety
     payload = json.loads(seen[-1].content)
-    assert payload['prompt_cache_key'] == 'career-safety-v1'
+    assert payload['prompt_cache_key'] == 'career-safety-v2'
     assert [q['name'] for q in payload['questions']] == ['explicit_content', 'legal_advice']
     assert payload['input'][0]['content'][0]['data'] == {
         'latest_user_message': 'Can you help?', 'context': {'stage': 'start'}}
@@ -149,7 +149,7 @@ def test_task_continuation_gets_standalone_check_and_preserves_safe_history(monk
         result = client.post(pip.ROUTE, headers=pip.AUTH, json={'message': 'Help me', 'chat_id': chat_id}).json()
         assert result['reply'] == safety_reply(EXPLICIT_CONTENT) and result['chat']['title'] == 'SQL practice'
         continuation.assert_not_called()
-        assert json.loads(seen[0].content)['prompt_cache_key'] == 'career-safety-v1'
+        assert json.loads(seen[0].content)['prompt_cache_key'] == 'career-safety-v2'
         reply['answers'] = predicates()
         result = client.post(pip.ROUTE, headers=pip.AUTH, json={'message': 'Joins', 'chat_id': chat_id}).json()
         assert result['reply'] == 'Try a join.' and len(seen) == 2

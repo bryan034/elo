@@ -221,29 +221,31 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None,deci
         compare=[requirements[c['ref']] for c in changes if c['ref'] in requirements]
         saved={o['ref']:o for o in result['job_skill_gaps']}
         if len(compare)>8 or any(new_sub_skills(r,saved.get(r['ref'])) for r in compare):return None
-        if progress:
-            async def report_delta(detail=None):
+        async def report_delta(detail=None):
+            if progress:
                 await progress.update('compare','running',detail=detail,subtasks=requirement_tasks(compare,0,len(compare)))
-            if 'delta_outcomes' not in progress.checkpoint:
-                await report_delta()
-                progress.checkpoint['delta_outcomes']=await judge_requirements(app.state.model,compare,snapshot['evidence'],
-                    lambda: report_delta('Refining the response…')) if compare else []
-            judged=progress.checkpoint['delta_outcomes']
+        judged=progress.checkpoint.get('delta_outcomes') if progress else None
+        expected={r['ref'] for r in compare}
+        if judged is None or {o['ref'] for o in judged}!=expected:
+            await report_delta()
+            judged=await judge_requirements(app.state.model,compare,snapshot['evidence'],
+                lambda: report_delta('Refining the response…')) if compare else []
+            if {o['ref'] for o in judged}!=expected:
+                raise Problem('Pip couldn’t compare every changed requirement. Your saved work is unchanged. Try again.',502,'model_output')
+        if progress:
+            progress.checkpoint['delta_outcomes']=judged
             await progress.update('compare','done',subtasks=requirement_tasks(compare,len(judged)))
             await progress.update('score','done')
             await progress.update('link','running')
-        else:
-            judged=await judge_requirements(app.state.model,compare,snapshot['evidence']) if compare else []
         fresh=await capture(app.state.upstream,account)
         if fresh.get('input_hash')!=snapshot['input_hash']:raise Problem('Your evidence or goal changed during the update. Refresh and retry.',409,'inputs_changed')
-        replaced={o['ref'] for o in judged}
         order={ref:index for index,ref in enumerate(requirements)}
         outcomes=[o for section in ('job_skill_gaps','interview_prep_gaps','constraints') for o in result[section] if o['ref'] not in changed]+judged
         outcomes.sort(key=lambda o:order.get(o['ref'],len(order)))
         profile=result.get('skill_profile')
         if profile:
             profile={**profile,'skills':[{**skill,'requirement_refs':[ref for ref in skill['requirement_refs'] if ref in requirements]} for skill in profile['skills']]}
-            link_profile([o for o in outcomes if o['ref'] in replaced],profile,compare)
+            link_profile([o for o in outcomes if o['ref'] in expected],profile,compare)
         groups,priorities=summarize(outcomes)
         return {**restamped(result,snapshot),
             'job_skill_gaps':[o for o in outcomes if o['kind']=='job_skill'],'interview_prep_gaps':[o for o in outcomes if o['kind']=='interview_preparation'],
@@ -603,7 +605,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None,deci
             turn['evidence_targets'] = [{'name': name, 'mutation_id': str(uuid4()), 'confirmed': False}
                                         for name in dict.fromkeys(body.target_names or [body.name])]
         await thread(saved_chats().append, account['id'], key, body.name, person_turn(body.message), turn)
-        return SkillChatReply(**output.model_dump(), evidence_targets=turn.get('evidence_targets', []))
+        return SkillChatReply(**output.model_dump(), evidence_targets=turn.get('evidence_targets', []), saved=True)
 
     @app.get('/api/v1/assessments/{identifier}',response_model=Result)
     async def history(identifier:str,account=Depends(authenticated)):

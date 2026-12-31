@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from google.auth.exceptions import TransportError
 from app.core.auth import current_owner
+from app.domain import employment, schools
 from app.domain.profile import revise_profile
 from app.main import create_app
 from app.repositories.profile import VersionConflict
@@ -40,6 +41,39 @@ def client():
 
 def payload(**updates):
     return {"expected_version": 0, "occupational_status": "student", "school_category": "university", **updates}
+
+
+def test_employment_suggestions_keep_directory_order_after_browsing(client):
+    def names(kind, query):
+        response = client.get(f"/api/v1/profile/{kind}", params={"q": query, "limit": 2})
+        assert response.status_code == 200
+        return [row["name"] for row in response.json()]
+
+    directory = employment.snapshot()
+    companies = [row["name"] for row in directory["companies"]]
+    assert names("companies", " ") == sorted(companies, key=schools.normalise)[:2]
+    assert names("companies", "SÍNGAPORE") == [name for name in companies if "singapore" in name.casefold()][:2]
+    assert names("companies", "petroleum national") == [
+        name for name in companies if "national" in name.casefold() and "petroleum" in name.casefold()
+    ][:2]
+    assert names("industries", "") == [row["name"] for row in directory["industries"][:2]]
+
+
+def test_school_search_combines_names_domains_country_and_pagination(client):
+    def search(q, country="SG", offset=0):
+        response = client.get("/api/v1/profile/institutions", params={
+            "category": "university", "q": q, "country": country, "offset": offset, "limit": 1,
+        })
+        assert response.status_code == 200
+        return response.json()
+
+    first = search("university")
+    second = search("university", offset=1)
+    assert first["total"] == second["total"] > 1
+    assert first["items"][0]["id"] != second["items"][0]["id"]
+    assert search("university", offset=first["total"])["items"] == []
+    assert search("NÁTIONAL nus.edu.sg")["items"][0]["name"] == "National University of Singapore"
+    assert search("national nus.edu.sg", country="GB")["total"] == 0
 
 
 @pytest.mark.parametrize("status", ["student", "national_service", "unemployed", "employed"])

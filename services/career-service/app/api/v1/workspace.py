@@ -9,6 +9,7 @@ from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.content_safety import safety_reply
 from elo_shared.leases import leased
 from app.clients.decisions import check_career_safety
+from app.repositories.account_deletion import OPERATION_LIFETIME
 from app.repositories.workspace import INPUT_LEASE_SECONDS
 from app.api.v1.dependencies import owner, plan, request_key
 from app.ai.contracts import Message
@@ -24,7 +25,7 @@ from app.schemas.preview import ImportErrorView,MONTHLY_GOAL_RESPONSE
 from app.workflows.goal_summary import summarize
 from app.workflows.setup_tasks import timed_workspace_tasks
 from app.workflows.unretrieved import unretrieved_sections
-from app.workflows.operations import extraction_steps,operation_times,resumed_operation
+from app.workflows.operations import extraction_steps,operation_deadline,operation_times,resumed_operation
 from app.workflows.chat import focused_chat, edit_goal
 from app.domain.goal_edits import apply_changes
 from app.domain.competence import calibrated_goal
@@ -108,11 +109,13 @@ async def ingest(body:JDSource,request:Request,account=Depends(owner),key=Depend
 
 async def ingest_jd(body,request,account,key,digest,account_type):
     repo=store(request)
+    expires_at=operation_deadline.get() or now()+OPERATION_LIFETIME
     safety=await check_career_safety(request.app,body.text,surface='jd_ingest')
     if safety.blocked:raise GoalError(safety_reply(safety.category),422)
     if resumed_operation.get():await thread(repo.release_input,account,key)
-    if not await thread(repo.claim_input,account,key,digest,account_type):return await state(request,account)
+    if not await thread(repo.claim_input,account,key,digest,account_type,expires_at=expires_at):return await state(request,account)
     async def renew():await thread(repo.renew_input,account,key)
+    created=False
     try:
         steps=extraction_steps.get()
         saved=steps.get('requirements') if steps is not None else None
@@ -123,13 +126,16 @@ async def ingest_jd(body,request,account,key,digest,account_type):
             if steps is not None:steps['requirements']={'data':data.model_dump(mode='json'),'generation':generation.model_dump(mode='json')}
         else:
             data,generation=JDExtraction.model_validate(saved['data']),Generation.model_validate(saved['generation'])
-        review=await thread(repo.reviews.create,account,key,digest,data,generation,'url' if body.source_url else body.source_kind)
+        review,created=await thread(repo.reviews.create,account,key,digest,data,generation,'url' if body.source_url else body.source_kind)
         activity('saving_goal')
         times=operation_times.get()
         await thread(repo.activate,account,stable_id(account,key,'workspace'),review,input_key=key,digest=digest,
             replacement_plan=account_type,task_times=times() if times else None)
     except BaseException:
-        await thread(repo.release_input,account,key)
+        try:
+            if created:await thread(repo.reviews.discard_stale_extraction,account,key,digest,review)
+        finally:
+            await thread(repo.release_input,account,key)
         raise
     request.app.state.workflow.launch(account,replace=True)
     return await state(request,account)

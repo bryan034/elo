@@ -1,9 +1,7 @@
-import {expect, test} from '@playwright/test';
+import {expect, test, type Page} from '@playwright/test';
 import {clarificationState, emptyDeclarations, emptySkillList, policy, savedCv} from '../fixtures/cv';
 
-for (const viewport of [{width:1280,height:900},{width:1280,height:800},{width:390,height:844}]) {
- test(`CV chat keeps question actions in the transcript at ${viewport.width}x${viewport.height}`, async ({page}, testInfo) => {
-  await page.setViewportSize(viewport);
+async function openChat(page: Page, onSend?: (text: string) => Promise<void>) {
   await page.addInitScript(() => {
    localStorage.setItem('elo.access-epoch','1');
    sessionStorage.setItem('elo.session',JSON.stringify({marker:'synthetic-session',epoch:'1'}));
@@ -20,11 +18,16 @@ for (const viewport of [{width:1280,height:900},{width:1280,height:800},{width:3
   await page.route('**/api/v1/assessments/context', route => route.fulfill({json:{ready:false,model_available:true,issues:[{source:'career',href:'/career-goal',message:'Save a Career Goal first.'}]}}));
   await page.route('**/api/v1/assessments/current', route => route.fulfill({json:{version:0,stale:false,result:null,operation:null,ready:false,blocked_by:'inputs_missing',issues:[]}}));
   const question='Which parts of the dashboard did you build?';
-  let turns=0;
-  await page.route('**/api/v1/cv{,/**}', route => {
+  const sent: string[] = [];
+  await page.route('**/api/v1/cv{,/**}', async route => {
    const path=new URL(route.request().url()).pathname;
    if(path.includes('/conversations')) {
-    if(path.endsWith('/messages')) turns++;
+    if(path.endsWith('/messages')) {
+     const text = route.request().postDataJSON().text;
+     sent.push(text);
+     await onSend?.(text);
+    }
+    const turns = sent.length;
     return route.fulfill({json:{
     id:'layout-chat',cv_id:cv.id,purpose:'skills_profile',revision:1+turns*2,read_only:false,
     interview:{status:turns>=2?'reviewed_with_gaps':'reviewing',reviewed_items:Math.min(turns,2),total_items:2,estimates:[],topics:[{id:'dashboard',title:'Dashboard',status:turns>0?'reviewed':'current'},{id:'internship',title:'Internship',status:turns>=2?'reviewed_with_gaps':turns===1?'current':'pending'}]},
@@ -33,7 +36,7 @@ for (const viewport of [{width:1280,height:900},{width:1280,height:800},{width:3
      {id:'m2',sequence:2,role:'user',text:'I built the screens.',actions:[],created_at:'2026-10-28T09:01:00Z'}],
     next_before:null,limits:{max_message_chars:4000,max_messages:500},
    }});}
-   if(turns>=2)cv.profile_reviewed_effective_version=cv.effective_version;
+   if(sent.length>=2)cv.profile_reviewed_effective_version=cv.effective_version;
    if(path.endsWith('/policy')) return route.fulfill({json:policy});
    if(path==='/api/v1/cv/skills') return route.fulfill({json:{...emptySkillList,cv_id:cv.id,cv_version:cv.version,
     skills:[{key:'name:python',name:'Python',basis:'none',sources:[]}],skill_groups:{Python:'Technical coding'}}});
@@ -43,6 +46,34 @@ for (const viewport of [{width:1280,height:900},{width:1280,height:800},{width:3
   });
   await page.goto(`/cv?review=${cv.id}`);
   await expect(page.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
+  return { sent, question };
+}
+
+test('a queued CV answer sends only the submitted text and keeps subsequent edits private', async ({page}) => {
+ const first = 'I built a dashboard.';
+ const second = 'I interviewed stakeholders.';
+ let release!: () => void;
+ const pending = new Promise<void>(resolve => {release = resolve;});
+ const {sent} = await openChat(page, async text => {if (text === first) await pending;});
+ const box = page.getByRole('textbox',{name:'Message Pip'});
+ await box.fill(first);
+ await box.press('Enter');
+ await expect.poll(() => sent.length).toBe(1);
+ await box.fill(second);
+ await box.press('Enter');
+ await expect(page.getByText('Your message will send as soon as Pip finishes.')).toBeVisible();
+ await box.fill('A private, unsubmitted draft.');
+ release();
+ await expect.poll(() => sent.length).toBe(2);
+ expect(sent).toEqual([first, second]);
+ await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow','2');
+ await expect(box).toHaveValue('A private, unsubmitted draft.');
+});
+
+for (const viewport of [{width:1280,height:900},{width:1280,height:800},{width:390,height:844}]) {
+ test(`CV chat keeps question actions in the transcript at ${viewport.width}x${viewport.height}`, async ({page}, testInfo) => {
+  await page.setViewportSize(viewport);
+  const {sent, question} = await openChat(page);
   await expect(page.getByText(question,{exact:true})).toHaveCount(1);
   await expect(page.locator('.cv-chat-current-topic')).toHaveCount(0);
   await expect(page.locator('.cv-chat-messages').getByRole('button',{name:'Skip this question'})).toBeInViewport();
@@ -70,7 +101,7 @@ for (const viewport of [{width:1280,height:900},{width:1280,height:800},{width:3
   await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow','2');
   await page.reload();
   await expect(page.getByRole('button',{name:'View Skills Profile',exact:true})).toBeEnabled();
-  expect(turns).toBe(2);
+  expect(sent).toHaveLength(2);
   await page.screenshot({path:testInfo.outputPath('review-complete.png'),fullPage:true});
   await page.getByRole('button',{name:'View Skills Profile',exact:true}).click();
   await expect(page.getByRole('region',{name:'Your skills',exact:true})).toBeVisible();

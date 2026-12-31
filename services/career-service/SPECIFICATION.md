@@ -153,6 +153,23 @@ lifecycle. TMPDIR can be changed for direct service runs; keep it private.
 
 ## Structured review boundary — J02–J04
 
+Before deleting Career data, Career writes a 24-hour barrier in
+`account_erasures`. It stores only a domain-separated digest of the Profile
+account ID and a UTC expiry with a TTL index. Workspace initialization and
+operation insertion check the barrier before and after their first write.
+A late write is removed even if MongoDB committed it but lost the reply.
+The screening deadline of a resumed JD remains tied to its original operation.
+The internal deletion route cancels local operations. A worker polling an
+operation erased elsewhere discards its cached copy and returns 404.
+
+JD extraction requires a current lease for the same owner, input key and source
+hash before creating a review. Account deletion revokes that lease before
+clearing drafts. If another input takes over, cleanup removes only the new,
+unchanged draft, including when MongoDB committed the insert but the caller
+lost its acknowledgement. Replayed reviews and published goals survive that
+cleanup. Activation checks the lease and original target revision again before
+writing. The first goal from a JD requires its original draft to still exist.
+
 Explicit JD extraction now saves a structured review with metadata, skills,
 non-skill conditions and provenance in one effective goal content object. The shared chat
 loads that owner-checked review by ID/version; it does not accept raw JD text or
@@ -176,7 +193,9 @@ Each account owns at most one goal document (`record_type: 'goal'`, unique per `
 - Each skill has its own `version`, matched across changes by item ID, then canonical skill, then name; it rises only when that skill's user-editable content changes. Added skills start at 1.
 - `changes` records each change request: the goal version and target revision, the kind (`new_target`, `refinement`, `research`, `migration`), the source, the goal fields changed and each skill added, edited or removed with its version before and after. The newest 200 entries (within a 192 KiB budget) are kept.
 
-Research links, Opportunity Intelligence jobs and research reuse follow `target_revision`, so refinements keep completed research; a refinement that lands while research is still running restarts it. The free-plan monthly allowance counts only whole-goal changes; refinements are unlimited. Startup migrates existing data once: each account keeps its selected goal (target revision 1, every skill at version 1, one `migration` change) and the unselected goals it replaced are deleted.
+The workspace keeps a completed report for the same target revision, company, role, field, location and seniority. Summary, skill and requirement edits reuse the attached report. A location change refreshes that report without spending a new goal. Discovery goals with no attached report stay ready on refinement. The shared research cache and new attachments still require the full context, including the job details for Opportunity Intelligence. A refinement during an active research run restarts it.
+
+The free-plan monthly allowance counts only whole-goal changes. Refinements are unlimited. Startup migrates existing data once. Each account keeps its selected goal (target revision 1, every skill at version 1, one `migration` change) and the unselected goals it replaced are deleted.
 
 ## Canonical confirmation for CV review
 
@@ -184,7 +203,7 @@ The canonical goal stays the single active Career authority. Its automatic save 
 
 Projection preserves all bounded goal skills/requirements, their provenance and AND/OR groups. Qualification conditions may support neutral education clarification. Other categories remain generic requirements with conservative exact-description relevance; the service does not infer eligibility/location from unrelated CV text. Unknown values stay unknown. See the [Career README](README.md#explicit-cv-clarification-context--c-series-integration) for endpoints and the generated contract for exact schemas.
 
-CV context is read through its owner-authenticated API. The Career projection has a 512 KiB streaming/document admission bound, preserves complete evidence within that bound and rejects oversize clearly without truncation. It preserves source IDs rather than claiming registry equivalence or assessed mastery.
+CV context is read through its owner-authenticated API. The Career projection has a 512 KiB streaming/document admission bound, preserves complete evidence within that bound and rejects oversize clearly without truncation. It preserves source IDs and evidence while leaving CV's own skill-level ratings out of the Career comparison.
 
 ## Role competence targets
 

@@ -4,6 +4,7 @@ import type { NoteBlock, NoteRun, NotesDocument } from './types';
 
 const escape = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
 const MAX_TEXT = 20000;
+const MAX_RUN = 2000;
 
 function runsHtml(runs: NoteRun[]) {
  const html = runs.map(run => { let text = escape(run.text); if (run.bold) text = `<b>${text}</b>`; if (run.italic) text = `<i>${text}</i>`; if (run.underline) text = `<u>${text}</u>`; return text; }).join('');
@@ -56,7 +57,13 @@ function tidy(runs: NoteRun[]): NoteRun[] {
   if (last && !!last.bold === !!clean.bold && !!last.italic === !!clean.italic && !!last.underline === !!clean.underline) last.text += clean.text;
   else out.push(clean);
  }
- return out.map(run => ({ ...run, text: run.text.slice(0, 2000) }));
+ return out.flatMap(run => {
+  if (run.text.length <= MAX_RUN) return [run];
+  const chars = Array.from(run.text);
+  const chunks: NoteRun[] = [];
+  for (let i = 0; i < chars.length; i += MAX_RUN) chunks.push({ ...run, text: chars.slice(i, i + MAX_RUN).join('') });
+  return chunks;
+ });
 }
 
 export function fromElement(root: HTMLElement): NotesDocument {
@@ -69,13 +76,11 @@ export function fromElement(root: HTMLElement): NotesDocument {
   if (kind === 'choice' && node.dataset.id !== undefined) {
    const options = [...node.querySelectorAll<HTMLElement>('[data-note-option]')].flatMap(option => {
     const id = option.dataset.noteOption;
-    return id === undefined ? [] : [{ id, text: (option.textContent ?? '').slice(0, 200) }];
-   }).slice(0, 8);
-   if (options.length >= 2) {
-    const question = (node.querySelector('[data-note-question]')?.textContent ?? '').slice(0, 500);
-    const selected = options.find(option => option.id === node.dataset.selected)?.id ?? null;
-    blocks.push({ type: 'choice', id: node.dataset.id, question, options, selected });
-   }
+    return id === undefined ? [] : [{ id, text: option.textContent ?? '' }];
+   });
+   const question = node.querySelector('[data-note-question]')?.textContent ?? '';
+   const selected = options.find(option => option.id === node.dataset.selected)?.id ?? null;
+   blocks.push({ type: 'choice', id: node.dataset.id, question, options, selected });
    return;
   }
   if (tag === 'UL' || tag === 'OL') { for (const item of node.children) if (item.tagName === 'LI') blocks.push({ type: tag === 'UL' ? 'bullet' : 'numbered', runs: tidy(runsOf(item)) }); return; }
@@ -90,10 +95,31 @@ export function fromElement(root: HTMLElement): NotesDocument {
  const empty = (block?: NoteBlock) => !!block && block.type === 'paragraph' && !block.runs.some(run => run.text.trim());
  while (empty(blocks[blocks.length - 1])) blocks.pop();
  while (empty(blocks[0])) blocks.shift();
- return { blocks: blocks.slice(0, 300) };
+ return { blocks };
 }
 
-const textLength = (doc: NotesDocument) => doc.blocks.reduce((total, block) => total + ('runs' in block ? block.runs.reduce((n, run) => n + run.text.length, 0) : block.question.length + block.options.reduce((n, option) => n + option.text.length, 0)), 0);
+export function notesProblem(doc: NotesDocument) {
+ if (doc.blocks.length > 300) return 'Notes can hold up to 300 blocks. Remove some paragraphs or list items.';
+ let total = 0;
+ for (const block of doc.blocks) {
+  if ('runs' in block) {
+   if (block.runs.length > 100) return 'Too many formatting changes in one block. Split it into separate paragraphs.';
+   for (const run of block.runs) total += Array.from(run.text).length;
+  } else {
+   const length = Array.from(block.question).length;
+   if (length > 500) return 'Keep each question within 500 characters.';
+   if (block.options.length < 2 || block.options.length > 8) return 'Use 2 to 8 options for each question.';
+   total += length;
+   for (const option of block.options) {
+    const size = Array.from(option.text).length;
+    if (size > 200) return 'Keep each option within 200 characters.';
+    total += size;
+   }
+  }
+  if (total > MAX_TEXT) return `Notes can hold up to ${MAX_TEXT.toLocaleString('en-GB')} characters.`;
+ }
+ return '';
+}
 
 function convertBullet(root: HTMLElement) {
  const selection = window.getSelection();
@@ -130,35 +156,43 @@ export function NotesEditor({ value, label, disabled = false, onSave, onDraft }:
  const editor = useRef<HTMLDivElement>(null);
  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
  const savedJson = useRef(JSON.stringify(value ?? { blocks: [] }));
- const [state, setState] = useState<'saved' | 'saving' | 'unsaved' | 'failed' | 'too_long'>('saved');
- useEffect(() => { if (editor.current && document.activeElement !== editor.current) { editor.current.innerHTML = toHtml(value); savedJson.current = JSON.stringify(value ?? { blocks: [] }); } }, [value]);
+ const [state, setState] = useState<'saved' | 'saving' | 'unsaved' | 'failed'>('saved');
+ const [problem, setProblem] = useState('');
+ useEffect(() => { if (editor.current && document.activeElement !== editor.current) { editor.current.innerHTML = toHtml(value); savedJson.current = JSON.stringify(value ?? { blocks: [] }); setProblem(''); } }, [value]);
  useEffect(() => () => clearTimeout(timer.current), []);
  const save = async () => {
   if (!editor.current || !onSave) return;
   const doc = fromElement(editor.current), json = JSON.stringify(doc);
   if (json === savedJson.current) { setState('saved'); return; }
-  if (textLength(doc) > MAX_TEXT) { setState('too_long'); return; }
+  const error = notesProblem(doc);
+  if (error) { setProblem(error); return; }
   setState('saving');
   const ok = await onSave(doc);
   if (ok === false) { setState('failed'); return; }
   savedJson.current = json; setState('saved');
  };
  const changed = () => {
-  if (onDraft) { if (editor.current) { const doc = fromElement(editor.current); setState(textLength(doc) > MAX_TEXT ? 'too_long' : 'saved'); onDraft(doc); } return; }
-  setState('unsaved'); clearTimeout(timer.current); timer.current = setTimeout(() => void save(), 900);
+  if (!editor.current) return;
+  const doc = fromElement(editor.current);
+  const error = notesProblem(doc);
+  setProblem(error);
+  if (onDraft) { onDraft(doc); return; }
+  clearTimeout(timer.current);
+  if (error) return;
+  setState('unsaved'); timer.current = setTimeout(() => void save(), 900);
  };
  const command = (name: string, arg?: string) => { editor.current?.focus(); document.execCommand(name, false, arg); changed(); };
  const tools: Tool[][] = [
   [{ label: 'Bold', text: 'B', run: () => command('bold') }, { label: 'Italic', text: 'I', run: () => command('italic') }, { label: 'Underline', text: 'U', run: () => command('underline') }],
   [{ label: 'Heading', text: 'Heading', run: () => command('formatBlock', 'h3') }, { label: 'Bulleted list', text: '• List', run: () => command('insertUnorderedList') }],
  ];
- const status = { saved: 'All changes saved', saving: 'Saving…', unsaved: 'Unsaved changes', failed: 'Not saved. Keep typing or try again.', too_long: `Notes can hold up to ${MAX_TEXT.toLocaleString('en-GB')} characters.` }[state];
+ const status = { saved: 'All changes saved', saving: 'Saving…', unsaved: 'Unsaved changes', failed: 'Not saved. Keep typing or try again.' }[state];
  return <div className="notes-editor">
   <div className="notes-toolbar" role="toolbar" aria-label={`Format ${label}`}>
    {tools.map((group, index) => <div className="notes-tool-group" key={index}>{group.map(tool => <button key={tool.label} type="button" aria-label={tool.label} title={tool.label} disabled={disabled} onMouseDown={event => event.preventDefault()} onClick={tool.run}>{tool.text}</button>)}</div>)}
    {state === 'failed' && <button type="button" className="btn ghost sm" onClick={() => void save()}>Try again</button>}
   </div>
-  <div ref={editor} className="notes-page" role="textbox" aria-multiline="true" aria-label={label} contentEditable={!disabled} suppressContentEditableWarning
+  <div ref={editor} className="notes-page" role="textbox" aria-multiline="true" aria-label={label} aria-invalid={!!problem} contentEditable={!disabled} suppressContentEditableWarning
    onInput={event => {
     const input = event.nativeEvent;
     if (input instanceof InputEvent && input.inputType === 'insertText' && input.data === ' ' && !input.isComposing) convertBullet(event.currentTarget);
@@ -166,6 +200,6 @@ export function NotesEditor({ value, label, disabled = false, onSave, onDraft }:
    }}
    onBlur={() => { if (onDraft) return; clearTimeout(timer.current); void save(); }}
    onPaste={event => { event.preventDefault(); document.execCommand('insertText', false, event.clipboardData.getData('text/plain')); }}/>
-  {(!onDraft || state === 'too_long') && <p className="small notes-status" role="status">{status}</p>}
+  {(!onDraft || problem) && <p className="small notes-status" role="status">{problem || status}</p>}
  </div>;
 }

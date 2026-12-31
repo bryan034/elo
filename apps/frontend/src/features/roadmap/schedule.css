@@ -1,0 +1,189 @@
+.rv.schedule{gap:16px;min-width:0;container:planner / inline-size}
+.schedule-nav{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.schedule .rv-head{display:flex;flex-direction:row;align-items:center;gap:16px}
+.schedule .rv-head h1{font-size:30px;font-weight:500}
+.schedule .rv-head .rv-calendar-add{background:var(--fill);color:var(--on-fill);border:0;padding:0 17px;min-height:42px}
+.schedule .rv-head .rv-calendar-add:hover{background:var(--forest);color:var(--white)}
+.schedule .rv-head .rv-tabs{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;align-self:center;padding:0;gap:clamp(12px,2.3cqw,30px);margin:0;overflow:visible;border:none;background:transparent;max-width:100%;width:auto}
+.schedule .rv-tabs button,.schedule-switch button,.schedule-dates button,.study-move,.study-copy h3 button,.study-checkpoint,.study-month button.study-date{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0;letter-spacing:inherit}
+.schedule .rv-tabs button{min-height:42px;display:inline-flex;align-items:center;gap:5px;color:var(--slate);font-size:14px;font-weight:500;position:relative}
+.schedule .rv-tabs button[aria-current],.schedule .rv-tabs button:hover{color:var(--ink)}
+.schedule .rv-tabs button[aria-current]::after{position:absolute;content:"";inset:auto 0 0;height:3px;background:var(--mint);border-radius:4px}
+.schedule .rv-tabs .rv-backlog-count{margin:0;min-width:19px;font-size:11px}
+.schedule-tools,.schedule-period,.schedule-bar,.schedule-summary,.schedule-receipt,.study-week-heading,.study-legend,.study-checkpoint{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+.schedule-tools .rv-meta{margin:0;font-size:13px;gap:10px;overflow-wrap:anywhere}
+.schedule-tools .rv-meta .goal{max-width:34ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.schedule-tools .rv-controls .rv-btn{font-size:13px;min-height:38px}
+.schedule-tools .rv-controls .rv-btn:not(.pri){border-color:var(--line)}
+.schedule-tools .rv-controls .rv-btn.pri{background:var(--mint-mist);color:var(--forest-ink);border-color:var(--mint-line)}
+.schedule-bar,.study-day-sheet,.study-month,.schedule .rv-week{background:var(--white);border:1px solid var(--line)}
+.schedule-bar{border-radius:22px 22px 0 0;padding:18px 22px 16px;border-bottom:none}
+.study-day-sheet,.study-month,.schedule .rv-week{margin-top:-16px;border-radius:0 0 22px 22px;border-top:0;padding:0 22px 20px;min-width:0}
+.schedule-period{gap:2px}
+.schedule-period h2,.schedule-dialog h2{font-size:clamp(21px,3cqw,26px);font-weight:500;letter-spacing:-.04em;margin:0 10px 0 0}
+.schedule-period .rv-btn{margin-left:6px}
+.schedule-switch{display:flex;align-self:start;justify-self:start;align-items:center;gap:2px;border-radius:99px;padding:4px;background:var(--cloud);max-width:100%}
+.schedule-switch button{flex:1 0 auto;padding:0 17px;min-height:36px;border-radius:99px;font-size:13px;font-weight:500;color:var(--slate);transition:background .17s}
+.schedule-switch button:hover,.schedule-dates button:hover,.study-month .study-date:hover{background:var(--mint-mist);color:var(--forest-ink)}
+.schedule-switch button[aria-current]{background:var(--fill);color:var(--on-fill)}
+.schedule-return{align-self:flex-start}
+.schedule-receipt{background:var(--mint-mist);border-radius:14px;padding:10px 14px;font-size:14px;color:var(--forest-ink);overflow-wrap:anywhere}
+.schedule-dialog{background:var(--white);color:var(--ink);padding:24px;border:1px solid var(--line);border-radius:22px;margin:auto;max-height:85dvh;width:min(490px,calc(100% - 24px));overflow:auto;overflow-wrap:anywhere}
+.schedule-dialog[open]{display:grid;gap:15px}
+.schedule-dialog::backdrop{background:color-mix(in srgb,var(--black) 40%,transparent)}
+.schedule-dialog .rv-rs{margin:0;padding:0;background:none;border:0}
+.schedule-dialog p{margin:0}
+.schedule-dates{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding-bottom:18px;gap:6px}
+.schedule-dates button{display:grid;justify-items:center;gap:4px;min-width:0;border-radius:14px;padding:8px 0;color:var(--slate);font-size:13px}
+.schedule-dates strong{font-size:18px;color:var(--ink);font-weight:500}
+.schedule-dates [aria-current] strong{color:var(--forest-ink);text-decoration:underline;text-decoration-color:var(--mint);text-underline-offset:3px}
+.schedule-dates [aria-pressed=true]{background:var(--mint-mist);color:var(--forest)}
+.schedule-dates [aria-pressed=true] strong{font-weight:600;color:var(--forest);text-decoration:none}
+.study-dots{display:flex;gap:3px;height:5px}
+.study-dots i{width:4px;height:4px;background:var(--haze-strong);border-radius:50%}
+.study-dots i.done{background:var(--mint)}
+.study-dots i.checkpoint{background:var(--checkpoint-mark)}
+.study-focus,.study-week-heading{background:var(--hero);color:var(--on-fill);border-radius:19px;margin:0 -7px;padding:24px 28px}
+.study-focus{display:flex;align-items:center;justify-content:space-between;gap:24px}
+.study-copy{min-width:0;flex:1}
+.study-when,.study-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.study-when{font-size:13px}
+.study-when strong{display:flex;gap:8px;align-items:center;color:var(--mint);font-weight:500}
+.study-when strong::before{content:"";height:7px;width:7px;border-radius:50%;background:currentColor}
+.study-when strong::after{content:"";height:1px;width:18px;background:currentColor;opacity:.4}
+.study-copy h3{font-size:clamp(26px,4.2cqw,36px);font-weight:500;line-height:1.14;letter-spacing:-.04em;margin:14px 0 8px}
+.study-copy h3 button{text-align:left;max-width:100%;overflow-wrap:anywhere;text-wrap:balance}
+.study-copy h3 button:hover{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px}
+.study-copy p,.study-week-heading p{line-height:1.5;opacity:.82;margin:0;font-size:14px;overflow-wrap:anywhere;max-width:58ch}
+.study-copy p{color:inherit;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.study-actions{margin-top:22px;gap:9px}
+.study-actions .rv-btn,.study-week-heading .rv-btn{min-height:42px;color:inherit;border-color:color-mix(in srgb,currentColor 36%,transparent);background:transparent}
+.study-actions .rv-btn:first-child,.study-actions .rv-btn:hover,.study-week-heading .rv-btn:hover{background:var(--mint);color:var(--on-mint,var(--ink));border-color:var(--mint)}
+.study-actions .rv-btn:first-child:hover{background:var(--mint-line-strong)}
+.study-actions .study-move{font-size:13px;padding:0 9px;min-height:42px}
+.study-actions .study-move:hover{color:var(--mint)}
+.schedule .study-focus button:focus-visible,.schedule .study-week-heading button:focus-visible{outline-color:var(--mint)}
+.study-dial{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:clamp(138px,23cqw,188px);aspect-ratio:1;flex:none;font-variant-numeric:tabular-nums}
+.study-dial svg{position:absolute;inset:0;width:100%;height:100%}
+.study-dial span{font-size:clamp(26px,4.5cqw,37px);line-height:1.1;letter-spacing:-.04em}
+.study-dial .long{font-size:clamp(20px,3cqw,26px)}
+.study-dial small{font-size:12px;opacity:.8}
+.schedule-summary{margin:22px 0 10px}
+.schedule-summary h3,.study-week-heading h3{margin:0;font-size:20px;font-weight:500;letter-spacing:-.03em;overflow-wrap:anywhere}
+.schedule-summary span{font-size:13px;color:var(--slate)}
+.study-list .rv-task{align-items:center;gap:14px;padding:15px 4px;border-top:1px solid var(--rv-hair);border-bottom:0}
+.study-list .rv-task.overdue{border:0;border-top:1px solid var(--rv-hair);border-radius:0;background:transparent;padding-inline:4px}
+.study-list .rv-task.open:hover{background:var(--snow)}
+.study-list .rv-overdue{color:var(--growing-ink);font-weight:500}
+.study-list .rv-task .rv-skill-row{margin-top:4px}
+.study-list .rv-skills .rv-tag.sk{background:none;padding:0;font-size:12px}
+.schedule .rv-cal-gutter .rv-cal-any{padding-right:3px;white-space:nowrap}
+.schedule .rv-cal-day .study-opening{position:absolute;inset-inline:4px;min-height:20px;border:1px dashed var(--mint-line-strong);border-radius:7px;color:var(--forest-ink);background:var(--mint-mist);font-size:12px;cursor:pointer;font-variant-numeric:tabular-nums}
+.schedule .study-opening:hover{background:var(--mint-line)}
+.schedule .rv-week-scroll.moving .study-opening{pointer-events:none}
+.study-list .rv-ttl{font-size:15px;font-weight:500;overflow-wrap:anywhere}
+.study-list .rv-ck{order:4;width:21px;height:21px;border-radius:50%;border-width:1.5px;margin:0 7px;color:var(--on-mint,var(--ink))}
+.study-list .rv-task-meta{margin-top:4px;gap:5px}
+.study-list .rv-task-meta .rv-tag:not(.rv-cp-tag){background:none;color:var(--slate);font-size:12px;padding:0;font-weight:400}
+.study-list .rv-task-meta .rv-tag+.rv-tag:not(.rv-cp-tag)::before{content:"· ";margin-right:2px}
+.study-time,.study-blocked{font-size:13px;color:var(--slate)}
+.study-time{flex:0 0 68px}
+.study-list .rv-task-time{display:none}
+.study-list .rv-rate-btn{background:transparent;color:var(--forest);font-size:13px;padding:0 5px}
+.study-checkpoint{width:100%;justify-content:flex-start;border-top:1px solid var(--line);padding:14px 0;font-size:13px;color:var(--slate);text-align:left;flex-wrap:nowrap}
+.study-checkpoint strong{display:block;font-weight:500;color:var(--ink);overflow-wrap:anywhere}
+.study-checkpoint svg{margin-left:auto;flex-shrink:0}
+.study-day-sheet .next-day{padding:15px 0 0;border-radius:0;border:0;border-top:1px solid var(--line)}
+.study-day-sheet .next-day .next-day-date{font-size:16px;font-weight:500}
+.study-day-sheet .next-day li button{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;overflow-wrap:anywhere}
+.study-day-sheet .next-day li strong{font-weight:500}
+.study-week-heading{padding:18px 21px}
+.study-week-heading>div{flex:1;min-width:min(220px,100%)}
+.study-week-heading p{margin-top:5px;font-size:13px}
+.schedule .rv-backlog{background:var(--white);border:1px solid var(--line);border-radius:22px;padding:22px}
+.schedule .rv-backlog .schedule-summary{margin:0 0 14px}
+.schedule .rv-backlog h2{margin:0;font-size:24px;font-weight:500;letter-spacing:-.04em}
+.backlog-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.schedule .rv-backlog-item{gap:12px;padding:16px 0;border:0;border-top:1px solid var(--line);border-radius:0;display:flex;align-items:center}
+.schedule .rv-backlog-item .rv-ttl{font-weight:500;overflow-wrap:anywhere}
+.study-brief summary{font-size:14px;color:var(--forest);cursor:pointer}
+.study-brief .rv-brief{margin-top:10px}
+.schedule .rv-cal-ev.current:not(.cp){background:var(--hero);color:var(--on-fill);border-color:var(--mint)}
+.schedule .rv-cal-ev.current:not(.cp) .rv-cal-ev-time{color:var(--mint)}
+.schedule .rv-cal-ev-title{font-weight:500}
+.study-busy{position:absolute;inset-inline:2px;background:repeating-linear-gradient(135deg,var(--snow) 0 4px,var(--cloud) 4px 8px);color:var(--slate);font-size:12px;text-align:center;overflow:hidden;pointer-events:none;border-radius:8px}
+.study-month-names{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;color:var(--slate);font-size:13px;margin:6px 0 10px}
+.study-month .rv-month-days{gap:3px;margin:3px 0}
+.study-month button.study-date{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;border-radius:13px;min-height:72px;font-size:16px}
+.study-month .study-date.outside{color:var(--slate);background:var(--snow)}
+.study-month .study-date[aria-current]{box-shadow:inset 0 0 0 1.5px var(--mint)}
+.study-month .study-date[aria-pressed=true]{background:var(--hero);color:var(--on-fill)}
+.study-date .rv-star{position:absolute;right:11%;top:14%;color:var(--checkpoint-mark)}
+.study-load{display:flex;width:min(72%,48px);height:5px;overflow:hidden;mask-image:repeating-linear-gradient(90deg,black 0 21%,transparent 21% 25%)}
+.study-load i,.study-legend span:not(:last-of-type)::before{background:var(--mint);border-radius:3px}
+.study-load .done,.study-legend span:nth-child(2)::before{background:var(--haze-strong)}
+.study-legend{justify-content:flex-start;font-size:12px;color:var(--slate);gap:14px;border-bottom:1px solid var(--line);padding:12px 0}
+.study-legend span{display:inline-flex;gap:5px;align-items:center}
+.study-legend span:not(:last-of-type)::before{content:"";width:10px;height:10px}
+.study-legend .rv-star{color:var(--checkpoint-mark)}
+.study-legend button{margin-left:auto;min-height:40px;font-size:13px}
+.study-milestone{margin-bottom:10px;text-align:left}
+@container planner (max-width:800px){
+ .schedule .rv-head{display:grid;grid-template-columns:1fr auto;gap:5px}
+ .schedule .rv-head .rv-tabs{grid-column:1/-1;grid-row:2;justify-content:space-between}
+ .schedule .rv-head .rv-calendar-add{grid-column:2;grid-row:1}
+ .schedule-tools .rv-meta{font-size:12px}
+ .schedule .schedule-bar,.schedule-switch,.schedule-period{max-width:100%}
+ .schedule-tools .rv-controls,.schedule-tools .rv-week-controls{gap:6px}
+ .schedule .rv-week{padding-inline:10px}
+ .study-week-heading{margin:0}
+}
+@container planner (max-width:610px){
+ .schedule .rv-head h1{font-size:26px}
+ .schedule .rv-backlog{padding:14px}
+ .backlog-tools .rv-opt{font-size:12px;padding:0 9px;min-height:44px}
+ .schedule .rv-backlog-item .rv-btn{padding:0 10px;font-size:12px;min-height:44px}
+ .schedule .rv-head .rv-tabs{gap:4px}
+ .schedule .rv-tabs button{min-height:44px;font-size:clamp(11px,3.7cqw,14px);gap:3px}
+ .schedule-tools .rv-meta{display:none}
+ .schedule-tools .rv-controls .rv-btn{font-size:12px;min-height:44px;padding:0 9px}
+ .schedule-tools .rv-controls .rv-btn svg{display:none}
+ .schedule-bar{flex-direction:column;align-items:stretch;padding:10px 12px;gap:6px}
+ .schedule-period{justify-content:flex-start}
+ .schedule-period h2{margin-right:auto;font-size:clamp(17px,5.7cqw,22px)}
+ .schedule .schedule-period .rv-ico{width:36px;height:44px}
+ .schedule .schedule-switch{align-self:stretch;justify-self:stretch}
+ .schedule .schedule-switch button{min-height:44px;font-size:13px;padding:0 6px}
+ .study-day-sheet,.study-month{padding:0 12px 14px}
+ .schedule-dates{gap:1px;margin-inline:-6px;padding-bottom:12px}
+ .schedule-dates button{font-size:11px;padding-block:6px;border-radius:10px}
+ .schedule-dates strong{font-size:16px}
+ .study-focus{display:grid;grid-template-columns:minmax(0,1fr) clamp(76px,23cqw,115px);gap:10px;margin-inline:-5px;padding:18px 14px}
+ .study-copy{display:contents}
+ .study-when,.study-copy p,.study-actions{grid-column:1/-1;font-size:13px}
+ .study-copy h3{grid-column:1;grid-row:2;margin:0;font-size:clamp(20px,6.5cqw,26px)}
+ .study-dial{width:100%;grid-column:2;grid-row:2}
+ .study-dial span{font-size:clamp(16px,4.6cqw,22px)}
+ .study-dial .long{font-size:clamp(12px,3.8cqw,18px)}
+ .study-dial small{font-size:9px}
+ .study-actions{margin:4px 0 0;gap:4px}
+ .study-actions .rv-btn,.study-actions .study-move{font-size:13px;flex:auto;padding-inline:9px;min-height:44px;justify-content:center}
+ .schedule-summary h3{font-size:17px}
+ .schedule-summary span{font-size:12px}
+ .study-list .rv-task{gap:8px;padding:12px 0}
+ .study-list .rv-task.overdue{padding-inline:0}
+ .study-list .rv-task-body{min-width:0}
+ .study-list .rv-task .rv-ck{margin:0 6px}
+ .study-list .rv-task .rv-link,.study-list .rv-rate-btn{max-width:48px;font-size:12px;min-height:44px}
+
+ .study-list .rv-ttl{font-size:14px}
+ .study-list .rv-rate-btn{margin-left:auto;min-height:44px}
+ .study-time{flex-basis:48px;font-size:12px}
+ .study-week-heading{padding:15px}
+ .study-week-heading h3{font-size:18px}
+ .study-month button.study-date{min-height:54px;font-size:14px}
+ .study-month .rv-month-days{gap:1px;margin:1px -6px}
+ .study-month .study-date .rv-star{width:10px;right:2%;top:5%}
+ .study-legend{gap:9px;padding-bottom:0}
+}
+@media(prefers-reduced-motion:reduce){.schedule-switch button{transition:none}}

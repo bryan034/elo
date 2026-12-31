@@ -81,14 +81,20 @@ test('a legacy multi-source message reports partial failure and retries only the
   const before = await (await account.get(`/api/v1/cv/${cvId}`)).json();
   const projectAnswer = before.clarifications.find((question: {item_id: string}) => question.item_id === actions.find(action => action.status === 'saved')!.item_id);
   expect(before.skills.find((skill: {skill_id: string}) => skill.skill_id === 'skill:python')?.experience_months).toBe(6);
-  await Promise.all([
+  const [retry] = await Promise.all([
     page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith(`/actions/${failed.id}`)),
     page.getByRole('button', {name: 'Try again', exact: true}).click(),
   ]);
+  expect(retry.ok()).toBeTruthy();
+  expect(retry.request().postDataJSON()).toMatchObject({decision:'retry', expected_revision:conversation.revision});
+  const accepted = await retry.json();
+  expect(accepted.id).toBe(conversation.id);
+  expect(accepted.revision).toBeGreaterThan(conversation.revision);
   await expect.poll(async () => (await readChat(account, cvId)).messages.flatMap(message => message.actions).find(action => action.id === failed.id)?.status, {timeout: 35_000}).toBe('failed');
   const after = await (await account.get(`/api/v1/cv/${cvId}`)).json();
   expect(after.clarifications.find((question: {id: string}) => question.id === projectAnswer.id)).toEqual(projectAnswer);
   const retried = await readChat(account, cvId);
+  expect(retried.revision).toBeGreaterThanOrEqual(accepted.revision);
   expect(retried.messages.filter(message => message.role === 'user' && message.text === text)).toHaveLength(1);
   expect(retried.messages.flatMap(message => message.actions).find(action => action.id === failed.id)?.status).toBe('failed');
 });

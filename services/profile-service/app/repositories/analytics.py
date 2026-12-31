@@ -14,6 +14,8 @@ from app.schemas.analytics import EmailGrant
 from app.schemas.records import UserResults
 
 SGT = ZoneInfo('Asia/Singapore')
+ACTIVITY_DAYS = 37
+CONFIRMED_INTEREST = {'expires_at': {'$exists': False}}
 
 
 class Analytics:
@@ -31,17 +33,30 @@ class Analytics:
         self.interest.create_index([('account_id', 1), ('kind', 1), ('created_at', -1)])
 
     def record(self, identifier, event):
-        day = singapore_date(now())
+        at = now()
+        day = singapore_date(at)
         key = {'_id': f'{identifier}:{day}'}
         update = {
             '$setOnInsert': {'account_id': identifier, 'day': day.isoformat(),
-                             'expires_at': datetime.combine(day + timedelta(days=37), time.min, SGT)},
+                             'expires_at': at + timedelta(minutes=5)},
             '$inc': {f'pages.{event.page}': event.seconds, 'clicks': int(event.buy_week)},
         }
+        result = None
         try:
-            self.activity.update_one(key, update, upsert=True)
+            result = self.activity.update_one(key, update, upsert=True)
         except DuplicateKeyError:
-            self.activity.update_one(key, update)
+            result = self.activity.update_one(key, update)
+        finally:
+            if result is None or result.upserted_id is not None:
+                active = self.accounts.find_one({'id': identifier, 'deletion': {'$exists': False}}, {'_id': 1})
+                if not active:
+                    self.activity.delete_one(key)
+        if result.upserted_id is None:
+            return bool(result.matched_count)
+        if not active:
+            return False
+        expiry = datetime.combine(day + timedelta(days=ACTIVITY_DAYS), time.min, SGT)
+        return bool(self.activity.update_one(key, {'$set': {'expires_at': expiry}}).matched_count)
 
     def account_activity(self, identifier):
         today = singapore_date(now())
@@ -81,23 +96,45 @@ class Analytics:
             rows.append(summary(account, self.live, last[identifier], days[identifier]))
         return UserResults(rows=rows, total=counts[query.cohort], counts=counts)
 
-    def overview(self, days):
+    def overview(self, days, first=None, last=None):
         at = now()
         today = singapore_date(at)
-        start = datetime.combine(today - timedelta(days=days - 1), time.min, SGT)
+        earliest = self.activity.find_one({}, {'day': 1}, sort=[('day', 1)])
+        all_time = days == 'all'
+        if days == 'custom':
+            if not first or not last or not date(1970, 1, 1) <= first <= last <= today:
+                raise HTTPException(422, 'Choose a valid date range ending today or earlier.')
+            if last < today:
+                at = datetime.combine(last, time.max, SGT)
+        elif first or last:
+            raise HTTPException(422, 'Dates require a custom period.')
+        elif all_time:
+            first = min(today, date.fromisoformat(earliest['day'])) if earliest else today
+            for collection, match in ((self.accounts, VISIBLE), (self.interest, CONFIRMED_INTEREST)):
+                row = collection.find_one({**match, 'created_at': {'$type': 'date'}},
+                                          {'created_at': 1}, sort=[('created_at', 1)])
+                if row:
+                    first = min(first, singapore_date(row['created_at'].replace(tzinfo=timezone.utc)))
+        else:
+            first = today - timedelta(days=int(days) - 1)
+        last = last or today
+        days = (last - first).days + 1
+        start = datetime.combine(first, time.min, SGT)
+        interest = {**CONFIRMED_INTEREST, 'created_at': {'$gte': start, '$lte': at}}
         paid = {'billing.subscription_state': 'active'}
         if self.live is not None:
             paid['billing.livemode'] = self.live
         verified = {'email_verified': True, 'deletion': {'$exists': False}}
         premium = {'$or': premium_filter(paid, today, premium_rules(self.accounts))}
-        dates = [start.date() + timedelta(days=i) for i in range(-6, days)]
+        activity_start = max(first, today - timedelta(days=ACTIVITY_DAYS - 1))
+        dates = [activity_start + timedelta(days=i) for i in range(-6, (last - activity_start).days + 1)]
         visits = defaultdict(set)
         users, clicks = Counter(), Counter()
         pages, seconds = defaultdict(set), Counter()
-        for row in self.activity.find({'day': {'$gte': dates[0].isoformat(), '$lte': today.isoformat()}}):
+        for row in self.activity.find({'day': {'$gte': (activity_start - timedelta(days=6)).isoformat(), '$lte': last.isoformat()}}):
             user = row['account_id']
             visits[row['day']].add(user)
-            if row['day'] < start.date().isoformat():
+            if row['day'] < activity_start.isoformat():
                 continue
             users[user] += 1
             if row['clicks']:
@@ -106,27 +143,27 @@ class Analytics:
                 pages[page].add(user)
                 seconds[page] += duration
         daily = []
+        regular = set()
         for index in range(6, len(dates)):
             window = Counter(user for day in dates[index-6:index+1] for user in visits[day.isoformat()])
             regular = {user for user, count in window.items() if count >= 3}
             active = visits[dates[index].isoformat()]
             daily.append(dict(day=dates[index], active=len(active), regular=len(regular & active)))
-        earliest = self.activity.find_one({}, {'day': 1}, sort=[('day', 1)])
         return dict(
             start=start, end=at, first_day=earliest and earliest['day'], daily=daily, regular=len(regular),
             accounts=self.accounts.count_documents(verified), premium=self.accounts.count_documents({**verified, **premium}),
             subscriptions=self.accounts.count_documents({**verified, **paid}),
             signups=self.accounts.count_documents({**verified, 'created_at': {'$gte': start, '$lte': at}}),
-            previous_signups=self.accounts.count_documents({**verified, 'created_at': {
+            previous_signups=None if all_time else self.accounts.count_documents({**verified, 'created_at': {
                 '$gte': start - timedelta(days=days), '$lte': at - timedelta(days=days)}}),
             repeat_users=sum(count >= 2 for count in users.values()),
             waitlist_clickers=next(self.interest.aggregate([
-                {'$match': {'kind': 'premium_waitlist', 'created_at': {'$gte': start, '$lte': at}}},
+                {'$match': {**interest, 'kind': 'premium_waitlist'}},
                 {'$group': {'_id': '$account_id'}},
                 {'$count': 'total'},
             ]), {'total': 0})['total'],
             active=len(users), clickers=len(clicks), clicks=clicks.total(),
-            week_interest=self.interest.count_documents({'kind': 'week_tokens', 'created_at': {'$gte': start, '$lte': at}}),
+            week_interest=self.interest.count_documents({**interest, 'kind': 'week_tokens'}),
             pages=[dict(page=p, users=len(pages[p]), seconds=seconds[p]) for p in pages],
         )
 

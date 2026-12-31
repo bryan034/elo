@@ -19,7 +19,7 @@ logger = logging.getLogger('uvicorn.error.assessment_decisions')
 
 OPENAI_BASE_URL = 'https://api.openai.com/v1'
 DEFAULT_DECISIONS_MODEL = 'gpt-6-luna'
-DECISIONS_CACHE_KEY = 'assessment-safety-v1'
+DECISIONS_CACHE_KEY = 'assessment-safety-v2'
 MAX_RESPONSE_BYTES = 256 * 1024
 CONNECT_TIMEOUT_SECONDS = 5
 READ_GRACE_SECONDS = 2
@@ -81,7 +81,7 @@ class DecisionsClient:
 
     async def _post(self, payload):
         measurement = Measurement(payload, {'service': 'assessment', 'stage': 'skill_chat_safety',
-            'prompt_version': 'assessment-safety-1', 'schema_version': '1',
+            'prompt_version': 'assessment-safety-2', 'schema_version': '1',
             'provider': urlsplit(self.base_url).hostname})
         failure = None
         try:

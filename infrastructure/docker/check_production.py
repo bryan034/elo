@@ -1,4 +1,5 @@
 """Validate a production Compose model from stdin without printing configuration."""
+import argparse
 import base64
 import json
 import re
@@ -6,7 +7,7 @@ import sys
 from urllib.parse import urlsplit
 
 
-def check(model):
+def check(model, *, allow_missing_umami=False):
     services = model['services']
     if model['name'] != 'elo-production':
         yield 'Use the isolated elo-production Compose project.'
@@ -38,8 +39,17 @@ def check(model):
         records = profile.get('ADMIN_RECORDS_TOKEN', '')
         if records and (len(records) < 32 or records in (token, profile['OTP_HASH_SECRET'])):
             yield 'Generate an independent private record reporting token.'
-        if not all(portal.get(name) for name in ('UMAMI_WEBSITE_ID', 'UMAMI_REPORT_USER', 'UMAMI_REPORT_PASSWORD')):
-            yield 'Configure read-only Umami reporting for the admin portal.'
+        missing = []
+        if not portal.get('UMAMI_WEBSITE_ID', '').strip():
+            missing.append('UMAMI_WEBSITE_ID')
+        credentials = portal.get('UMAMI_REPORT_USER', '').strip() and portal.get('UMAMI_REPORT_PASSWORD')
+        if not (portal.get('UMAMI_REPORT_API_KEY', '').strip() or credentials):
+            missing.append('UMAMI_REPORT_API_KEY or both UMAMI_REPORT_USER and UMAMI_REPORT_PASSWORD')
+        if missing:
+            if allow_missing_umami:
+                print('::warning::Admin Umami reports unavailable. Set ' + ' and '.join(missing) + '.', file=sys.stderr)
+            else:
+                yield 'Configure read-only Umami reporting for the admin portal.'
     if profile['AUTH_MODE'] not in ('email', 'google'):
         yield 'Choose email or google for AUTH_MODE.'
     if len(profile['OTP_HASH_SECRET']) < 32:
@@ -114,8 +124,11 @@ def check(model):
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--allow-missing-umami', action='store_true')
+    args = parser.parse_args()
     try:
-        errors = list(check(json.load(sys.stdin)))
+        errors = list(check(json.load(sys.stdin), allow_missing_umami=args.allow_missing_umami))
     except (ValueError, KeyError, TypeError, AttributeError):
         sys.exit('Invalid Compose model. Check the selected files and required variables.')
     if errors:

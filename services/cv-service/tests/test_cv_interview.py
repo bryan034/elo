@@ -1,13 +1,10 @@
 """Harness decisions and durable evidence use synthetic providers on both repositories."""
 from copy import deepcopy
-import time
 from uuid import uuid4
 import pytest
 from app.conversation.interview import build_context, reconcile_memory, validate_decision
-from app.domain.capabilities import effective_items, validate_extraction, evidence_requiring_semantic_check
-from app.schemas.interview import InterviewTurn
-from tests.conftest import ready, mutation, stored_when
-from tests.test_conversation_security import PREFIX, send, settled
+from tests.conftest import ready
+from tests.test_conversation_security import PREFIX, send
 from tests.interview_fixture import InterviewProvider
 
 
@@ -238,12 +235,6 @@ def start_two_topics(harness, scope='item'):
          'evidence': [{'block_id': 'b3', 'excerpt': TEXT[2]}], 'skill_names': ['SQL'],
          'uncertainties': ['personal_contribution']}]}
     return start(harness)
-
-
-def known_cv_review_facts():
-    return [fact('personal_contribution', 'I implemented the API.', 'Implemented the API', attribution='personal'),
-            fact('responsibilities', 'I owned testing.', 'Owned implementation and testing', attribution='personal'),
-            fact('task_scope', 'A Python reporting API.', 'Python reporting API')]
 
 
 def topic_status(chat, item_id):

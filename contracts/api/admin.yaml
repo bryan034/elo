@@ -104,10 +104,46 @@
               "enum": [
                 "7",
                 "14",
-                "30"
+                "30",
+                "all",
+                "custom"
               ],
               "type": "string",
               "title": "Days"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
             }
           }
         ],
@@ -872,8 +908,15 @@
             "title": "Signups"
           },
           "previous_signups": {
-            "type": "integer",
-            "title": "Previous Signups"
+            "title": "Previous Signups",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "repeat_users": {
             "type": "integer",
@@ -1026,12 +1069,27 @@
                 "type": "null"
               }
             ]
+          },
+          "umami_status": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "website",
+              "credentials",
+              "login",
+              "two_factor",
+              "access",
+              "unavailable",
+              "invalid_report"
+            ],
+            "title": "Umami Status"
           }
         },
         "type": "object",
         "required": [
           "metrics",
-          "traffic"
+          "traffic",
+          "umami_status"
         ],
         "title": "Report"
       },
@@ -1372,9 +1430,9 @@
           "search": {
             "type": "string",
             "maxLength": 254,
-            "minLength": 2,
-            "pattern": "^[^\\x00]+$",
-            "title": "Search"
+            "pattern": "^[^\\x00]*$",
+            "title": "Search",
+            "default": ""
           },
           "offset": {
             "type": "integer",
@@ -1382,13 +1440,76 @@
             "minimum": 0.0,
             "title": "Offset",
             "default": 0
+          },
+          "created_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created From"
+          },
+          "created_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created To"
+          },
+          "has_goal": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Goal"
+          },
+          "has_cv": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Cv"
+          },
+          "has_skills": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Skills"
+          },
+          "order": {
+            "type": "string",
+            "enum": [
+              "newest",
+              "oldest"
+            ],
+            "title": "Order",
+            "default": "newest"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "search"
-        ],
         "title": "UserSearch"
       },
       "UserSummary": {
@@ -1549,10 +1670,16 @@
           "revision": {
             "type": "string",
             "title": "Revision"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
           }
         },
         "type": "object",
         "required": [
+          "created_at",
           "account_id",
           "name",
           "email",
@@ -1586,6 +1713,16 @@
             "minimum": 0.0,
             "title": "Offset",
             "default": 0
+          },
+          "order": {
+            "type": "string",
+            "enum": [
+              "email",
+              "newest",
+              "oldest"
+            ],
+            "title": "Order",
+            "default": "email"
           }
         },
         "additionalProperties": false,

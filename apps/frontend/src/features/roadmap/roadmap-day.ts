@@ -65,7 +65,7 @@ export function monthLockGroups<Row extends { dates: string[] }>(rows: Row[], lo
 }
 
 export function studyBlocks(config: PlannerConfig, day: string) {
- const spans = config.blocks.filter(block => block.day === weekdayIndex(day) && (block.kind === 'preferred' || config.use_backup)).map(block => [toMinutes(block.start_time), toMinutes(block.start_time) + block.duration_minutes]).sort((a, b) => a[0] - b[0]);
+ const spans = config.blocks.filter(block => block.day === weekdayIndex(day) && (block.kind !== 'backup' || config.use_backup)).map(block => [toMinutes(block.start_time), toMinutes(block.start_time) + block.duration_minutes]).sort((a, b) => a[0] - b[0]);
  const merged: number[][] = [];
  for (const [start, end] of spans) { const last = merged[merged.length - 1]; if (last && start <= last[1]) last[1] = Math.max(last[1], end); else merged.push([start, end]); }
  return merged;

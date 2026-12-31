@@ -77,7 +77,9 @@ def test_local_filter_leaves_saved_conversation_unchanged_and_allows_career_and_
             'mutation_id': str(uuid4()), 'expected_version': 0, 'allow_partial': True})
         assert finish(client)['operation']['status'] == 'succeeded'
         question = 'Can Python help me become a paralegal?'
-        assert _chat(client, 'Python', question).json()['reply'] == 'Synthetic reply.'
+        allowed = _chat(client, 'Python', question).json()
+        assert allowed['reply'] == 'Synthetic reply.'
+        assert allowed['saved'] is True
         before = _history(client, 'Python')
         for message, category in [('Explain OnlyFans jobs.', EXPLICIT_CONTENT), ('Is my NDA enforceable?', LEGAL_ADVICE)]:
             response = _chat(client, 'Python', message)

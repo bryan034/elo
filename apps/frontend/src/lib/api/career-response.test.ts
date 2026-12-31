@@ -41,20 +41,21 @@ it.each(['skills','skill-priority','skill-origin','conditions','dates','goal','s
  if(defect==='unretrieved')Object.assign(value,{unretrieved:[{title:'Conversion rates',items:[42]}]});
  vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response(JSON.stringify(defect==='null'?null:value))));
  const error=await careerApi('/workspace','synthetic').catch(error=>error);
- expect(error).toBeInstanceOf(CareerApiError);if(!(error instanceof CareerApiError))throw new Error('Expected a CareerApiError');expect(error.code).toBe('invalid_response');
+ if(!(error instanceof CareerApiError))throw new Error('Expected a CareerApiError');
+ expect(error.code).toBe('invalid_response');
  expect(error.message).not.toContain('PRIVATE');
 });
 
-it('validates dates and AND/OR requirements without flattening their groups',()=>{
+it('validates dates and AND/OR requirements without flattening their groups',async()=>{
  const value=workspace();
  const requirements=[{requirement_id:'education',category:'qualification',description:'Degree or equivalent experience',
   priority:'required',evidence:'Degree or equivalent experience',group_id:'alternative-1',group_operator:'any',
   minimum_months:null,maximum_months:null,completion_status:'unspecified'}];
  const dates=[{kind:'application_deadline',text:'31 December 2026',evidence:'Apply by 31 December 2026.',date:'2026-12-31'}];
  Object.assign(value.current.goal,{non_skill_requirements:requirements,job_dates:dates});
- expect(validCareerResponse('/workspace',value)).toBe(true);
- expect(value.current.goal.non_skill_requirements).toEqual(requirements);
- expect(value.current.goal.job_dates).toEqual(dates);
+ vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response(JSON.stringify(value))));
+ const parsed=await careerApi<CareerWorkspace>('/workspace','synthetic');
+ expect(parsed.current?.goal).toMatchObject({non_skill_requirements:requirements,job_dates:dates});
 });
 
 it('rejects non-JSON successes and handles null error bodies safely',async()=>{

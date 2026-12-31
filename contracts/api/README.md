@@ -1,5 +1,10 @@
 # API contracts
 
+Profile's [product feedback input](models/product-feedback.schema.json) and
+[receipt](models/feedback-receipt.schema.json) describe the synthetic Settings
+submission. `auth-config.product_feedback_enabled` defaults to false. The
+[private review app](../../services/profile-service/FEEDBACK.md) has no public API routes.
+
 `profile.yaml`, `cv.yaml` and `career.yaml` describe the implemented FastAPI boundaries. CV includes saved upload/review, source selection, clarification, capability input and resumable conversations. Career includes canonical goal/chat, research/discovery and explicit version-bound confirmation for CV context. `assessment.yaml` and `roadmap.yaml` describe the separate comparison and conversational planning services. `jobs.yaml` describes job search and application tracking. `socials.yaml` describes access, online expert chats, follow-up, and moderation for the pilot. `notification.yaml` describes the public in-app notification routes; the private service create route is documented in the [Notification spec](../../services/notification-service/SPEC.md). Dashboard/Review endpoint contracts remain shells.
 
 [models/](models/) contains JSON Schemas. `cv.schema.json` is the authoritative public saved-CV response. `career-cv-snapshot.schema.json` is Career's internal projection of that response and legacy CV reads; it is not a second CV store or a separate public CV API. Career goal/research/gap schemas describe their owning models without claiming that assessment computation is implemented.

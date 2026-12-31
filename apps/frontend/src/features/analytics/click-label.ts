@@ -1,22 +1,18 @@
-import { sanitizeText } from './sanitize';
-
 const CLICKABLE = 'button, a[href], [role="button"], [role="tab"], [role="menuitem"]';
 const IGNORED = '[data-analytics-ignore], [contenteditable]:not([contenteditable="false"])';
-const UNREAD = `${IGNORED}, input, textarea, select, svg, [hidden], [aria-hidden="true"], .visually-hidden`;
-
-function visibleText(node: Node): string {
- if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
- if (!(node instanceof Element) || node.matches(UNREAD)) return '';
- const text = Array.from(node.childNodes, visibleText).join('');
- return node.children.length ? ` ${text} ` : text;
-}
+const ACTIONS = new Set([
+ 'Open past Pip chat', 'Switch CV', 'Show saved CV', 'Remove saved expert',
+ 'Save expert', 'Open expert profile', 'Open conversation',
+]);
 
 export function clickLabel(target: EventTarget | null) {
  if (!(target instanceof Element) || target.closest(IGNORED)) return null;
  const element = target.closest(CLICKABLE);
  if (!element) return null;
- const label = element.getAttribute('data-analytics')
-  || element.getAttribute('aria-label')?.split(': ')[0]
-  || Array.from(element.childNodes, visibleText).join('');
- return sanitizeText(label.replace(/\s+/g, ' ').trim(), 60) || null;
+ const action = element.getAttribute('data-analytics');
+ if (action && ACTIONS.has(action)) return action;
+ if (element.hasAttribute('data-buy-week')) return 'Buy a week';
+ if (element.matches('[role="tab"]')) return 'Tab';
+ if (element.matches('[role="menuitem"]')) return 'Menu item';
+ return element.matches('a[href]') ? 'Link' : 'Button';
 }

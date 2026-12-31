@@ -21,10 +21,10 @@ from app.clients.search_sources import OPENAI_BASE_URL, research_api_key
 logger = logging.getLogger('uvicorn.error.pip_decisions')
 
 DEFAULT_DECISIONS_MODEL = 'gpt-6-luna'
-DECISIONS_PROMPT_VERSION = 'career-pip-decisions-4'
+DECISIONS_PROMPT_VERSION = 'career-pip-decisions-5'
 DECISIONS_SCHEMA_VERSION = '1'
-DECISIONS_CACHE_KEY = 'career-pip-decisions-v4'
-SAFETY_CACHE_KEY = 'career-safety-v1'
+DECISIONS_CACHE_KEY = 'career-pip-decisions-v5'
+SAFETY_CACHE_KEY = 'career-safety-v2'
 MESSAGE_KINDS = frozenset({'page_help', 'other'})
 NEXT_WEEK_KINDS = frozenset({'plan_next_week', 'other'})
 PLAN_QUESTION_KINDS = frozenset({'free', 'premium', 'comparison', 'detail', 'affirmative', 'other'})

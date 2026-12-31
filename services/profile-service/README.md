@@ -9,10 +9,10 @@ The [local admin profile](../../infrastructure/docker/README.md#local-admin-test
 
 - `POST /api/v1/profile/activity` accepts consented workspace usage.
 - `POST /api/v1/admin/access` checks the browser session for workspace entry. The gateway strips `/admin` from portal pages and API requests. Only the configured owner can use `POST /api/invite` and `POST /api/revoke` to manage membership.
-- Portal `GET /api/overview` reports verified accounts, plan mix, usage and purchase interest for the selected period, with optional Umami traffic, browser timing and error summaries.
-- Portal `POST /api/users` and `POST /api/records` require record permission for account searches, daily activity lists and profile sections. Profiles display records immediately with keyword, type and date filters. Owners manage it with `POST /api/record-permission` and grant permissions with `POST /api/role`. Only managers and owners can use `GET /api/requests` and `POST /api/grant` for submitted waitlist matches.
+- Portal `GET /api/overview` reports verified accounts, plan mix, usage and purchase interest for the selected period, with [Umami reporting status](../../docs/setup.md#admin-reporting), traffic, browser timing and error summaries.
+- Portal `POST /api/users` and `POST /api/records` require record permission for the verified account directory, search, creation date and progress filters, daily activity lists and profile sections. Authorized views open without a reason prompt and remain audited. Records open with **All** types selected and support keyword, type and date filters. Profile history excludes unfinished setup answers. Owners manage it with `POST /api/record-permission` and grant permissions with `POST /api/role`. Only managers and owners can use `GET /api/requests` and `POST /api/grant` for submitted waitlist matches.
 - `POST /api/enroll` returns setup details only for pending members. `POST /api/password-reset` and `POST /api/authenticator-reset` email purpose-specific codes. `POST /api/authenticator-setup` verifies the admin password and email code before issuing a replacement key. `POST /api/login` verifies the authenticator for setup, sign-in and password reset.
-- Private Profile operations under `/internal/v1/profile/admin/` include `GET overview`, `GET requests` and `POST identity`, `users`, `records`, `grant`, `premium` and `premium-change`. The owner can list verified accounts, grant complimentary access through a date or until revoked, change or revoke grants and manage exact email addresses (including before signup) and domains through the matching portal endpoints `POST /api/premium` and `POST /api/premium-change`. See [the specification](SPECIFICATION.md#payments-switch-and-purchase-interest) and [Admin contract](../../contracts/api/admin.yaml).
+- Private Profile operations under `/internal/v1/profile/admin/` include `GET overview`, `GET requests` and `POST identity`, `users`, `records`, `grant`, `premium` and `premium-change`. The owner can list verified accounts by email or creation date, grant complimentary access through a date or until revoked, change or revoke grants and manage exact email addresses (including before signup) and domains through the matching portal endpoints `POST /api/premium` and `POST /api/premium-change`. See [the specification](SPECIFICATION.md#payments-switch-and-purchase-interest) and [Admin contract](../../contracts/api/admin.yaml).
 
 ## Premium billing
 
@@ -50,6 +50,16 @@ accounts receive one week token each Singapore month after the month they joined
 | `POST /internal/v1/profile/week-tokens/spend` | Roadmap spends one week token for the caller's session, setting `premium_acc_access` to seven days after the latest of its current value, today and the optional `starts_on` (at most 31 days ahead, else 422). Idempotent by `key`; 409 when no tokens remain. |
 
 See the [billing lifecycle](SPECIFICATION.md#premium-subscriptions).
+
+## Synthetic product feedback
+
+| Endpoint | What it does |
+|---|---|
+| `POST /api/v1/profile/product-feedback` | Accept a signed-in local tester's Settings report and return an opaque receipt. Disabled by default. |
+
+The [isolated feedback demo](FEEDBACK.md) starts a separate, loopback-only
+review console. Reviews and approved actions stay local. The deletion receipt
+below has its own collection and purpose.
 
 ## Account deletion
 
@@ -101,8 +111,8 @@ and experience stay null. Detailed limits and persistence rules are in the
 | Endpoint | What it does |
 |---|---|
 | `GET /api/v1/profile` | Load your latest saved details. |
-| `PATCH /api/v1/profile` | Save changes to background, employment, education, application date or weekly hours. |
-| `GET /api/v1/profile/versions/{version}` | Read an earlier saved profile. |
+| `PATCH /api/v1/profile` | Save changes to background, employment, education, application date or weekly hours. Use `?onboarding_draft=true` to resume and update the same initial setup draft. |
+| `GET /api/v1/profile/versions/{version}` | Read a saved profile by its API revision. Draft answers are available only through the current profile. |
 
 ## Education choices — P01–P03, P07/P08
 
@@ -144,7 +154,7 @@ supply inputs; they do not generate a roadmap.
 
 | Endpoint | What it does |
 |---|---|
-| `GET /api/v1/profile/auth-config` | Read safe email/Google/LinkedIn capabilities, the server-selected mode and the current terms and privacy versions. |
+| `GET /api/v1/profile/auth-config` | Read safe email/Google/LinkedIn capabilities, the server-selected mode, synthetic feedback availability and the current terms and privacy versions. |
 | `GET /api/v1/profile/auth/local-accounts` | Choose an existing development account (disabled in Google mode). |
 | `POST /api/v1/profile/auth/attempts` | Start a registration or sign-in attempt. |
 | `POST /api/v1/profile/auth/complete` | Register with email/password (or configured Google or LinkedIn), or sign in; new accounts require email verification. Email registration needs `legal` with the current terms and privacy versions and the marketing-email choice (422 otherwise); Google and LinkedIn registration may omit it and accept after sign-in. |

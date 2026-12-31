@@ -196,6 +196,14 @@ no API key or download.
 
 ## Stripe Premium billing
 
+Use the original Stripe account and mode for cleanup of interrupted customer
+creation. Profile needs permission to search, retrieve and delete customers.
+It defers cleanup while billing is disabled. [Stripe customer search](https://docs.stripe.com/api/customers/search)
+can lag behind writes. Profile checks again for a day when the original
+creation response is missing. Investigate repeated `Billing cleanup deferred`
+warnings before changing billing credentials or enabling checkout. Keep
+customer identifiers and credentials out of support logs.
+
 Use a Stripe sandbox and a separate elo database to try the full flow. Leave
 all `STRIPE_*` values blank to run elo with billing disabled.
 
@@ -686,6 +694,14 @@ The stack runs self-hosted [Umami](https://github.com/umami-software/umami) with
 
 Blank `UMAMI_WEBSITE_ID` keeps analytics off. The gateway publishes only the tracker at `/analytics/script.js` and event collection at `/analytics/api/send`; the dashboard is never public. Umami derives an approximate location from the client IP address and does not store the address. `umami-retention` deletes events and sessions older than `UMAMI_RETENTION_DAYS` (default 365) once a day. Data lives in the `umami_data` volume.
 
+### Admin reporting
+
+The [private portal](production.md#private-admin-portal) reads aggregate reports directly from the self-hosted Umami service. Set `UMAMI_WEBSITE_ID` to the website UUID. Give a dedicated reporting user view-only access to the team that owns that website. Signing in to Umami alone does not grant access to a different user's personal website.
+
+Self-hosted Umami includes API keys without a paid subscription. Open the dashboard (locally at http://127.0.0.1:3001 by default), sign in as the reporting user, open the profile menu and choose **Create key** under [Settings → API keys](https://docs.umami.is/docs/api/authentication). Copy the key when shown. If lost, create a replacement and revoke the old key. Put it in `UMAMI_REPORT_API_KEY` in the private deployment settings. Only the portal receives this key. The key takes precedence over the existing `UMAMI_REPORT_USER` and `UMAMI_REPORT_PASSWORD` login, which works for accounts without two-factor authentication. Keep two-factor authentication enabled when using a key.
+
+Recreate the portal after changing settings. Website traffic, browser timings and error reports share these credentials. In **Admin → Overview → Website traffic**, use **Retry Umami** after correcting team permissions or restoring the service. Reports can show zero visits on a connected site. Changing the website ID also requires rebuilding the frontend for event collection.
+
 ## Network
 
 Set `SOCIALS_DB_PASSWORD` in `infrastructure/docker/.env` before starting or rebuilding the stack. Generate a separate value with `openssl rand -hex 24`. The `mongodb-socials-init` job creates the scoped `elo_socials` user on both new and existing MongoDB volumes.
@@ -700,7 +716,7 @@ Set `NOTIFICATION_DB_PASSWORD` in `infrastructure/docker/.env` before starting o
 
 ## Optional calendar sync
 
-Calendar connections are off by default. The .ics export works independently. The production Compose override shows Google Calendar as "coming soon" and disables its Connect button; remove `NEXT_PUBLIC_GOOGLE_CALENDAR_COMING_SOON` from `compose.production.yaml` to offer it.
+Calendar connections are off by default. The .ics export works independently. Roadmap accepts new Google Calendar connections only with `APP_ENV=development`. The development Compose override sets this mode and enables Connect when the settings below are present. Production shows Google Calendar as "coming soon". Existing connections can still sync, change calendars and disconnect.
 Set the following in the private Docker configuration and rebuild Roadmap and the frontend. Use HTTPS outside local development.
 
 - Set `ROADMAP_CALENDAR_KEY` to a dedicated Fernet key generated with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` in the Roadmap environment. Keep it private and stable across restarts. Replacing it requires reconnecting calendars.

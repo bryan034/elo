@@ -66,12 +66,18 @@ class PageUsage(BaseModel):
     seconds: int
 
 
+class ReportingPeriod(BaseModel):
+    days: Literal['7', '14', '30', 'all', 'custom']
+    start: date | None = None
+    end: date | None = None
+
+
 class Overview(BaseModel):
     accounts: int
     premium: int
     subscriptions: int
     signups: int
-    previous_signups: int
+    previous_signups: int | None
     repeat_users: int
     waitlist_clickers: int
     regular: int

@@ -2,7 +2,7 @@
 from uuid import uuid5, NAMESPACE_URL
 from bson import ObjectId
 from bson.codec_options import CodecOptions
-from pymongo.errors import DuplicateKeyError
+from pymongo.errors import DuplicateKeyError, PyMongoError
 from pydantic import ValidationError
 from app.domain.review import METADATA, MAPPING_VERSION, prepare
 from app.repositories.goals import GoalError, fingerprint, load_goal, now, stable_id
@@ -48,9 +48,19 @@ class ReviewStore:
             raise GoalError(SAVE_FAILED)
         return self.get(str(row['_id']),owner)
 
+    def owns_input(self, owner, key, digest):
+        return self.state.find_one({'_id': owner, 'incoming.key': key, 'incoming.hash': digest,
+                                    'incoming.until': {'$gt': now()}}, {'_id': 1}) is not None
+
+    def discard_stale_extraction(self, owner, key, digest, draft):
+        if not self.owns_input(owner, key, digest):
+            self.rows.delete_one({**mongo_document(draft), 'source_hash': digest, 'receipts': []})
+
     def create(self, owner, key, digest, content, generation, source_kind):
+        if not self.owns_input(owner, key, digest):
+            raise GoalError(UPDATED_ELSEWHERE)
         replay = self.replay_extraction(owner,key,digest)
-        if replay: return replay
+        if replay: return replay, False
         stamp = now()
         if any(v.origin=='market_research' for v in [*content.skills,*content.non_skill_requirements]):raise GoalError(SAVE_FAILED,422)
         prepared = prepare(content, extracted=True)
@@ -60,8 +70,14 @@ class ReviewStore:
             metadata_origins={field:'extracted' for field in METADATA})
         payload = mongo_document(draft); payload.update(source_hash=digest, receipts=[])
         try: self.rows.insert_one(payload)
-        except DuplicateKeyError: return self.replay_extraction(owner,key,digest)
-        return draft
+        except DuplicateKeyError:
+            replay = self.replay_extraction(owner, key, digest)
+            if not replay: raise GoalError(UPDATED_ELSEWHERE) from None
+            return replay, False
+        except PyMongoError:
+            self.discard_stale_extraction(owner, key, digest, draft)
+            raise
+        return draft, True
 
     def version(self, identifier, owner):
         return self._row(identifier,owner)['version']

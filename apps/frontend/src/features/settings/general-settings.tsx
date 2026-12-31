@@ -5,6 +5,7 @@ import { useTour } from '@/features/tour/tour-provider';
 import { currentMotion, pipShown, setMotion, setPipShown, setStartPage, startPage, startPages, usePreference } from '@/lib/preferences';
 import { SettingSwitch } from './setting-switch';
 import { ThemeSetting } from './theme-setting';
+import { ProductFeedback } from './product-feedback';
 
 export function GeneralSettings() {
  const { startTour } = useTour();
@@ -28,5 +29,6 @@ export function GeneralSettings() {
    <div className="settings-card-copy"><h2>Take Pip’s tour</h2><p>See how elo turns a career goal into a weekly plan.</p></div>
    <button type="button" className="btn ghost" onClick={() => startTour('settings')}>Give me a tour</button>
   </section>
+  <ProductFeedback/>
  </>;
 }

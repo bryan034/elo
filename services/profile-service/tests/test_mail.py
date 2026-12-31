@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from fastapi import HTTPException
 from pymongo import ReturnDocument
-from app.core.mail import MailSettings, SmtpMailer, _cli, mail_settings
+from app.core.mail import MailSettings, SmtpMailer, _cli, code_email_bodies, mail_settings
 from app.core.security import now
 from app.repositories.expert_email import ExpertEmailRepository
 from app.repositories.password_reset import PasswordResetRepository
@@ -202,6 +202,18 @@ def test_otp_message_includes_deliverability_headers_and_multipart_body():
     assert inbox_mod.verification_code(msg.as_bytes(), 'no-reply@mail.elocareers.com', 'user@example.test') == '482913'
 
 
+def test_admin_reset_code_is_selectable_as_one_value():
+    plain, html = code_email_bodies('Admin password reset', '001234')
+
+    assert 'Your elo Admin password reset code is: 001234' in plain
+    assert 'user-select:all;' in html
+    assert '>001234</span>' in html
+    assert 'choose Copy' in html
+    for body in (plain, html):
+        assert body.count('001234') == 1
+        assert '10 minutes' in body
+
+
 def test_mailer_retries_disconnect_once_and_logs_failures_without_secrets(caplog):
     settings = MailSettings(
         host='smtp.resend.com', port=587, security='starttls',
@@ -251,6 +263,13 @@ def test_mail_cli_check_reports_ok_and_hides_secrets_on_failure(monkeypatch, cap
     with patch('app.core.mail.smtplib.SMTP', return_value=ok_smtp):
         assert _cli(['--check']) == 0
     assert 'SMTP OK (host=smtp.resend.com, port=587, security=starttls, noop=250).' in capsys.readouterr().out
+
+    ok_smtp.noop.return_value = (500, b'secret-token-value rejected')
+    with patch('app.core.mail.smtplib.SMTP', return_value=ok_smtp):
+        assert _cli(['--check']) == 1
+    result = capsys.readouterr()
+    assert 'SMTP OK' not in result.out and 'smtp_code=500' in result.err
+    assert 'secret-token-value' not in result.err
 
     bad_smtp = MagicMock()
     bad_smtp.__enter__.return_value = bad_smtp

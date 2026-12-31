@@ -2262,6 +2262,16 @@
               }
             }
           },
+          "413": {
+            "description": "The chat record exceeds the 1 MiB request body limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportErrorView"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -2697,6 +2707,61 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RecordPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/career/admin/presence": {
+      "post": {
+        "summary": "Record Presence",
+        "operationId": "record_presence_internal_v1_career_admin_presence_post",
+        "parameters": [
+          {
+            "name": "x-records-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "X-Records-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresenceQuery"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "title": "Response Record Presence Internal V1 Career Admin Presence Post"
                 }
               }
             }
@@ -10115,6 +10180,25 @@
           "account_id"
         ],
         "title": "RecordQuery"
+      },
+      "PresenceQuery": {
+        "properties": {
+          "account_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Account Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_ids"
+        ],
+        "title": "PresenceQuery"
       }
     },
     "securitySchemes": {

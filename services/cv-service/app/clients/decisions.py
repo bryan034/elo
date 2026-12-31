@@ -17,9 +17,9 @@ logger = logging.getLogger('uvicorn.error.cv_input_gate')
 
 OPENAI_BASE_URL = 'https://api.openai.com/v1'
 DEFAULT_DECISIONS_MODEL = 'gpt-6-luna'
-DECISIONS_PROMPT_VERSION = 'cv-decisions-2'
+DECISIONS_PROMPT_VERSION = 'cv-decisions-3'
 DECISIONS_SCHEMA_VERSION = '1'
-DECISIONS_CACHE_KEY = 'cv-interview-gate-v2'
+DECISIONS_CACHE_KEY = 'cv-interview-gate-v3'
 VALID_DECISIONS_MODES = frozenset({'off', 'shadow', 'enforce'})
 VALID_MESSAGE_KINDS = frozenset({'relevant', 'off_topic', 'nonsense'})
 GATE_ANSWER_NAMES = frozenset({'message_kind', 'prompt_injection'})
@@ -203,7 +203,7 @@ class DecisionsClient:
             return ALLOW
         if self.configured:
             try:
-                payload = safety_payload(self.model, text, cache_key='cv-safety-v1', context=context)
+                payload = safety_payload(self.model, text, cache_key='cv-safety-v2', context=context)
                 envelope = self._request(payload, stage='cv_content_safety')
                 verdict = parse_safety_answers(envelope.get('answers'))
             except ValueError as exc:

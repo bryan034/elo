@@ -45,14 +45,14 @@ function MessageList({ threads, current }: { threads: Conversation[]; current?: 
  </div>;
 }
 
-function MessageLog({ name, history }: { name: string; history: ReturnType<typeof useMessages> }) {
+function MessageLog({ name, history, sending }: { name: string; sending?: string; history: ReturnType<typeof useMessages> }) {
  const log = useRef<HTMLDivElement>(null);
  const last = history.messages.at(-1)?.id;
  useLayoutEffect(() => {
   if (log.current) log.current.scrollTop = log.current.scrollHeight;
- }, [last]);
+ }, [last, sending]);
  return <div className="network-log" role="log" aria-label={`Conversation with ${name}`} ref={log} data-analytics-ignore>
-  {history.more && <button type="button" className="btn ghost sm" onClick={history.loadEarlier} disabled={history.older}>Load earlier messages</button>}
+  {history.more && <button type="button" className="btn ghost sm" onClick={history.loadEarlier} disabled={history.older} aria-busy={history.older}>Load earlier messages</button>}
   {history.loading && <CardSkeleton label="Loading messages"/>}
   {history.messages.map((item, index, all) => {
    const date = day(item.sent_at);
@@ -65,6 +65,7 @@ function MessageLog({ name, history }: { name: string; history: ReturnType<typeo
     </div>
    </div>;
   })}
+  {sending && <div className="network-bubble mine" aria-busy="true"><div><p>{sending}</p><small>Sending…</small></div></div>}
   {history.error && <div role="alert" className="socials-error">{history.error} <button type="button" className="btn ghost sm" onClick={history.retry}>Retry</button></div>}
  </div>;
 }
@@ -142,25 +143,25 @@ function Thread({ thread, expert, reload, draft, update }: ThreadProps) {
     <Icon name="chat"/><span>Coffee chat</span>
    </button>}
   </header>
-  {!history.messages.length && !history.loading && !history.error && !thread?.latest ? <div className="network-hello">
+  {!busy && !history.messages.length && !history.loading && !history.error && !thread?.latest ? <div className="network-hello">
    <Avatar name={name}/><h3>Say hello to {first}</h3>
    <p>Share what you’re working on and ask a specific question.</p>
    {expert && <button type="button" className="btn ghost sm" onClick={() => {
     update(`Hi ${first}! I’m interested in ${expert.skills[0]?.name || expert.field}. What project would you recommend for someone getting started?`);
     input.current?.focus();
    }}>Use a suggested introduction</button>}
-  </div> : <MessageLog history={history} name={name}/>}
+  </div> : <MessageLog history={history} name={name} sending={busy ? draft.trim() : undefined}/>}
   {waiting && thread?.as_expert ? <ReplyToIntroduction thread={thread} reload={reload}/>
    : waiting ? <p className="network-invite" role="status">Introduction sent. You can write again when {first} accepts your request.</p>
    : <form onSubmit={event => { event.preventDefault(); send(); }}>
     {pending && <p className="small">{existing?.status === 'pending'
      ? 'Request sent. You can send one introduction while you wait.'
      : 'Sending your introduction also requests a connection.'}</p>}
-    {error && <p role="alert" className="socials-error">{error}</p>}
+    {error && <p role="alert" className="socials-error">{error} <button type="button" className="btn ghost sm" disabled={!draft.trim() || busy} onClick={send}>Retry</button></p>}
     <div className="network-composer">
-     <ChatInput ref={input} aria-label="Write a message" value={draft} onChange={event => update(event.target.value)}
+     <ChatInput ref={input} aria-label="Write a message" value={busy ? '' : draft} onChange={event => update(event.target.value)}
       placeholder={`Message ${first}…`} maxLength={2000} readOnly={busy}/>
-     <button type="submit" className="btn pri" aria-label="Send message" disabled={busy || !draft.trim()}><Icon name="up"/></button>
+     <button type="submit" className="btn pri" aria-label="Send message" aria-busy={busy} disabled={busy || !draft.trim()}><Icon name="up"/></button>
     </div>
    </form>}
  </div>;

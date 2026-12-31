@@ -28,7 +28,6 @@ export function evaluationHandoffPending(comparison: Pick<Comparison, 'phase' | 
 
 function handoffMessage({ phase, current, error }: Pick<Comparison, 'phase' | 'current' | 'error'>) {
  if (phase === 'error') return error;
- if (current?.blocked_by === 'model_quota') return 'Pip is waiting for model capacity. Try again when it becomes available.';
  if (current?.blocked_by === 'retry_required') return friendlyOperationError(current.operation?.error,
   'Pip couldn’t compare any of your skills with your goal.');
  return 'Your skills check isn’t available right now. Check again when the service is back.';
@@ -37,12 +36,18 @@ function handoffMessage({ phase, current, error }: Pick<Comparison, 'phase' | 'c
 export function EvaluationHandoff({ comparison, title, footer, dark }: { comparison: Comparison; title: string; footer: ReactNode; dark?: boolean }) {
  const { phase } = comparison;
  if (phase === 'error' || phase === 'blocked') {
-  const waiting = comparison.current?.blocked_by === 'model_quota';
+  if (phase === 'blocked' && comparison.current?.blocked_by === 'model_quota') {
+   return <section className="card pad">
+    <h2>Evaluation paused</h2>
+    <p role="status">Pip is waiting for capacity. You can leave this page and check again later.</p>
+    <button type="button" className="btn ghost sm" aria-busy={comparison.checking} disabled={comparison.checking} onClick={comparison.retry}>Check availability</button>
+   </section>;
+  }
   const nothingCompared = phase === 'blocked' && comparison.current?.blocked_by === 'retry_required';
-  return <ProcessingCard dark={dark} title={title} tasks={[{ id: 'evaluation', label: 'Compare your skills with your goal', status: waiting ? 'running' : 'failed' }]}
+  return <ProcessingCard dark={dark} title={title} tasks={[{ id: 'evaluation', label: 'Compare your skills with your goal', status: 'failed' }]}
    retry={nothingCompared ? { onRetry: () => void comparison.compare(), disabled: comparison.busy, label: 'Retry evaluation' } : undefined}>
-   <p role={waiting ? 'status' : 'alert'}>{handoffMessage(comparison)}</p>
-   {(phase === 'error' || (!waiting && !nothingCompared)) && <button type="button" className="btn ghost sm" onClick={comparison.retry}>Reload evaluation</button>}
+   <p role="alert">{handoffMessage(comparison)}</p>
+   {!nothingCompared && <button type="button" className="btn ghost sm" onClick={comparison.retry}>Reload evaluation</button>}
   </ProcessingCard>;
  }
  return <EvaluationProcessing comparison={comparison} title={title} footer={footer} dark={dark}/>;

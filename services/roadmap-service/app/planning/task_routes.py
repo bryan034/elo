@@ -156,10 +156,14 @@ def register_task_routes(app,context,mutate,worker):
         if started:week=date.fromisoformat(started['body']['week_start'])
         else:
             plan=active(row)
-            task=find_task(copy.deepcopy(plan),body.task_id)
-            if body.session_id and locate(copy.deepcopy(plan),body.session_id)[0]['id']!=body.task_id:raise Problem('This session does not belong to that task.',422,'validation')
+            if body.session_id:
+                task,index=locate(copy.deepcopy(plan),body.session_id)
+                if task['id']!=body.task_id:raise Problem('This session does not belong to that task.',422,'validation')
+                days=[str(task['schedule'][index]['date'] if index is not None else task['anytime_date'])]
+            else:
+                task=find_task(copy.deepcopy(plan),body.task_id)
+                days=[str(slot['date']) for slot in task.get('schedule') or []]+([str(task['anytime_date'])] if task.get('anytime_date') else [])
             if task['status']=='completed':raise Problem('A finished task cannot be re-planned.',409,'session_completed')
-            days=[str(slot['date']) for slot in task.get('schedule') or []]+([str(task['anytime_date'])] if task.get('anytime_date') else [])
             if not days:raise Problem('This task is not planned in a week yet.',409,'week_not_found')
             block=block_on(state,date.fromisoformat(min(days)))
             if not block:raise Problem('There is no accepted week to revise.',409,'week_not_found')

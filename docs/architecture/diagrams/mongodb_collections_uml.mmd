@@ -18,6 +18,8 @@ class users["elo_profile.accounts (logical users)"] {
     +String premium_welcome? [pending or seen, invited accounts]
     +String premium_welcome_version? [uat or thanks]
     +StripeBilling billing?
+    +BillingClosure billing_closing?
+    +PendingCustomer billing_customer_pending?
     +WeekTokens week_tokens? [extra roadmap weeks]
     +String premium_acc_access? [exclusive end date, Singapore YYYY-MM-DD]
     +Object legal? [terms_version, privacy_version, accepted_at]
@@ -27,6 +29,16 @@ class users["elo_profile.accounts (logical users)"] {
     +CapabilityDeclaration[] capability_declarations
     +Integer declarations_version
     +SkillsProfile skills_profile? [manual_intake]
+}
+
+class BillingCleanup["elo_profile.billing_cleanup"] {
+    +UUID _id [erased account]
+    +Boolean livemode
+    +String email_digest
+    +String customer_id?
+    +Date next_attempt
+    +Date check_until
+    +String claim?
 }
 
 class cvs["elo_ingestion.cvs"] {
@@ -197,8 +209,10 @@ class auth_sessions["elo_profile.auth_sessions"] {
 }
 class profile_versions["elo_profile.profile_versions"] {
     +String owner
-    +Integer version
-    +Object profile [full snapshot]
+    +Integer version [history entry]
+    +Object profile [version is the API revision]
+    +Boolean onboarding_draft? [replaced until completion]
+    +String updated_at? [draft completion]
     +String mutation_id?
 }
 class premium_domains["elo_profile.premium_domains"] {
@@ -243,7 +257,26 @@ class purchase_interest["elo_profile.purchase_interest"] {
     +String kind [week_tokens or premium_waitlist or premium_request]
     +Integer quantity?
     +Date created_at
+    +Date expires_at? [TTL until account check succeeds]
 }
+class product_feedback["elo_profile.product_feedback (synthetic demo)"] {
+    +UUID _id [receipt]
+    +String owner
+    +UUID mutation_id
+    +String signature
+    +String area
+    +String kind?
+    +String text [masked]
+    +String source
+    +Date created_at
+    +String state
+    +Integer revision
+    +UUID[] refs
+    +Object review?
+    +Object decision?
+}
+users "0..1" --> "0..*" product_feedback : id matches Settings owner
+note for product_feedback "Unique owner and mutation ID. Fixture owners are synthetic. A provisional intake has no text and a ten-minute TTL. Erasing an owner also invalidates dependent reviews. Approved decisions project the local issue list."
 class deletion_feedback["elo_profile.deletion_feedback"] {
     +String _id [deleted account id]
     +String user_id
@@ -382,6 +415,10 @@ class career_research_usage["elo_career.career_research_usage"] {
     +Integer tokens
 }
 
+class CareerErasure["elo_career.account_erasures"] {
+  string _id [domain-separated account digest]
+  datetime expires_at [TTL, 24 hours]
+}
 class career_state["elo_career.career_state"] {
     +String last_goal_month?
     +GoalDeletionReceipt goal_deletion?
@@ -486,7 +523,7 @@ class roadmaps["elo_roadmap.roadmaps"] {
     +ClosingPlan[] closing_plans
     +Object[] milestones? [roadmap-v2]
     +Object[] assignments? [roadmap-v2]
-    +Object[] editable_tasks? [canonical tasks and removals]
+    +Object[] editable_tasks? [canonical tasks, session slots, partial progress and removals]
     +String pace_baseline_id? [latest accepted immutable snapshot]
     +Object[] revision_review? [unresolved proposed work]
     +Object deadline_outcome? [roadmap-v2]
@@ -579,6 +616,7 @@ class expert_email_challenges["elo_profile.expert_email_challenges"] {
 class MemberProfile["elo_socials.member_profiles"] {
   string _id
   string account_id
+  datetime publish_by?
   int version
   string name
   string headline
@@ -590,6 +628,7 @@ class MemberProfile["elo_socials.member_profiles"] {
 }
 class SocialsApplication["elo_socials.expert_applications"] {
   string _id
+  datetime publish_by?
   string status
   int version
   ExpertDetails details?
@@ -620,6 +659,12 @@ class SocialsExpert["elo_socials.experts"] {
 class SavedExpert["elo_socials.saved_experts"] {
   string member_id
   string expert_id
+  string expert_account_id?
+  datetime publish_by?
+}
+class AccountErasure["elo_socials.account_erasures"] {
+  string _id [domain-separated account digest]
+  datetime expires_at [TTL, one hour]
 }
 class SocialConnection["elo_socials.connections"] {
   uuid _id
@@ -628,8 +673,10 @@ class SocialConnection["elo_socials.connections"] {
   string expert_account_id
   string member_name
   bool peer?
+  bool erasing?
+  datetime publish_by?
   uuid channel
-  string status
+  string status [submitting during first write]
   int version
   uuid mutation_id
   string payload
@@ -637,6 +684,7 @@ class SocialConnection["elo_socials.connections"] {
 class DirectMessage["elo_socials.direct_messages"] {
   ObjectId _id
   uuid channel
+  string pending_connection?
   string sender
   uuid mutation_id
   string text
@@ -650,18 +698,20 @@ class SocialsSchedule["elo_socials.schedules"] {
   date date
   int version
   array slots
+  bool check_holds?
 }
 class SocialsWallet["elo_socials.wallets"] {
   string _id
   bool enabled
   int version
-  array bookings
+  SocialBooking[] bookings
   object receipts
 }
 class SocialsReport["elo_socials.reports"] {
   uuid _id
   uuid booking_id
   string reporter_id
+  datetime publish_by?
   uuid mutation_id
   datetime created_at
 }

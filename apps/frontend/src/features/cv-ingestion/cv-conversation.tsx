@@ -317,18 +317,27 @@ export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSumma
  const awaitingFirstQuestion = uploadedReview && autoReview && !autoStarted.current && !hasReviewHistory &&
   !conversation?.active_question && !unfinished && !error && conversation?.purpose !== null;
  const blocked = Boolean(busy || unavailable || resumeBlocked || awaitingFirstQuestion || unconfirmedMessage || !conversation || conversation.read_only || historical);
- const [queued, setQueued] = useState(false);
+ const [queuedMessage, setQueuedMessage] = useState<{id: string; text: string} | null>(null);
+ const queued = queuedMessage !== null;
  const working = Boolean(busy) || pending || awaitingFirstQuestion;
  const thinking = busy === 'message' || (!historical && (conversation?.messages.some(message => message.actions.some(action => awaitsReply(action, Boolean(purpose)))) ?? false));
  const reviewReady = !loading && !working && !thinking;
  useEffect(() => {if (reviewReady) onReady?.();}, [reviewReady, onReady]);
  const canType = !(unavailable || resumeBlocked || !conversation || conversation.read_only || historical || unconfirmedMessage);
- function sendOrQueue() {if (!draft.trim()) return; if (working) setQueued(true); else void send(draft);}
+ function sendOrQueue() {
+  if (!canType || !conversation || queued || !draft.trim() || overLimit) return;
+  if (working) setQueuedMessage({id: conversation.id, text: draft});
+  else void send(draft);
+ }
  useEffect(() => {
-  if (!queued) return;
-  if (!draft.trim()) setQueued(false);
-  else if (!working && canType) {setQueued(false); void send(draft);}
- }, [queued, draft, working, canType, send]);
+  if (!queuedMessage) return;
+  if (!canType || conversation?.id !== queuedMessage.id || !draft.trim()) {
+   setQueuedMessage(null);
+  } else if (!working) {
+   setQueuedMessage(null);
+   void send(queuedMessage.text);
+  }
+ }, [queuedMessage, conversation?.id, draft, working, canType, send]);
  function submit(event: FormEvent) {event.preventDefault(); sendOrQueue();}
  const progress = conversation?.interview;
  const unverifiedTopics = progress?.topics?.filter(topic => topic.validation === 'unverified') ?? [];

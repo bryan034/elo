@@ -14,7 +14,6 @@ from urllib.parse import urlsplit
 import httpx
 from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.owner_data import delete_owner_data
-from elo_shared.model_sdk import async_model_response, effort_parameter, reasoning_effort, resolve_model_api_key, MODEL_TIMEOUT
 from elo_shared.model_telemetry import fingerprint, operation_scope
 from elo_shared.model_errors import ModelResponseError, completion_choice, completion_content
 from bson import BSON
@@ -89,6 +88,8 @@ def salvaged(schema, content):
 
 class Model:
     def __init__(self, client, prefix, max_context_bytes=MAX_CONTEXT_BYTES):
+        from elo_shared.model_sdk import MODEL_TIMEOUT, reasoning_effort
+
         self.client, self.prefix, self.max_context_bytes = client, prefix, max_context_bytes
         self.base_url=os.getenv(prefix+'_LLM_BASE_URL','https://openrouter.ai/api/v1').rstrip('/')
         parsed=urlsplit(self.base_url)
@@ -100,12 +101,16 @@ class Model:
         self.generation_effort=reasoning_effort(prefix+'_GENERATION_REASONING_EFFORT',prefix+'_LLM_REASONING_EFFORT')
     @property
     def api_key(self):
+        from elo_shared.model_sdk import resolve_model_api_key
+
         return resolve_model_api_key(self.base_url, os.getenv(self.prefix + '_LLM_API_KEY', ''))
     @property
     def configured(self): return bool(self.api_key)
     async def generate(self, schema, instructions, context):
         return await self._generate(schema,instructions,context)
     async def _generate(self, schema, instructions, context):
+        from elo_shared.model_sdk import async_model_response, effort_parameter
+
         if not self.configured: raise Problem('Your adviser is unavailable. Your saved work is retained; please try again later.',503,'model_not_configured')
         content = json.dumps(context, ensure_ascii=False, default=str)
         if schema.__name__ not in UNCAPPED_SCHEMAS and len(content.encode()) > self.max_context_bytes: raise Problem('The evidence exceeds this model request budget. No evidence was silently removed.',413,'model_context')

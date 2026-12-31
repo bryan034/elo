@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
+import { useBanner } from '@/components/ui/banner';
 import { Icon } from '@/components/ui/icon';
 import { CardSkeleton, PageSkeleton } from '@/components/ui/workspace-ui';
 import { useProfile } from '@/features/profile/profile-provider';
@@ -119,9 +120,9 @@ function tabs(data: SocialsWorkspace, unread: number) {
 
 type BookingSheet = { expert: Pick<Expert, 'id' | 'name'>; hidden: boolean; restored?: PendingChatRequest };
 
-function Network({ token, premium, data, refresh, booking, book, notice, setNotice }: {
+function Network({ token, premium, data, refresh, booking, book, setNotice }: {
  token: string; premium: boolean; data: SocialsWorkspace; refresh: () => void;
- booking: BookingSheet | null; book: (expert: BookingSheet['expert']) => void; notice: string; setNotice: (message: string) => void;
+ booking: BookingSheet | null; book: (expert: BookingSheet['expert']) => void; setNotice: (message: string) => void;
 }) {
  const params = useSearchParams();
  const router = useRouter();
@@ -164,13 +165,13 @@ function Network({ token, premium, data, refresh, booking, book, notice, setNoti
   {items.length > 1 && <nav ref={nav} className="network-nav" aria-label="Networking">
    {items.map(item => <Link key={item.id} aria-label={item.label} aria-current={tab === item.id ? 'page' : undefined}
     href={item.id === 'discover' && initial === 'expert' ? '/chats-socials?tab=discover' : networkPath(item.id)}
-    scroll={false} onClick={() => setNotice('')}>
+    scroll={false}>
     <Icon name={item.icon}/><span className="network-full">{item.label}</span><span className="network-short">{item.compact ?? item.label}</span>
     {!!item.count && <span className="network-count">{item.count}</span>}
    </Link>)}
   </nav>}
   <div className="network-stack">
-   {notice && <p className="socials-notice" role="status">{notice}</p>}
+
    {booking?.hidden && data.access === 'enabled' && <div className="socials-notice" role="status">
     Your last request could not be confirmed. <button type="button" className="btn ghost sm" onClick={() => book(booking.expert)}>Check request with {booking.expert.name}</button>
    </div>}
@@ -196,15 +197,15 @@ function SocialsPage({ owner, token, premium }: { owner: string; token: string; 
   const expert = { id: restored.payload.expert_id, name: restored.expertName };
   return { expert, hidden: selectedId !== expert.id, restored };
  });
- const [notice, setNotice] = useState('');
+ const [banner, setNotice] = useBanner();
  const book = (expert: BookingSheet['expert']) => setBooking(current => ({ ...(current ?? { expert }), hidden: false }));
  const data = state.status === 'ready' ? state.data : undefined;
  const current = data?.experts.find(item => item.id === booking?.expert.id);
- return <div className="page on socials-page">
+ return <div className="page on socials-page">{banner}
   {state.status === 'loading' && <PageSkeleton label="Loading network"/>}
   {state.status === 'error' && <div className="card socials-panel"><p role="alert">{state.message}</p><button type="button" className="btn ghost sm" onClick={retry}>Try again</button></div>}
   {data && <Network token={token} premium={premium} data={data} refresh={retry}
-   booking={booking} book={book} notice={notice} setNotice={setNotice}/>}
+   booking={booking} book={book} setNotice={setNotice}/>}
   {booking && <ChatRequest owner={owner} expert={booking.expert} restored={booking.restored} token={token} hidden={booking.hidden || data?.access !== 'enabled'}
    unavailable={data && (!current ? 'missing' : !current.accepting ? 'paused' : undefined)}
    onClose={unconfirmed => setBooking(unconfirmed ? { ...booking, hidden: true } : null)} refresh={retry} onSaved={chat => {

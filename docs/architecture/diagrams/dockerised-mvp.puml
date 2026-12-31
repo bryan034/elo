@@ -62,13 +62,22 @@ node "Docker Compose — elo-profile (local) or elo-production" {
   artifact "umami_data\nPersistent PostgreSQL files" as UmamiData
 }
 
+note right of Profile
+  The separate feedback demo runs Profile intake
+  and a private console against synthetic MongoDB.
+  The console reaches only the loopback listener
+  and its own product_feedback collection.
+  Optional provider checks run outside the demo network.
+  No console in this stack.
+end note
+
 Portal --> PortalDB
 Gateway --> Portal : Optional /admin/ with live membership check
 Portal --> Profile : Session validation, reporting and grants
 cloud "Google Forms" as Forms
 Profile --> Forms : Read waitlist submissions
-Profile --> CV : Private record summaries
-Profile --> Career : Private record summaries
+Profile --> CV : Private record summaries and presence checks
+Profile --> Career : Private record summaries and presence checks
 Profile --> Assessment : Private record summaries
 Profile --> Roadmap : Private record summaries
 Profile --> Jobs : Private record summaries
@@ -124,7 +133,7 @@ legend bottom
   NGINX blocks /internal/ and unknown /api/ paths.
   Eight services join both backend and database networks. Dashboard joins backend only.
   MongoDB runs init-profile.js on first startup. Other databases use one-shot initialisers.
-  Production UI disables new Google Calendar connections. Existing links can still sync.
+  Roadmap allows new Google Calendar connections only in development. Existing links can still sync.
   See service-api-dependencies.mmd for HTTP calls between services.
 endlegend
 @enduml

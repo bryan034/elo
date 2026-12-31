@@ -1,6 +1,6 @@
 import { browserRequest } from './browser-request';
 import { promptUpgrade, type MonthlyAllowance } from './premium';
-import type { Session, WeekAllowance, Workspace } from '@/features/roadmap/types';
+import type { FreeDay, FreeTimes, Session, WeekAllowance, Workspace } from '@/features/roadmap/types';
 import { isAccessEnd, isWeekTokenBalance } from './week-access';
 const base = '/api/v1';
 const TASK_CHECK_PATH = '/planner/tasks/check/';
@@ -30,6 +30,10 @@ function isWeekAllowance(value: unknown): value is WeekAllowance | null {
   && 'needs_token' in value && typeof value.needs_token === 'boolean');
 }
 
+export function freeStudyTimes(token: string, minutes: number, sessionId?: string, split = false) {
+ return roadmapApi<FreeTimes>('/planner/sessions/free-times', token, { duration_minutes: minutes, ...(split ? { split } : {}), ...(sessionId ? { session_id: sessionId } : {}) }).catch(() => null);
+}
+
 export class RoadmapError extends Error { constructor(message: string, public status: number, public code: string) { super(message); } }
 export async function roadmapApi<T>(path: string, token: string, body?: unknown, signal?: AbortSignal, init?: RequestInit): Promise<T> {
  const workspaceRead=body===undefined && path.split('?')[0]==='/workspace';
@@ -49,11 +53,18 @@ export async function roadmapApi<T>(path: string, token: string, body?: unknown,
   if (path !== '/planner/weeks/generate' || error.code !== 'roadmap_monthly_allowance') promptUpgrade(error, path === '/planner/outlines/generate' ? 'roadmap_outline' : 'roadmap');
   throw error;
  }
+ if (path === '/planner/sessions/free-times') {
+  const date = /^\d{4}-\d{2}-\d{2}$/;
+  if (!date.test(value?.today) || !Array.isArray(value.days) || !value.days.every((day: FreeDay) =>
+   date.test(day?.date) && typeof day.rest_day === 'boolean' && ['study', 'after_block', 'rest_day', 'none'].includes(day.kind)
+   && Array.isArray(day.starts) && day.starts.every(time => typeof time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(time))
+  )) throw new RoadmapError('Free times could not be read.', 502, 'invalid_response');
+ }
  if (path === TASK_ASK_PATH) {
   if (typeof value?.task_id !== 'string' || typeof value.reply !== 'string' || !value.reply.trim()) throw new RoadmapError('Pip’s reply could not be read. Try again.', 502, 'invalid_response');
   return value as T;
  }
- if (path !== '/planner/runway' && path !== '/learning' && path !== '/planner/evidence-proposals' && !path.startsWith(TASK_CHECK_PATH) && (!Number.isInteger(value.version) || (!['/messages','/progress','/planner/generate','/planner/outlines/generate','/planner/weeks/generate','/planner/months/generate','/planner/roll-forward','/dashboard-source','/planner/sessions/free-times','/planner/sessions/backlog-plan'].includes(path) && (!Array.isArray(value.messages) || typeof value.context?.ready !== 'boolean')))) throw new RoadmapError('The saved workspace could not be confirmed. Reload to recover it.', 502, 'invalid_response');
+ if (path !== '/planner/runway' && path !== '/learning' && path !== '/planner/evidence-proposals' && !path.startsWith(TASK_CHECK_PATH) && (!Number.isInteger(value.version) || (!['/messages','/progress','/planner/generate','/planner/outlines/generate','/planner/weeks/generate','/planner/tasks/replan','/planner/months/generate','/planner/roll-forward','/dashboard-source','/planner/sessions/free-times','/planner/sessions/backlog-plan'].includes(path) && (!Array.isArray(value.messages) || typeof value.context?.ready !== 'boolean')))) throw new RoadmapError('The saved workspace could not be confirmed. Reload to recover it.', 502, 'invalid_response');
  const allowance = path === '/learning' ? value?.week_allowance : value?.planner?.week_allowance;
  if (allowance !== undefined && !isWeekAllowance(allowance)) throw new RoadmapError('Roadmap week access could not be read. Try again.', 502, 'invalid_response');
  return value as T;

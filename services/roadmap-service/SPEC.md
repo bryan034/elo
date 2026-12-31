@@ -443,7 +443,7 @@ A roadmap is outdated when a new career goal is set, a different CV is selected,
 
 ### Roadmap views and session planning
 
-The active roadmap offers Today, Week, Month, Milestones and Progress. Plan settings
+The active roadmap groups Day, Week and Month under Schedule. Backlog, Overview and Progress are adjacent tabs. Plan settings
 returns to configuration, source notices and adviser chat. A generated outline is active
 immediately; there is no preview step. Generation supplies short actionable task
 names, explicit skill-gap links and dated milestone checkpoints. Legacy plans derive
@@ -454,10 +454,25 @@ receipts: `add`, `save`, `move` and `skip`. Timed and anytime tasks are supporte
 Names, done-when criteria, chosen Skills Profile/plan skills, notes and optional
 confidence/difficulty self-ratings persist on editable tasks. Original generated
 wording is retained for restoration. Notes and ratings never change assessed skills.
+The task editor preserves long formatted text across runs of up to 2,000 characters.
+Drafts beyond the document limits of 300 blocks or 20,000 characters stay in the editor
+for correction. Replanning a task targets the accepted week of the selected session.
+Without a session, it targets the earliest planned date.
 `free-times` and `backlog-plan` calculate proposals without persisting them; only an
 explicit move applies a proposal. Moves are validated together against the saved
 schedule and capacity. Checkpoint reached timestamps are explicit user reports,
 separate from demonstrated milestone outcomes.
+
+A split preview calls `free-times` with `split: true`, a session ID and the duration of
+the remainder. It reserves the shorter first part in a copy of the plan. Confirm with
+`save` using only `changes.split` containing `minutes` to keep, `date` and `start_time`
+for the remainder. The source must be a single unfinished timed session. Each part
+needs at least five minutes. Fully timed steps must add up to the original duration
+and the cut must fall between steps. The remainder must fit a valid session window
+after the first part, before the day of any scheduled unfinished dependent task.
+The second slot gets a new ID. Both slots share one task, notes and skill credit.
+The service projects each slot's steps when their boundaries match, and the task
+completes only after both sessions do. No new collection or stored field is needed.
 
 ### Scheduling and retry invariants
 
@@ -469,6 +484,8 @@ including swaps, without retaining the old slots as false conflicts.
 
 Anytime tasks consume their day/week effort budget without occupying invented clock
 times. Weekly analytics count only segments belonging to the week being summarised.
+New tasks that depend on carried work wait for its last rescheduled session and break.
+If the work is deferred, dropped or only partly scheduled, those tasks stay unplaced.
 Split work retains notes on the original portion and records a linked remainder;
 dependents require that remainder before the complete prerequisite is considered done.
 Unfinished-work overflow fails explicitly rather than silently omitting tasks.
@@ -491,7 +508,7 @@ A refinement keeps the active roadmap usable. The workspace lists changed skills
 
 ## Optional connected calendars
 
-Roadmap stores one connection per owner and provider. Google uses offline OAuth with PKCE. iCloud reads up to ten public calendar feeds, one per share link, read only and without account credentials; recurring events are expanded locally. Ten-minute, single-use consent and selection tickets are owner-bound. Google refresh tokens and iCloud links are encrypted independently of saved plan snapshots. Roadmap never stores account passwords; Apple connections saved with a password by earlier versions are removed at service start. Calendar selection permits up to ten busy sources per provider and one writable destination among them. The saved Google consent can change the selection without a new authorisation, offering writable calendars only when edit access was granted. Removing the destination calendar stops publishing and leaves its events in place; removing a provider's last calendar disconnects it. Clients receive opaque calendar identifiers, never provider identifiers or share links. The provider permission can be broader than the access elo exercises.
+Roadmap stores one connection per owner and provider. Google uses offline OAuth with PKCE. Only `APP_ENV=development` allows new Google connections. Other modes allow existing links to sync, change calendar selections and disconnect. iCloud reads up to ten public calendar feeds, one per share link, read only and without account credentials; recurring events are expanded locally. Ten-minute, single-use consent and selection tickets are owner-bound. Google refresh tokens and iCloud links are encrypted independently of saved plan snapshots. Roadmap never stores account passwords; Apple connections saved with a password by earlier versions are removed at service start. Calendar selection permits up to ten busy sources per provider and one writable destination among them. The saved Google consent can change the selection without a new authorisation, offering writable calendars only when edit access was granted. Removing the destination calendar stops publishing and leaves its events in place; removing a provider's last calendar disconnects it. Clients receive opaque calendar identifiers, never provider identifiers or share links. The provider permission can be broader than the access elo exercises.
 
 A background pass runs every minute, with manual refresh available. It reads busy times through the next 367 days, excluding its own session mirrors. Failed reads retain the last good intervals and expose a retry message. Study blocks, extra time, breaks, blackouts and daily limits still apply. A changed calendar can move a future session or leave it unscheduled. Calendar shows unplaced tasks and sync retries them when space opens. A pending plan operation defers rescheduling until the next pass.
 

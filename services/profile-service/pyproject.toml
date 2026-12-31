@@ -10,7 +10,7 @@ requires = ["setuptools==84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project.optional-dependencies]
-test = ["pytest==9.2.0", "PyYAML==6.0.3"]
+test = ["pytest==9.2.0"]
 
 [tool.setuptools.packages.find]
 include = ["app*", "admin_portal*"]
@@ -21,7 +21,7 @@ addopts = "--import-mode=importlib"
 
 [tool.setuptools.package-data]
 admin_portal = ["static/*"]
-app = ["data/*.json", "data/*.txt", "data/*.md"]
+app = ["data/*.json", "data/*.txt", "data/*.md", "feedback/static/*"]
 
 [tool.vulture]
 paths = ["app", "scripts", "admin_portal"]

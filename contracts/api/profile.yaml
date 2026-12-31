@@ -332,6 +332,16 @@
         ],
         "parameters": [
           {
+            "name": "onboarding_draft",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Onboarding Draft"
+            }
+          },
+          {
             "name": "Idempotency-Key",
             "in": "header",
             "required": false,
@@ -1526,6 +1536,73 @@
         }
       }
     },
+    "/api/v1/profile/product-feedback": {
+      "post": {
+        "tags": [
+          "Synthetic product feedback"
+        ],
+        "summary": "Product Feedback",
+        "operationId": "product_feedback_api_v1_profile_product_feedback_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductFeedback"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackReceipt"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A verified local test session is required."
+          },
+          "403": {
+            "description": "Same-origin request and current legal acceptance required."
+          },
+          "404": {
+            "description": "Synthetic feedback is disabled."
+          },
+          "409": {
+            "description": "Mutation ID already used for a different report."
+          },
+          "413": {
+            "description": "Request exceeds 24 KiB."
+          },
+          "429": {
+            "description": "Too many requests. Retry later."
+          },
+          "503": {
+            "description": "Storage unavailable. Retry with the same mutation ID."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/profile/billing": {
       "get": {
         "tags": [
@@ -1964,10 +2041,46 @@
               "enum": [
                 "7",
                 "14",
-                "30"
+                "30",
+                "all",
+                "custom"
               ],
               "type": "string",
               "title": "Days"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
             }
           },
           {
@@ -3338,6 +3451,11 @@
             "title": "Development Tools Enabled",
             "default": false
           },
+          "product_feedback_enabled": {
+            "type": "boolean",
+            "title": "Product Feedback Enabled",
+            "default": false
+          },
           "payments_enabled": {
             "type": "boolean",
             "title": "Payments Enabled",
@@ -4684,6 +4802,26 @@
         ],
         "title": "ExpertEmailVerify"
       },
+      "FeedbackReceipt": {
+        "properties": {
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          },
+          "status": {
+            "type": "string",
+            "const": "received",
+            "title": "Status",
+            "default": "received"
+          }
+        },
+        "type": "object",
+        "required": [
+          "receipt_id"
+        ],
+        "title": "FeedbackReceipt"
+      },
       "Grant": {
         "properties": {
           "request_id": {
@@ -5014,8 +5152,15 @@
             "title": "Signups"
           },
           "previous_signups": {
-            "type": "integer",
-            "title": "Previous Signups"
+            "title": "Previous Signups",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "repeat_users": {
             "type": "integer",
@@ -5451,6 +5596,61 @@
         "type": "object",
         "minProperties": 1,
         "title": "PrivacySettingsWrite"
+      },
+      "ProductFeedback": {
+        "properties": {
+          "mutation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Mutation Id"
+          },
+          "area": {
+            "type": "string",
+            "enum": [
+              "notifications",
+              "sign_in",
+              "cv",
+              "calendar",
+              "roadmap",
+              "jobs",
+              "settings",
+              "privacy",
+              "billing",
+              "other"
+            ],
+            "title": "Area"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "problem",
+                  "idea",
+                  "question"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mutation_id",
+          "area",
+          "text"
+        ],
+        "title": "ProductFeedback"
       },
       "ProfileEntry": {
         "properties": {
@@ -6760,9 +6960,9 @@
           "search": {
             "type": "string",
             "maxLength": 254,
-            "minLength": 2,
-            "pattern": "^[^\\x00]+$",
-            "title": "Search"
+            "pattern": "^[^\\x00]*$",
+            "title": "Search",
+            "default": ""
           },
           "offset": {
             "type": "integer",
@@ -6770,13 +6970,76 @@
             "minimum": 0.0,
             "title": "Offset",
             "default": 0
+          },
+          "created_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created From"
+          },
+          "created_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created To"
+          },
+          "has_goal": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Goal"
+          },
+          "has_cv": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Cv"
+          },
+          "has_skills": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Skills"
+          },
+          "order": {
+            "type": "string",
+            "enum": [
+              "newest",
+              "oldest"
+            ],
+            "title": "Order",
+            "default": "newest"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "search"
-        ],
         "title": "UserSearch"
       },
       "UserSummary": {
@@ -6937,10 +7200,16 @@
           "revision": {
             "type": "string",
             "title": "Revision"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
           }
         },
         "type": "object",
         "required": [
+          "created_at",
           "account_id",
           "name",
           "email",
@@ -6974,6 +7243,16 @@
             "minimum": 0.0,
             "title": "Offset",
             "default": 0
+          },
+          "order": {
+            "type": "string",
+            "enum": [
+              "email",
+              "newest",
+              "oldest"
+            ],
+            "title": "Order",
+            "default": "email"
           }
         },
         "additionalProperties": false,

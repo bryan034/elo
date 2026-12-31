@@ -2,7 +2,7 @@
 
 NGINX routes pages to Next.js and public API paths to the owning services. It translates browser cookies and tab markers into API credentials and blocks private routes. Development publishes NGINX on loopback.
 
-The [production override](../../docs/production.md) publishes only Caddy. Its dedicated ingress network connects to NGINX. Caddy terminates HTTPS, sets host-only HSTS for one day, returns private, non-cacheable API responses, blocks development routes and replaces incoming forwarding headers. NGINX trusts only the edge container for the client address used by per-IP limits. Restart the gateway after replacing the edge or application containers to refresh resolved addresses.
+The [production override](../../docs/production.md) publishes only Caddy. Its dedicated ingress network connects to NGINX. Caddy terminates HTTPS, redirects `www.<ELO_DOMAIN>` permanently to `https://<ELO_DOMAIN>`, sets host-only HSTS for one day, returns private, non-cacheable API responses, blocks development routes and replaces incoming forwarding headers. NGINX trusts only the edge container for the client address used by per-IP limits. Restart the gateway after replacing the edge or application containers to refresh resolved addresses.
 
 The active config forwards `/_next/hmr` and `/_next/webpack-hmr` WebSocket upgrades to Next.js for
 the opt-in [Docker development setup](../docker/README.md#hot-reload-during-development).
@@ -11,6 +11,9 @@ Reload/restart NGINX after config edits. Production Next.js does not expose an H
 Model-backed Career, CV, skill and quiz routes allow 3600 seconds of upstream inactivity,
 so slow model calls are not cut off. Other routes keep their own limits. Restart or reload
 the gateway after changing its mounted `nginx.conf`.
+
+`/api/v1/career/pip/records` allows a 1 MiB request body for up to 20 Unicode messages
+of 4,000 characters each. Access logging and proxy buffering are disabled for this route.
 
 Roadmap's "Check yourself" quiz routes (`/api/v1/roadmaps/planner/tasks/check/`) make one synchronous model call each and allow a 32 KiB body. `/api/v1/roadmaps/planner/tasks/ask` (Ask Pip about one task) also makes one synchronous model call and allows a 128 KiB body.
 
@@ -57,6 +60,14 @@ exit. It verifies the Caddy response headers and development route restrictions 
 
 `/api/v1/profile/account` (account deletion) waits up to 120 seconds for every service.
 `/api/v1/profile/account-feedback` accepts 16 KiB without a session and shares the account access limit.
+
+`/api/v1/profile/product-feedback` accepts at most 24 KiB from the browser
+session path. The exact URL requires a tab marker and matching session cookie.
+The gateway denies alternate spellings before the general Profile prefix,
+disables access logging for this route and returns `no-store`. Each IP gets
+six requests per minute with a burst of four and HTTP 429 beyond it.
+Profile enforces the [synthetic demo gates](../../services/profile-service/FEEDBACK.md).
+No operator routes go through this gateway.
 
 The gateway limits account access to three requests per second per IP. Password recovery allows three requests per minute. Career imports and CV uploads each allow two requests per minute in their own buckets. The gateway allows a short burst in each bucket and returns HTTP 429 when a request exceeds it.
 

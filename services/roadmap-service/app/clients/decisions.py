@@ -20,9 +20,9 @@ logger = logging.getLogger('uvicorn.error.roadmap_decisions')
 
 OPENAI_BASE_URL = 'https://api.openai.com/v1'
 DEFAULT_DECISIONS_MODEL = 'gpt-6-luna'
-DECISIONS_PROMPT_VERSION = 'roadmap-pip-decisions-2'
+DECISIONS_PROMPT_VERSION = 'roadmap-pip-decisions-3'
 DECISIONS_SCHEMA_VERSION = '1'
-DECISIONS_CACHE_KEY = 'roadmap-pip-decisions-v2'
+DECISIONS_CACHE_KEY = 'roadmap-pip-decisions-v3'
 MIN_NEXT_WEEK_CONFIDENCE = 0.9
 MIN_OUTSIDE_CONFIDENCE = 0.6
 MAX_RESPONSE_BYTES = 256 * 1024

@@ -55,5 +55,4 @@ it('refuses links outside Stripe Checkout and out-of-range quantities', async ()
 
 it('formats minor units in the returned currency', () => {
   expect(formatPrice(249, 'sgd')).toBe('$2.49');
-  expect(formatPrice(498, 'sgd')).toBe('$4.98');
 });

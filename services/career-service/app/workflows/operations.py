@@ -18,6 +18,7 @@ from starlette.concurrency import run_in_threadpool as thread
 from app.ai.waiting import quota_progress,quota_reason
 from app.ai.recovery import recover_responses,validation_progress
 from app.repositories.goals import GoalError, MonthlyGoalLimit
+from app.repositories.account_deletion import OPERATION_LIFETIME
 from app.repositories.operations import ACTIVE, MemoryOperationStore
 from app.schemas.workspace import ProgressTask
 from app.workflows.activity import activity_observer,LABELS
@@ -34,6 +35,7 @@ ERROR_STATUSES = range(400, 600)
 extraction_steps = ContextVar('career_extraction_steps', default=None)
 operation_times = ContextVar('career_operation_times', default=None)
 resumed_operation = ContextVar('career_resumed_operation', default=False)
+operation_deadline = ContextVar('career_operation_deadline', default=None)
 
 GENERIC_FAILURE = AI_FAILED
 
@@ -146,7 +148,7 @@ class Pending:
 
 
 class Operations:
-    lifetime = 86400
+    lifetime = int(OPERATION_LIFETIME.total_seconds())
 
     def __init__(self, store=None, *, max_jobs=128, max_owner_jobs=16, max_aliases=32):
         if any(type(value) is not int or value < 1 for value in (max_jobs,max_owner_jobs,max_aliases)):
@@ -274,6 +276,7 @@ class Operations:
         extraction_context=extraction_steps.set(job.extraction if job.kind=='jd' else None)
         times_context=operation_times.set(stamped_times)
         resumed_context=resumed_operation.set(job.resumed)
+        deadline_context=operation_deadline.set(job.created + OPERATION_LIFETIME)
         activity_context=activity_observer.set(observed)
         context = quota_progress.set(progress)
         recovery = recover_responses.set(True)
@@ -304,6 +307,7 @@ class Operations:
             extraction_steps.reset(extraction_context)
             operation_times.reset(times_context)
             resumed_operation.reset(resumed_context)
+            operation_deadline.reset(deadline_context)
             activity_observer.reset(activity_context)
             quota_progress.reset(context)
             recover_responses.reset(recovery)
@@ -317,6 +321,9 @@ class Operations:
 
     async def read(self, owner, id, on_failure=None, resume=None):
         job = self.live.get(id)
+        if job is not None and job.owner == owner and not await thread(self.store.exists, owner, id):
+            self.cancel(id)
+            raise GoalError(NOT_FOUND, 404)
         if job is None:
             row = await thread(self.store.get, owner, id)
             if row is not None:
@@ -329,6 +336,16 @@ class Operations:
             if on_failure: on_failure(job.progress_tasks())
             raise job.error.exception()
         return job.view()
+
+    def cancel(self, identifier):
+        self.live.pop(identifier, None)
+        if task := self.tasks.get(identifier):
+            task.cancel()
+
+    def cancel_owner(self, owner):
+        for identifier, job in list(self.live.items()):
+            if job.owner == owner:
+                self.cancel(identifier)
 
     async def close(self):
         """Stop running jobs but leave them unfinished, so the next process can restart them."""

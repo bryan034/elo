@@ -3,12 +3,12 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import Image from 'next/image';
 import { onSideChatChange, SideChatChoice } from '@/components/ui/side-chat';
-import { useToast } from '@/components/ui/toast';
+import { useBanner } from '@/components/ui/banner';
 import { isPhoneLayout } from '@/components/ui/use-phone-layout';
 import { useProfile } from '@/features/profile/profile-provider';
 import { errorText } from '@/lib/errors';
 import { PipHelperChat } from './pip-helper-chat';
-import { notifyPipChatsChanged, onPageSideChatOpened, onPipChatOpen, setPipChatOpen } from './pip-chat-events';
+import { notifyPipChatsChanged, onPageSideChatOpened, onPipChatOpen, onPipChatSaveFailed, setPipChatOpen } from './pip-chat-events';
 import { CareerApiError, deletePipChat, type PipChatSummary } from '@/lib/api/career';
 import { pipShown, prefersReducedMotion, usePreference } from '@/lib/preferences';
 
@@ -102,13 +102,14 @@ function DeleteChatAction({ chat, onDelete }: { chat: PipChatSummary | null; onD
 }
 
 export function WorkspacePip() {
- return usePreference(pipShown, false) ? <FloatingPip/> : null;
+ const shown = usePreference(pipShown, false);
+ const [banner, showBanner] = useBanner();
+ useEffect(() => onPipChatSaveFailed(() => showBanner('Couldn’t save this conversation to Pip chats.', 'error')), [showBanner]);
+ return <>{shown && <FloatingPip announce={showBanner}/>}{banner}</>;
 }
 
-function FloatingPip() {
+function FloatingPip({ announce }: { announce: (message: string) => void }) {
  const { token } = useProfile();
- const [toast, showToast] = useToast();
- const [announced, setAnnounced] = useState(false);
  const area = useRef<HTMLDivElement>(null);
  const toggle = useRef<HTMLButtonElement>(null);
  const restorePhoneFocus = useRef(false);
@@ -133,8 +134,7 @@ function FloatingPip() {
   try { await deletePipChat(chat.id, token); } catch (cause) { if (!(cause instanceof CareerApiError && cause.status === 404)) throw cause; }
   notifyPipChatsChanged();
   startConversation(null);
-  setAnnounced(true);
-  showToast('Chat deleted');
+  announce('Chat deleted');
  }
  const showChat = () => { restorePhoneFocus.current = false; setPipChatOpen(true); setChatOpen(true); };
  useEffect(() => onPipChatOpen(saved => { startConversation(saved); showChat(); }), []);
@@ -252,6 +252,5 @@ function FloatingPip() {
    <DeleteChatAction key={chat?.id ?? 'none'} chat={chat} onDelete={deleteChat} />
    <SideChatChoice label="Mascot size" value={preferences.size} options={sizeOptions} onChange={size => save({ ...preferences, size })} />
   </>} />}
-  {announced && toast}
  </>;
 }

@@ -43,7 +43,8 @@ async function openPortal(page: Page, role = 'owner') {
       source: 'google_forms', requested_at: '2026-12-16T12:00:00Z',
     }] } });
     if (path === '/api/users') {
-      expect(route.request().postDataJSON()).toEqual({ search: 'Alex', offset: 0 });
+      const body = route.request().postDataJSON();
+      expect(body).toEqual({ search: body.search === '' ? '' : 'Alex', offset: 0 });
       return route.fulfill({ json: { total: 1, rows: [user] } });
     }
     if (path === '/api/records') {
@@ -133,23 +134,73 @@ test('managers review form matches without a manual grant bypass', async ({ page
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test('records default to all accounts and combine search with progress filters', async ({ page }) => {
+  await openPortal(page);
+  const queries: unknown[] = [];
+  await page.route(base + '/api/users', route => {
+    queries.push(route.request().postDataJSON());
+    return route.fulfill({ json: { rows: [], total: 0 } });
+  });
+  await page.getByRole('button', { name: 'User records' }).click();
+  await expect(page.getByText('No matches')).toBeVisible();
+  expect(queries).toEqual([{ search: '', offset: 0 }]);
+  await page.getByLabel('Name, email or account ID').fill('Alex');
+  await page.getByLabel('Account created').selectOption('oldest');
+  await page.getByLabel('Career goal').selectOption('yes');
+  await page.getByLabel('Skills Profile').selectOption('no');
+  await page.getByLabel('CV upload').selectOption('yes');
+  await expect.poll(() => queries.at(-1)).toEqual({ search: 'Alex', offset: 0, order: 'oldest',
+    has_goal: true, has_skills: false, has_cv: true });
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect.poll(() => queries.at(-1)).toEqual({ search: '', offset: 0 });
+  await page.setViewportSize({ width: 375, height: 812 });
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
+test('Premium grant forms share a row when space permits', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openPortal(page);
+  await page.getByRole('button', { name: 'Premium access' }).click();
+  const email = page.locator('#email-grants');
+  const domain = page.locator('#domains');
+  await expect(domain).toBeVisible();
+  expect((await email.boundingBox())!.y).toBe((await domain.boundingBox())!.y);
+  await page.setViewportSize({ width: 375, height: 812 });
+  expect((await email.boundingBox())!.y).toBeLessThan((await domain.boundingBox())!.y);
+  expect((await domain.boundingBox())!.y).toBeLessThan((await page.locator('#content').boundingBox())!.y);
+});
+
 test('records keep search context, distinguish empty data and clear on permission loss', async ({ page }) => {
   await openPortal(page);
   await page.getByRole('button', { name: 'User records' }).click();
+  await expect(page.getByRole('button', { name: 'View records' })).toBeVisible();
   await expect(page.getByLabel('Reason for access')).toHaveCount(0);
   await page.getByLabel('Name, email or account ID').fill('Alex');
+  const searched = page.waitForRequest(request => request.url() === base + '/api/users' && request.postDataJSON().search === 'Alex');
   await page.getByRole('button', { name: 'Search' }).click();
+  await searched;
   await page.getByRole('button', { name: 'View records' }).click();
+  const type = page.getByLabel('Record type');
+  await expect(type).toHaveValue('all');
+  await expect(type.locator('option:checked')).toHaveText('All');
   await expect(page.getByText('<img src=x>')).toBeVisible();
   await expect(page.locator('img')).toHaveCount(0);
   await expect(page.getByText('applied')).toBeVisible();
   await page.getByLabel('Search records').fill('SQL');
   await expect(page.getByText('applied')).toBeHidden();
   await page.getByRole('button', { name: 'Clear filters' }).click();
-  await page.getByLabel('Record type').selectOption('cv');
+  await type.selectOption('cv');
   await expect(page.getByText(/No records saved/)).toBeVisible();
-  await page.getByLabel('Record type').selectOption('jobs');
+  await type.selectOption('jobs');
   await expect(page.getByText('applied')).toBeVisible();
+  await expect(page.getByText('<img src=x>')).toBeHidden();
+  await type.selectOption({ label: 'All' });
+  await expect(page.getByText('<img src=x>')).toBeVisible();
+  await expect(page.getByText('applied')).toBeVisible();
+  await type.selectOption('jobs');
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(type).toHaveValue('all');
+  await expect(page.getByText('2 matching records')).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('records.png'), fullPage: true });
   await page.setViewportSize({ width: 375, height: 812 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -207,6 +258,31 @@ test('a revoked manager loses the open grant form when the server denies it', as
   await expect(page.getByRole('button', { name: 'Premium requests' })).toBeHidden();
   await expect(page.getByRole('status')).toContainText('Premium permission required');
   await expect(page.getByText('1m 13s')).toBeVisible();
+});
+
+test('an owner can grant a missing email Premium straight from account search', async ({ page }) => {
+  await openPortal(page);
+  const changes: unknown[] = [];
+  await page.route(base + '/api/premium', route => route.fulfill({ json: {
+    rows: [], total: 0, domains: [], emails: changes.length ? [{ email: 'future@example.test', revision: 'v1' }] : [],
+  } }));
+  await page.route(base + '/api/premium-change', route => {
+    changes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.getByRole('button', { name: 'Premium access' }).click();
+  const search = page.getByLabel('Find an account');
+  await search.fill('Future@Example.test');
+  await search.press('Enter');
+  const grant = page.getByRole('button', { name: 'Grant Premium by email' });
+  await grant.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('future@example.test');
+  expect(changes).toHaveLength(0);
+  await dialog.getByText('Confirm email').click();
+  await expect(page.getByText(/Premium is already set up/)).toBeVisible();
+  await expect(grant).toHaveCount(0);
+  expect(changes).toEqual([{ action: 'add_email', email: 'future@example.test' }]);
 });
 
 test('owner searches both plans and confirms changes with recoverable errors', async ({ page }) => {
@@ -408,15 +484,20 @@ test('a longer reporting window separates no activity from unavailable data with
       repeat_users: 0, regular: 0, clickers: 0, clicks: 0, week_interest: 0, waitlist_clickers: 0, first_day: null,
       daily: Array.from({ length: 30 }, (_, i) => ({ day: new Date(Date.UTC(2026, 11, i + 1)).toISOString().slice(0, 10), active: 0, regular: 0 })),
       pages: [], end: '2026-12-30T00:00:00Z' },
-    traffic: null,
+    traffic: null, umami_status: 'access',
   } }));
   await page.getByLabel('Reporting period').selectOption('30');
   await expect(page.getByText('No activity recorded in this period.')).toBeVisible();
   await expect(page.getByText(/Browser timings unavailable/)).toBeVisible();
   await expect(page.getByText(/Total Premium/)).toContainText('<1%');
   await expect(page.getByText(/1 Dec – 30 Dec/)).toBeVisible();
+  await expect(page.getByText(/reporting user’s access/)).toBeVisible();
   await expect(page.locator('#content')).not.toContainText(/NaN|Infinity|\b0\d/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.unroute(base + '/api/overview?days=30');
+  await page.getByRole('button', { name: 'Retry Umami' }).click();
+  await expect(page.getByText('Anonymous visitors', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Reporting period')).toHaveValue('30');
 });
 
 test('account profiles display records immediately and allow a grant with no expiry', async ({ page }) => {
@@ -449,6 +530,7 @@ test('account profiles display records immediately and allow a grant with no exp
 });
 
 test('owners can drill into a chart day and switch to daily visitors', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-16T12:00:00Z'));
   await openPortal(page);
   await page.route(base + '/api/users', route => {
     const { day, cohort } = route.request().postDataJSON();
@@ -475,4 +557,56 @@ test('a waitlist grant can continue until revoked', async ({ page }) => {
   await page.getByRole('button', { name: 'Confirm grant' }).click();
   await expect(page.getByRole('status')).toContainText('No expiry');
   expect(grants).toEqual([{ request_id: 'fixture', through: null }]);
+});
+
+test('overview applies inclusive custom dates and keeps them on refresh', async ({ page }) => {
+  await openPortal(page);
+  await expect(page.getByText('9 in prior period')).toBeVisible();
+  const range = page.getByLabel('Reporting period');
+  const all = page.waitForRequest(base + '/api/overview?days=all');
+  await range.selectOption('all');
+  await all;
+  await range.selectOption('custom');
+  await page.getByLabel('From (SGT)').fill('2026-01-15');
+  await page.getByLabel('Through (SGT)').fill('2026-01-14');
+  await page.getByRole('button', { name: 'Apply dates' }).click();
+  await expect(page.locator('#through:invalid')).toHaveCount(1);
+  await page.getByLabel('Through (SGT)').fill('2026-01-15');
+  await page.route(base + '/api/overview?days=custom*', route => route.fulfill({ json: {
+    metrics: { accounts: 5, premium: 2, subscriptions: 1, signups: 3, previous_signups: 1, repeat_users: 0, active: 0,
+      daily: [], pages: [], start: '2026-01-15T00:00:00+08:00', end: '2026-01-15T23:59:59+08:00',
+      clicks: 0, clickers: 0, week_interest: 0, waitlist_clickers: 0 },
+    traffic: null, umami_status: 'credentials',
+  } }));
+  for (const name of ['Apply dates', 'Refresh']) {
+    const request = page.waitForRequest(base + '/api/overview?days=custom&start=2026-01-15&end=2026-01-15');
+    await page.getByRole('button', { name, exact: true }).click();
+    await request;
+    await expect(page.getByText('Outside retention period')).toBeVisible();
+    await expect(page.getByText(/Activity for these dates has expired/)).toBeVisible();
+  }
+});
+
+test('Premium rows are green in both directories and account sorting retains the plan', async ({ page }) => {
+  await openPortal(page);
+  const user = { name: 'Alex Tan', email: 'alex@example.test', created_at: '2026-01-01T17:00:00Z', plan: 'premium', source: 'manual' };
+  const orders: string[] = [];
+  await page.route(base + '/api/premium', route => {
+    const { plan, order } = route.request().postDataJSON();
+    orders.push(plan + '/' + order);
+    return route.fulfill({ json: { rows: [user], total: 1, domains: [] } });
+  });
+  await page.route(base + '/api/users', route => route.fulfill({ json: { rows: [user], total: 1 } }));
+  await page.getByRole('button', { name: 'Premium access' }).click();
+  await page.getByLabel('Account plan').selectOption('premium');
+  await page.getByLabel('Sort accounts').selectOption('newest');
+  await expect.poll(() => orders.at(-1)).toBe('premium/newest');
+  await page.getByLabel('Sort accounts').selectOption('oldest');
+  await expect.poll(() => orders.at(-1)).toBe('premium/oldest');
+  const row = page.locator('.line').filter({ hasText: 'Alex Tan' });
+  await expect(row).toContainText('Joined 2 Jan 2026');
+  await expect(row).toHaveCSS('background-color', 'rgb(236, 253, 245)');
+  await page.getByRole('button', { name: 'User records' }).click();
+  await expect(row.getByRole('button', { name: 'View records' })).toBeVisible();
+  await expect(row).toHaveCSS('background-color', 'rgb(236, 253, 245)');
 });

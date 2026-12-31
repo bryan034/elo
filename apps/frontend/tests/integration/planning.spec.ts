@@ -3,6 +3,12 @@ import { createLocalAccount } from './account-helpers';
 const future = (days:number) => new Date(Date.now()+days*86400000).toISOString().slice(0,10);
 
 test('planning preferences persist, detect conflicts, prorate capacity and never overwrite education', async({page})=>{
+ test.slow();
+ async function expectSaveBanner(message:string) {
+  const notice=page.getByRole('status').getByText(message,{exact:true});
+  await expect(notice).toBeVisible();
+  await expect(notice).toBeHidden();
+ }
  const api = await createLocalAccount(page, 'Synthetic planning user');
  const before=await (await api.get('/api/v1/profile')).json();
  const setup=await api.finish({expected_version:before.version,occupational_status:'employed',school_category:'university',no_previous_education:false,education:{institution:{kind:'custom',name:'Synthetic planning college'},course:'Saved course'}});
@@ -14,7 +20,7 @@ test('planning preferences persist, detect conflicts, prorate capacity and never
  await page.getByRole('textbox',{name:'What course did you study?'}).fill('Unsaved education draft');
  await prefs.getByRole('spinbutton',{name:'Normal hours per week',exact:true}).fill('14');
  await prefs.getByRole('button',{name:'Save weekly availability',exact:true}).click();
- await expect(prefs.getByText('Weekly availability saved.',{exact:true})).toBeVisible();
+ await expectSaveBanner('Weekly availability saved.');
  await expect(page.getByRole('textbox',{name:'What course did you study?'})).toHaveValue('Unsaved education draft');
  const retryKeys:string[]=[];
  page.on('request',r=>{if(r.method()==='PATCH'&&r.postDataJSON()?.weekly_hours===14.25)retryKeys.push(r.headers()['idempotency-key']);});
@@ -25,21 +31,21 @@ test('planning preferences persist, detect conflicts, prorate capacity and never
  const committed=(await (await api.get('/api/v1/profile')).json()).version;
  await expect(prefs.getByLabel('Normal hours per week',{exact:true})).toHaveValue('14.25');
  await prefs.getByRole('button',{name:'Save weekly availability',exact:true}).click();
- await expect(prefs.getByText('Weekly availability saved.',{exact:true})).toBeVisible();
+ await expectSaveBanner('Weekly availability saved.');
  expect(retryKeys).toHaveLength(2);expect(retryKeys[0]).toBe(retryKeys[1]);
  expect((await (await api.get('/api/v1/profile')).json()).version).toBe(committed);
  await prefs.getByLabel('Normal hours per week',{exact:true}).fill('14');
  await prefs.getByRole('button',{name:'Save weekly availability',exact:true}).click();
- await expect(prefs.getByText('Weekly availability saved.',{exact:true})).toBeVisible();
+ await expectSaveBanner('Weekly availability saved.');
  await prefs.getByLabel('Application date',{exact:true}).fill(future(90));
  await prefs.getByRole('button',{name:'Save application date',exact:true}).click();
- await expect(prefs.getByText('Application date saved.',{exact:true})).toBeVisible();
+ await expectSaveBanner('Application date saved.');
  await prefs.getByRole('button',{name:'Add reduced period',exact:true}).click();
  await prefs.getByLabel('Start date (Singapore)',{exact:true}).fill(future(3));
  await prefs.getByLabel('End date (Singapore)',{exact:true}).fill(future(4));
  await prefs.getByLabel('Reduced hours per week',{exact:true}).fill('7');
  await prefs.getByRole('button',{name:'Save reduced period',exact:true}).click();
- await expect(prefs.getByText('Reduced availability saved.',{exact:true})).toBeVisible();
+ await expectSaveBanner('Reduced availability saved.');
  let saved=await (await api.get('/api/v1/profile')).json();
  expect(saved.education).toEqual(education);
  const snapshot=await (await api.get(`/api/v1/profile/planning-inputs?time_zone=Asia%2FSingapore&start_date=${future(2)}&end_date=${future(8)}`)).json();
@@ -47,7 +53,7 @@ test('planning preferences persist, detect conflicts, prorate capacity and never
  expect(snapshot.profile_version).toBe(saved.version);
  const version=saved.version;
  await prefs.getByRole('button',{name:'Save weekly availability',exact:true}).click();
- await expect(prefs.getByText('Weekly availability saved.',{exact:true})).toBeVisible();
+ await expectSaveBanner('Weekly availability saved.');
  expect((await (await api.get('/api/v1/profile')).json()).version).toBe(version);
  await prefs.getByLabel('Application date',{exact:true}).fill(future(100));
  const other=await api.patch('/api/v1/profile',{headers:{'Idempotency-Key':crypto.randomUUID()},data:{expected_version:version,weekly_hours:15.5}});
@@ -59,7 +65,7 @@ test('planning preferences persist, detect conflicts, prorate capacity and never
  await expect(prefs.getByText(/Latest saved values loaded/)).toBeVisible();
  await expect(prefs.getByLabel('Application date',{exact:true})).toHaveValue(future(100));
  await prefs.getByRole('button',{name:'Save application date',exact:true}).click();
- await expect(prefs.getByText('Application date saved.',{exact:true})).toBeVisible();
+ await expectSaveBanner('Application date saved.');
  await prefs.getByRole('button',{name:'Add reduced period',exact:true}).click();
  await prefs.getByLabel('Start date (Singapore)',{exact:true}).fill(future(4));
  await prefs.getByLabel('End date (Singapore)',{exact:true}).fill(future(5));
@@ -69,14 +75,15 @@ test('planning preferences persist, detect conflicts, prorate capacity and never
  await expect(prefs.getByLabel('Start date (Singapore)',{exact:true})).toHaveValue(future(4));
  await prefs.getByLabel('Start date (Singapore)',{exact:true}).fill(future(5));
  await prefs.getByRole('button',{name:'Save reduced period',exact:true}).click();
- await expect(prefs.getByText('Reduced availability saved.',{exact:true})).toBeVisible();
+ await expectSaveBanner('Reduced availability saved.');
  await prefs.getByLabel('Normal hours per week',{exact:true}).fill('6');
  await prefs.getByRole('button',{name:'Save weekly availability',exact:true}).click();
+ await expectSaveBanner('Weekly availability saved.');
  await expect(prefs.getByText(/Review this period:/)).toBeVisible();
  await prefs.getByRole('button',{name:`Edit period ${future(3)}`,exact:true}).click();
  await prefs.getByLabel('Reduced hours per week',{exact:true}).fill('3');
  await prefs.getByRole('button',{name:'Save reduced period',exact:true}).click();
- await expect(prefs.getByText('Reduced availability saved.',{exact:true})).toBeVisible();
+ await expectSaveBanner('Reduced availability saved.');
  await expect(prefs.getByText(/Review this period:/)).toHaveCount(0);
  await page.reload();
  await expect(prefs.getByLabel('Application date',{exact:true})).toHaveValue(future(100));

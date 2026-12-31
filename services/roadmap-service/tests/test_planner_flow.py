@@ -2,18 +2,15 @@
 import copy
 import time
 from datetime import date, datetime, timedelta, timezone
-from uuid import NAMESPACE_URL, uuid4, uuid5
+from uuid import uuid4
 from zoneinfo import ZoneInfo
-import pytest
 from fastapi.testclient import TestClient
 from elo_shared.runtime import MemoryStore, Problem
-from planner_fixtures import NOW, OWNER, CleanableStore, assessment, assignment, closing_plan, draft, gap, milestone, roadmap_assessment, settings
+from planner_fixtures import NOW, OWNER, assessment, assignment, closing_plan, draft, gap, milestone, roadmap_assessment, settings
 from app.main import create_app
 from app.planning.outlines import ROADMAP_ASSESSMENT
-from app.planning.preferences import learner_preferences
 from app.planning.week_agent import WEEK_TOKEN_SPEND
-from app.planning.state import learning_view
-from app.schemas.roadmap import ChatTurn, LearningPlan, OutlineDraft, PlannedRoadmap, PlannerConfig
+from app.schemas.roadmap import ChatTurn, OutlineDraft, PlannedRoadmap
 from app.schemas.weeks import TaskBrief, TaskDesignBatch, WeekDraft, WeekTask
 
 H={'Authorization':'Bearer synthetic'}
@@ -241,13 +238,14 @@ def test_a_first_generation_activates_the_outline_and_the_week_agent_publishes_i
         assert (planner['week_planning']['action'],planner['week_planning']['available'],planner['week_planning']['reason'])==('plan_next',True,'early')
 
 
-def test_regenerating_activates_the_new_roadmap_without_a_review_step():
+def test_premium_regeneration_activates_the_new_roadmap_without_a_review_step():
     model=Scripted([long_draft(),long_draft()])
     with client_for(model) as client:
         before=accepted(client)
         state=generate(client,read(client))
         planner=state['planner']
         assert planner['outline_candidate'] is None and planner['week_candidate'] is None
+        assert planner['outline_active']['revision']==2 and model.schemas.count('OutlineDraft')==2
         assert planner['outline_active']['id']!=before['planner']['outline_active']['id'] and planner['outline_active']['status']=='accepted'
         assert planner['active']['id']!=before['planner']['active']['id'] and planner['first_week']['outline_id']==planner['outline_active']['id']
 
@@ -269,18 +267,6 @@ def test_a_next_week_and_a_week_revision_are_published_without_a_review():
         assert [(b['week_start'],b['status'],b['revision']) for b in planner['week_blocks']]==[('2030-01-07','accepted',1),('2030-01-14','accepted',2)]
         keys={t['generated_key'] for t in planner['active']['editable_tasks'] if not t.get('removed')}
         assert {'revised1','revised2'}<=keys and not {'new1','new2'}&keys
-
-
-SPREAD=[{'day':2,'start_time':'19:00','duration_minutes':70},{'day':1,'start_time':'19:00','duration_minutes':70}]
-def plan_day_preview(client,clock,model):
-    """Wednesday's task was missed and Tuesday evening's is still ahead when the next window is previewed on Tuesday morning, its reset day."""
-    state=accepted(client,blocks=SPREAD,blackouts=[])
-    state=next_window(client,clock)
-    assert state['operation']['status']=='succeeded',state['operation']
-    return state
-def spread_model():
-    week_one=week_draft([task('a1','First'),task('a2','Second')])
-    return Scripted([draft(milestones=[milestone(projected_end='2030-01-22')])],weeks=[week_one,lambda context:week_draft([task('b1','Add a second endpoint')],carryover=carry_all()(context))])
 
 
 def later_weeks():
@@ -363,13 +349,6 @@ def test_owner_isolation_for_settings_and_plans():
         other=read(client)
         assert other['planner']['active'] is None and other['planner']['config_saved'] is False
         assert other['version']==0
-
-
-def learning_plan():
-    def session(key,**changes):return {**assignment(key,**changes),'id':key,'status':changes.get('status','scheduled')}
-    return {'id':'plan1','config':settings(),'gaps':[gap('sql',name='SQL',priority=2),gap('python'),gap('rust',name='Rust',status='unknown',priority=3)],
-        'milestones':[{**milestone(gap_ids=['python','sql']),'id':'m1'}],
-        'assignments':[session('a1',status='completed'),session('a2',gap_id='sql',date='2030-01-14',task='Write a join.'),session('a3',gap_id='python',date='2030-01-15',task='Add a route.')]}
 
 
 def allowance(client):

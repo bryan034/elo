@@ -199,7 +199,7 @@ h2, h3{font-family:var(--font-heading);letter-spacing:-.02em}
 .access-card{padding:38px;min-height:360px}
 .access-card h2{font-size:30px;font-weight:500;letter-spacing:-.035em;margin:16px 0 12px}
 .access-card>.muted{line-height:1.65;margin-bottom:28px}
-.access-actions, .access-form{display:grid;gap:16px;margin:26px 0}
+.access-form{display:grid;gap:16px;margin:26px 0}
 .access-form label{font-weight:600}
 .access-form input, .access-form select{width:100%;border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--white);font:inherit}
 .access-form .btn{width:100%;margin-top:8px;justify-content:space-between}

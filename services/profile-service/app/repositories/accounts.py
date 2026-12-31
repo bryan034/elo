@@ -19,7 +19,7 @@ from app.repositories.expert_email import ExpertEmailRepository
 from app.repositories.verification import VerificationRepository
 from app.repositories.password_reset import PasswordResetRepository
 
-CONSENT_REQUIRED = 'Open and accept the current Terms of Service and Privacy Policy to create an account.'
+CONSENT_REQUIRED = 'Accept the current Terms of Service and Privacy Policy to create an account.'
 
 
 def public_session_id(key):
@@ -38,6 +38,7 @@ class AccountRepository:
         self.accounts.create_index('owner', unique=True, partialFilterExpression={'owner': {'$type': 'string'}})
         self.sessions.create_index('expires_at', expireAfterSeconds=0)
         self.flows.create_index('expires_at', expireAfterSeconds=0)
+        database.purchase_interest.create_index('expires_at', expireAfterSeconds=0)
         AccountDeletionRepository(database).recover()
 
     def local_accounts(self):

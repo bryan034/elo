@@ -1,7 +1,7 @@
 import os
 from datetime import timedelta
 from secrets import compare_digest
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 
@@ -12,6 +12,7 @@ from app.core.auth import current_account
 from app.core.security import now
 from app.domain.billing import singapore_date
 from app.schemas.admin import Identity, SessionLookup
+from app.schemas.analytics import ReportingPeriod
 from app.domain.legal import acceptance_required
 from app.domain.privacy import present_privacy
 from app.repositories.analytics import Analytics
@@ -38,8 +39,7 @@ def activity(event: Activity, request: Request, account: Annotated[dict, Depends
     profile = request.app.state.repository.current(account['owner']) if account.get('analytics_enabled') is None else None
     if not present_privacy(account, profile)['analytics_enabled']:
         return Done(ok=False)
-    Analytics(request.app.state.accounts).record(account['id'], event)
-    return Done(ok=True)
+    return Done(ok=Analytics(request.app.state.accounts).record(account['id'], event))
 
 
 @router.post('/internal/v1/profile/admin/identity', dependencies=[Depends(reporting)])
@@ -51,8 +51,8 @@ def identity(data: SessionLookup, request: Request) -> Identity:
 
 
 @router.get('/internal/v1/profile/admin/overview')
-def overview(days: Literal['7', '14', '30'], data=Depends(reporting)) -> Overview:
-    return Overview(**data.overview(int(days)))
+def overview(period: Annotated[ReportingPeriod, Query()], data=Depends(reporting)) -> Overview:
+    return Overview(**data.overview(period.days, period.start, period.end))
 
 
 @router.get('/internal/v1/profile/admin/requests')

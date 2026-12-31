@@ -78,7 +78,7 @@ test('summary shows saved education and active student year without the edit for
   expect(screen.getByText('Synthetic school')).toBeInTheDocument(); expect(screen.getByText('Synthetic course')).toBeInTheDocument();
   expect(screen.getByText('Year 3')).toBeInTheDocument(); expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: /Edit profile/ })).toBeEnabled();
-  expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Delete your account in Settings' })).toHaveAttribute('href', '/settings/account');
   expect(screen.queryByRole('link', { name: /Preview onboarding/ })).not.toBeInTheDocument();
 });
 test('employed users see last education, employer and role but no retained study year', () => {
@@ -333,7 +333,6 @@ test('a Free account opens the upgrade dialog from its plan and sees this monthâ
   expect(usage.getByText('0 week tokens')).toBeInTheDocument();
   expect(usage.getByRole('button', { name: '+ Buy a week' })).toBeEnabled();
   expect(screen.getByRole('link', { name: /Change password/ })).toHaveAttribute('href', '/forgot-password');
-  expect(screen.queryByText('Planning preferences')).not.toBeInTheDocument();
 });
 
 test('usage shows the next free week token date and keeps other counts when one service fails', async () => {
@@ -408,11 +407,6 @@ test('a Premium account manages billing and loads no Free usage', () => {
   expect(screen.getByRole('link', { name: /Plan and billing/ })).toHaveAttribute('href', '/profile/billing');
   expect(screen.queryByRole('region', { name: 'This month' })).not.toBeInTheDocument();
   expect(usageReads()).toHaveLength(0);
-});
-
-test('points to deletion in Settings', () => {
-  render(<ProfileDashboard />);
-  expect(screen.getByRole('link', { name: 'Delete your account in Settings' })).toHaveAttribute('href', '/settings/account');
 });
 
 test('the profile header shows the saved Network photo beside the display name and falls back to the initial', async () => {

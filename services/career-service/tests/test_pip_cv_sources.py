@@ -13,6 +13,18 @@ RECORD = {'kind': 'cv_review', 'subject': CV_ID, 'title': 'CV review',
           'messages': [{'role': 'user', 'content': 'I wrote a sample SQL report.'}]}
 
 
+def test_record_accepts_twenty_long_unicode_turns_without_raising_other_request_limits():
+    messages = [{'role': 'user', 'content': str(i) + '新' * 3998} for i in range(20)]
+    with client(services=Services(cv=CVS)) as http:
+        response = http.put(PIP + '/records', headers=AUTH, json={**RECORD, 'messages': messages})
+        assert response.status_code == 200, response.text
+        chat = PIP + '/chats/' + response.json()['id']
+        saved = http.get(chat, headers=AUTH).json()['messages']
+        assert [turn['content'] for turn in saved] == [turn['content'] for turn in messages]
+        assert http.put(PIP + '/records', headers=AUTH, content=b'x' * (1024 * 1024 + 1)).status_code == 413
+        assert http.post(ROUTE, headers=AUTH, content=b'x' * (16 * 1024 + 1)).status_code == 413
+
+
 def test_private_cv_cleanup_is_idempotent_and_preserves_unrelated_chat():
     services = Services(cv=CVS)
     with client(services=services) as http:

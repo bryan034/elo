@@ -1,5 +1,6 @@
 import os
 from types import SimpleNamespace
+from unittest.mock import patch
 from uuid import uuid4
 
 import httpx
@@ -65,10 +66,12 @@ def enroll(client, mail):
     info = client.post('/api/enroll', json={}).json()
     assert info['email'] == mail.address
     assert info['qr'] and len(info['qr']) == len(info['qr'][0])
-    credentials = dict(email=info['email'], password='Fixture!', code=pyotp.TOTP(info['secret']).now())
-    assert client.post('/api/login', json=credentials).status_code == 200
-    assert client.post('/api/enroll', json={}).json() == {'email': mail.address}
-    assert client.post('/api/login', json=credentials).status_code == 401
+    at = now()
+    credentials = dict(email=info['email'], password='Fixture!', code=pyotp.TOTP(info['secret']).at(at))
+    with patch('admin_portal.access.now', return_value=at):
+        assert client.post('/api/login', json=credentials).status_code == 200
+        assert client.post('/api/enroll', json={}).json() == {'email': mail.address}
+        assert client.post('/api/login', json=credentials).status_code == 401
     assert client.cookies.get(SESSION)
 
 
@@ -97,6 +100,7 @@ def test_enrollment_origin_permissions_and_live_revocation(portal):
 
 
 def test_umami_scoped_report_and_outage(monkeypatch):
+    monkeypatch.delenv('UMAMI_REPORT_API_KEY', raising=False)
     website = str(uuid4())
     monkeypatch.setenv('UMAMI_WEBSITE_ID', website)
     monkeypatch.setenv('UMAMI_REPORT_USER', 'synthetic')
@@ -117,7 +121,8 @@ def test_umami_scoped_report_and_outage(monkeypatch):
         return httpx.Response(200, json=dict(pageviews=28, visits=7, visitors=5, bounces=1, totaltime=200))
 
     with httpx.Client(transport=httpx.MockTransport(umami)) as client:
-        report = traffic(client, metrics)
+        report, status = traffic(client, metrics)
+        assert status == 'connected'
         assert report.visits == 7
         assert report.performance.lcp.p75 == 2111
         assert report.errors.model_dump() == {'occurrences': 5, 'visits': 3}
@@ -130,10 +135,61 @@ def test_umami_scoped_report_and_outage(monkeypatch):
         return umami(request)
 
     with httpx.Client(transport=httpx.MockTransport(partial)) as client:
-        report = traffic(client, metrics)
+        report, status = traffic(client, metrics)
+        assert status == 'connected'
         assert report.visits == 7 and report.performance is None and report.errors is None
     with httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(503))) as client:
-        assert traffic(client, metrics) is None
+        assert traffic(client, metrics) == (None, 'unavailable')
+
+
+def test_umami_key_only_reads_the_configured_site_and_never_falls_back(monkeypatch):
+    website = str(uuid4())
+    monkeypatch.setenv('UMAMI_WEBSITE_ID', website)
+    monkeypatch.setenv('UMAMI_REPORT_API_KEY', 'synthetic-key')
+    monkeypatch.setenv('UMAMI_REPORT_USER', 'synthetic')
+    monkeypatch.setenv('UMAMI_REPORT_PASSWORD', 'fixture')
+    metrics = SimpleNamespace(start=now(), end=now())
+
+    def report(request):
+        assert request.method == 'GET'
+        assert request.url.path.startswith(f'/api/websites/{website}/')
+        assert request.headers['Authorization'] == 'Bearer synthetic-key'
+        if request.url.path == f'/api/websites/{website}/stats':
+            return httpx.Response(200, json=dict(pageviews=0, visits=0, visitors=0, bounces=0, totaltime=0))
+        return httpx.Response(404)
+
+    with httpx.Client(transport=httpx.MockTransport(report)) as client:
+        data, status = traffic(client, metrics)
+        assert status == 'connected' and data.visitors == 0
+
+    def denied(request):
+        assert request.method == 'GET'
+        return httpx.Response(401, json={'error': 'private details'})
+
+    with httpx.Client(transport=httpx.MockTransport(denied)) as client:
+        assert traffic(client, metrics) == (None, 'access')
+
+
+def test_umami_reports_setup_and_authentication_failures(monkeypatch):
+    metrics = SimpleNamespace(start=now(), end=now())
+    for key in ('WEBSITE_ID', 'REPORT_API_KEY', 'REPORT_USER', 'REPORT_PASSWORD'):
+        monkeypatch.delenv('UMAMI_' + key, raising=False)
+
+    def login(request):
+        assert request.url.path == '/api/auth/login'
+        return httpx.Response(200, json={'requiresTwoFactor': True, 'partialToken': 'private'})
+
+    with httpx.Client(transport=httpx.MockTransport(login)) as client:
+        assert traffic(client, metrics) == (None, 'website')
+        monkeypatch.setenv('UMAMI_WEBSITE_ID', str(uuid4()))
+        assert traffic(client, metrics) == (None, 'credentials')
+        monkeypatch.setenv('UMAMI_REPORT_USER', 'synthetic')
+        monkeypatch.setenv('UMAMI_REPORT_PASSWORD', 'fixture')
+        assert traffic(client, metrics) == (None, 'two_factor')
+    with httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(401))) as client:
+        assert traffic(client, metrics) == (None, 'login')
+    with httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200, text='bad response'))) as client:
+        assert traffic(client, metrics) == (None, 'invalid_report')
 
 
 def test_admin_contract():
@@ -225,7 +281,9 @@ def test_workspace_entry_requires_same_live_member_and_separate_totp(portal, mon
     info = request('POST', '/api/enroll', json={}).json()
     assert info['email'] == address
     assert info['secret'] != db.members.find_one({'_id': mail.address})['secret']
-    data = dict(email=address, password='Fixture!', code=pyotp.TOTP(info['secret']).now())
+    at = now()
+    monkeypatch.setattr('admin_portal.access.now', lambda: at)
+    data = dict(email=address, password='Fixture!', code=pyotp.TOTP(info['secret']).at(at))
     for password in ('Short!', 'lowercase!', 'NoSpecial'):
         assert request('POST', '/api/login', json={**data, 'password': password}).status_code == 422
     assert request('POST', '/api/password-reset', json={}).status_code == 404
@@ -299,6 +357,20 @@ def owner_directory(portal, monkeypatch):
         return client.post('/api/premium-change', json=dict(action=action, **body)).status_code
 
     return db, profile, account, listing, change
+
+
+def test_authorized_reader_can_read_account_details_without_supplying_a_reason(owner_directory):
+    db, _, account, listing, _ = owner_directory
+    account('learner@example.test')
+    row, = listing('all')['rows']
+    client = workspace()
+    invite(db, app.state.mailer, 'reader@example.test', 'viewer', records=True)
+    enroll(client, app.state.mailer)
+    query = {'account_id': row['account_id'], 'section': 'account'}
+    response = client.post('/api/records', json=query)
+    assert response.status_code == 200
+    assert response.json()['user']['email'] == 'learner@example.test'
+    assert db.audit.count_documents({'action': 'view account profile'}) == 1
 
 
 def test_owner_grants_exact_email_before_or_after_signup(owner_directory):
@@ -560,3 +632,51 @@ def test_overview_compares_equal_singapore_windows_and_counts_distinct_days(port
     assert report['signups'] == report['previous_signups'] == 2
     assert report['active'] == 2 and report['repeat_users'] == 1
     assert data.overview(14)['repeat_users'] == 2
+
+
+def test_custom_and_all_time_reports(owner_directory, monkeypatch):
+    from datetime import datetime, timezone
+
+    db, profile, account, _, _ = owner_directory
+    at = datetime(2026, 12, 16, 3, tzinfo=timezone.utc)
+    monkeypatch.setattr('app.repositories.analytics.now', lambda: at)
+    for hour in (15, 16):
+        for day in (9, 10):
+            account(f'user{day}{hour}@example.test', created_at=at.replace(day=day, hour=hour))
+    for day in (8, 9, 10, 11):
+        db.daily_activity.insert_one(dict(account_id='fixture', day=f'2026-12-{day:02}', pages={}, clicks=1))
+    db.purchase_interest.insert_one(dict(kind='week_tokens', created_at=at.replace(day=11)))
+    client = TestClient(profile, headers={'X-Admin-Token': os.environ['ADMIN_INTERNAL_TOKEN']})
+    path = '/internal/v1/profile/admin/overview'
+    custom = dict(days='custom', start='2026-12-10', end='2026-12-10')
+    result = client.get(path, params=custom).json()
+    assert result['daily'] == [dict(day='2026-12-10', active=1, regular=1)]
+    assert result['signups'] == 2 and result['previous_signups'] == 1
+    assert result['clicks'] == 1 and result['week_interest'] == 0
+    for params in [dict(days='custom'), {**custom, 'end': '2026-12-09'}, {**custom, 'end': '2026-12-17'}]:
+        assert client.get(path, params=params).status_code == 422
+    result = client.get(path, params={'days': 'all'}).json()
+    assert result['daily'][0]['day'] == '2026-12-08'
+    assert result['signups'] == 4 and result['previous_signups'] is None
+    assert result['clicks'] == 4 and result['week_interest'] == 1
+    account('early@example.test', created_at=at.replace(year=2025))
+    result = client.get(path, params={'days': 'all'}).json()
+    assert result['signups'] == 5 and len(result['daily']) == 37
+    old = dict(days='custom', start='2025-12-01', end='2025-12-31')
+    result = client.get(path, params=old).json()
+    assert result['signups'] == 1 and result['daily'] == []
+
+
+def test_creation_order_precedes_pagination_in_both_lists(owner_directory):
+    from datetime import timedelta
+
+    _, profile, account, _, _ = owner_directory
+    at = now()
+    for i in range(22):
+        account(f'user{i:02}@example.test', created_at=at - timedelta(days=i))
+    client = TestClient(profile, headers={'X-Admin-Token': os.environ['ADMIN_INTERNAL_TOKEN']})
+    for path, query in [('premium', {'plan': 'all'}), ('users', {'search': 'user'})]:
+        for sort, expected in [('oldest', 'user01'), ('newest', 'user20')]:
+            rows = client.post('/internal/v1/profile/admin/' + path, json=dict(query, order=sort, offset=20)).json()['rows']
+            assert len(rows) == 2 and rows[0]['email'] == expected + '@example.test'
+            assert rows[0]['created_at']

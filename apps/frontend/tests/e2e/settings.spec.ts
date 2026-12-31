@@ -151,3 +151,55 @@ test('phones pick a Settings section from the page', async ({ page }) => {
   await expect(page.getByText(/Turning off discovery hides your member card and photo/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test('save keeps its label and size while muted, then confirms in the top banner', async ({ page }) => {
+  await signIn(page);
+  let release!: () => void;
+  const delay = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/v1/profile/auth/name', async route => {
+    await delay;
+    await route.fulfill({ json: { ok: true } });
+  });
+  await page.goto('/settings/account');
+  await page.getByRole('button', { name: 'Change display name' }).click();
+  await page.getByLabel('Display name', { exact: true }).fill('Jamie Lee');
+  const save = page.getByRole('button', { name: 'Save name' });
+  const width = (await save.boundingBox())!.width;
+  await save.click();
+  await expect(save).toBeDisabled();
+  await expect(save).toHaveAttribute('aria-busy', 'true');
+  expect((await save.boundingBox())!.width).toBe(width);
+  expect(await save.evaluate(button => Number(getComputedStyle(button).opacity))).toBeLessThan(1);
+  release();
+  const banner = page.locator('.ws-banner').filter({ hasText: 'Name updated.' });
+  await expect(banner).toBeVisible();
+  expect((await banner.boundingBox())!.y).toBeLessThan(50);
+});
+
+test('notification centre shows a loading state and lets users undo before a clear is sent', async ({ page }) => {
+  await signIn(page);
+  let release!: () => void;
+  const waiting = new Promise<void>(done => { release = done; });
+  let deletes = 0;
+  await page.route('**/api/v1/notifications?*', async route => {
+    await waiting;
+    await route.fulfill({ json: { items: [{ id: 'one', section: 'roadmap', title: 'Week ready', body: '', link: '/roadmap', action_label: null, read_at: null, created_at: new Date().toISOString() }], unread_count: 1 } });
+  });
+  await page.route('**/api/v1/notifications', route => {
+    if (route.request().method() === 'DELETE') deletes++;
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto('/profile');
+  await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+  await expect(page.getByRole('status', { name: 'Loading notifications' })).toBeVisible();
+  release();
+  const panel = page.getByRole('dialog', { name: 'Notifications' });
+  await expect(panel.getByText('Week ready')).toBeVisible();
+  await panel.getByRole('button', { name: 'Clear all notifications' }).click();
+  await expect(panel.getByText('Week ready')).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Undo' }).click();
+  await expect(panel.getByText('Week ready')).toBeVisible();
+  await panel.getByRole('button', { name: 'Close notifications' }).click();
+  await expect(panel).toHaveCount(0);
+  expect(deletes).toBe(0);
+});

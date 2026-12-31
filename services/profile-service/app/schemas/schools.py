@@ -40,6 +40,7 @@ class AuthConfigView(BaseModel):
     email_verification_required: bool = True
     development_tools_enabled: bool = False
     admin_enabled: bool = False
+    product_feedback_enabled: bool = False
     payments_enabled: bool = True
     terms_version: str
     privacy_version: str

@@ -130,7 +130,11 @@ def test_payload_keeps_context_separate_and_supports_batching_without_changing_o
     simple = safety_payload('gpt-6-luna', 'new text', cache_key='unit', context={})
     assert simple['input'][0]['content'][0]['data'] == {'latest_user_message': 'new text'}
     assert [q['name'] for q in simple['questions']] == ['explicit_content', 'legal_advice']
-    assert all(q['type'] == 'predicate' and 'latest_user_message' in q['instructions'] for q in simple['questions'])
+    assert all(
+        q['type'] == 'predicate' and 'latest_user_message' in q['instructions']
+        and '?' in q['instructions'] and 'Answer false for everything else' in q['instructions']
+        for q in simple['questions']
+    )
     assert SAFETY_ANSWER_NAMES == SAFETY_CATEGORIES == {'explicit_content', 'legal_advice'}
 
 
@@ -163,8 +167,11 @@ def test_safe_replies_and_chat_title():
 def test_block_log_contains_only_routing_metadata(caplog):
     logger = logging.getLogger('test.safety')
     verdict = fallback_safety_check('Can I sue my employer over PRIVATE details?')
+    decisions_verdict = parse_safety_answers(_answers(0.01, 0.94))
     with caplog.at_level(logging.INFO, logger=logger.name):
         log_safety_block(logger, service='cv', surface='interview', verdict=verdict)
+        log_safety_block(logger, service='career', surface='discovery', verdict=decisions_verdict)
     assert caplog.record_tuples == [
         (logger.name, logging.INFO, 'content_safety_blocked service=cv surface=interview category=legal_advice source=fallback'),
+        (logger.name, logging.INFO, 'content_safety_blocked service=career surface=discovery category=legal_advice source=decisions explicit_p=0.01 legal_p=0.94'),
     ]

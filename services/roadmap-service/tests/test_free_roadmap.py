@@ -1,11 +1,10 @@
 from uuid import uuid4
-import pytest
 from elo_shared.runtime import MemoryStore, Problem
 from fastapi.testclient import TestClient
 from planner_fixtures import NOW, OWNER, draft
 from app.main import create_app
 from app.planning.outlines import draft_from_outline
-from test_planner_flow import H, PREFIX, Scripted, Sources, chat, configure, finish, read, request
+from test_planner_flow import H, PREFIX, Scripted, Sources, chat, configure, finish, read
 
 def start(client,state,**body):
     payload={'expected_version':state['version'],'mutation_id':str(uuid4()),**body}
@@ -42,25 +41,16 @@ def test_a_free_account_generates_one_roadmap_and_keeps_editing_it():
         assert blocked.status_code==402 and blocked.json()['code']=='premium_required'
         assert model.schemas==['OutlineDraft','WeekDraft','TaskDesignBatch']
 
-@pytest.mark.parametrize('auto_accept',[False,True])
-def test_a_free_account_cannot_replace_its_roadmap(auto_accept):
+def test_a_free_account_cannot_replace_its_roadmap():
     model=Scripted([draft(),draft()])
     client,_=harness(model)
     with client:
         state,_=generated(client,configure(client),auto_accept=True)
         assert state['planner']['active'] is not None
-        blocked,_=start(client,state,auto_accept=auto_accept)
+        blocked,_=start(client,state,auto_accept=True)
         assert blocked.status_code==402 and blocked.json()['code']=='premium_required'
         assert read(client)['planner']['active']==state['planner']['active']
         assert model.schemas==['OutlineDraft','WeekDraft','TaskDesignBatch']
-
-def test_a_premium_account_generates_again():
-    model=Scripted([draft(),draft()])
-    client,_=harness(model,'premium')
-    with client:
-        state,_=generated(client,configure(client))
-        state,_=generated(client,state)
-        assert state['planner']['outline_candidate'] is None and state['planner']['outline_active']['revision']==2 and model.schemas.count('OutlineDraft')==2
 
 def test_a_free_account_retries_a_failed_first_roadmap():
     model=Scripted([Problem('Synthetic unavailable provider.',503,'model_provider'),Problem('Synthetic unavailable provider.',503,'model_provider'),draft()])

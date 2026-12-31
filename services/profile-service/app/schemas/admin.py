@@ -73,9 +73,13 @@ class Traffic(BaseModel):
     errors: BrowserErrors | None = None
 
 
+UmamiStatus = Literal['connected', 'website', 'credentials', 'login', 'two_factor', 'access', 'unavailable', 'invalid_report']
+
+
 class Report(BaseModel):
     metrics: Overview
     traffic: Traffic | None
+    umami_status: UmamiStatus
 
 
 class Removal(BaseModel):

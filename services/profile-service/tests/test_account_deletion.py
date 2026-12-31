@@ -201,3 +201,27 @@ def test_an_unreachable_subscription_blocks_deletion(setup):
 
     assert delete(client, headers).status_code == 503
     assert purges == [] and database.accounts.count_documents({'id': account}) == 1
+
+
+@pytest.mark.parametrize('configured_mode', [None, False])
+def test_pending_checkout_requires_the_matching_customer_to_be_closed_before_erasure(setup, configured_mode):
+    client, database, purges, _ = setup
+    headers, account = register(client, database)
+    billing = {'customer_id': 'cus_synthetic', 'livemode': True, 'subscription_state': 'none',
+               'checkout': {'key': 'pending', 'session_id': 'cs_synthetic'}}
+    database.accounts.update_one({'id': account}, {'$set': {'billing': billing}})
+    closed = []
+    stripe = SimpleNamespace(settings=SimpleNamespace(livemode=configured_mode), delete_customer=closed.append)
+    if configured_mode is not None:
+        client.app.state.billing = SimpleNamespace(stripe=stripe)
+
+    assert delete(client, headers).status_code == 503
+    assert closed == [] and purges == []
+    assert database.accounts.find_one({'id': account})['billing'] == billing
+    assert client.get(BASE + '/auth/session', headers=headers).status_code == 200
+
+    stripe.settings.livemode = True
+    client.app.state.billing = SimpleNamespace(stripe=stripe)
+    assert delete(client, headers).status_code == 200
+    assert closed == ['cus_synthetic'] and len(purges) == 7
+    assert database.accounts.find_one({'id': account}) is None

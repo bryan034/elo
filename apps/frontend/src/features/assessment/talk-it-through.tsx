@@ -30,7 +30,7 @@ type Props = {
 
  mode?: 'talk' | 'build'; onRoadmapChanged?: () => void;
 };
-type Message = { id: number; kind: 'elo' | 'me' | 'task' | 'alert' | 'result' | 'wait'; body: ReactNode; text?: string };
+type Message = { id: number; kind: 'elo' | 'me' | 'task' | 'alert' | 'result' | 'wait'; body: ReactNode; text?: string; localOnly?: boolean };
 type Reply = { label: string; solid?: boolean; href?: string; run?: () => void; retry?: boolean };
 
 const THINKING = 'Thinking…';
@@ -57,7 +57,7 @@ export function understanding(explanation: string, level: number | null, target:
  return step ? `${text} To reach ${formatLevel(step.level)}: ${step.message}` : text;
 }
 function recordedTurns(messages: Message[]) {
- return messages.flatMap(message => message.kind === 'alert' || message.kind === 'wait' ? []
+ return messages.flatMap(message => message.localOnly || message.kind === 'alert' || message.kind === 'wait' ? []
   : [{ role: message.kind === 'me' ? 'user' as const : 'pip' as const, content: message.text ?? String(message.body) }]);
 }
 function savedMessages(name: string, target: number | null, turns: SkillChatEntry[]): Message[] {
@@ -117,7 +117,11 @@ function Conversation({ skill, onClose, token, mode, onRoadmapChanged }: Props &
    })
    .catch(() => { if (!signal.aborted) setPast([{ id: -1, kind: 'alert', body: 'Your earlier messages couldn’t be loaded. You can keep talking.' }]); });
  }, []);
- const push = (kind: Message['kind'], body: ReactNode, text?: string) => setMessages(all => [...all.filter(item => item.kind !== 'wait'), { id: next.current++, kind, body, text }]);
+ const push = (kind: Message['kind'], body: ReactNode, text?: string, localOnly = false) => {
+  const id = next.current++;
+  setMessages(all => [...all.filter(item => item.kind !== 'wait'), { id, kind, body, text, localOnly }]);
+  return id;
+ };
  useEffect(() => { const node = list.current; if (node) node.scrollTop = node.scrollHeight; }, [past, messages, replies]);
  useEffect(() => { if (mode !== 'build') input.current?.focus(); }, [mode]);
  useEffect(() => { if (mode === 'build') build('Help me build it');  }, []);
@@ -133,26 +137,29 @@ function Conversation({ skill, onClose, token, mode, onRoadmapChanged }: Props &
  useEffect(() => { if (!busy && past !== null) record(); }, [past, messages, busy]);
  useEffect(() => () => record(), []);
 
- async function share(what: string, again = false) {
+ async function share(what: string, retryId?: number) {
   if (!token || busy) return;
-  if (!again) push('me', what);
+  const id = retryId ?? push('me', what, undefined, true);
   setDraft(''); setReplies(all => all.filter(reply => !reply.retry)); setBusy(true); push('wait', THINKING);
   const signal = lifetime.current.signal;
   let answer: SkillChatReply;
   try {
    answer = await skillChat(token, { name: skill.name, canonical_skill_id: skill.canonicalId ?? null, message: what, ...(skill.subSkills?.length ? { target_names: names } : {}) }, signal);
    if (signal.aborted) return;
-   remember();
+   if (answer.saved === true) {
+    setMessages(all => all.map(item => item.id === id ? { ...item, localOnly: false } : item));
+    remember();
+   }
   } catch (cause) {
    if (!signal.aborted) {
     push('alert', errorText(cause, 'Pip couldn’t reply just now. Try again.'));
-    setReplies(all => [...all, { label: 'Try again', solid: true, retry: true, run: () => void share(what, true) }]); setBusy(false);
+    setReplies(all => [...all, { label: 'Try again', solid: true, retry: true, run: () => void share(what, id) }]); setBusy(false);
    }
    return;
   }
   if (answer.evidence) await saveEvidence(answer.evidence, answer.evidence_targets?.length
    ? answer.evidence_targets : names.map(name => ({ name, mutation_id: crypto.randomUUID(), confirmed: false })));
-  else { push('elo', answer.reply); setBusy(false); }
+  else { push('elo', answer.reply, undefined, answer.saved !== true); setBusy(false); }
  }
 
  async function saveEvidence(evidence: string, targets: EvidenceTarget[]) {
