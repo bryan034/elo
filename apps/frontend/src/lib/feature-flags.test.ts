@@ -41,3 +41,25 @@ test.each(Object.entries(switches))('enables %s independently in development', a
   const { featureFlags } = await import('./feature-flags');
   expect(featureFlags).toMatchObject({ eventDiscovery: false, eventHosting: false, jobs: false, [name]: true });
 });
+
+test('production makes no pilot or sample requests even if every development switch is enabled', async () => {
+  vi.stubEnv('NEXT_PUBLIC_ELO_PRODUCTION', '1');
+  vi.stubEnv('NEXT_PUBLIC_ELO_APP_ENV', 'development');
+  for (const key of Object.values(switches)) vi.stubEnv(key, 'true');
+  const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected request'));
+  try {
+    const { testPostings, applicationForm } = await import('./api/jobs');
+    const { loadSample, resetWorkspace, switchAccountType, switchViewRole, loadViewRole } = await import('./api/dev-tools');
+    const signal = new AbortController().signal;
+    await expect(loadSample('test', 'cv')).rejects.toThrow('Sample data is unavailable.');
+    await expect(resetWorkspace('test')).rejects.toThrow('Development resets are unavailable.');
+    await expect(switchAccountType('test', 'premium')).rejects.toThrow('Test plans are unavailable.');
+    await expect(switchViewRole('test', 'reviewer')).rejects.toThrow('Test roles are unavailable.');
+    await expect(loadViewRole('test')).resolves.toBeNull();
+    await expect(testPostings('test', signal)).rejects.toMatchObject({ status: 404 });
+    await expect(applicationForm('test', 'example', signal)).rejects.toMatchObject({ status: 404 });
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    fetch.mockRestore();
+  }
+});

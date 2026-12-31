@@ -28,10 +28,10 @@ it('permits loading another page after replacing a search with pagination in fli
   render(<SearchJobs />);
   const box = screen.getByLabelText('Job title or keywords');
   fireEvent.change(box, {target:{value:'Developer'}});
-  fireEvent.click(screen.getByText('Find jobs'));
+  fireEvent.click(screen.getByRole('button', {name:'Find jobs'}));
   fireEvent.click(await screen.findByRole('button', {name:'Show more jobs'}));
   fireEvent.change(box, {target:{value:'Analyst'}});
-  fireEvent.click(screen.getByText('Find jobs'));
+  fireEvent.click(screen.getByRole('button', {name:'Find jobs'}));
   await waitFor(() => expect(searchJobs).toHaveBeenCalledTimes(3));
   await act(async () => {complete({...first, next_cursor: null}); await pending;});
   expect(searchJobs.mock.calls[1][2].aborted).toBe(true);
