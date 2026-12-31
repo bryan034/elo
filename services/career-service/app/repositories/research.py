@@ -37,8 +37,12 @@ class ResearchStore:
         context=ResearchContext(**{key:getattr(goal,key,None) for key in ResearchContext.model_fields})
         return {context.reuse_key(),public_opportunity(goal)[1].reuse_key()}
 
+    def link_state(self, owner):
+        return self.state.find_one({'_id': owner}, {'research_links': 1, 'research_link_meta': 1,
+                                                    'workspace.review_id': 1, 'workspace.research_id': 1}) or {}
+
     def linked(self,owner,goal_id,*,current=False,goal_version=None):
-        row=self.state.find_one({'_id':owner}) or {}
+        row=self.link_state(owner)
         if not current:return row.get('research_links',{}).get(goal_id,[])
         return self.current_links(row,self.goal(owner,goal_id,goal_version))
 
@@ -70,14 +74,18 @@ class ResearchStore:
 
     def read(self,owner,goal_id,research_id=None,*,current=False,goal_version=None):
         current=current or research_id is None
-        goal=self.goal(owner,goal_id,goal_version) if current else None
-        linked=self.linked(owner,goal_id,current=current,goal_version=goal.version if goal else None)
+        row = self.link_state(owner)
+        goal = self.goal(owner, goal_id, goal_version) if current else None
+        history = row.get('research_links', {}).get(goal_id, [])
+        linked = self.current_links(row, goal) if goal else history
         if research_id and research_id not in linked:
-            if current and research_id in self.linked(owner,goal_id):
+            if current and research_id in history:
                 raise GoalError(UPDATED_ELSEWHERE)
             raise GoalError(NOT_FOUND,404)
         record=self.records.get_research(research_id or linked[-1]) if linked else None
-        if goal:self.goal(owner,goal_id,goal.version)
+        if goal and not self.records.database.career_goals.find_one(
+                {'_id': ObjectId(goal.id), 'user_id': owner, 'version': goal.version}, {'_id': 1}):
+            self.goal(owner, goal_id, goal.version)
         return record
 
     def begin(self,context,refresh):

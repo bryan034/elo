@@ -35,8 +35,10 @@ class AccountRepository:
         self.password_reset = PasswordResetRepository(database, self.verification)
         self.expert_email = ExpertEmailRepository(database, self.verification)
         self.accounts.create_index('identity', unique=True)
+        self.accounts.create_index('id')
         self.accounts.create_index('owner', unique=True, partialFilterExpression={'owner': {'$type': 'string'}})
         self.sessions.create_index('expires_at', expireAfterSeconds=0)
+        self.sessions.create_index('account_id')
         self.flows.create_index('expires_at', expireAfterSeconds=0)
         database.purchase_interest.create_index('expires_at', expireAfterSeconds=0)
         AccountDeletionRepository(database).recover()
@@ -331,7 +333,7 @@ class AccountRepository:
     def session_identity(self, session_id, settings):
         session = self.sessions.find_one({'_id': session_id, 'revoked': False, 'expires_at': {'$gt': now()}})
         if (not session or (settings and session.get('auth_mode') != settings.mode)
-            or not self.flows.find_one({'_id': session['flow'], 'active_session': session['_id'], 'status': 'completed'})):
+            or not self.flows.find_one({'_id': session['flow'], 'active_session': session['_id'], 'status': 'completed'}, {'_id': 1})):
             raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
         account = self.accounts.find_one({'id': session['account_id'], 'email_verified': True, 'deletion': {'$exists': False}})
         if not account:
@@ -370,10 +372,13 @@ class AccountRepository:
         """The caller's account and every session that would still pass session(), current first."""
         account = self.session(token, settings)
         current = digest(token)
-        rows = [row for row in self.sessions.find({'account_id': account['id'], 'revoked': False, 'expires_at': {'$gt': now()},
-                                                   'auth_mode': settings.mode})
-                if row.get('credential_hash') == account.get('password_hash')
-                and self.flows.find_one({'_id': row['flow'], 'active_session': row['_id'], 'status': 'completed'}, {'_id': 1})]
+        candidates = self.sessions.find(
+            {'account_id': account['id'], 'revoked': False, 'expires_at': {'$gt': now()}, 'auth_mode': settings.mode},
+            {'flow': 1, 'credential_hash': 1, 'device': 1, 'signed_in_at': 1, 'expires_at': 1})
+        rows = [row for row in candidates if row.get('credential_hash') == account.get('password_hash')]
+        flows = self.flows.find({'_id': {'$in': [row['flow'] for row in rows]}, 'status': 'completed'}, {'active_session': 1})
+        active = {flow['_id']: flow.get('active_session') for flow in flows}
+        rows = [row for row in rows if active.get(row['flow']) == row['_id']]
         rows.sort(key=lambda row: (row['_id'] != current, -(row['signed_in_at'].timestamp() if row.get('signed_in_at') else 0)))
         return current, rows
 

@@ -1,6 +1,8 @@
 """Background sub-skill pass: asks the model for sub-skills of goal skills that have none and writes them into the goal."""
 import asyncio
 import logging
+from itertools import batched
+from math import ceil
 from uuid import uuid4
 from pymongo.errors import PyMongoError
 from starlette.concurrency import run_in_threadpool as thread
@@ -10,6 +12,7 @@ from app.ai.contracts import AIInput
 from app.ai.errors import AIError
 from app.ai.recovery import validation_feedback
 from app.ai.routing import chat_models
+from app.ai.sub_skill_contracts import MAX_FILL_SKILLS
 from app.domain.sub_skill_fill import (attempt_key, model_context, pending, proposals_by_attempt, retry_at, target_refs,
                                        validator, with_sub_skills)
 from app.repositories.goals import now
@@ -21,6 +24,15 @@ STAGE = 'sub_skill_fill'
 MAX_PASSES = 3
 MODEL_REPAIRS = 1
 COMMIT_ATTEMPTS = 3
+PARALLEL_FILLS = 2
+MIN_PARALLEL_SKILLS = 12
+
+
+def fill_batches(targets):
+    if len(targets) < MIN_PARALLEL_SKILLS:
+        return batched(targets, MAX_FILL_SKILLS)
+    count = max(PARALLEL_FILLS, ceil(len(targets) / MAX_FILL_SKILLS))
+    return batched(targets, ceil(len(targets) / count))
 
 
 class SubSkillFiller:
@@ -96,18 +108,28 @@ class SubSkillFiller:
         if held != goal.id and not await thread(self.store.claim, goal.id, owner, token):
             return None
         keys = {attempt_key(skill) for skill in goal.skills}
-        try:
-            async def renew():
-                await thread(self.store.renew, goal.id, token)
-            async with leased(renew, LEASE_SECONDS):
-                output = await contained(self.generate(owner, goal, targets), (AIError, ValueError, TimeoutError))
-        except (AIError, ValueError, TimeoutError, UnexpectedFailure) as error:
-            await self.record_failure(goal, token, targets, attempts, keys, error)
-            return goal.id
-        proposals = proposals_by_attempt(goal, targets, output)
-        if await self.commit(owner, goal.id, proposals):
-            done = {key: {'state': 'done', 'failures': 0, 'retry_at': None} for key in proposals}
-            await thread(self.store.record, goal.id, token, done, keys)
+
+        async def renew():
+            await thread(self.store.renew, goal.id, token)
+
+        async with leased(renew, LEASE_SECONDS):
+            proposals, results = {}, {}
+            for group in batched(fill_batches(targets), PARALLEL_FILLS):
+                outputs = await asyncio.gather(*(contained(self.generate(owner, goal, batch),
+                    (AIError, ValueError, TimeoutError)) for batch in group), return_exceptions=True)
+                for batch, output in zip(group, outputs, strict=True):
+                    if isinstance(output, asyncio.CancelledError):
+                        raise output
+                    if isinstance(output, AIError) and output.code == 'stale_input':
+                        return goal.id
+                    if isinstance(output, Exception):
+                        results.update(self.failures(batch, attempts, output))
+                    else:
+                        proposals.update(proposals_by_attempt(goal, batch, output))
+            if proposals and await self.commit(owner, goal, proposals):
+                results.update({key: {'state': 'done', 'failures': 0, 'retry_at': None} for key in proposals})
+            if results:
+                await thread(self.store.record, goal.id, token, results, keys)
         return goal.id
 
     async def generate(self, owner, goal, targets):
@@ -116,8 +138,7 @@ class SubSkillFiller:
         context = model_context(goal, targets)
 
         async def current():
-            latest = await thread(self.app.state.goal_store.stored, owner)
-            if latest is None or latest.id != goal.id or latest.version != goal.version:
+            if not await thread(self.app.state.goal_store.goal_is_current, owner, goal):
                 raise AIError('stale_input', True)
             return revision
 
@@ -136,12 +157,12 @@ class SubSkillFiller:
             finally:
                 validation_feedback.reset(scope)
 
-    async def commit(self, owner, goal_id, proposals):
+    async def commit(self, owner, original, proposals):
         """Write the proposals onto the latest goal; false when the goal vanished or kept changing so the skills stay eligible."""
         store = self.app.state.goal_store
         for _ in range(COMMIT_ATTEMPTS):
             read = await thread(store.skills_for_update, owner)
-            if read is None or read[0].id != goal_id:
+            if read is None or read[0].id != original.id or read[0].target_revision != original.target_revision:
                 return False
             goal, stored = read
             revised = with_sub_skills(goal, proposals, now())
@@ -149,15 +170,15 @@ class SubSkillFiller:
                 return True
         return False
 
-    async def record_failure(self, goal, token, targets, attempts, keys, error):
+    def failures(self, targets, attempts, error):
         code = getattr(error, 'code', type(error).__name__)
         log.warning('sub_skill_fill_failed error_code=%s', code)
-        if code in ('not_configured', 'stale_input', 'cancelled'):
-            return
+        if code in ('not_configured', 'cancelled'):
+            return {}
         stamp = now()
         failed = {}
         for skill in targets:
             key = attempt_key(skill)
             failures = attempts.get(key, {}).get('failures', 0) + 1
             failed[key] = {'state': 'failed', 'failures': failures, 'retry_at': retry_at(failures, stamp)}
-        await thread(self.store.record, goal.id, token, failed, keys)
+        return failed

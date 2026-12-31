@@ -429,3 +429,17 @@ def test_signed_in_devices_are_listed_and_other_sessions_can_be_signed_out(setup
     assert [item['current'] for item in client.get(BASE + '/auth/sessions', headers=logins[0]).json()] == [True]
     assert client.get(BASE + '/auth/sessions').status_code == 401
     assert client.delete(BASE + '/auth/sessions/not-an-id', headers=logins[0]).status_code == 422
+
+
+def test_device_listing_checks_each_session_against_its_own_completed_flow(setup):
+    client, repo = setup
+    account, headers, body, _ = register(client)
+    current = repo.sessions.find_one({'_id': digest(body['session_token'])})
+    for key, status, active in [('a', 'completed', 'b'), ('b', 'completed', 'a'), ('c', 'cancelled', 'c'),
+                                ('d', 'completed', 'd')]:
+        repo.sessions.insert_one({**current, '_id': key, 'flow': key, 'device': key})
+        repo.flows.insert_one({'_id': key, 'status': status, 'active_session': active})
+    devices = client.get(BASE + '/auth/sessions', headers=headers).json()
+    assert [device['device'] for device in devices if not device['current']] == ['d']
+    for collection, field in ((repo.accounts, 'id'), (repo.sessions, 'account_id')):
+        assert collection.find({field: account['id']}).explain()['executionStats']['totalKeysExamined'] > 0

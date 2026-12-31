@@ -140,8 +140,10 @@ def test_a_full_run_sends_one_request_per_category(opportunity_flow):
     assert body['model']==MODEL and 0 < body['max_output_tokens'] < 20_000 and body['max_tool_calls']==1
     assert body['tools']==[{'type':'web_search'}]
     assert all('response_format' not in request for request in flow[3].requests)
-    assert [set(asked_fields(request)) for request in flow[3].requests]==[set(FIELDS[key]) for key in CATEGORIES]
-    assert 'intern pay range per month' in flow[3].requests[1]['instructions'] and any('MyCareersFuture' in request['instructions'] for request in flow[3].requests)
+    requests_by_fields = {frozenset(asked_fields(request)): request for request in flow[3].requests}
+    assert set(requests_by_fields) == {frozenset(FIELDS[key]) for key in CATEGORIES}
+    internship = requests_by_fields[frozenset(FIELDS['internship_insights'])]
+    assert 'intern pay range per month' in internship['instructions'] and any('MyCareersFuture' in request['instructions'] for request in flow[3].requests)
     assert [task['status'] for task in workspace['tasks']]==['done']*4
     assert [task['id'] for task in workspace['tasks'][2]['subtasks']]==list(CATEGORIES)
     assert workspace['tasks'][1]['detail']=='1 skills found'
@@ -204,13 +206,13 @@ def test_the_request_holds_only_public_details_and_skill_names(opportunity_flow)
     flow=opportunity_flow
     assert ingest(flow,'SQL is required. PRIVATE description sentence.').status_code==202
     research(flow)
-    rows=flow[3].requests[0]['input'].split('\n')
+    rows=next(request for request in flow[3].requests if asked_skills(request))['input'].split('\n')
     assert 'skills:' in rows
     skills=rows[rows.index('skills:')+1:]
     assert all(row.split(': ')[0] in PUBLIC_KEYS for row in rows[:rows.index('skills:')])
     assert skills and all(re.fullmatch(r'S\d+ [^()]+',row) for row in skills)
     assert 'company: Example' in rows and 'role: Data Analyst Intern' in rows and f'recruitment year: {now().year}' in rows
-    sent=json.dumps(flow[3].requests[0])
+    sent=json.dumps(flow[3].requests)
     for private in ('PRIVATE','SQL is required',OWNER,'job_url'):assert private not in sent
 
 
@@ -300,3 +302,36 @@ def test_a_goal_edit_during_research_is_not_overwritten(opportunity_flow):
     flow[3].hold=False
     workspace,result,_=research(flow)
     assert workspace['current']['goal']['summary']=='Edited while research was running.' and result['status']=='completed'
+
+
+def test_research_overlaps_two_requests_and_keeps_the_success_when_the_other_is_limited(opportunity_flow):
+    flow = opportunity_flow
+    web = flow[3]
+    web.hold = True
+    first = set(FIELDS[CATEGORIES[0]])
+    web.reply = lambda body: (httpx.Response(429, headers={'retry-after': '120'})
+                              if set(asked_fields(body)) == first else every_field(body))
+    try:
+        assert ingest(flow).status_code == 202
+        for _ in range(200):
+            if len(web.requests) >= 2:
+                break
+            time.sleep(.01)
+        assert len(web.requests) == 2
+        assert {frozenset(asked_fields(body)) for body in web.requests} == {frozenset(FIELDS[key]) for key in CATEGORIES[:2]}
+    finally:
+        web.hold = False
+    for _ in range(200):
+        job = job_row(flow)
+        if 'worker_token' not in job:
+            break
+        time.sleep(.01)
+    assert job['error_code'] == 'source_rate_limited' and not job['finished']
+    assert job['categories'][CATEGORIES[1]]['status'] == 'completed'
+    assert len(web.requests) == 2
+    web.reply = every_field
+    restart(flow, job['_id'], next_attempt_at=now())
+    workspace, result, _ = research(flow)
+    assert workspace['phase'] == 'ready' and result['status'] == 'completed'
+    assert len(web.requests) == 6
+    assert sum(set(asked_fields(body)) == first for body in web.requests) == 2

@@ -163,9 +163,13 @@ class GoalStore:
         return draft
 
     def current(self, owner, *, for_assessment=False):
-        state = self.state.find_one({'_id': owner}) or {'version': 0, 'goal_id': None}
-        goal = self.goals.find_one({'_id': state.get('goal_id'), 'user_id': owner}) if state.get('goal_id') else None
-        saved = CareerGoal.model_validate({k:v for k,v in goal.items() if k in CareerGoal.model_fields or k=='_id'}) if goal else None
+        fields = {'version': 1, 'goal_id': 1, 'dependent_results_need_review': 1, 'selected_review': 1}
+        if for_assessment:
+            fields.update({'research_links': 1, 'workspace.revision': 1, 'workspace.review_id': 1,
+                           'workspace.phase': 1, 'workspace.run_id': 1, 'workspace.research_id': 1})
+        state = self.state.find_one({'_id': owner}, fields) or {'version': 0, 'goal_id': None}
+        goal = self.goals.find_one({'_id': state['goal_id'], 'user_id': owner}, {'receipts': 0}) if state.get('goal_id') else None
+        saved = load_goal(goal) if goal else None
         result = {'selection_version': state['version'], 'goal': saved, 'skill_groups': goal_skill_groups(saved),
                 'dependent_results_need_review': state.get('dependent_results_need_review', False),
                 'review_selection':state.get('selected_review') or ({'id':str(goal['source_review_id']),'version':goal['source_review_version']} if goal and goal.get('source_review_id') else None)}
@@ -460,9 +464,10 @@ class GoalStore:
             inputs_changed()
         return bool(written.matched_count)
 
-    def goal_version(self, owner, identifier):
-        row = self.goals.find_one({'_id': ObjectId(identifier), 'user_id': owner}, {'version': 1})
-        return row['version'] if row else None
+    def goal_is_current(self, owner, goal):
+        row = self.goals.find_one({'_id': ObjectId(goal.id), 'user_id': owner, 'record_type': 'goal',
+                                   'version': goal.version}, {'_id': 1})
+        return row is not None and not self.deleted_target(owner, goal.id)
 
     def target_revision(self, owner, identifier):
         row = self.goals.find_one({'_id': ObjectId(identifier), 'user_id': owner}, {'target_revision': 1})

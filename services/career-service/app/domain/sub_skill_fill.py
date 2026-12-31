@@ -81,7 +81,7 @@ def proposals_by_attempt(goal, targets, output):
     """The model's sub-skills for each target, keyed by the target's attempt key."""
     refs = refs_of(goal)
     proposed = {item.ref: [sub.model_dump() for sub in item.sub_skills] for item in output.skills}
-    return {attempt_key(skill): (skill_key(skill), skill.version, proposed.get(refs[id(skill)], [])) for skill in targets}
+    return {attempt_key(skill): proposed[refs[id(skill)]] for skill in targets}
 
 
 def with_sub_skills(goal, proposals, at):
@@ -93,8 +93,8 @@ def with_sub_skills(goal, proposals, at):
     taken = taken_keys(goal.skills)
     skills, log = [], []
     for skill in goal.skills:
-        proposal = next((p for p in proposals.values() if p[0] == skill_key(skill) and p[1] == skill.version), None)
-        added = distinct_additions(proposal[2], taken) if proposal and not skill.sub_skills else []
+        proposal = proposals.get(attempt_key(skill))
+        added = distinct_additions(proposal, taken) if proposal and not skill.sub_skills else []
         if not added:
             skills.append(skill)
             continue
