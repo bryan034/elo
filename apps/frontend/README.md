@@ -25,11 +25,14 @@ the Inter OFL licence; no runtime font request is needed. The browser tab icon u
 | `/onboarding/preview` | Development-only replay with fresh, unsaved answers |
 | `/roadmap` | Planner form with an optional chat helper, repeating blackouts and runway, generated roadmap review, timed sessions and revision previews |
 | `/cv` | **Skills Profile**: summary-first evidence, CV upload-to-review, guided manual intake, interpreted clarification and correction/reconciliation |
-| `/jobs` | **Search Jobs** (off behind the `jobs` feature flag): search and filter Singapore listings, apply on the employer's site and track self-reported applications; see the [feature README](src/features/jobs/README.md) |
+| `/jobs` | Development-only **Search Jobs** separates Find jobs, Saved and Applications. Real applications use employer sites. Test submissions go to a local receiver. See [Jobs](src/features/jobs/README.md). |
 | `/chats-socials` | Network, opt-in member cards with cropped photos and editable experience from the selected CV, Pip navigation and live match suggestions, Premium directory, goal-based recommendations, search, skill and field filters, private bookmarks, connections, direct messages, coffee chats, host profile and availability controls, expert inbox and team review |
 | `/chats-socials/profile` | Full-page My profile for the Network card: photo, headline, experience, Discover visibility and a Preview card popup; Back returns to Network |
 | `/chats-socials/apply` | Save an expert application, verify email, review, submit and check status from Network or My profile |
-| `/calendar` | Day, week and month views, connected busy times and incremental session downloads |
+| `/events`, `/events/explore`, `/events/saved` | Development-only Singapore event discovery, personalised matches, date and topic filters, source details, external registration links and bookmarks. See [event discovery](../../services/socials-service/EXTERNAL_EVENTS.md). |
+| `/events/community/[id]`, `/events/going` | Development-only community event details, registration, withdrawal and personal history. A shared event ID survives sign-in, account setup and the first tour. Opening a link never registers the member. Only organisers and confirmed attendees can open private meeting links. |
+| `/events/hosting`, `/events/hosting/new`, `/events/hosting/[id]/edit` | Development-only hosting, Singapore-time scheduling, private drafts, attendee lists, registration closure and cancellation. See [Socials hosting](../../services/socials-service/SPEC.md#community-events). |
+| `/calendar` | Day, week and month views, connected busy times and incremental session downloads. Development pilots add hosted and confirmed events, tracked job deadlines and active follow-ups. |
 | `/settings`, `/settings/<section>` | Settings, with the sidebar swapped for its own menu (**Back to app**, six sections, a plan card and the profile row; a scrolling section strip on phones). **Plan & billing**: plan card, monthly usage, Buy a week and billing. **General**: theme, start page, reduce motion, show Pip and **Give me a tour** (browser choices stay on this browser). **Study & calendar**: Roadmap planning defaults and calendar connections. **Notifications**: bell preferences and news emails. **Privacy & data**: Network visibility, usage analytics and links to saved information. **Account**: photo, display name, password change by emailed code, signed-in devices and account deletion |
 | `/career`, `/reviews` | Matching placeholders for existing reserved routes |
 | `/login`, `/register` | P09–P16 account screens: email/password, optional Google and LinkedIn side by side (stacked on narrow screens) and email-code verification. Registration asks for the password twice and blocks submit until they match. Email registration needs the [beta terms and privacy consent](#terms-and-privacy-consent); Google and LinkedIn ask for it after sign-in |
@@ -356,8 +359,11 @@ Numerical scoring remains unavailable pending rubric approval.
 
 Screens follow the "elo — Redesigned Screens" design canvas (sample content only):
 
-- Navigation: Home, Career Goal, Skills Profile, Roadmap, Search Jobs, then Conversations
-  and Calendar below a divider. Phones get a five-item bottom tab bar.
+- Navigation follows Home, Career Goal, Skills Profile and Roadmap. Network and Calendar
+  sit below a divider. The [development switches](../../docs/setup.md#development-events-and-applications)
+  enable Search Jobs after Roadmap and Events after Network. Phones put these pages in More.
+  [The request proxy](src/proxy.ts) returns HTTP 404 for disabled pages before the workspace
+  starts streaming. Each page checks its own switch too.
 - Home: dated "Welcome back" hero. While set-up is unfinished it shows the four set-up steps and
   the one step still open; afterwards it shows only the roadmap timeline (milestones, checkpoints, buffer
   to the target date). Below: Today (the day's sessions as a to-do list that ticks tasks done or not done,
@@ -378,9 +384,9 @@ Screens follow the "elo — Redesigned Screens" design canvas (sample content on
 - Roadmap (after generation): the header reads "N days until <target> · Week n of m"; "Add a task" opens the task dialog (name, skills, steps, Done when, notes, and day, time and length in its top bar) that saves through the sessions API; practice-note evidence appears as a mint "Add this to your Skills Profile?" banner with Not now / Add to Skills Profile.
 - Roadmap sessions have a Word-like notes page with a toolbar (bold, italic, underline,
   heading, lists, checkbox, choice) that saves automatically; no file uploads.
-- Search Jobs: no search runs until Find jobs is pressed (not on load, and not when filters or sort change).
+- Search Jobs only searches on **Find jobs** or **Apply filters**. Opening Filters fetches the available options. Goal suggestions, Recommended and Newest first are available.
 - Calendar: intro line, a dark Target date card and a Key in the side rail (study sessions forest, backup-block sessions dashed, interviews blue, deadlines orange, whole blocked-out days hatched) with a link to change study times in Roadmap.
-- Search Jobs is one page: hero search, results (after a search), a Saved jobs board (Saved, Applied, Interview, Offer; Closed appears only when used) and a Career Goal prompt. Home links to `/jobs#saved-jobs`. Search Jobs does not yet offer the canvas's skill-match filter or sort: they need per-posting match data from the Jobs service.
+- Pip can open the tracker at `/jobs#saved-jobs`. Saved keeps job links, deadlines and preparation notes. Applications shows history, follow-ups and the difference between a self-report and a local test receipt. Calendar shows deadlines and active follow-ups when Jobs is enabled.
 
 ## Browser security
 

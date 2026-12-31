@@ -116,6 +116,8 @@ combine related cases in one command and run one browser command at a time
 across worktrees to avoid competing builds and port conflicts. CI runs the full suite. To run it deliberately on your machine,
 use `npm run test:e2e --workspace apps/frontend -- --all`.
 
+The fixture runner enables the Events and Jobs pilots for the test build. To check their production isolation, run `npm run test:e2e --workspace apps/frontend -- tests/e2e/mobile-layout.spec.ts --grep "Events and Jobs respect"` with `NEXT_PUBLIC_ELO_PRODUCTION=1` set for that command. The same case checks navigation in both viewport sizes, HTTP 404 responses and the missing-page view for disabled deep links, and the absence of background requests. This test setting does not change Docker or enable any API.
+
 Browser tests cover public entry, nonce-bound Google access, session reload/logout, workspace editing and mobile layout using boundary fixtures. A separate full-stack browser job exercises the actual gateway, profile service and disposable MongoDB.
 
 For each service, create an isolated Python environment, then run from its directory:
@@ -557,6 +559,17 @@ The previous C-series captioned recording uses synthetic models and the pre-inte
 ## Jobs service
 
 See the [Jobs test guide](../services/jobs-service/tests/README.md). Tests use synthetic listings on `mongomock`, plus disposable real MongoDB when `MONGODB_TEST_URI` is set. Contract tests compare the complete generated OpenAPI document. No test calls a live job provider. `compose.test.yaml` disables provider access via the synthetic-test flag. Live-search tests inject changing provider responses and verify that no catalogue writes occur.
+
+## Development events and applications
+
+Run `npm run test:e2e --workspace apps/frontend -- tests/e2e/community-events.spec.ts tests/e2e/external-events.spec.ts tests/e2e/jobs.spec.ts` for the combined fixture journeys. The [development switches](setup.md#development-events-and-applications) control the real services. Socials and Jobs tests need a disposable MongoDB for concurrent registration, bookmark expiry, account deletion and duplicate protection.
+
+For a gateway check, use a disposable development stack, a local inbox and two verified synthetic accounts with completed onboarding. Configure the internal notification token to exercise the bell.
+
+1. In **Events**, check both provider statuses and save a listing. Reload and verify the bookmark appears only for its owner. Opening the organiser link should leave Going and Calendar unchanged.
+2. Create a private online draft, confirm the other member cannot read it, and publish with one place. Check that only the organiser sees the roster. Register on the second account and check the link, both calendars and both notifications. Withdraw, register again and cancel the event. The meeting link and Calendar entries should disappear. Open a shared link in a signed-out session and sign in. The member should return to the event without being registered.
+3. Follow the [local receiver walkthrough](../services/jobs-service/APPLICATIONS.md#try-the-local-receiver) with a sample CV. Check the accepted, declined and uncertain outcomes, including reloads and blocked retries. Never send an application to a real employer as a test.
+4. Leave an event notice unread. [Disable hosting](setup.md#development-events-and-applications) and reload the workspace. The event page should return 404. The bell and unread count should omit the notice. Restore hosting and check the same unread notice opens the event.
 
 ## Network
 

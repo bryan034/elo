@@ -1,5 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 
+process.env.NEXT_PUBLIC_ELO_APP_ENV ??= 'development';
+process.env.NEXT_PUBLIC_ELO_EVENT_DISCOVERY ??= 'true';
+process.env.NEXT_PUBLIC_ELO_EVENT_HOSTING ??= 'true';
+process.env.NEXT_PUBLIC_ELO_JOB_APPLICATIONS ??= 'true';
+
 export default defineConfig({
   outputDir: './test-results/e2e',
   testDir: './tests/e2e',

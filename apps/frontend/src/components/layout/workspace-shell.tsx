@@ -4,6 +4,8 @@ import { BrandLogo } from '@/components/ui/brand-logo';
 import { featureFlags } from '@/lib/feature-flags';
 import { WorkspaceLink } from '@/components/ui/workspace-link';
 import { usePathname } from 'next/navigation';
+import Image from 'next/image';
+import { openPipChat } from './pip-chat-events';
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { Icon } from '@/components/ui/icon';
 import { DevTools } from '@/features/dev/dev-tools';
@@ -27,8 +29,9 @@ const nav: NavItem[] = [
  { href: '/roadmap', label: 'Roadmap', icon: 'road' },
  ...(featureFlags.jobs ? [{ href: '/jobs', label: 'Search Jobs', tab: 'Jobs', icon: 'search' }] : []),
 ];
-const more = [
+const more: NavItem[] = [
  { href: '/chats-socials', label: 'Network', icon: 'people' },
+ ...(featureFlags.eventDiscovery || featureFlags.eventHosting ? [{ href: '/events', label: 'Events', icon: 'compass' }] : []),
  { href: '/calendar', label: 'Calendar', icon: 'cal' },
 ];
 const sections = [...nav, ...more];
@@ -135,6 +138,8 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
  const closeMore = () => { moreButton.current?.focus(); setMoreOpen(false); };
  const isActive = (href: string) => matches(pathname, href);
  const home = sectionHome(pathname);
+ const jobsPage = featureFlags.jobs && isActive('/jobs');
+ const eventsPage = (featureFlags.eventHosting || featureFlags.eventDiscovery) && isActive('/events');
  const goHome = (event: MouseEvent<HTMLAnchorElement>) => {
   if (pathname !== home || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
@@ -198,7 +203,11 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   <a href="#main-content" className="skip-link">Skip to content</a>
   <div ref={bar} className="workspace-topbar" hidden={locked} data-title={titleShown ? 'shown' : 'hidden'}>
    <WorkspaceLink href={home} className="brand" aria-label={`elo: back to ${pageTitle(home)}`} onClick={goHome}><BrandLogo compact decorative/></WorkspaceLink>
-   <strong>{pageTitle(pathname)}</strong>
+   <strong>{(jobsPage && section(pathname)?.tab) || pageTitle(pathname)}</strong>
+   {(jobsPage || eventsPage) &&
+    <button type="button" className="phone-pip" aria-label="Open Pip" aria-haspopup="dialog" onClick={() => openPipChat(null)}>
+     <Image src="/brand/pip-the-sprout.svg" alt="" width={44} height={44} unoptimized/>
+    </button>}
    {notifications && <button type="button" className="workspace-topbar-bell" aria-label={bellLabel} aria-haspopup="dialog" aria-expanded={notifOpen} onClick={toggleNotifications}>
     <Icon name="bell"/>{unread > 0 && <span className="notif-dot" aria-hidden="true"/>}
    </button>}

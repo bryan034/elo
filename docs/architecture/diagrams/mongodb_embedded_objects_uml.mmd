@@ -53,6 +53,39 @@ class SocialBooking {
     +Boolean release_pending
 }
 SocialsWallet *-- SocialBooking : bookings
+class EventListing {
+    +String id
+    +String title
+    +String organiser_name?
+    +String starts_at?
+    +String ends_at?
+    +String date_label?
+    +String format
+    +String price
+    +String category
+    +String[] industries
+    +String official_url
+    +String registration_url?
+    +EventSource[] sources
+}
+ExternalEventFeed *-- EventListing : listings
+EventListing *-- EventSource : sources
+
+class EventRegistration {
+    +String account_id
+    +String name
+    +Date registered_at
+    +UUID mutation_id
+    +Date publish_by?
+}
+class EventReceipt {
+    +int version
+    +String account_id
+    +UUID id
+    +String payload [digest]
+}
+CommunityEvent *-- EventRegistration : attendees
+CommunityEvent *-- EventReceipt : receipts
 SocialsExpert *-- WeeklyTime : weekly
 SocialsExpert *-- ExpertAction : settings_change
 SocialsApplication *-- ExpertDetails : details
@@ -1053,8 +1086,14 @@ class JobStatusChange {
     +String status
     +Date at
 }
+class TestDelivery {
+    +String state [received, failed, uncertain]
+    +Date recorded_at
+    +String receipt_id? [received only]
+}
 job_applications *-- JobApplicationSnapshot
 job_applications *-- JobStatusChange
+job_applications *-- TestDelivery : local test only
 
 %% Assessment InputVersions: source_mode=cv_and_profile|profile_only; CV id/extraction/effective versions nullable for profile_only.
 

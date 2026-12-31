@@ -104,11 +104,11 @@ export function TileText({ session, height }: { session: Session; height: number
  </>;
 }
 
-type Placed = { session: Session; start: number; end: number; lane: number; lanes: number };
-export function placeTimed(list: Session[]): Placed[] {
+type Placed<T> = { session: T; start: number; end: number; lane: number; lanes: number };
+export function placeTimed<T extends Pick<Session, 'start_time' | 'duration_minutes'>>(list: T[]): Placed<T>[] {
  const timed = list.filter(item => item.start_time).map(session => ({ session, start: toMinutes(session.start_time!), end: Math.min(1440, toMinutes(session.start_time!) + session.duration_minutes), lane: 0, lanes: 1 }))
   .sort((a, b) => a.start - b.start || b.end - a.end);
- let cluster: Placed[] = [], ends: number[] = [], clusterEnd = -1;
+ let cluster: Placed<T>[] = [], ends: number[] = [], clusterEnd = -1;
  const flush = () => { cluster.forEach(item => { item.lanes = ends.length; }); cluster = []; ends = []; };
  for (const item of timed) {
   if (item.start >= clusterEnd) flush();

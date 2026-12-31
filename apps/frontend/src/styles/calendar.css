@@ -48,6 +48,14 @@
 .cal-mark.is-checkpoint{background:var(--checkpoint-bg);color:var(--checkpoint-ink)}
 .cal-mark.is-session{background:var(--mint-mist);cursor:pointer}
 .cal-mark.is-session.done{background:var(--cloud);color:var(--slate);text-decoration:line-through}
+.cal-event-list{display:grid;gap:8px;margin:0 0 14px;padding:0;list-style:none}
+.calendar-page .cal-community{background:var(--partial-bg);border-left:3px solid var(--partial-ink);color:var(--partial-ink);text-decoration:none}
+.calendar-page .cal-community:hover{background:var(--partial-bg);text-decoration:underline;text-underline-offset:3px}
+.calendar-page .cal-community:focus-visible{outline:2px solid var(--ink);outline-offset:2px;z-index:2}
+.cal-community.cal-event-row{display:grid;gap:3px;min-height:44px;border-radius:10px;padding:10px 12px;font-size:14px;overflow-wrap:anywhere}
+.cal-community.cal-event-row span{font-size:12px}
+.cal-community.rv-cal-ev{padding-block:2px}
+.cal-community.rv-cal-ev :is(strong,span){width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:none}
 .rv-chip.cal-chip{border-left-color:currentColor;cursor:default}
 .cal-week-frame{position:relative;flex:1;min-height:0;margin-top:6px}
 .cal-week-scroll{height:100%;overflow-y:auto;overscroll-behavior:contain}

@@ -6,6 +6,8 @@ Career-readiness planner for users in Singapore, including students, National Se
 
 Before CV clarification uses the current goal, the user explicitly confirms its exact goal and selection revision. Subsequent changes require confirmation again. Structured goals, research and CV evidence persist in separate MongoDB service databases; temporary Career workflow checkpoints expire after 24 hours independently of durable discovery messages and CV history. A separate Assessment service now compares versioned evidence independently of Roadmap, including saved manual Profile evidence when no CV is selected, while Roadmap hosts saved adviser chat, user-reviewed proposals, daily workload and task progress. Both require their own database and model configuration; live-provider quality is not established by synthetic tests. Tests use synthetic provider responses; configured provider access is required for live extraction, chat interpretation and research. See [setup](docs/setup.md).
 
+The [development stack](docs/setup.md#development-events-and-applications) also enables Singapore event discovery, member-hosted events and a redesigned Jobs workspace. Members can register for free events or follow an external organiser’s link. [Apply with elo](services/jobs-service/APPLICATIONS.md) accepts synthetic applications for a local test employer. These features stay off in production.
+
 ## Stack
 
 - Frontend: Next.js App Router, React, and TypeScript; Node.js server runtime.

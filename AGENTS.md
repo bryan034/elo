@@ -21,8 +21,8 @@ Browser → **NGINX gateway** (`127.0.0.1:${GATEWAY_PORT:-8080}`) → Next.js fr
 | `career-service` | `/api/v1/career` | `elo_career` | Live | Canonical goal + chat, JD extraction, public research, discovery, Opportunity Intelligence, CV confirmation stamp |
 | `assessment-service` | `/api/v1/assessments` | `elo_assessment` | Live | Evaluation (immutable versioned skill-gap comparisons) and roadmap Assessment (closing plans) |
 | `roadmap-service` | `/api/v1/roadmaps` | `elo_roadmap` | Live | Study settings, calendar sync, adviser chat, LLM roadmaps, timed sessions, progress |
-| `jobs-service` | `/api/v1/jobs` | `elo_jobs` | Live | Live Singapore employer-board search, self-reported application tracking |
-| `socials-service` | `/api/v1/socials` | `elo_socials` | Pilot | Member profiles, expert listings, connections, messages, coffee-chat bookings, follow-up and reports |
+| `jobs-service` | `/api/v1/jobs` | `elo_jobs` | Live | Live Singapore employer-board search, self-reported application tracking and a development-only test employer |
+| `socials-service` | `/api/v1/socials` | `elo_socials` | Pilot | Member profiles, expert listings, connections, messages, coffee-chat bookings, follow-up, reports and development-only events |
 | `notification-service` | `/api/v1/notifications` | `elo_notification` | Live (v1) | In-app notifications: list, unread count, read, delete/clear; private token-guarded create for other services |
 | `dashboard-service` | `/api/v1/dashboard` | none (stateless) | Backend only | Progress aggregation from Roadmap/Assessment |
 | `review-service` | `/api/v1/reviews`, `/api/v1/review-schedules` | — | Scaffold | Planned pace reviews; not routed by the gateway (404); the only service allowed an empty test suite |
@@ -33,8 +33,8 @@ Service-to-service dependencies (through APIs only, with the owner's revocable b
 - Profile → CV (validate matched source evidence); CV → Profile (session, declarations, confirmed additions), CV → Career (confirmed goal for clarification and Pip review cleanup on CV deletion)
 - Career → Profile (session/onboarding), Career → CV (saved CV evidence), Career → Roadmap/Jobs (best-effort live reads, owner-authorised task and application-status writes, and Roadmap-page adviser messages for the Pip helper)
 - Assessment → Profile/CV/Career (including interview-prep reads); Profile/CV/Career → Assessment (legacy inputs-changed acknowledgement); Roadmap → Assessment (including internal roadmap Assessment) and Profile (including confirmed practice evidence writes and bought-week spends); Dashboard → Profile/Roadmap/Assessment
-- Jobs → Profile (session and declarations); recommended ranking also reads Career (current goal) and CV (selected skills)
-- Socials → Profile (session and onboarding), Career (current goal for expert and member matching)
+- Jobs → Profile (session and declarations). Recommended ranking also reads Career (current goal) and CV (selected skills). The development application pilot reads the chosen CV through its API.
+- Socials → Profile (session and onboarding), Career (current goal for expert and member matching). Development event discovery also reads the Skills Profile through CV.
 - Notification → Profile (session and onboarding); Roadmap and Socials → Notification (best-effort, after commit) only through `POST /internal/v1/notifications` with `X-Notification-Token` (`NOTIFICATION_INTERNAL_TOKEN`), keyed by Profile account `id`
 - Full table and rationale: [service boundaries](docs/architecture/service-boundaries.md). Private `/internal/v1` routes are never exposed by the gateway.
 
@@ -49,7 +49,8 @@ Model inference uses the OpenAI Python SDK with OpenRouter defaults (shared `OPE
 ```text
 apps/frontend/               Next.js 16 App Router, React 19, TS. Routes: src/app/{(auth),(setup),(workspace)}
   src/features/<domain>/     Feature UI/logic (assessment, auth, calendar, career, career-assessment,
-                             cv-ingestion, dashboard, jobs, profile, reviews, roadmap, chats-socials)
+                             cv-ingestion, dashboard, jobs, profile, reviews, roadmap, chats-socials,
+                             events, community-events)
   src/lib/api/               Typed API clients per service (keep in sync with contracts/)
   src/styles/ + public/      elo theme tokens (elo-theme.css), bundled fonts, brand assets
   tests/                     Playwright e2e; unit tests (Vitest) sit beside source as *.test.ts(x)
@@ -132,7 +133,7 @@ python tools/lint/quickfix_check.py services/career-service           # add --pr
 - Backend: FastAPI + Pydantic schemas; repositories wrap Mongo access; clients wrap calls to other services; long work runs in workers/workflows (LangGraph in CV, Career and the Roadmap chat). Follow the layout of the neighbouring service.
 - Frontend: feature-folder structure; use the elo theme tokens (no ad-hoc colours); no runtime font requests; unimplemented actions show empty states and make no API calls.
 - Frontend env: `GOOGLE_CLIENT_ID` is public and used in the build; no secret may reach a browser bundle.
-- Product decisions already made (see memory/design docs): commercial product, Singapore first, users apply on employers' sites (Jobs never submits applications), no Adzuna.
+- Product decisions already made (see memory/design docs): commercial product, Singapore first, users apply for real jobs on employers' sites (only the local test employer receives synthetic applications through elo), no Adzuna.
 
 ## Git workflow
 

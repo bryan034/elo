@@ -19,6 +19,7 @@ cloud "Public job pages and posting APIs" as Postings
 cloud "Google Calendar" as Google
 cloud "Public iCloud calendar feeds" as Apple
 cloud "Live employer job boards\nGreenhouse / Lever / Ashby" as Boards
+cloud "Public event feeds\nCommunityGoWhere / Engineers.SG" as EventFeeds
 cloud "Google sign-in (optional)\nSMTP email provider" as Identity
 cloud "Stripe\nCheckout and customer portal" as Stripe
 
@@ -35,8 +36,8 @@ node "Docker Compose — elo-profile (local) or elo-production" {
     node "Career\n/api/v1/career\nGoal, discovery, research and Pip" as Career
     node "Assessment\n/api/v1/assessments\nEvaluations and roadmap closing plans" as Assessment
     node "Roadmap\n/api/v1/roadmaps\nAdviser, plans, sessions and progress\nOwner-scoped plan visibility" as Roadmap
-    node "Jobs\n/api/v1/jobs\nLive search and self-reported applications" as Jobs
-    node "Socials\n/api/v1/socials\nMember profiles, expert listings and messages\nConnections, bookings and reports" as Socials
+    node "Jobs\n/api/v1/jobs\nLive search and self-reported applications\nLocal test employer in development" as Jobs
+    node "Socials\n/api/v1/socials\nMember profiles, expert listings and messages\nConnections, bookings and reports\nEvent discovery and hosting in development" as Socials
     node "Notification\n/api/v1/notifications\nIn-app notifications for the bell\nPrivate token-guarded create" as Notification
     node "Dashboard\n/api/v1/dashboard\nStateless progress aggregation" as Dashboard
   }
@@ -51,7 +52,7 @@ node "Docker Compose — elo-profile (local) or elo-production" {
       database "elo_career\nCareer-owned" as CareerDB
       database "elo_assessment\nAssessment-owned" as AssessmentDB
       database "elo_roadmap\nRoadmap-owned" as RoadmapDB
-      database "elo_jobs\nJobs-owned application snapshots" as JobsDB
+      database "elo_jobs\nApplication snapshots and local test receipts" as JobsDB
       database "elo_socials\nSocials-owned" as SocialsDB
       database "elo_notification\nNotification-owned" as NotificationDB
     }
@@ -124,7 +125,8 @@ Roadmap --> Google : Busy times and optional session sync
 Roadmap --> Apple : Read busy times
 Career --> Postings : URL imports
 Career --> Research
-Jobs --> Boards
+Jobs --> Boards : Read listings
+Socials --> EventFeeds : Read in development
 Profile --> Identity
 Profile --> Stripe : Checkout, portal and subscriptions API
 

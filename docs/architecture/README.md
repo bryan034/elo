@@ -49,8 +49,9 @@ The [deployment diagram](diagrams/dockerised-mvp.puml) maps each route to its se
 - **Planning** starts from a current Evaluation. Roadmap requests closing plans through Assessment’s private API. Assessment checks the Evaluation again before saving. Roadmap stores outlines and weekly blocks in its own workspace and sends completed-task skill points back to Assessment.
 - **Calendar** sync runs in Roadmap. Public iCloud feeds supply busy times. Google Calendar can also sync sessions to a chosen writable calendar. Roadmap accepts new Google connections only in development. Existing links continue to sync in production.
 - **Models** run through the OpenAI Python SDK with OpenRouter defaults and per-service overrides. Career uses OpenAI Responses for web research. CV, Career, Assessment and Roadmap can call OpenAI Decisions directly for input checks and routing.
-- **Notifications** live in their own service. The browser lists and clears them through `/api/v1/notifications`. Other services will create them through a private route guarded by a shared service token.
-- **Jobs** reads employer boards live. The browser opens external search and application links. Jobs stores self-reported application snapshots and never submits applications.
+- **Notifications** live in their own service. The browser lists and clears them through `/api/v1/notifications`. Socials and Roadmap create them through a private route guarded by a shared service token.
+- **Events** runs in Socials in development. Discovery reads public feeds and ranks them with the owner's goal and skills. Hosting stores member events and registrations. Calendar reads the member's dates without creating study sessions.
+- **Jobs** reads employer boards live. Real listings use the employer's application link and the user reports the outcome. In development a local test employer can issue a separate receipt for a synthetic application.
 
 ## Boundaries
 

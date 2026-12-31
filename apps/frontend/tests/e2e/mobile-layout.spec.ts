@@ -14,9 +14,10 @@ async function signIn(page: Page, name = 'Synthetic User') {
  state.planner = { ...state.planner, active: plan, active_review: review(plan) };
  const profile = { version: 2, onboarding_complete: true, occupational_status: 'student', school_category: 'university', education_review_required: false, education: { institution: { kind: 'custom', name: 'Synthetic University' }, course: 'Computing', study_year: 3 }, current_study_year: 3 };
  const current = { goal: null, selection_version: 0, dependent_results_need_review: false };
+ const mode = process.env.NEXT_PUBLIC_ELO_PRODUCTION === '1' ? 'email' : 'local_test';
  const answers: Record<string, unknown> = {
-  '/api/v1/profile/auth/session': { id: 'synthetic', name, provider: 'local_test', onboarding_complete: true, email_verified: true },
-  '/api/v1/profile/auth-config': { mode: 'local_test' },
+  '/api/v1/profile/auth/session': { id: 'synthetic', name, provider: mode, onboarding_complete: true, email_verified: true },
+  '/api/v1/profile/auth-config': { mode },
   '/api/v1/profile/school-categories': [],
   '/api/v1/profile/planning-inputs': { profile_version: 1, planning_revision: 0, ready: false, issues: [], availability_periods: [] },
   '/api/v1/profile/skills-profile': { version: 0, status: 'empty', saved_at: null, areas: {}, entries: [] },
@@ -317,6 +318,82 @@ test('More opens a sheet with the remaining pages and returns focus when closed'
  await expect(page).toHaveURL(/\/calendar$/);
  await expect(sheet).toHaveCount(0);
  await expect(moreTab(page)).toHaveAttribute('aria-current', 'true');
+});
+
+test('Events and Jobs respect development switches on mobile, desktop and direct visits', async ({ page }) => {
+ await signIn(page);
+ const requests: string[] = [];
+ page.on('request', request => requests.push(new URL(request.url()).pathname));
+ await page.goto('/calendar');
+ await expect(page.getByRole('group', { name: 'Days this week' })).toBeVisible();
+ await moreTab(page).click();
+ const sheet = page.getByRole('dialog', { name: 'More' });
+ await expect(sheet.getByRole('link', { name: 'Calendar', exact: true })).toBeVisible();
+ const events = featureFlags.eventDiscovery || featureFlags.eventHosting;
+ await expect(sheet.locator('a[href^="/events"]')).toHaveCount(events ? 1 : 0);
+ await expect(sheet.locator('a[href="/jobs"]')).toHaveCount(featureFlags.jobs ? 1 : 0);
+ await page.keyboard.press('Escape');
+ await page.setViewportSize({ width: 1280, height: 720 });
+ const sidebar = page.getByRole('complementary', { name: 'Workspace' });
+ await expect(sidebar.getByRole('link', { name: 'Calendar', exact: true })).toBeVisible();
+ await expect(sidebar.locator('a[href^="/events"]')).toHaveCount(events ? 1 : 0);
+ await expect(sidebar.locator('a[href="/jobs"]')).toHaveCount(featureFlags.jobs ? 1 : 0);
+ const chats = sidebar.getByRole('button', { name: 'Pip chats' });
+ const bell = sidebar.getByRole('button', { name: /Notifications/ });
+ await expect(bell).toBeVisible();
+ await expect.poll(async () => {
+  const toggle = await chats.boundingBox();
+  const notifications = await bell.boundingBox();
+  return !!toggle && !!notifications && toggle.y + toggle.height <= notifications.y;
+ }).toBe(true);
+ const blocked = [
+  ...(!events ? ['/events'] : []),
+  ...(!featureFlags.eventDiscovery ? ['/events/explore', '/events/saved'] : []),
+  ...(!featureFlags.eventHosting ? ['/events/going', '/events/hosting', '/events/hosting/new', '/events/hosting/example/edit', '/events/community/example'] : []),
+  ...(!featureFlags.jobs ? ['/jobs'] : []),
+ ];
+ for (const path of blocked) {
+  const response = await page.goto(path);
+  expect.soft(response?.status(), path).toBe(404);
+  await expect(page.getByRole('heading', { level: 1, name: '404' }), path).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'This page could not be found.' }), path).toBeVisible();
+  await expect(page.locator('meta[name="robots"][content*="noindex"]').first(), path).toBeAttached();
+ }
+ const active = [
+  ...(events ? [{ path: '/events', selector: '.events-workspace' }] : []),
+  ...(featureFlags.jobs ? [{ path: '/jobs', selector: '.jobs' }] : []),
+ ];
+ for (const area of active) {
+  await page.goto(area.path);
+  const content = page.locator(area.selector);
+  const pip = page.getByRole('button', { name: 'Open Pip', exact: true });
+  await expect(content).toBeVisible();
+  for (const width of [1280, 821, 820]) {
+   await page.setViewportSize({ width, height: 720 });
+   await expect(pip).toBeVisible();
+   if (width === 1280) {
+    await pip.click();
+    const panel = page.getByRole('region', { name: 'Ask Pip for help' });
+    await expect(panel).toBeVisible();
+    await expect(pip).toBeHidden();
+    await expect.poll(async () => {
+     const section = await content.boundingBox();
+     const chat = await panel.boundingBox();
+     return !!section && !!chat && section.x + section.width <= chat.x;
+    }).toBe(true);
+    await page.getByRole('button', { name: 'Close chat with Pip' }).click();
+    await expect(pip).toBeFocused();
+   }
+   await expect.poll(async () => {
+    const section = await content.boundingBox();
+    const launcher = await pip.boundingBox();
+    return !!section && !!launcher && section.x + section.width <= launcher.x;
+   }, { message: 'Pip should leave the controls on ' + area.path + ' clear at ' + width + 'px' }).toBe(true);
+  }
+ }
+ if (!featureFlags.eventDiscovery) expect(requests.filter(path => path.startsWith('/api/v1/socials/events/external'))).toEqual([]);
+ if (!featureFlags.eventHosting) expect(requests.filter(path => path.startsWith('/api/v1/socials/events/community'))).toEqual([]);
+ if (!featureFlags.jobs) expect(requests.filter(path => path.startsWith('/api/v1/jobs'))).toEqual([]);
 });
 
 test('the top bar names the page only once its heading has scrolled away', async ({ page }) => {
