@@ -9,6 +9,7 @@ import Image from 'next/image';
 import { openPipChat } from './pip-chat-events';
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { Icon } from '@/components/ui/icon';
+import { WorkspaceGuard } from '@/features/auth/workspace-guard';
 import { DevTools } from '@/features/dev/dev-tools';
 import { useGoalActivity, type GoalActivity } from '@/features/career/goal-activity';
 import { useProfile } from '@/features/profile/profile-provider';
@@ -139,7 +140,11 @@ function WorkspaceStatus({ activity }: { activity: GoalActivity }) {
 
 export function WorkspaceShell({ children }: { children: ReactNode }) {
  const { token } = useProfile();
- return <BannerProvider key={token}><Shell>{children}</Shell></BannerProvider>;
+ const [hadSession, setHadSession] = useState(false);
+ useEffect(() => { if (token) setHadSession(true); }, [token]);
+ return <BannerProvider key={token}><Shell>
+  <WorkspaceGuard inShell hadSession={hadSession}>{children}</WorkspaceGuard>
+ </Shell></BannerProvider>;
 }
 
 function Shell({ children }: { children: ReactNode }) {

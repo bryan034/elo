@@ -6,7 +6,7 @@ import { Skeleton, SkeletonLine } from '@/components/ui/workspace-ui';
 import { eventInvitation, invitationFromPath } from '@/lib/event-links';
 import { pendingTour } from '@/features/tour/tour-storage';
 import { LegalGate } from '@/features/legal/legal-gate';
-export function WorkspaceGuard({ children, inShell = false }: { children: ReactNode; inShell?: boolean }) {
+export function WorkspaceGuard({ children, inShell = false, hadSession = false }: { children: ReactNode; inShell?: boolean; hadSession?: boolean }) {
  const { account, token, profile, loading, configError, loadError, sessionError, sessionChecking, retrySession, reload, signOut, developmentToolsEnabled } = useProfile();
  const router = useRouter(); const pathname=usePathname();
  const setup=pathname==='/onboarding';
@@ -14,7 +14,6 @@ export function WorkspaceGuard({ children, inShell = false }: { children: ReactN
  const allowedPreview=preview&&developmentToolsEnabled&&!!profile?.onboarding_complete;
  const locked=!!(sessionChecking||sessionError);
  const gated=!!account?.legal_acceptance_required;
- const hadSession=useRef(false);
  const recovery=useRef<HTMLDivElement>(null);
  const previousFocus=useRef<HTMLElement|null>(null);
  useLayoutEffect(()=>{
@@ -30,10 +29,9 @@ export function WorkspaceGuard({ children, inShell = false }: { children: ReactN
   if(loading||configError||loadError||locked)return;
   const invite=invitationFromPath(pathname);
   if(!account||!token){
-   router.replace(invite&&!hadSession.current?'/login'+invite.query:'/');
+   router.replace(invite&&!hadSession?'/login'+invite.query:'/');
    return;
   }
-  hadSession.current=true;
   if(!profile||gated)return;
   if(preview&&!allowedPreview){router.replace(profile.onboarding_complete?'/profile':'/onboarding');return;}
   if(allowedPreview)return;
@@ -43,7 +41,7 @@ export function WorkspaceGuard({ children, inShell = false }: { children: ReactN
    const tourFirst = destination && pendingTour(account.id)?.destination === destination.href;
    router.replace(tourFirst ? '/dashboard' : destination?.href ?? '/career-goal');
   }
- }, [loading,account,token,profile,setup,preview,allowedPreview,configError,loadError,locked,gated,router,pathname]);
+ }, [loading,account,token,profile,setup,preview,allowedPreview,configError,loadError,locked,gated,router,pathname,hadSession]);
  const unavailable=configError||loadError;
  if(loading||!account||!token||!profile||unavailable||(!gated&&((preview&&!allowedPreview)||(!profile.onboarding_complete&&!setup)||(profile.onboarding_complete&&setup))))
   {
