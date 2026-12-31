@@ -1,4 +1,6 @@
 "use client";
+import { useBanner } from '@/components/ui/banner';
+import { useDraftGuard } from '@/components/ui/use-draft-guard';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { CalendarConnections } from '@/features/calendar/calendar-connections';
@@ -15,7 +17,9 @@ function PlanningDefaults() {
  const [draft, setDraft] = useState<PlannerConfig | null>(null);
  const [error, setError] = useState('');
  const [busy, setBusy] = useState(false);
- const [saved, setSaved] = useState(false);
+ const [banner, show] = useBanner();
+ const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(workspace?.planner.config);
+ const guard = useDraftGuard(dirty);
  const load = useCallback(async (signal?: AbortSignal) => {
   if (!token) return;
   try {
@@ -29,17 +33,18 @@ function PlanningDefaults() {
   void load(controller.signal);
   return () => controller.abort();
  }, [load]);
- const update = (patch: Partial<PlannerConfig>) => { setDraft(current => current ? { ...current, ...patch } : current); setSaved(false); };
+ const update = (patch: Partial<PlannerConfig>) => { setDraft(current => current ? { ...current, ...patch } : current); };
  async function save() {
   if (!workspace || !draft || !token) return;
   setBusy(true); setError('');
   try {
    const value = await roadmapApi<Workspace>('/planner/config', token, { config: draft, expected_version: workspace.version, mutation_id: crypto.randomUUID() });
-   setWorkspace(value); setDraft(value.planner.config); setSaved(true);
+   setWorkspace(value); setDraft(value.planner.config); show('Study settings saved');
   } catch (cause) { setError(errorText(cause, 'Your study settings could not be saved. Reload to review the latest values.')); }
   finally { setBusy(false); }
  }
  return <section className="card settings-card" aria-labelledby="study-defaults-title">
+  {guard}
   <div className="settings-card-copy">
    <h2 id="study-defaults-title">Weekly planning</h2>
    <p>Pip uses these for weeks it plans from now on. Sessions you already accepted stay as they are.</p>
@@ -61,8 +66,9 @@ function PlanningDefaults() {
     <label className="settings-check"><input type="checkbox" checked={draft.apply_reduced_periods ?? true} onChange={e => update({ apply_reduced_periods: e.target.checked })}/>Lower targets during busy periods</label>
    </fieldset>
    <div className="settings-form-actions">
-    <button className="btn pri" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save study settings'}</button>
-    {saved && <span role="status" className="small">Saved</span>}
+    <button aria-busy={busy} className="btn pri" type="submit" disabled={busy}>Save study settings</button>
+    {dirty && !busy && <span className="small">Unsaved changes</span>}
+    {banner}
    </div>
   </form>}
  </section>;

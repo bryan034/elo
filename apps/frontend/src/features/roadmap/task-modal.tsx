@@ -253,7 +253,7 @@ export function NewTask({ context, editor, adding, confirming }: {
   <div className="tm-actions">
    {editor.problem && <p role="alert" className="rv-clash">{editor.problem}</p>}
    <button className="rv-btn sm" type="button" onClick={close}>Cancel</button>
-   <button className="rv-btn sm pri" type="button" disabled={!ready} onClick={() => void editor.add(!!clash)}>Add task</button>
+   <button className="rv-btn sm pri" type="button" aria-busy={editor.busy} disabled={!ready} onClick={() => void editor.add(!!clash)}>Add task</button>
   </div>
  </>;
  return <Shell label="New task" onClose={close} full={editor.full} setFull={editor.setFull} foot={foot} inert={confirming}

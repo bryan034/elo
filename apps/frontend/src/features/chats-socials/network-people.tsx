@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { Icon } from '@/components/ui/icon';
+import { useBanner } from '@/components/ui/banner';
 import { changeConnection, decideConnection, saveExpert, SocialsError,
  type Connection, type ConnectionChange, type ConnectionDecision, type Expert, type Member, type IncomingConnection } from '@/lib/api/socials';
 import { errorText } from '@/lib/errors';
@@ -25,16 +26,21 @@ export function Tags({ expert }: { expert: Pick<Expert, 'skills'> }) {
 
 function Bookmark({ expert }: { expert: Expert | Member }) {
  const { token, data, refresh } = useNetwork();
- const saved = data.saved_expert_ids.includes(expert.id);
+ const [banner, show] = useBanner();
+ const [change, setChange] = useState<{ source: typeof data; saved: boolean } | null>(null);
+ const saved = change?.source === data ? change.saved : data.saved_expert_ids.includes(expert.id);
  const [busy, setBusy] = useState(false);
  const [error, setError] = useState('');
  async function toggle() {
   setBusy(true);
   setError('');
   try {
+   setChange({ source: data, saved: !saved });
    await saveExpert(token, expert.id, !saved);
+   show(saved ? 'Profile removed from saved' : 'Profile saved');
    refresh();
   } catch (cause) {
+   setChange(null);
    setError(errorText(cause, 'Couldn’t update your saved profiles. Please try again.'));
   } finally {
    setBusy(false);
@@ -42,7 +48,8 @@ function Bookmark({ expert }: { expert: Expert | Member }) {
  }
  if ('accepting' in expert && !expert.accepting && !saved) return null;
  return <>
-  <button type="button" className="network-bookmark" disabled={busy} onClick={toggle}
+  {banner}
+  <button type="button" aria-busy={busy} className="network-bookmark" disabled={busy} onClick={toggle}
    aria-pressed={saved} data-analytics={saved ? 'Remove saved expert' : 'Save expert'} aria-label={saved ? `Remove ${expert.name} from saved` : `Save ${expert.name}`}>
    <Icon name="bookmark"/>
   </button>

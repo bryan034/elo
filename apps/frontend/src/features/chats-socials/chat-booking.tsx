@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Icon } from '@/components/ui/icon';
 import { decideChat, reportChat, saveChatFollowUp, SocialsError, type ChatBooking, type ChatFollowUp, type DecideChat } from '@/lib/api/socials';
+import { useBanner } from '@/components/ui/banner';
 import { ChatDialog, chatStatus, chatTime, useChatCommand } from './chat-controls';
 import { Avatar } from './network-people';
 
@@ -23,6 +24,7 @@ export function ReportChat({ booking, token, close, saved }: { booking: ChatBook
 }
 
 function FollowUp({ booking, token, refresh }: { booking: ChatBooking; token: string; refresh: () => void }) {
+ const [banner, show] = useBanner();
  const [notes, setNotes] = useState(booking.notes);
  const [prep, setPrep] = useState(booking.prep_done);
  const [current, setCurrent] = useState(booking);
@@ -36,6 +38,7 @@ function FollowUp({ booking, token, refresh }: { booking: ChatBooking; token: st
    setConflict(false);
    if (changed) void command.run({ expected_version: current.version, prep_done: prep, notes: notes.trim() }, saved => {
     setCurrent(saved);
+    show('Follow-up saved');
     setNotes(saved.notes);
     setPrep(saved.prep_done);
    }, cause => setConflict(cause instanceof SocialsError && cause.status === 409));
@@ -43,9 +46,9 @@ function FollowUp({ booking, token, refresh }: { booking: ChatBooking; token: st
    <label className="socials-check"><input type="checkbox" checked={prep} disabled={command.busy} onChange={event => setPrep(event.target.checked)}/> Write three questions before your chat</label>
    <label>Private notes<textarea value={notes} maxLength={4000} rows={3} disabled={command.busy} onChange={event => setNotes(event.target.value)}/></label>
    {command.error && <p className="socials-error" role="alert">{command.error}</p>}
-   <div className="socials-actions"><button className="btn ghost sm" disabled={!changed || command.busy}>Save follow-up</button>
+   <div className="socials-actions"><button className="btn ghost sm" aria-busy={command.busy} disabled={!changed || command.busy}>Save follow-up</button>
     {conflict && <button type="button" className="btn ghost sm" onClick={refresh}>Reload chat</button>}
-    {!changed && current.version !== booking.version && <span role="status" className="small">Saved</span>}
+    {banner}
    </div>
   </form>
  </details>;

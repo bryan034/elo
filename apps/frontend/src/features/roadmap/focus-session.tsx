@@ -75,7 +75,7 @@ function ShortSession({ session, context, editor, close }: Props & { close: () =
    ? `Continue for ${shortLength(remaining)} on ${fullDate(target.date)} at ${target.start_time}. Your notes stay with both sessions.`
    : 'No later study block fits the rest. Try a different stopping point or move the whole session.')}</p>
   <div className="rv-chips">
-   <button type="button" className="rv-btn pri" disabled={pending || !target || !!error || context.frozen} onClick={() => void split()}>Start {shortLength(minutes)} and schedule the rest</button>
+   <button type="button" className="rv-btn pri" aria-busy={pending} disabled={pending || !target || !!error || context.frozen} onClick={() => void split()}>Start {shortLength(minutes)} and schedule the rest</button>
    <button type="button" className="rv-btn" disabled={pending} onClick={close}>Cancel</button>
   </div>
  </dialog>;

@@ -53,6 +53,14 @@ gateway failures with bounded backoff, without resubmitting model tasks. Saved
 results and the completion summary update in place when connectivity recovers;
 terminal model or authentication errors still require the existing recovery flow.
 
+## Workspace feedback
+
+Save buttons keep their labels while muted. Short confirmations and alerts use the top banner, including new unread notifications detected while the workspace is open. The bell keeps notification history. Clearing items offers Undo for five seconds or until the panel is closed. A failed clear keeps the items available.
+
+The workspace tracks CV processing, evaluation and roadmap operations observed in the current session. Navigation indicators stay visible when you move between workspace pages. Progress checks use existing read APIs and pause in hidden or offline tabs. A background completion banner links back to the relevant page. A full page reload resumes tracking when the source page reads the running operation again.
+
+Profile, Network profile and weekly study settings warn about unsaved changes before following links to other workspace pages or unloading the document.
+
 ## Pip's tour
 
 A walkthrough of up to seven steps covering Career Goal, Skills Profile, Evaluation, Roadmap, Home and Pip chats, leaving out those already completed. It starts once, right after a new account finishes onboarding, and can be replayed from `/settings`. See the [tour README](src/features/tour/README.md).

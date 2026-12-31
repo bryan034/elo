@@ -200,7 +200,7 @@ export function CalendarConnectFlow({ provider, token, mode = 'connect', onConne
   </div>}
   {feedback}
   <div className="cal-sync-actions">
-   <button type="submit" className="btn cal-sync-go sm" disabled={working || !selected.length}>{mode === 'choose' ? (working ? 'Saving…' : 'Save') : (working ? 'Connecting…' : 'Connect')}</button>
+   <button aria-busy={working} type="submit" className="btn cal-sync-go sm" disabled={working || !selected.length}>{mode === 'choose' ? 'Save' : (working ? 'Connecting…' : 'Connect')}</button>
    <button type="button" className="btn ghost sm" onClick={cancel} disabled={working}>Cancel</button>
   </div>
  </form>;

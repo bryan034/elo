@@ -97,7 +97,7 @@ export function ReviewNotFinished({reviewTopics, goalRole, review, saveCv, savin
     <p className="skills-unfinished-copy">Pip has read your CV, but your skills aren’t added until you’ve reviewed each topic, or skipped the ones you want to accept as written. Roadmap and Search Jobs unlock when you’re done.</p>
     <div className="skills-unfinished-actions">
      <button type="button" className="btn pri" onClick={review}>{started ? 'Continue review' : 'Start review'}</button>
-     <button type="button" className="btn ghost" disabled={savingCv || pending} onClick={saveCv}>{savingCv ? 'Saving…' : 'Use my CV as written'}</button>
+     <button aria-busy={savingCv} type="button" className="btn ghost" disabled={savingCv || pending} onClick={saveCv}>Use my CV as written</button>
     </div>
    </div>
    <section className="skills-unfinished-progress" aria-labelledby="skills-review-title">
