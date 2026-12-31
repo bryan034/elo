@@ -11,7 +11,7 @@ the Inter OFL licence; no runtime font request is needed. The browser tab icon u
 
 | URL | Status |
 |---|---|
-| `/` | Public career planner introduction, sample skills comparison, weekly study plan, Singapore career guides, FAQ and account links. Pip’s skippable 4.1-second welcome plays once per browser on a first direct visit and respects device and elo reduced motion settings. New visitors need no Profile API calls. Returning sessions resume onboarding or the saved start page. |
+| `/` | Public career planner introduction, sample skills comparison, weekly study plan, Singapore career guides, FAQ and account links. Pip’s skippable 4.1-second welcome plays on each direct signed-out visit, including reloads, and respects device and elo reduced motion settings. New visitors need no Profile API calls. Returning sessions resume onboarding or the saved start page. |
 | `/careers/[slug]` | Public role guides for junior data analysts and software engineers in Singapore |
 | `/guides/[slug]` | Public guides to comparing a CV with a job description, planning a first job after NS and switching careers |
 | `/dashboard` | Protected **Home**: welcome hero with the roadmap timeline, today's to-do list, this week's progress and backlog, roadmap and next checkpoint, and a cited tip or practice question; see the [dashboard README](src/features/dashboard/README.md) |

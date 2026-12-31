@@ -4,10 +4,9 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { IntroBay } from './intro-bay';
 import { animateIntro } from './intro-motion';
 
-const seenKey = 'elo.intro-seen';
 const reducedMotion = '(prefers-reduced-motion: reduce)';
 const prepare = `try {
- if (!location.hash && !localStorage.getItem('${seenKey}') &&
+ if (!location.hash &&
      !sessionStorage.getItem('elo.session') && !sessionStorage.getItem('elo.pending-logout-marker') &&
      document.documentElement.dataset.motion !== 'reduce' && !matchMedia('${reducedMotion}').matches) {
   document.currentScript.dataset.play = 'true';
@@ -24,12 +23,7 @@ export function LandingIntro({ nonce }: { nonce?: string }) {
   if (!script?.dataset.play) return;
   delete script.dataset.play;
   if (window.scrollY || document.activeElement !== document.body) return;
-  try {
-   localStorage.setItem(seenKey, '1');
-   setPlaying(true);
-  } catch {
-   return;
-  }
+  setPlaying(true);
  }, []);
 
  useLayoutEffect(() => {
