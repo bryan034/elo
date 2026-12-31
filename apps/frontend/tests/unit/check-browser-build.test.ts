@@ -22,7 +22,17 @@ test('allows a public Google client ID', () => {
  expect(check('.next/static/chunks/login.js', 'test.apps.googleusercontent.com').status).toBe(0);
 });
 
+test('allows links to a member event without permitting the community API', () => {
+ expect(check('.next/static/chunks/links.js', '"/events/community/" + encodeURIComponent(id)').status).toBe(0);
+});
+
 test.each([
+ ['.next/static/chunks/feeds.js', '"/events/external"'],
+ ['.next/static/chunks/events.js', 'const path = "/events/community";'],
+ ['.next/static/chunks/host.js', '`/events/community${suffix}`'],
+ ['.next/static/chunks/registration.js', '/api/v1/socials/events/community/123/attendees'],
+ ['.next/static/chunks/calendar.js', '/events/community/calendar'],
+ ['.next/static/chunks/jobs.js', '/api/v1/jobs/pilot/postings'],
  ['.next/static/chunks/page.js', '/api/v1/profile/dev/account-type'],
  ['.next/static/chunks/login.js', '/auth/local-accounts'],
  ['public/vendor.js.map', 'synthetic source'],

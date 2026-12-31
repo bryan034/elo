@@ -616,6 +616,22 @@ The CV reset also releases the account's saved-CV and original-file quota reserv
 
 Sample data counts as the account's real data: on Free it uses the month's career goal, CV upload and roadmap outline, as a manual run would. Use **Switch to Premium** or **Start afresh** to try generation again. Like the reset routes, the sample routes exist only with `APP_ENV=development` and are not in the OpenAPI contracts.
 
+## Development events and applications
+
+The [development override](../infrastructure/docker/compose.dev.yaml) enables three independent switches. Existing local installations get the defaults when the services are recreated. The base stack and production override omit the switches, including when the private settings contain them.
+
+| Setting | Development default | Effect |
+|---|---|---|
+| `ELO_EVENT_DISCOVERY` | `true` | Show event discovery and bookmarks. Socials refreshes public event feeds. |
+| `ELO_EVENT_HOSTING` | `true` | Allow members to host and join events. Show their dates in Calendar and their notices in the bell. |
+| `ELO_JOB_APPLICATIONS` | `true` | Show Search Jobs and the local test employer. Real listings open the employer's site. |
+| `ELO_EVENT_REFRESH_SECONDS` | `21600` | Refresh external event sources every six hours. |
+| `ELO_EVENT_CACHE_SECONDS` | `86400` | Keep a source's last successful results for up to one day. |
+
+For an existing development stack, run `dc up -d --build frontend socials-service jobs-service notification-service` and then `dc restart gateway` to load the new routes and upstream addresses. To disable a pilot locally, set its switch to `false` in the existing Docker settings and repeat those commands. The development override supplies each switch to the frontend and the services that need it. Turning off hosting hides existing event notices and their unread counts until you turn hosting back on. A service also requires `APP_ENV=development`. No employer credentials are needed for the local test employer. Use synthetic applicant details and a sample CV for the test.
+
+In-app event notices use the existing `NOTIFICATION_INTERNAL_TOKEN`. A blank token leaves registration working but prevents bell notifications. When setting or rotating the token, recreate all three services that use it with `dc up -d notification-service socials-service roadmap-service`.
+
 ## Docker hot reload
 
 Use the opt-in [development Compose override](../infrastructure/docker/README.md#hot-reload-during-development)

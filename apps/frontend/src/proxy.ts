@@ -1,4 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { featureFlags } from './lib/feature-flags';
+
+function disabledPage(path: string) {
+ const [, area, tab] = path.split('/', 3);
+ if (area === 'jobs') return !featureFlags.jobs;
+ if (area !== 'events') return false;
+ if (!tab) return !featureFlags.eventDiscovery && !featureFlags.eventHosting;
+ if (tab === 'explore' || tab === 'saved') return !featureFlags.eventDiscovery;
+ return !featureFlags.eventHosting;
+}
 
 export function proxy(request: NextRequest) {
  const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
@@ -20,7 +30,9 @@ export function proxy(request: NextRequest) {
  const headers = new Headers(request.headers);
  headers.set('x-nonce', nonce);
  headers.set('Content-Security-Policy', policy);
- const response = NextResponse.next({ request: { headers } });
+ const response = disabledPage(request.nextUrl.pathname)
+  ? NextResponse.rewrite(new URL('/404', request.url), { status: 404, request: { headers } })
+  : NextResponse.next({ request: { headers } });
  response.headers.set('Content-Security-Policy', policy);
  response.headers.set('Cache-Control', 'private, no-store');
  return response;

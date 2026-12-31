@@ -7,6 +7,7 @@ export type ResetPrefix = typeof resetPrefixes[number];
 export type ResetResult = { failed: { prefix: string; message: string }[] };
 export type AccountType = NonNullable<Account['account_type']>;
 export async function resetWorkspace(token: string, prefixes: readonly ResetPrefix[] = resetPrefixes): Promise<ResetResult> {
+  if (process.env.NEXT_PUBLIC_ELO_PRODUCTION === '1') throw new Error('Development resets are unavailable.');
   const settled = await Promise.all(prefixes.map(async (prefix): Promise<{ prefix: string; message: string } | null> => {
     try {
       const response = await fetch(`${base}/${prefix}/dev/reset`, browserRequest({ method: 'POST', cache: 'no-store' }, token));
@@ -18,6 +19,7 @@ export async function resetWorkspace(token: string, prefixes: readonly ResetPref
 export const sampleStages = ['cv', 'career', 'assessments', 'roadmaps'] as const;
 export type SampleStage = typeof sampleStages[number];
 export async function loadSample(token: string, stage: SampleStage): Promise<{ cv_id?: string }> {
+  if (process.env.NEXT_PUBLIC_ELO_PRODUCTION === '1') throw new Error('Sample data is unavailable.');
   let response: Response;
   try { response = await fetch(`${base}/${stage}/dev/sample`, browserRequest({ method: 'POST', cache: 'no-store' }, token)); }
   catch { throw new Error(`${stage} is unreachable`); }
@@ -26,6 +28,7 @@ export async function loadSample(token: string, stage: SampleStage): Promise<{ c
   throw new Error(response.status === 404 ? `sample data is ${DISABLED}` : typeof body?.detail === 'string' && body.detail ? body.detail : `HTTP ${response.status}`);
 }
 export async function switchAccountType(token: string, accountType: AccountType): Promise<void> {
+  if (process.env.NEXT_PUBLIC_ELO_PRODUCTION === '1') throw new Error('Test plans are unavailable.');
   let response: Response;
   try {
     response = await fetch(`${base}/profile/dev/account-type`, browserRequest({
@@ -40,6 +43,7 @@ export type ViewRole = typeof viewRoles[number];
 const isViewRole = (value: unknown): value is ViewRole => viewRoles.includes(value as ViewRole);
 /** Resolves to null when the route is unavailable, so the switcher stays hidden outside development. */
 export async function loadViewRole(token: string): Promise<ViewRole | null> {
+  if (process.env.NEXT_PUBLIC_ELO_PRODUCTION === '1') return null;
   try {
     const response = await fetch(`${base}/socials/dev/role`, browserRequest({ cache: 'no-store' }, token));
     const body = response.ok ? await response.json() : null;
@@ -47,6 +51,7 @@ export async function loadViewRole(token: string): Promise<ViewRole | null> {
   } catch { return null; }
 }
 export async function switchViewRole(token: string, role: ViewRole): Promise<void> {
+  if (process.env.NEXT_PUBLIC_ELO_PRODUCTION === '1') throw new Error('Test roles are unavailable.');
   let response: Response;
   try {
     response = await fetch(`${base}/socials/dev/role`, browserRequest({

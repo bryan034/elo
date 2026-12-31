@@ -20,6 +20,8 @@ def check(model, *, allow_missing_umami=False):
             yield f'Remove public ports from {name}.'
         if name.endswith('-service') and env.get('APP_ENV') != 'production':
             yield f'Use production mode in {name}.'
+        if {'ELO_EVENT_DISCOVERY', 'ELO_EVENT_HOSTING', 'ELO_JOB_APPLICATIONS'} & env.keys():
+            yield f'Remove development event and application switches from {name}.'
         if env.get('ELO_SYNTHETIC_TEST_FIXTURES') or '--reload' in (service.get('command') or []):
             yield f'Remove the test or development override from {name}.'
 

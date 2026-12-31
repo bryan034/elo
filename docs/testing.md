@@ -399,8 +399,8 @@ operation/workspace activity arrays; domain schema artifacts are unchanged.
 Rejection regressions cover invalid-key/model/schema/parameter
 errors, malformed bodies, safe API/log diagnostics and no schema-free fallback.
 The [Docker-template check](../services/career-service/tests/test_environment_contract.py)
-compares the public `infrastructure/docker/.env.example` with inputs from the base
-and production Compose files, including references between settings.
+compares the public `infrastructure/docker/.env.example` with inputs from the base,
+production and development Compose files, including references between settings.
 Keep example secrets blank. The check needs no private environment files or live
 provider credentials.
 

@@ -10,7 +10,7 @@ DOCKER = Path(__file__).resolve().parent
 
 
 def render(override, **settings):
-    env = {name: os.environ[name] for name in ('HOME', 'PATH')}
+    env = {name: os.environ[name] for name in ('HOME', 'PATH', 'SYSTEMROOT', 'USERPROFILE') if name in os.environ}
     for user in ('MONGO_ROOT', 'PROFILE_DB', 'CAREER_DB', 'CV_DB', 'ASSESSMENT_DB', 'ROADMAP_DB', 'JOBS_DB', 'SOCIALS_DB', 'NOTIFICATION_DB'):
         env[user + '_PASSWORD'] = 'synthetic-password-only-' + user
     env.update(UMAMI_DB_PASSWORD='synthetic-umami-db', UMAMI_APP_SECRET='synthetic-umami-app')
@@ -24,6 +24,38 @@ def render(override, **settings):
 
 
 class ProductionTest(unittest.TestCase):
+    def test_events_and_application_pilots_are_development_only(self):
+        switches = {
+            'ELO_EVENT_DISCOVERY': ('socials-service',),
+            'ELO_EVENT_HOSTING': ('socials-service', 'notification-service'),
+            'ELO_JOB_APPLICATIONS': ('jobs-service',),
+        }
+        development = render('dev')['services']
+        self.assertEqual(development['frontend']['environment']['NEXT_PUBLIC_ELO_APP_ENV'], 'development')
+        for flag, owners in switches.items():
+            self.assertEqual(development['frontend']['environment']['NEXT_PUBLIC_' + flag], 'true')
+            for owner in owners:
+                self.assertEqual(development[owner]['environment']['APP_ENV'], 'development')
+            self.assertEqual({name: service['environment'][flag] for name, service in development.items()
+                              if flag in service.get('environment', {})}, dict.fromkeys(owners, 'true'))
+        for disabled in switches:
+            services = render('dev', **{disabled: 'false'})['services']
+            for flag, owners in switches.items():
+                expected = 'false' if flag == disabled else 'true'
+                self.assertEqual(services['frontend']['environment']['NEXT_PUBLIC_' + flag], expected)
+                for owner in owners:
+                    self.assertEqual(services[owner]['environment'][flag], expected)
+
+        production = render('production', **dict.fromkeys(switches, 'true'))
+        self.assertEqual(list(check(production)), [])
+        for flag, owners in switches.items():
+            self.assertNotIn(flag, json.dumps(production))
+            for owner in owners:
+                environment = production['services'][owner]['environment']
+                environment[flag] = 'true'
+                self.assertTrue(list(check(production)))
+                del environment[flag]
+
     def test_deploy_reloads_edge_without_rebinding_public_ports(self):
         result = subprocess.run(
             ['bash', '-c', """

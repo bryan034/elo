@@ -2,7 +2,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const forbidden = [
-  /\/dev\/(?:reset|sample|account-type)|\/auth\/local-accounts/,
+  /\/dev\/(?:reset|sample|account-type|role)|\/auth\/local-accounts|\/pilot\/postings|\/events\/external/,
+  /\/socials\/events\/community\b|\/events\/community(?:["'`?]|\$\{|$|\/(?:calendar|going|hosting)\b)/,
   /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/,
   /mongodb(?:\+srv)?:\/\//,
   /\b(?:sk_live_|rk_live_|whsec_|sk-proj-|sk-or-v1-|GOCSPX-)[a-zA-Z0-9_-]{16,}/,

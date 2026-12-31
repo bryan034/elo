@@ -54,6 +54,10 @@ services:
       NODE_ENV: development
       WATCHPACK_POLLING: "true"
       NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_ELO_APP_ENV: development
+      NEXT_PUBLIC_ELO_EVENT_DISCOVERY: ${ELO_EVENT_DISCOVERY:-true}
+      NEXT_PUBLIC_ELO_EVENT_HOSTING: ${ELO_EVENT_HOSTING:-true}
+      NEXT_PUBLIC_ELO_JOB_APPLICATIONS: ${ELO_JOB_APPLICATIONS:-true}
       NEXT_PUBLIC_GOOGLE_CALENDAR_COMING_SOON: "false"
       NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       NEXT_PUBLIC_UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}
@@ -101,6 +105,8 @@ services:
   jobs-service:
     environment:
       APP_ENV: development
+      ELO_JOB_APPLICATIONS: ${ELO_JOB_APPLICATIONS:-true}
+      CV_SERVICE_URL: http://cv-service:8000
       PYTHONDONTWRITEBYTECODE: "1"
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/service/app", "--reload-delay", "0.5", "--no-access-log"]
     volumes:
@@ -108,12 +114,19 @@ services:
   socials-service:
     environment:
       APP_ENV: development
+      ELO_EVENT_DISCOVERY: ${ELO_EVENT_DISCOVERY:-true}
+      ELO_EVENT_HOSTING: ${ELO_EVENT_HOSTING:-true}
+      ELO_EVENT_REFRESH_SECONDS: ${ELO_EVENT_REFRESH_SECONDS:-21600}
+      ELO_EVENT_CACHE_SECONDS: ${ELO_EVENT_CACHE_SECONDS:-86400}
+      CV_SERVICE_URL: http://cv-service:8000
       PYTHONDONTWRITEBYTECODE: "1"
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/service/app", "--reload-delay", "0.5", "--no-access-log"]
     volumes:
       - ../../services/socials-service/app:/service/app:ro
   notification-service:
     environment:
+      APP_ENV: development
+      ELO_EVENT_HOSTING: ${ELO_EVENT_HOSTING:-true}
       PYTHONDONTWRITEBYTECODE: "1"
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/service/app", "--reload-delay", "0.5", "--no-access-log"]
     volumes:
