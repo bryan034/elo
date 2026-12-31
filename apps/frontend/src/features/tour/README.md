@@ -9,7 +9,7 @@ A guided walkthrough of up to seven steps. Step copy, routes, mascot poses and h
 
 The introduction opens Home (`/dashboard`), on a first run, a replay and **Back**.
 
-Finishing a first-run tour opens `/career-goal`; skipping it (button or Escape) opens `/dashboard`. A tour started from Settings returns to `/settings` either way.
+Finishing a first-run tour opens `/career-goal`. Skipping it with the button or Escape opens `/dashboard`. With event hosting enabled in development, a new member who joined through a shared event link returns to that event after either choice. They still have to register for the event separately. A tour started from Settings returns to `/settings` either way.
 
 ## Skipped steps
 

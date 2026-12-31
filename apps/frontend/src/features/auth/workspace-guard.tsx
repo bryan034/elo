@@ -3,6 +3,8 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useProfile } from '@/features/profile/profile-provider';
 import { Skeleton, SkeletonLine } from '@/components/ui/workspace-ui';
+import { eventInvitation, invitationFromPath } from '@/lib/event-links';
+import { pendingTour } from '@/features/tour/tour-storage';
 import { LegalGate } from '@/features/legal/legal-gate';
 export function WorkspaceGuard({ children, inShell = false }: { children: ReactNode; inShell?: boolean }) {
  const { account, token, profile, loading, configError, loadError, sessionError, sessionChecking, retrySession, reload, signOut, developmentToolsEnabled } = useProfile();
@@ -12,6 +14,7 @@ export function WorkspaceGuard({ children, inShell = false }: { children: ReactN
  const allowedPreview=preview&&developmentToolsEnabled&&!!profile?.onboarding_complete;
  const locked=!!(sessionChecking||sessionError);
  const gated=!!account?.legal_acceptance_required;
+ const hadSession=useRef(false);
  const recovery=useRef<HTMLDivElement>(null);
  const previousFocus=useRef<HTMLElement|null>(null);
  useLayoutEffect(()=>{
@@ -25,13 +28,22 @@ export function WorkspaceGuard({ children, inShell = false }: { children: ReactN
  },[locked]);
  useEffect(() => {
   if(loading||configError||loadError||locked)return;
-  if(!account||!token){router.replace('/');return;}
+  const invite=invitationFromPath(pathname);
+  if(!account||!token){
+   router.replace(invite&&!hadSession.current?'/login'+invite.query:'/');
+   return;
+  }
+  hadSession.current=true;
   if(!profile||gated)return;
   if(preview&&!allowedPreview){router.replace(profile.onboarding_complete?'/profile':'/onboarding');return;}
   if(allowedPreview)return;
-  if(!profile.onboarding_complete&&!setup)router.replace('/onboarding');
-  if(profile.onboarding_complete&&setup)router.replace('/career-goal');
- }, [loading,account,token,profile,setup,preview,allowedPreview,configError,loadError,locked,gated,router]);
+  if(!profile.onboarding_complete&&!setup)router.replace('/onboarding'+(invite?.query??''));
+  if(profile.onboarding_complete&&setup){
+   const destination=eventInvitation(new URLSearchParams(window.location.search).get('event'));
+   const tourFirst = destination && pendingTour(account.id)?.destination === destination.href;
+   router.replace(tourFirst ? '/dashboard' : destination?.href ?? '/career-goal');
+  }
+ }, [loading,account,token,profile,setup,preview,allowedPreview,configError,loadError,locked,gated,router,pathname]);
  const unavailable=configError||loadError;
  if(loading||!account||!token||!profile||unavailable||(!gated&&((preview&&!allowedPreview)||(!profile.onboarding_complete&&!setup)||(profile.onboarding_complete&&setup))))
   {
