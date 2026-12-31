@@ -145,7 +145,8 @@ directories. A failed scan fails the job after every service has been checked.
 Tracked-file checks share one checkout.
 
 The `frontend-unit` job runs TypeScript and Vitest, including checks for
-[production CSP and bundled fonts](../apps/frontend/tests/unit/browser-boundaries.test.ts).
+[production CSP and bundled fonts](../apps/frontend/tests/unit/browser-boundaries.test.ts)
+and [Calendar reminders against both Jobs contracts](../apps/frontend/tests/unit/job-calendar-contract.test.ts).
 Playwright browser jobs use a production Next.js build. Unit and browser test discovery are separate.
 There are no path filters that could skip required jobs. The final `Test gate` fails
 if any test job fails, is cancelled, or is skipped. Fixture browser reports and failure

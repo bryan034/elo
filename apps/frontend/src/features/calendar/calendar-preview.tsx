@@ -17,6 +17,7 @@ import { featureFlags } from '@/lib/feature-flags';
 import { onWorkspaceChanged } from '@/lib/workspace-events';
 import { PageSkeleton } from '@/components/ui/workspace-ui';
 import { busyByDay, busyLabel, type BusySpan } from './busy-times';
+import { trackedDates } from './job-marks';
 import { useCalendarTaskDelete } from './calendar-task-delete';
 import { useCalendarTaskEditor } from './calendar-task-editor';
 import { useBusyTimes } from './use-busy-times';
@@ -26,9 +27,10 @@ import '@/styles/calendar-sync.css';
 
 const views = ['Day', 'Week', 'Month'] as const;
 type View = typeof views[number];
-export type DatedMark = { date: string; label: string; kind: 'deadline' | 'interview' | 'checkpoint' | 'target' };
+export type DatedMark = { date: string; label: string; applicationId?: string; kind: 'deadline' | 'interview' | 'checkpoint' | 'target' | 'follow-up' };
+const markKey = (mark: DatedMark) => mark.kind + ':' + (mark.applicationId ?? mark.label);
 const dateKinds: Record<string, string> = { application_deadline: 'Application deadline', interview: 'Interview', job_start: 'Job starts' };
-const markKinds: Record<DatedMark['kind'], string> = { deadline: 'Deadline', interview: 'Interview', checkpoint: 'Checkpoint', target: 'Target date' };
+const markKinds: Record<DatedMark['kind'], string> = { deadline: 'Deadline', interview: 'Interview', checkpoint: 'Checkpoint', target: 'Target date', 'follow-up': 'Follow-up' };
 const MONTH_CHIPS = 2;
 const EXPORT_LIMIT = 500;
 const NO_BUSY: BusySpan[] = [];
@@ -99,7 +101,7 @@ function WeekGrid({ days, today, sessions, marks, blackouts, busy, nowMinute, se
  return <div className="cal-week">
   <div className="cal-week-head" style={columns}><span />{days.map(day => <button key={day} type="button" className={`cal-head${day === today ? ' is-today' : ''}${day === selected ? ' is-selected' : ''}`} aria-current={day === today ? 'date' : undefined} aria-pressed={day === selected} aria-label={longDay(day)} onClick={() => onPick(day)}><small>{weekdayName(day)}</small><b>{dayOfMonth(day)}</b></button>)}</div>
   {allDay && <div className="cal-allday-row" style={columns}><span className="cal-gutter-label">All day</span>{days.map(day => <div key={day} className="cal-allday">
-   {marks.filter(mark => mark.date === day).map(mark => <Mark key={`${mark.kind}:${mark.label}`} mark={mark} />)}
+   {marks.filter(mark => mark.date === day).map(mark => <Mark key={markKey(mark)} mark={mark} />)}
    {untimed.filter(item => item.date === day).map(item => <button key={item.id} type="button" className={`cal-mark is-session ${sessionState(item)}`} onClick={() => onPick(day, item.id)}>{item.title}</button>)}
   </div>)}</div>}
   {locks.length > 0 && <div className="cal-week-locks" style={columns}>{locks.map(run => <PipPlanLock key={run.from} label={lockLabel(run.firstWeek, run.lastWeek)} style={{ gridColumn: `${run.from + 2} / ${run.to + 3}` }} />)}</div>}
@@ -136,7 +138,7 @@ function DayList({ day, today, sessions, marks, busy, blocked, locked }: { day: 
  const done = items.filter(isDone);
  return <div className="cal-daylist">
   <p className="cal-daylist-sum">{items.length ? `${items.length} ${items.length === 1 ? 'session' : 'sessions'}, ${shortLength(minutesOf(items))}${done.length ? `. ${done.length} done` : ''}` : blocked ? 'Blocked out for study' : locked === null ? 'Nothing planned' : 'Premium week'}</p>
-  {dayMarks.length > 0 && <div className="cal-daylist-marks">{dayMarks.map(mark => <Mark key={`${mark.kind}:${mark.label}`} mark={mark} />)}</div>}
+  {dayMarks.length > 0 && <div className="cal-daylist-marks">{dayMarks.map(mark => <Mark key={markKey(mark)} mark={mark} />)}</div>}
   <BusyList spans={busy} />
   {items.length ? <ol>{items.map(item => <li key={item.id} className={`cal-dayrow ${sessionState(item)}`}>
    <time>{item.start_time ?? 'Anytime'}<small>{shortLength(item.duration_minutes)}</small></time>
@@ -168,7 +170,7 @@ function MonthGrid({ busy, focus, today, sessions, marks, startDay, lockedWeek, 
       <button type="button" className="rv-daylink" aria-label={`Show ${fullDate(date)}`} aria-pressed={date === selected} onClick={() => onPick(date)}
        onDoubleClick={onAdd ? () => onAdd(date) : undefined} />
       <div className="rv-cell-top"><time className="rv-cell-num" dateTime={date}>{dayOfMonth(date)}</time>{items.length > 0 && <span className="rv-cell-hours">{done.length && done.length < items.length ? `${shortLength(minutesOf(done))} / ` : ''}{shortLength(minutesOf(items))}</span>}</div>
-      {dayMarks.map(mark => mark.kind === 'checkpoint' ? <span key={`${mark.kind}:${mark.label}`} className="rv-flag"><Star /><span className="rv-vh">Checkpoint: </span><span className="rv-flag-text">{mark.label}</span></span> : <span key={`${mark.kind}:${mark.label}`} className={`rv-chip cal-chip is-${mark.kind}`} title={`${markKinds[mark.kind]}: ${mark.label}`}>{mark.label}</span>)}
+      {dayMarks.map(mark => mark.kind === 'checkpoint' ? <span key={markKey(mark)} className="rv-flag"><Star /><span className="rv-vh">Checkpoint: </span><span className="rv-flag-text">{mark.label}</span></span> : <span key={markKey(mark)} className={`rv-chip cal-chip is-${mark.kind}`} title={`${markKinds[mark.kind]}: ${mark.label}`}>{mark.label}</span>)}
       {busy.has(date) && <span className="rv-chip cal-chip" title={busy.get(date)?.map(busyLabel).join(', ')}>Busy</span>}
       {items.slice(0, room).map(item => <button key={item.id} type="button" className={`rv-chip${isDone(item) ? ' done' : item.missed ? ' miss' : ''}`} title={item.start_time ? `${item.start_time} ${item.title}` : item.title} onClick={() => onPick(date, item.id)}>{isDone(item) ? `✓ ${item.title}` : item.title}</button>)}
       {hidden > 0 && <span className="rv-more">+{hidden} more</span>}
@@ -186,7 +188,7 @@ function DayPanel({ day, today, sessions, marks, busy, blocked, locked, openId, 
   {near && <p className="cal-eyebrow">{near}</p>}
   <h2 id="cal-panel-title">{dayLabel(day)}</h2>
   <p className="cal-sub">{items.length ? `${items.length} ${items.length === 1 ? 'session' : 'sessions'} · ${shortLength(minutesOf(items))}` : locked === null ? 'Nothing planned' : 'Premium week'}</p>
-  {dayMarks.length > 0 && <div className="cal-panel-marks">{dayMarks.map(mark => <Mark key={`${mark.kind}:${mark.label}`} mark={mark} />)}</div>}
+  {dayMarks.length > 0 && <div className="cal-panel-marks">{dayMarks.map(mark => <Mark key={markKey(mark)} mark={mark} />)}</div>}
   <BusyList spans={busy} />
   {items.length ? <ul className="cal-items">{items.map(item => { const open = item.id === openId; return <li key={item.id} className={`${sessionState(item)}${open ? ' is-open' : ''}`}>
     <button type="button" className="cal-item" aria-expanded={open} onClick={() => onOpen(open ? null : item.id)}>
@@ -233,7 +235,7 @@ export function CalendarPreview() {
  const marks = useMemo<DatedMark[]>(() => {
   const jobDates = goal.state.status === 'ready' ? (goal.state.data.goal?.job_dates ?? []).filter(item => item.date) : [];
   return [
-   ...(applications.state.status === 'ready' ? applications.state.data.filter(item => item.deadline).map(item => ({ date: item.deadline!, label: `${item.snapshot.title} deadline`, kind: 'deadline' as const })) : []),
+   ...(applications.state.status === 'ready' ? trackedDates(applications.state.data) : []),
    ...jobDates.map(item => ({ date: item.date!, label: dateKinds[item.kind] ?? item.kind, kind: item.kind === 'interview' ? 'interview' as const : 'deadline' as const })),
    ...(target ? [{ date: target, label: 'Roadmap target date', kind: 'target' as const }] : []),
    ...(plan?.milestones ?? []).flatMap(item => (item.checkpoints ?? []).filter(checkpoint => lockedWeek(checkpoint.date) === null && checkpoint.title.trim()).map(checkpoint => ({ date: checkpoint.date, label: checkpoint.title, kind: 'checkpoint' as const }))),

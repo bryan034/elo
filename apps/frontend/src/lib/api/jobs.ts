@@ -13,8 +13,10 @@ export type Posting = {matched_skills?:string[]|null;match_basis?:string|null;
 export type SearchResult = { items: Posting[]; total: number; next_cursor: string | null; retrieved_at?: string | null; unavailable_sources?: string[] };
 export type FilterOption = { value: string; count: number };
 export type FilterOptions = { job_types: FilterOption[]; industries: FilterOption[]; workplaces: FilterOption[]; companies: FilterOption[]; last_synced_at: string | null };
+export type TestDelivery = {state: 'received' | 'failed' | 'uncertain'; recorded_at: string; receipt_id: string | null};
 export type Application = {applied_at?:string|null;deadline?:string|null;follow_up_at?:string|null;notes?:string;
- id: string; posting_id: string; source?: 'listing' | 'link'; version: number; status: ApplicationStatus; posting_status: 'open' | 'closed' | 'removed' | 'unknown';
+ id: string; posting_id: string; source?: 'listing' | 'link' | 'test'; delivery?: TestDelivery | null;
+ version: number; status: ApplicationStatus; posting_status: 'open' | 'closed' | 'removed' | 'unknown';
  snapshot: { title: string; company: string; location: string; job_type: JobType; listing_url: string; apply_url: string };
  history: { status: ApplicationStatus; at: string }[]; created_at: string; updated_at: string;
 };
@@ -95,3 +97,8 @@ export const removeApplication = (token: string, item: Application) =>
  request(`/applications/${item.id}?expected_version=${item.version}`, token, { method: 'DELETE' });
 
 export const updateApplicationDetails = (token:string,item:Application,fields:{applied_at:string|null;deadline:string|null;follow_up_at:string|null;notes:string}) => application(`/applications/${item.id}`,token,{method:'PATCH',body:JSON.stringify({expected_version:item.version,status:item.status,...fields})});
+
+export type TestPosting = {
+ id: string; company: string; title: string; location: string; job_type: JobType; excerpt: string;
+ scenario: 'receipt' | 'decline' | 'lost_response'; application_deadline: string | null;
+};

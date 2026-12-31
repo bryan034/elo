@@ -1,5 +1,7 @@
 # API contracts
 
+[jobs.development.yaml](jobs.development.yaml) is the complete Jobs contract with the local application pilot enabled. [jobs.yaml](jobs.yaml) remains the default contract, including in production.
+
 Profile's [product feedback input](models/product-feedback.schema.json) and
 [receipt](models/feedback-receipt.schema.json) describe the synthetic Settings
 submission. `auth-config.product_feedback_enabled` defaults to false. The

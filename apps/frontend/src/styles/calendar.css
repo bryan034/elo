@@ -42,6 +42,7 @@
 .cal-mark svg{margin-right:4px;vertical-align:-1px;color:var(--forest-ink)}
 .cal-mark .rv-star{color:var(--checkpoint-star)}
 .cal-mark.is-deadline,.cal-chip.is-deadline{background:var(--gap-bg);color:var(--gap-ink);font-weight:600}
+.cal-mark.is-follow-up,.cal-chip.is-follow-up{background:var(--ready-bg);color:var(--ready-ink);font-weight:600}
 .cal-mark.is-interview,.cal-chip.is-interview{background:var(--partial-bg);color:var(--partial-ink);font-weight:600}
 .cal-mark.is-target,.cal-chip.is-target{background:var(--fill);color:var(--on-fill);font-weight:600}
 .cal-mark.is-checkpoint{background:var(--checkpoint-bg);color:var(--checkpoint-ink)}
