@@ -15,7 +15,7 @@ suites and the change that fixed each problem.
 | What to protect | Evidence |
 | --- | --- |
 | [CV picker Escape](../apps/frontend/tests/integration/cv.spec.ts) after focus moves, and [upload access](../apps/frontend/tests/integration/cv-chat.spec.ts) during a blocked Evaluation | [#102](https://github.com/bryan034/elo/pull/102), [#181](https://github.com/bryan034/elo/pull/181) |
-| [Career previews](../apps/frontend/tests/integration/career-goal.spec.ts) with AI disabled, [prep-only research and reduced motion](../apps/frontend/tests/e2e/career-goal.spec.ts) | [#222](https://github.com/bryan034/elo/pull/222), [#190](https://github.com/bryan034/elo/pull/190), [#382](https://github.com/bryan034/elo/pull/382) |
+| [Career previews](../apps/frontend/tests/integration/career-goal.spec.ts) with AI disabled, [chat without research findings and reduced motion](../apps/frontend/tests/e2e/career-goal.spec.ts) | [#222](https://github.com/bryan034/elo/pull/222), [#190](https://github.com/bryan034/elo/pull/190), [#382](https://github.com/bryan034/elo/pull/382) |
 | [Pip's accessible name](../apps/frontend/tests/e2e/roadmap.spec.ts), [mobile tooltip bounds](../apps/frontend/tests/e2e/cv.spec.ts) and [chat height](../apps/frontend/tests/e2e/chat-height.spec.ts) | [#155](https://github.com/bryan034/elo/pull/155), [#238](https://github.com/bryan034/elo/pull/238), [#346](https://github.com/bryan034/elo/pull/346) |
 | [Public Compose settings](../services/career-service/tests/test_environment_contract.py) match deployed inputs | [#305](https://github.com/bryan034/elo/pull/305) |
 | [Evaluation freshness](../apps/frontend/src/features/assessment/comparison.test.tsx) keeps stale or updating skill matches out of the UI | [#245](https://github.com/bryan034/elo/pull/245) |
@@ -121,7 +121,7 @@ Browser tests cover public entry, nonce-bound Google access, session reload/logo
 For each service, create an isolated Python environment, then run from its directory:
 
 ```sh
-python -m pip install -e '.[test]'
+python -m pip install -e ../../packages/elo-shared -e '.[test]'
 python -m pytest
 ```
 
@@ -163,9 +163,12 @@ builds service images and installs browser dependencies in parallel. All three
 must succeed before the remaining services start. Each stack runs one browser
 worker. CV uploads retry a gateway 429 until the per-IP upload bucket
 refills, instead of sleeping a fixed interval before every upload.
-The `lint` job runs Ruff and the elo quick-fix rules over career-service
-`app/` code against a shrink-only baseline; new violations and fixed-but-unpruned
-baseline entries fail it. See [lint](../tools/lint/README.md).
+The `lint` job runs `python -m pytest tools/lint`, including
+[service and gateway boundaries](../tools/lint/test_service_boundaries.py)
+and [repository checks](../tools/lint/test_repository.py) for documentation references,
+the public template and the empty Career baseline. It also runs Ruff and the elo
+quick-fix rules over Career `app/` code. New violations and fixed-but-unpruned
+baseline entries fail the job. See [lint](../tools/lint/README.md).
 
 MongoDB-backed jobs (the four database entries in `backend`, `analysis-integration` and
 `local-ui-integration`) use `mongo:8.2` on `ubuntu-22.04` for kernel compatibility.
@@ -190,12 +193,16 @@ Local CI configuration does not publish a branch or modify GitHub settings.
 ## Real MongoDB and full-stack checks
 
 Set `MONGODB_TEST_URI` to a disposable MongoDB instance when running the profile
-suite to include database tests. They create/drop randomly named `elo_test_*`
-and `elo_accounts_test_*` databases. Never use a production connection for tests.
-`tests/test_password_reset.py` covers recovery delivery/retry, unknown emails,
-duplicate signup, code expiry and guess limits, concurrent resets, authentication
-mode isolation, and session/old-password invalidation without losing profile data.
-Frontend recovery coverage is in `password-recovery.test.tsx`.
+suite to include database tests. They create/drop randomly named databases such as
+`elo_test_*` and `elo_accounts_test_*`. Never use a production connection for tests.
+[Account tests](../services/profile-service/tests/test_accounts.py) cover duplicate
+signup and verification code expiry and guess limits. [Mail tests](../services/profile-service/tests/test_mail.py)
+check that a 503 frees the password reset send quota for retries.
+[Access screen tests](../apps/frontend/src/features/auth/access-screen.test.tsx)
+check the recovery link and delivery error. For end-to-end recovery, also verify
+delivery and retry, unknown emails, reset code expiry and guess limits, concurrent
+resets, authentication mode isolation and invalidation of sessions and the old
+password without losing profile data.
 
 The `local-ui-integration` job tests OTP delivery, account isolation, onboarding,
 session revocation, and saved profile and planning data. When both
@@ -232,7 +239,7 @@ Run Career pytest from `services/career-service` in a separate virtual environme
 Provision its tokenizer cache before the suite enables network isolation:
 
 ```sh
-python -m pip install -e ".[test]"
+python -m pip install -e ../../packages/elo-shared -e ".[test]"
 export TIKTOKEN_CACHE_DIR="$(mktemp -d)"
 python -c "import tiktoken; tiktoken.get_encoding('o200k_harmony')"
 python -m pytest
@@ -251,7 +258,7 @@ populated `TIKTOKEN_CACHE_DIR` because tokenizer downloads are blocked too.
 Frontend tests cover
 three methods, Unicode, failure recovery, method-switch races and temporary state.
 The full-stack Career browser test uses a disposable Compose stack and the same
-Gmail test account settings. Its model and Career sources are synthetic.
+Gmail or Mailpit setup described above. Its model and Career sources are synthetic.
 
 ## AI and analysis contracts
 
@@ -284,10 +291,10 @@ Python edits reload in Profile, Career and CV. Probes are restored/removed after
 no private environment files or live account data are used. The production frontend
 Docker target is built separately to check that the dev target remains opt-in.
 
-J02–J04 add saved review editing, reset/cancel, atomic skill/condition reclassification,
+For J02–J04, check saved review editing, reset/cancel, atomic skill/condition reclassification,
 source/metadata provenance, mapping-pending states, guarded confirmation, version
-conflicts and immutable history. Career MongoDB tests use random
-`elo_reviews_test_*` databases. Browser fixtures cover extract → chat proposal →
+conflicts and immutable history. Career workspace tests use random
+`elo_workspace_test_*` databases. Browser fixtures cover extract → chat proposal →
 automatic save → reload → latest goal, including mobile layout. External AI
 remains mocked; these checks do not establish live-model semantic accuracy.
 
@@ -330,12 +337,16 @@ through CV-page navigation using synthetic providers. Backend assessment-status 
 verify authentication/no-store, owner filtering, empty/pending/failed/succeeded CVs
 and unavailable upstream snapshots without database or model writes.
 
-Opportunity Intelligence tests use a real disposable MongoDB and the real search client with a
-mock transport. They verify at most one request per run, including malformed answers, timeouts,
-provider errors and interrupted workers. They also cover resume after a local allowance block,
-the one-tool-call limit, public-only request content, provider-attested links, and one page filling
-several categories. They verify category cache/expiry, refresh/idempotency, owner access, resuming a
-saved answer, and Career chat's overview from the saved report without another model call.
+[Opportunity Intelligence tests](../services/career-service/tests/test_opportunity.py)
+use a disposable MongoDB and the real search client with a mock transport. A full
+uncached run sends five requests, one per category, with one web search allowed
+per request. The tests verify public-only input, source URL safety, owner access,
+reuse for equivalent goals and a chat overview from the saved report without
+another model call. A category refresh requests just that category. After a
+provider error, retry reuses the saved goal and four successful categories.
+Also check malformed answers, timeouts, interrupted workers, resuming a saved
+answer or a run blocked by an allowance, cache expiry, idempotent refresh,
+provider-attested links and one page supplying evidence for several categories.
 Foreground extraction regressions cover reconnecting an identical JD under a new
 key during a 600-second simulated quota wait, replay/ownership checks, safe
 different-input conflicts and chat navigation retaining its request key. A Chromium
@@ -359,9 +370,11 @@ distinct entries while validating every supplied entry before trimming. Provider
 requests are mocked.
 
 
-Model reasoning migration regressions use synthetic settings and HTTP responses:
-all Career production stages share the configured OpenRouter model and ignore unused provider/model/key
-switches. They do not establish live-provider access or extraction accuracy.
+Career model tests use synthetic settings and HTTP responses. They check
+`CAREER_LLM_MODEL`, ignore the retired key and restrict the shared OpenRouter
+key to its provider. Search and Decisions use separate `CAREER_RESEARCH_MODEL`
+and `CAREER_DECISIONS_MODEL` settings. These tests do not establish live-provider
+access or extraction accuracy.
 
 Schema compatibility regressions also check all stage projections and reject oversized
 skills, condition arrays, names, evidence and experience ranges despite provider HTTP
@@ -369,8 +382,9 @@ success.
 
 
 JD regressions hold full extraction open to prove no research starts before the goal exists.
-A failed category cannot mark the workspace ready. Failed cached categories and older
-missing summaries can recover while reusing valid work.
+A failed category can leave the workspace ready with missing fields listed under
+`unretrieved`. Check that failed cached categories and older missing summaries
+can recover while reusing valid work.
 Frontend/component and browser checks hold back both initial summaries until both
 results are ready, then verify that one assistant message contains the JD and research.
 They verify owner-isolated progress, no raw-JD persistence, non-job document refusal,
@@ -382,52 +396,56 @@ operation/workspace activity arrays; domain schema artifacts are unchanged.
 
 
 Rejection regressions cover invalid-key/model/schema/parameter
-errors, malformed bodies, safe API/log diagnostics, no schema-free fallback, and a
-single explicit model override across every Career role. The Docker-template check
-uses only the user-approved clean tracked public template in an isolated copy,
-verifies that every declared key is consumed by the active Compose file, and requires
-example secrets to remain blank. This exact-test exception does not permit inspecting
-modified local examples or other environment files. Live provider credentials are not used.
+errors, malformed bodies, safe API/log diagnostics and no schema-free fallback.
+The [Docker-template check](../services/career-service/tests/test_environment_contract.py)
+compares the public `infrastructure/docker/.env.example` with inputs from the base
+and production Compose files, including references between settings.
+Keep example secrets blank. The check needs no private environment files or live
+provider credentials.
 
-`services/career-service/tests/test_compact_workspace.py` covers canonical goal promotion,
-in-place edits/version conflicts, activation recovery, compact progress/results, lazy
-owner/version-scoped evidence and stable repeated findings.
+[Workspace tests](../services/career-service/tests/test_workspace.py) cover automatic
+goal saves, in-place edits, version conflicts and recovery after goal replacement.
+[Career response tests](../apps/frontend/src/lib/api/career-response.test.ts)
+validate compact progress and lazy evidence separately from full reports.
 
-Duplicate-finding regressions cover different summaries sharing one finding ID and stable
-identity while merging corroborating citations.
+### Career evidence and chat acceptance criteria
 
-`test_research_coverage.py` checks each field's source limit, that a kept source stores only the
-passages its findings cite, and that a finding cut from an overlong page is dropped. UI regressions
-check the distinct category explanations. Chat fixtures verify retained findings are displayed
-through AI overview response, with temporary progress removed on completion.
+Check owner and version boundaries when fetching evidence on demand. Repeated
+findings should keep their identity when summaries differ or corroborating
+citations merge. Check each field's source limit, that a kept source stores only
+the passages its findings cite and that a finding cut from an overlong page is
+dropped. Verify distinct category explanations in the UI. Chat fixtures should
+show retained findings in the overview and remove temporary progress on completion.
 
-Goal-chat presentation checks in `services/career-service/tests/test_goal_chat_presentation.py`
-use synthetic adapters without MongoDB: summary citation validation, stale-goal rejection,
-public-only follow-up queries, ambiguous/off-topic/edit search exclusion and summary-operation
-reuse. Frontend chat tests mock the summary endpoint and verify completion and follow-ups.
+Use synthetic adapters for goal chat. Check summary citations, stale-goal rejection,
+public-only follow-up queries and reuse of summary operations. Ambiguous questions,
+off-topic messages and edits should not trigger searches. Mock the frontend summary
+endpoint to verify completion and follow-ups.
 
-`test_chat_citation_recovery.py` checks grouped markers, approved URL normalization,
+Check grouped markers, approved URL normalization,
 rejection of forged destinations, per-finding citation coverage, summary-only bounded
 repairs, discarded-response privacy, owner-scoped failed-operation diagnostics and
-operation IDs. Frontend API coverage checks that error objects retain operation IDs.
-These checks use synthetic responses; they do not establish live-provider quality.
+operation IDs. Check that frontend API errors retain operation IDs. Synthetic
+responses do not establish live-provider quality.
 
-Chat completion regressions cover delayed saved-report reads, automatic summary startup,
+Exercise delayed saved-report reads, automatic summary startup,
 finished partial coverage, report-read retry without paid research, concise selection of
-saved key points, and the exact final invitation appearing once. Backend tests also
-verify pending categories remain blocked and summary context omits repeated quotations.
+saved key points and the exact final invitation appearing once. Verify that pending
+categories remain blocked and summary context omits repeated quotations.
 
-Structured summary coverage checks per-point fact references, unknown-reference rejection,
+For structured summaries, check per-point fact references, unknown-reference rejection,
 job-description/requirement citation registration, inline placement and deduplication,
-plain-prose escaping, and the real adapter's JSON/schema boundary. Follow-up regressions
-include balanced-parenthesis URLs, angle destinations and forged destinations. Frontend
-Markdown tests verify that links sit in the paragraph/list item they support and that
+plain-prose escaping and the real adapter's JSON/schema boundary. Include
+balanced-parenthesis URLs, angle destinations and forged destinations in follow-ups.
+Check that verified links sit in the paragraph or list item they support and that
 escaped model links do not become active citations.
 
-`test_followup_citations.py` verifies grouped fact markers become inline verified links,
-unknown/undeclared references are rejected, source URLs deduplicate within a claim,
-fresh-search references resolve, and expanded answers respect the reply limit. The
-frontend interview-list regression checks the links are inside their supported stage.
+The [AI adapter tests](../services/career-service/tests/test_ai_adapter.py) check
+that focused answers preserve fact references in a single provider response.
+Also verify that grouped fact markers become inline verified links, unknown or
+undeclared references are rejected, source URLs deduplicate within a claim,
+fresh-search references resolve and expanded answers respect the reply limit.
+In the interview list, check that links appear inside the stage they support.
 
 ## Saved CV checks
 
@@ -440,16 +458,20 @@ matching, explicit attachment/distinct declarations and concurrent retries.
 The full-stack CV browser test additionally exercises the real HTTP model adapter
 against a deterministic synthetic server. Start the disposable stack with both
 `-f infrastructure/docker/compose.yaml` and
-`-f infrastructure/docker/compose.test.yaml`, and provide all four test database
-passwords including `CV_DB_PASSWORD` and `CAREER_DB_PASSWORD`. The override uses a development-only HTTP
+`-f infrastructure/docker/compose.test.yaml` and `--env-file /dev/null`. Supply
+synthetic `MONGO_ROOT_PASSWORD` and all eight service database passwords from the
+[CI integration job](../.github/workflows/ci.yml), including `CV_DB_PASSWORD`
+and `CAREER_DB_PASSWORD`. The override uses a development-only HTTP
 fixture and must not be used for personal CVs or production. It rejects sources
 without the explicit synthetic marker. Generate the committed synthetic DOCX
 fixtures with `python infrastructure/testing/make-cv-fixtures.py`. Compose also needs synthetic
 `UMAMI_DB_PASSWORD` and `UMAMI_APP_SECRET` values, although this override does not start Umami.
 
-The saved CV journey checks manual entry before upload, extraction, no automatic
-selection, saved correction after reload and exact-source reprocessing, versioned
-handoff, provider failure isolation and cross-account access. The clarification integration journey uses the canonical Career goal with explicit version-bound confirmation and real CV HTTP context requests: project/work answers, skill skips, reload, goal changes, reconfirmation and voluntary answers. It verifies preserved effective versions and owner isolation. These checks establish application behavior and contract
+The [saved CV journey](../apps/frontend/tests/integration/cv.spec.ts) checks extraction,
+automatic activation of the ready upload, versioned handoff and cross-account access.
+A failed upload leaves the active CV in place after reload. Also check manual entry
+before upload, saved corrections after reload and exact-source reprocessing.
+The clarification integration journey uses the canonical Career goal with explicit version-bound confirmation and real CV HTTP context requests: project/work answers, skill skips, reload, goal changes, reconfirmation and voluntary answers. It verifies preserved effective versions and owner isolation. These checks establish application behavior and contract
 handling, not real-provider extraction quality; evaluate the configured model on
 reviewed synthetic CVs before relying on its interpretation.
 
@@ -521,7 +543,11 @@ The integrated browser journey should save a canonical goal using synthetic fixt
 
 ## Environment and evidence boundaries
 
-Use disposable databases and synthetic documents/accounts. Never mount a personal environment file into tests. One upstream public-template test has a narrow user-approved exception: run that exact test against a clean tracked public template in an isolated test copy. It does not authorize inspecting modified local examples or other environment files.
+Use disposable databases and synthetic documents/accounts. Never mount a personal
+environment file into tests. Repository checks use the public Docker template only.
+If a task limits template access to a clean tracked copy, run the permitted test in
+an isolated checkout and keep local modifications out of that check. Never read,
+load or inspect private environment files.
 
 Use the stack’s `mongo:8.2` image on a supported kernel for disposable test databases. MongoDB 8.3 refuses startup on some Docker Desktop hosts with Linux kernels 6.19 and newer (SERVER-121912). Report the MongoDB and kernel versions used for database-backed checks.
 
@@ -554,7 +580,30 @@ PYTHONPATH=../../packages/elo-shared:. python -m pytest
 
 Repeat in `services/roadmap-service`, then run its static analysis with `python -m pip install -e '.[lint]'`, `python -m ruff check app` and `python -m vulture`. Every other service runs `python -m vulture` from its folder with `vulture==2.16`. Shared runtime MongoDB race/recovery tests live under `packages/elo-shared/tests` and require an explicit disposable `MONGODB_TEST_URI`; they create/drop only uniquely named `elo_planning_test_*` databases. Never point these tests at application databases. Existing service tests also need the shared package installed or on `PYTHONPATH`. Career tests need a populated local `TIKTOKEN_CACHE_DIR` so synthetic provider checks never download encodings.
 
-New tests cover shared aliases, exact limitation/evidence references, complete requirement coverage, AND/OR rules, explicit partial research, source-change races, owner isolation, pending-operation restart recovery, idempotent lost-response retry, runway capacity, plan validation, preview acceptance, stale preview rejection and session completion. Frontend tests cover input gates, next-message preservation, partial-analysis choice, old-account response isolation and exact retry identities. `test_planner_model.py` sends chat and plan requests through the real model client and OpenAI SDK with a mock transport. `test_planner_capacity.py`, `test_planner_validator.py` and `test_planner_flow.py` cover runway arithmetic, each validation rule and the full API flow with a scripted model and fixed clock: a partial first week, one-off and recurring blackouts and time slots, preferred and backup blocks, insufficient runway with a bounded retry, and a schedule change after a completed session. `roadmap-flow.test.tsx` covers the planner form, chat helper, blackout rules, gating, review and revision UI. `roadmap.spec.ts` exercises chat helper → planner → generate → review → accept → complete → revise and desktop/mobile layout using synthetic HTTP fixtures.
+Check shared aliases, exact limitation/evidence references, complete requirement
+coverage, AND/OR rules, explicit partial research, source-change races, owner
+isolation, pending-operation restart recovery and idempotent lost-response retry.
+Frontend checks should include input gates, next-message preservation,
+partial-analysis choice, old-account response isolation and exact retry identities.
+
+[Planner API tests](../services/roadmap-service/tests/test_planner_flow.py) use a
+scripted model and controlled clock to check settings collected through chat,
+automatic activation, week revisions, stale writes, owner isolation and session
+completion. [Outline tests](../services/roadmap-service/tests/test_outline.py)
+check dependencies, milestone capacity and versioned edits that preserve work.
+For model transport checks, send chat and plan requests through the real client
+and OpenAI SDK with a mock transport. For runway arithmetic and plan validation,
+exercise a partial first week, one-off and recurring blackouts and time slots,
+preferred and backup blocks, insufficient runway with a bounded retry and a
+schedule change after a completed session. For legacy previews, check acceptance
+and rejection of stale revisions.
+
+[First-week consent tests](../apps/frontend/src/features/roadmap/first-week-consent.test.tsx)
+check the explicit token choice, a depleted balance and a changed planning window.
+[Roadmap browser tests](../apps/frontend/tests/e2e/roadmap.spec.ts) exercise Pip,
+planner settings, task completion across reloads and desktop/mobile layout with
+synthetic HTTP fixtures. The creation journey activates the plan immediately and
+checks that no review screen appears.
 
 Generated OpenAPI and result schemas must match the owning service models. Tests establish transport/domain behaviour, not the accuracy or usefulness of a live adviser. Use labelled representative CV/goal cases and separately authorised provider evaluation before making semantic-quality claims. Tests that read environment files must not run when the task prohibits that access.
 

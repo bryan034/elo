@@ -3,7 +3,9 @@
 For a separate public server, see [first production deployment](production.md), including [complimentary Premium trials](production.md#complimentary-premium-trials).
 
 Use Docker Desktop, Node.js 24 and Python 3.12. The active local stack contains
-NGINX, the Next.js frontend, Profile, saved CV ingestion/review, Career goal/research, Assessment, Roadmap, Jobs and MongoDB. Dashboard and Review remain placeholders. See the [API overview](api/README.md) and individual service
+NGINX, the Next.js frontend, Profile, CV, Career, Assessment, Roadmap, Jobs,
+Socials, Notification, the stateless Dashboard API and MongoDB. Review remains a
+scaffold. See the [API overview](api/README.md) and individual service
 READMEs for feature details.
 
 ## Renamed installations
@@ -12,14 +14,14 @@ The application and its defaults are now named **elo**. Python services depend o
 `packages/elo-shared` (`elo_shared` imports), the frontend workspace is
 `@elo/frontend`, and Compose uses project `elo-profile`. The fresh-stack MongoDB
 administrator is `elo_admin`; databases are `elo_profile`, `elo_ingestion`,
-`elo_career`, `elo_assessment` and `elo_roadmap`, with correspondingly named service
-users (`elo_cv` for ingestion).
+`elo_career`, `elo_assessment`, `elo_roadmap`, `elo_jobs`, `elo_socials` and
+`elo_notification`, with correspondingly named service users (`elo_cv` for ingestion).
 
 A rebuild does not rename or migrate an existing Docker project, database, user,
 volume or saved record. Existing volumes remain intact, while the new project
 creates separate volumes. If you need existing data, finish or cancel pending
 operations and stop the previous stack first. Back up each service database and
-the private CV uploads volume outside this repository. Have the new stack
+any legacy private CV uploads volume outside this repository. Have the new stack
 initialize its scoped users, then restore domain collections into the matching
 new databases, preserving document IDs, indexes, original files, service passwords
 and `OTP_HASH_SECRET`. Do not restore old database users or replace the new admin
@@ -303,12 +305,14 @@ Career accesses CV only through its owner-authenticated API. The internal projec
 
 Open `/cv` after signing in and completing initial setup. CV records are stored
 in `elo_ingestion`; manual capability declarations stay with the existing
-Profile account. Uploading a file never changes the selected CV. Choose a ready
-CV explicitly before using its versioned capability input.
+Profile account. The newest ready upload becomes active on its first successful
+extraction if the selection revision still matches. You can choose another ready
+CV explicitly. Reprocessing a file preserves that choice.
 
 CV uploads accept files up to 2 MiB. The gateway allows 3 MiB for the multipart request. PDF/DOCX parsing is bounded; OCR is not included.
-Originals are kept in the private `cv_originals` collection for the documented retry window
-and then removed. Structured extraction and bounded evidence are kept.
+New originals stay in the private `cv_originals` collection until the owner deletes
+the CV or account. Older originals with an expiry keep that deadline. Expiry
+preserves the structured extraction and bounded evidence.
 
 Installations that used the retired `cv_uploads` volume do not copy its files into
 MongoDB. An upload still queued or processing at the upgrade fails, and the user
@@ -526,8 +530,7 @@ and citation checks remain bounded. Search results are untrusted. No raw JD, pri
 CV or chat message is sent to search.
 
 The old `AI_PROVIDER`, `AI_BASE_URL`, `AI_MODEL`, `AI_API_KEY`, `AI_RESPONSE_MODE`,
-`AI_TOKEN_PARAMETER`, and the obsolete `GEMINI_*` switches
-settings remain unused. Assessment, Roadmap and CV retain their independent model settings.
+`AI_TOKEN_PARAMETER` and `GEMINI_*` settings remain unused. Assessment, Roadmap and CV retain their independent model settings.
 
 Saved-goal follow-up questions may research automatically when public information is
 missing or needs current verification. The router extracts a concise public search
@@ -589,7 +592,7 @@ docker compose --env-file infrastructure/docker/.env -f infrastructure/docker/co
 docker compose --env-file infrastructure/docker/.env -f infrastructure/docker/compose.yaml restart gateway
 ```
 
-For Career interpretation/research, enable `AI_ENABLED` and set the relevant inference and search keys. Without those settings, temporary import previews and saved reads remain available; model-backed extraction, discovery and research report their unavailable state. Use the implemented Resume & Tracker upload/review for durable CV context, or deliberately continue Career without a CV. Temporary Career attachments are not durable CV extraction. Structured goals save through the canonical workspace; explicit CV confirmation does not claim job readiness or completed analysis.
+For Career interpretation/research, enable `AI_ENABLED` and set the relevant inference and search keys. Without those settings, temporary import previews and saved reads remain available; model-backed extraction, discovery and research report their unavailable state. Use the Skills Profile upload and review for durable CV context, or deliberately continue Career without a CV. Temporary Career attachments are not durable CV extraction. Structured goals save through the canonical workspace; explicit CV confirmation does not claim job readiness or completed analysis.
 
 ## Development tools: plan switch, Start afresh and sample data
 
@@ -629,8 +632,8 @@ Rebuild the Career image once after installing the new LangGraph/checkpointer/to
 Use `AI_ENABLED=true` with `OPENROUTER_API_KEY` or `CAREER_LLM_API_KEY`.
 
 Most model and search workflows pause on HTTP 429 using the provider's retry delay.
-Opportunity Intelligence ends that run after its one request. Saved goals and completed
-research steps remain available.
+If an Opportunity Intelligence category fails, the saved goal and successful
+categories remain available. A retry can reuse those results.
 
 All model stages, including public query planning and usefulness assessment, use
 the configured Career model. Research keeps the six-query/three-useful-source bound and exact
@@ -640,11 +643,12 @@ Rebuild/recreate Career after applying these code/configuration changes.
 ### Opportunity Intelligence
 
 The saved goal researches interviews, internship experience, career progression, conversion outcomes
-and company culture with one request to the configured search model. `OPPORTUNITY_ENABLED=true`
+and company culture. A [full uncached run](../services/career-service/tests/test_opportunity.py)
+sends one request per category, five in total. `OPPORTUNITY_ENABLED=true`
 enables it when `AI_ENABLED`, Career storage, and OpenAI web search with a key and model are configured.
 
-Compose passes `OPPORTUNITY_ENABLED` (true), local allowance resumes (1),
-freshness (168h) and incomplete freshness (1h). Removed `OPPORTUNITY_*`
+Compose defaults to `OPPORTUNITY_ENABLED=true`, `OPPORTUNITY_FRESHNESS_HOURS=168`
+and `OPPORTUNITY_INCOMPLETE_HOURS=1`. Removed `OPPORTUNITY_*`
 values in an existing private file are ignored, and values still listed keep overriding these
 defaults. See the [settings, API and design](../services/career-service/OPPORTUNITY_INTELLIGENCE.md).
 MongoDB indexes/job recovery are automatic. Existing goals/research need no destructive

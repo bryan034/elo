@@ -53,7 +53,7 @@ JD inputs are capped at 8,000 characters. Temporary CV files are capped at 2 MiB
 
 The setup checklist tracks saved goal inputs, skills, role research and summary preparation. The async JD and summary operations expose the checklist while their work runs. A response refinement keeps the task running with a detail message. Provider cooldowns keep the active task running.
 
-Once research completes, chat loads the saved report and presents an overview with links to the Interview preparation and About the role tabs. If some categories still fail after their automatic retries, the run finishes with the rest and `unretrieved` lists what was left out; the checklist offers a retry only when every category failed. Saved goal cards and available research findings remain accessible on their own pages. The summary endpoint also supports partial reports and can format a failure digest for a saved report.
+Once research completes, chat loads the saved report and presents an overview with links to the Interview preparation and About the role tabs. If some categories fail, the run finishes with the rest and `unretrieved` lists what was left out; the checklist offers a retry only when every category failed. Saved goal cards and available research findings remain accessible on their own pages. The summary endpoint also supports partial reports and can format a failure digest for a saved report.
 
 Inference uses the OpenAI Python SDK with Pydantic-derived JSON schemas.
 Schema compaction preserves field descriptions, including exact date wording and
@@ -62,14 +62,15 @@ The default is `json_schema_strict` for every stage,
 including routing, research planning, questions and edits. SDK retries are disabled;
 model and search loops run at most two rounds, with no time limit; response-size limits remain in force.
 
-Goal summaries use bounded corrections for invalid model output, with at most six
-repairs. Native schema modes constrain the complete nested job/skill/condition
-extraction response; backend validation remains mandatory. Summaries use the `blocks` structure
+Current Opportunity Intelligence reports use the saved goal and cited findings directly.
+For older reports, asynchronous model summaries allow one correction for invalid output.
+Native schema modes constrain the complete nested job/skill/condition extraction response.
+Backend validation remains mandatory. Model summaries use the `blocks` structure
 with the complete schema supplied natively or, in JSON Object mode, in their prompt;
 the configured input window includes the prompt, schema, and safety margin. JSON Object mode remains supported without assuming native schema
 support. The model returns plain-text blocks with backend-assigned fact references; Python
 escapes model text and attaches only saved source links beside each point. Unknown fact
-references fail validation. Each summary request restricts reference strings to the exact saved-fact catalogue in its decoding schema. If the overview remains invalid after bounded repairs, or exceeds its context allowance, Python formats the saved goal and cited findings with explicit coverage limits. Rejected model prose is discarded; the fallback does not run more research or change its status. Follow-up answers resolve inline fact references to saved
+references fail validation. Each summary request restricts reference strings to the exact saved-fact catalogue in its decoding schema. If the overview remains invalid after correction, or exceeds its context allowance, Python formats the saved goal and cited findings with explicit coverage limits. Rejected model prose is discarded; the fallback does not run more research or change its status. Follow-up answers resolve inline fact references to saved
 links beside their claims; unapproved URLs fail validation.
 Follow-up answers can cite every supplied fact, including lists exceeding four
 references; each reference must still resolve to the retrieved snapshot.
@@ -106,7 +107,7 @@ Career's CV transport/projection intake is bounded at **512 KiB**, separately fr
 
 `/api/v1/career/discoveries` provides conversational direction setting without requiring a CV, in one chat per account. Once six topics (including where to work) are covered, it suggests exactly three directions; the user chooses one or asks for three more, and only then does research run. Each chosen place is searched separately and pooled. The result saves automatically into the account's one goal, replacing its target. Start over deletes the chat and the current goal. See [CAREER_DISCOVERY.md](CAREER_DISCOVERY.md) for exact routes and models.
 
-`GET` / `POST /api/v1/career/goals/{id}/opportunity-research` read/start/reuse/refresh owner-linked public research, with independently saved category outcomes. Interviews, internship experience, career progression/conversion salary, historical conversion rates and culture retain citations, uncertainty and missing fields. Progress is compact and evidence loads on demand. See [OPPORTUNITY_INTELLIGENCE.md](OPPORTUNITY_INTELLIGENCE.md) and [ANALYSIS_CONTRACTS.md](ANALYSIS_CONTRACTS.md) for the single research request, models and version/quota recovery.
+`GET` / `POST /api/v1/career/goals/{id}/opportunity-research` read/start/reuse/refresh owner-linked public research, with independently saved category outcomes. Interviews, internship experience, career progression/conversion salary, historical conversion rates and culture retain citations, uncertainty and missing fields. Progress is compact and evidence loads on demand. See [OPPORTUNITY_INTELLIGENCE.md](OPPORTUNITY_INTELLIGENCE.md) and [ANALYSIS_CONTRACTS.md](ANALYSIS_CONTRACTS.md) for per-category research requests, models and version/quota recovery.
 
 Private research links and retry receipts bind the goal revision and public context. Default reads exclude older links after an edit; explicit historical IDs remain readable. Legacy unversioned links need refresh after the first goal revision. Chat and summary quota waits recheck the current workspace at least every five seconds before any further model call.
 
@@ -147,9 +148,9 @@ A chat’s title is set once from its first message: the routing call’s `title
 
 ## Access and setup
 
-Every endpoint requires a verified account and completed canonical onboarding. Owner checks and no-store responses apply to private data. Services use authenticated APIs rather than foreign MongoDB collections. Environment files remain private and must be configured by the user; agents use synthetic settings. See [application setup](../../docs/setup.md), [OpenAPI](../../contracts/api/career.yaml) and [tests](tests/README.md).
+Every public Career endpoint requires a verified account and completed canonical onboarding. Owner checks and no-store responses apply to private data. Services use authenticated APIs rather than foreign MongoDB collections. Environment files remain private and must be configured by the user; agents use synthetic settings. See [application setup](../../docs/setup.md), [OpenAPI](../../contracts/api/career.yaml) and [tests](tests/README.md).
 
-History filters record shape explicitly; older target snapshots are kept as historical data. Records saved in shapes the service no longer reads are rewritten once by the [stored-shape upgrade](../../docs/setup.md#career-stored-shape-upgrade). Gap analysis and roadmap generation remain planned.
+History filters record shape explicitly; older target snapshots are kept as historical data. Records saved in shapes the service no longer reads are rewritten once by the [stored-shape upgrade](../../docs/setup.md#career-stored-shape-upgrade).
 URL previews allow five seconds per network operation and one timeout retry within
 a 25-second import budget (30-second worker, 35-second gateway). Timeouts, certificate
 failures and other connection errors have distinct messages. Imports are
@@ -169,7 +170,7 @@ and [preview safeguards](SPECIFICATION.md).
 
 - `GET /api/v1/career/context/assessment` — Read whether the owner has a saved CV and nonempty successfully extracted skills, through CV APIs only.
 
-Returns `no_cv`, `not_evaluated`, `evaluated` or `unavailable`, with nullable presence/evaluation flags for unknown upstream state. No private skill evidence is returned. The overview links missing/unevaluated data to `/cv`; an unavailable service offers retry. This does not perform a gap analysis. Dedicated CV upload and assessment remain planned in the CV service.
+Returns `no_cv`, `not_evaluated`, `evaluated` or `unavailable`, with nullable presence/evaluation flags for unknown upstream state. No private skill evidence is returned. The overview links missing/unevaluated data to `/cv`; an unavailable service offers retry. This does not perform a gap analysis. [CV](../cv-service/README.md) owns upload and extraction. [Assessment](../assessment-service/README.md) compares the evidence with the goal.
 
 ## Career exploration — J08/J10
 
@@ -251,7 +252,7 @@ See [configuration and rejection diagnostics](ANALYSIS_CONTRACTS.md#safe-rejecti
 
 ## Setup
 
-All endpoints require a verified account and completed onboarding. Private reads
+Public Career endpoints require a verified account and completed onboarding. Private reads
 are owner-scoped and responses are no-store. See [workflow/storage and API settings](ANALYSIS_CONTRACTS.md),
 [preview safeguards](SPECIFICATION.md), [OpenAPI](../../contracts/api/career.yaml)
 and [application setup](../../docs/setup.md). Skill-gap comparisons belong to [Assessment](../assessment-service/README.md) and study plans to [Roadmap](../roadmap-service/README.md).

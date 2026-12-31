@@ -1,14 +1,26 @@
 # CV verification
 
-From this service folder:
+Run these commands from this service folder on Linux. The example assumes a disposable MongoDB on port 27028.
 
 ```sh
-python3 -m venv .venv
-.venv/bin/pip install -e '.[test]'
+python3.12 -m venv .venv
+.venv/bin/pip install -e ../../packages/elo-shared -e '.[test]'
 MONGODB_TEST_URI=mongodb://127.0.0.1:27028 .venv/bin/python -m pytest -q
 ```
 
-Use a disposable MongoDB instance. Each Mongo test creates a unique `elo_cv_test_*` database and drops only that database. Without `MONGODB_TEST_URI`, Mongo cases are explicitly skipped; memory-only results do not prove Mongo behavior.
+Each Mongo test creates a unique `elo_cv_test_*` database and drops only that database. Without `MONGODB_TEST_URI`, Mongo cases are explicitly skipped; memory-only results do not prove Mongo behavior.
+
+## Current test files
+
+- `test_documents.py` and `test_identity_numbers.py` check document parsing, size and safety limits, identity-number rejection and masking.
+- `test_workflow.py` covers upload, reload, automatic selection of the newest ready CV, owner checks, corrections, reprocessing and failure without partial publication. `test_deletion.py` covers cleanup and late writes.
+- `test_clarification.py` and `test_interpretation.py` check context, personal and team evidence, skips, retries, concurrent calls and stale results.
+- `test_cv_interview.py`, `test_cv_input_gate.py` and `test_conversation_security.py` cover interview memory, corrections, skips, side questions, safety, ownership and provider failures.
+- `test_cv_contract.py` checks saved-CV and OpenAPI schemas, write controls, repository isolation, skill identity and extraction progress. For request sizes, use the [offline replay](REQUEST_SIZE_REPLAY.md).
+
+## Regression scenarios and historical coverage
+
+The notes below preserve scenarios from earlier suites, including removed tests and separate frontend checks. Use them when reviewing changes. A passing service suite alone does not establish coverage of every scenario.
 
 Synthetic fixtures cover text PDF/DOCX sources, sparse CVs, exact/over size limits, corrupt/encrypted/image-only/unsafe archives, provider JSON structure, unsupported evidence and strict unknown numeric values. Both repositories exercise persisted status, owner isolation/revoked sessions, replay/conflicts, explicit selection, independent capability evidence, answer/skip/deferred context, same-source overrides, cleanup interruption, expired worker fencing, concurrent writers and changing declarations during input assembly.
 
@@ -16,7 +28,7 @@ Career adapter tests verify authenticated versioned requests, strict bounded con
 
 Interpretation cases cover personal/team/guided/observed/denied contribution, explicitly named new skills, independent evidence, attribute-specific updates, cross-source conflicts, partial/unknown answers, distinct follow-ups, semantic no-ops, exact excerpts, invalid output, invented date precision in extraction and answers, correction/interpretation ordering, interrupted leases, same-key concurrent calls and late-result fencing. Reconciliation cases cover retained candidates, explicit mapping/archival, replacement ownership, stale choices and safe dismissal after the previous source changes, and date conflicts after reapplication without losing the comparison. Handoff tests cover both target types and source/target/declaration races; they do not claim atomic admission.
 
-Semantic-evidence cases use explicit synthetic verdicts to cover paraphrase/formatting acceptance, unsupported/malformed verdict rejection, source scoping and shared daily admission. They do not measure live semantic accuracy.
+Semantic-evidence cases use explicit synthetic verdicts to cover paraphrase/formatting acceptance, unsupported/malformed verdict rejection, source scoping and shared model concurrency. They do not measure live semantic accuracy.
 
 Review quotation regressions keep exact anchors distinct from ordinary summaries:
 unknown sources and nonmatching quotations receive indexed repair guidance before
@@ -30,7 +42,7 @@ No live provider or real CV is used. These tests validate contracts and storage/
 The public `contracts/api/models/cv.schema.json` is generated from `CvDetail`, the saved-CV API response. Career may project that response into its own context contract; that projection does not replace the CV schema or create another CV store. Read-contract checks exercise authenticated sparse listings, owner isolation, private-field exclusion, read-only GET behavior, and strict rejection of injected write controls. Repository checks retain idempotency and conflicting-upload protection for both adapters.
 
 Storage regressions run against both adapters: concurrent per-account admission,
-same-key uploads, original-byte expiry versus persistent record limits, every
+same-key uploads, legacy original-byte expiry versus persistent record limits, every
 reservation/file/record publication interruption, ambiguous Mongo acknowledgements,
 live-writer exclusion, stale-generation release, preserved over-limit legacy data,
 untracked/partial-file accounting, bounded projected list pages and selected CVs
@@ -39,10 +51,11 @@ retain prior evidence after oversized extraction, recover deletion interruptions
 and advance past full pages of poison cleanup/ingestion records. Mongo7 local
 functional results do not establish Mongo8 compatibility or live-provider quality.
 
-Model-admission regressions exercise shared per-account daily budgets across
-instances/restarts, real Mongo CAS contention, committed acknowledgement loss,
-UTC rollover and backwards clocks, bounded owner maps, disabled providers and
-receipt replays. Actual OS-lock tests cover owner fairness across routing,
+Earlier model-admission tests exercised daily budgets across instances and
+restarts, Mongo CAS contention, committed acknowledgement loss, UTC rollover,
+backwards clocks, bounded owner maps, disabled providers and receipt replays.
+The current service limits concurrency per account and extraction calls per
+operation. For OS locks, check owner isolation across routing,
 interpretation and extraction, malformed busy tags, cancellation of an async
 waiter while its provider thread remains active, and process-death recovery.
 All callbacks are synthetic; these checks do not measure provider billing.
@@ -101,7 +114,7 @@ explicit synthetic verdicts; it does not establish live model quality.
 
 Saved-title tests cover validation, owner isolation, persistence/list projections, stale/replayed writes, queued-source renaming and unchanged source/evidence/history. Mongo cases require the disposable test database described above.
 
-Saved graph state checks in `test_extraction_state.py` cover resuming after a crash or provider failure, automatic retries and their limits, the failure reason sent to the model, replacement, lease fencing and erasure on deletion. `test_long_evidence.py` covers evidence with no length limit.
+For saved graph state, check resuming after a crash or provider failure, automatic retries and their limits, the failure reason sent to the model, replacement, lease fencing and erasure on deletion. Check that long evidence stays intact as one citation within the response and storage limits.
 
 Agent-led CV interview checks in `test_cv_interview.py` cover durable memory on both
 repositories, rich/partial evidence, scoped skips, side questions, user stops,
@@ -122,7 +135,7 @@ retain their separate evidence-validation requirements.
 
 Upload progress regression checks queued/ready milestones and public detail/list
 reads while parsing and extraction are running, on both repository adapters.
-Interview recall regression verifies context retrieval preserves the three
+For interview recall, check that context retrieval preserves the two
 invalid-decision attempts without reinterpreting or resubmitting the answer.
 
 Topic-progress regressions cover premature model coverage on follow-ups, atomic
@@ -150,9 +163,10 @@ call. Interview cases skip clear CVs, retain skills as context, clarify personal
 responsibility once, complete without a mandatory third question and preserve
 progress on reload. Synthetic tests do not establish live-provider question quality.
 
-Baseline regressions demonstrate six questions across two independent project
-topics, all project skills receiving a source-specific estimate, and twelve
-reviewable topics without an artificial topic cap. Rubric checks reject confidence,
+For two independent projects, verify at most four issued questions in total under
+the [two-question group limit](../INTERVIEW.md#review-question-budget). Check
+source-specific estimates for each project skill and twelve reviewable topics
+without an artificial topic cap. Rubric checks reject confidence,
 tenure, missing support or conflicts as proof of independence. The saved summary
 shows supported levels and keeps insufficient-evidence diagnostics internal, without
 exposing internal IDs.

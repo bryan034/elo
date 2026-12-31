@@ -14,8 +14,8 @@ Before CV clarification uses the current goal, the user explicitly confirms its 
 - Database: MongoDB, with separate databases and credentials for data-owning services.
 - Development infrastructure: Docker Compose; optional local MongoDB container.
 - [First production deployment](docs/production.md) uses a separate Compose project with HTTPS and a fresh private MongoDB volume. MongoDB Atlas remains a proposed managed alternative.
-- Email and password accounts support OTP verification, emailed password reset codes, and revocable 24-hour sessions. Local delivery and browser integration tests use Gmail SMTP. Production uses authenticated, encrypted SMTP.
-- AI: Model calls use the OpenAI Python SDK. The public deployment template configures OpenRouter for Career, CV, Assessment and Roadmap using one server-side key and a shared model setting; other compatible providers remain configurable. Career public research uses native web search directly through OpenAI. CV extraction uses schema-constrained output and validated repair. Preview endpoints make no model calls. See [model setup](docs/setup.md#career-model-and-search-configuration).
+- Email and password accounts support OTP verification, emailed password reset codes, and revocable 24-hour sessions. Local delivery can use Gmail SMTP. Integration tests use Mailpit when the dedicated Gmail credentials are absent. Production uses authenticated, encrypted SMTP.
+- AI model inference uses the OpenAI Python SDK. The public deployment template configures OpenRouter for Career, CV, Assessment and Roadmap using one server-side key and a shared model setting; other compatible providers remain configurable. Career public research uses native web search directly through OpenAI. CV extraction uses schema-constrained output and validated repair. Preview endpoints make no model calls. See [model setup](docs/setup.md#career-model-and-search-configuration).
 
 ## Repository layout
 
@@ -30,11 +30,11 @@ services/socials-service/    Member profiles, Premium discovery, private message
 services/notification-service/ In-app notifications for the bell
 services/roadmap-service/    Study settings, validated LLM roadmaps, timed sessions, adviser chat and progress
 services/dashboard-service/ Stateless progress aggregation
-services/review-service/    Pace reviews and scheduling
+services/review-service/    Planned pace reviews and scheduling
 infrastructure/gateway/     NGINX configuration template
 infrastructure/mongodb/     Local database and Atlas guidance
 infrastructure/docker/      Compose deployment template
-contracts/api/              Profile, CV and Career OpenAPI contracts
+contracts/api/              Service OpenAPI contracts and JSON Schemas
 docs/                       Current design and development guidance
 outputs/                    Earlier architecture deliverables
 work/                       Ignored working files, not application source

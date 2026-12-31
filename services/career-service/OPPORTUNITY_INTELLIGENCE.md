@@ -1,9 +1,10 @@
 # Opportunity Intelligence
 
 Career researches a saved goal in five categories: interviews, internship experience, career
-progression, conversion outcomes, and company and team culture. A full run makes up to five model
-requests. Refreshing a single category makes at most one, even on a cache miss. The other categories
-keep their results from the same target when available, or stay incomplete until requested.
+progression, conversion outcomes, and company and team culture. Before retries, a fresh run
+makes one model request per category, up to five. A single-category refresh requests only
+that category, even on a cache miss. The other categories keep their results from the same
+target when available, or stay incomplete until requested.
 CV upload and personal gap analysis are outside this feature.
 
 ## One run
@@ -25,7 +26,7 @@ flowchart LR
 
 The worker records dispatch before sending a request. It saves the parsed answer before it builds the category result. On recovery, it uses a saved answer to finish the category. If dispatch was recorded without an answer, the category fails so an explicit retry can decide whether to ask again. A provider rate limit delays the active category until the provider’s retry time.
 
-Retry keeps the same run and reopens its failed categories. Completed categories, citations and skill ratings stay saved. Once the remaining categories finish, Career prepares and attaches a new report revision.
+Retry keeps the same run and reopens requested categories with `failed`, `partial` or interrupted `running` status. Completed categories, citations and skill ratings stay saved. Once the remaining categories finish, Career prepares and attaches a new report revision.
 
 ## The request
 
@@ -74,9 +75,11 @@ S1 | depth | example [F1]; example | tier | F1, F3 | reason
 
 ## Findings and evidence
 
-A fact becomes a finding in every requested category that has its field, so `work_life_balance`
-reaches both internship experience and culture, and one page can serve several categories. The
-evidence is the search model's own summary of the page. Each quote is therefore stored as
+Each request produces findings for its own category. A field such as `work_life_balance`
+can appear in both internship experience and culture, and both searches may cite the same
+page. When resuming a legacy job with one saved answer, Career distributes each fact to all
+pending categories that request its field. The evidence is the search model's own summary
+of the page. Each quote is therefore stored as
 `Search model summary of this page, not a quote: <fact>` and must occur in its saved source.
 Source-backed findings are not a guarantee that the source is right.
 
@@ -103,8 +106,8 @@ Each rating keeps its `expectation` (depth and example names with the finding th
 run finishes for the goal's current target revision, Career writes each expectation into the goal
 skill of the same name with the cited finding's source URL, bumping only that skill's version and
 logging one `research` change (see
-[the specification](SPECIFICATION.md#role-competence-targets)). A single-category refresh sends no
-skills and keeps the saved tiers and expectations.
+[the specification](SPECIFICATION.md#role-competence-targets)). Refreshing interviews can
+update skill ratings. Other category requests send no skills and reuse saved ratings when available.
 
 ## Outcomes and recovery
 
@@ -125,8 +128,9 @@ Durable jobs and command receipts live in `research_contexts` with worker leases
 and one active job per owner, goal and run. A recovery poller resumes due jobs. Cache leases
 coordinate identical public contexts across users, while goal access stays owner-scoped. Reports are
 fresh for `OPPORTUNITY_FRESHNESS_HOURS`, or `OPPORTUNITY_INCOMPLETE_HOURS` for categories with missing
-fields or errors. Reusing a fresh report makes no request. The cache policy is
-`opportunity-single-call-v10`, so earlier reports stay readable but are not reused for new research.
+fields or errors. Reusing a fresh report makes no request. The cache policy combines
+`opportunity-single-call-v10` with the search client's policy, model and reasoning effort.
+Reports with other policies remain readable but do not match the shared cache.
 Reports record the search model and prompt version `opportunity-single-call-v3`.
 
 Job metrics hold one stage, `research_search`: prompt, completion, total, cached and reasoning
@@ -176,7 +180,7 @@ ignored.
 | `OPPORTUNITY_INCOMPLETE_HOURS` | 1 | Freshness of categories with missing fields or errors |
 
 It also needs `AI_ENABLED`, MongoDB, an OpenAI key and a
-search model (`gpt-6-luna` by default) with OpenAI's native web search. A fresh run can make five requests. A retry sends requests only for categories that still need work. Requests and runs have no time limit. `CAREER_RESEARCH_MAX_URLS_PER_SEARCH` applies
+search model (`gpt-6-luna` by default) with OpenAI's native web search. The SDK allows 15 seconds to connect and sets no read timeout. The worker renews its leases while research runs. `CAREER_RESEARCH_MAX_URLS_PER_SEARCH` applies
 to other research only.
 
 ## Report shape
@@ -190,7 +194,7 @@ Pending, running and failed states are explicit, and a finished run is not alway
 ## Short interview round titles
 
 `OpportunityView.round_titles` maps reported round numbers to display titles of 1–3 words. Saved round
-names of at most three words need no model call, which covers every report from the single request.
+names of at most three words need no model call. The current parser enforces this limit.
 Reports saved earlier may hold longer names. Those enter one `interview_round_titles` request with
 the public round names and numbers only. The result is cached in `research_contexts` rows of kind
 `round_titles`, keyed by the names. One attempt is claimed across concurrent readers and has
@@ -200,8 +204,10 @@ no time limit. Failures and invalid titles show `Round N`.
 
 Run `python -m pytest` with synthetic providers, and set `MONGODB_TEST_URI` to a disposable MongoDB
 for the durable tests. `tests/test_opportunity.py` runs the real search client against a mock
-transport and counts its requests. `tests/test_opportunity_answer.py` covers the provider lines,
-prompt, parser, findings and skill levels. No test calls a live provider.
+transport. It checks one request per category, refresh and retry counts, cache reuse,
+public prompt fields and rejection of unsafe sources. To verify parsing and skill ratings
+without storage, use synthetic provider lines with `parse_answer` and `rated_skills`.
+No test calls a live provider.
 
 | Area | Files |
 |---|---|

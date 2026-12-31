@@ -8,7 +8,7 @@ The workspace and lightweight progress responses include setup tasks. Before a w
 
 The user's revised scope on 25 October 2026 supersedes the earlier source-storage
 plan for J01/J06/J07 previews. J08 exploration and J09 goal confirmation are also
-implemented. Raw or extracted source text must not be persisted. The preview endpoints do not perform AI processing or save structured goals.
+implemented. Previews must not persist raw or extracted source text. An unfinished asynchronous extraction holds its submitted input in `career_operations` until completion, failure or expiry. The preview endpoints do not perform AI processing or save structured goals.
 Implemented AI/provider workflows and data contracts are described in
 [ANALYSIS_CONTRACTS.md](ANALYSIS_CONTRACTS.md). Raw-source recovery stays excluded; J02–J04 structured review and J08/J09
 structured exploration/goal persistence is implemented separately.
@@ -143,7 +143,7 @@ disabled for imports; request bodies/URL fields/documents are not logged.
 
 ## Storage and Docker
 
-The Career container is non-root, read-only, on the backend network only and has
+The Career container is non-root, read-only, on the private `backend` and `database` networks and has
 backend-only AI settings and a scoped MongoDB connection for J08/J09. Private `/tmp` is a bounded 128 MiB tmpfs with
 0700 access for the service user. Multipart files use generated spool names and
 are always closed by the form context on success/failure. No named upload volume
@@ -207,7 +207,7 @@ CV context is read through its owner-authenticated API. The Career projection ha
 
 ## Role competence targets
 
-Career prepares each skill's `competence_target` (level, the `tier` it was weighed with, basis, a short explanation, public source URLs and, when research rated it, `employer_demand`, up to two `reported_examples` with their source URL, and `rating_reason`) on the same 1–10 competence scale as CV. After public research, a model stage sorts every non-user-declared goal skill into a tier (`core`, `supporting` or `peripheral`) from public role metadata, the skill names, validated findings and its own knowledge of the role. It returns the tier, what the employer expects (`employer_demand`), up to two `reported_examples` that each restate one finding of the report (rejected when they cite an unknown finding), the reason for the tier (`rationale`) and finding references, persisted in `intelligence.skill_levels`. The model never picks the level. No CV, private chat or full JD text enters this rating call.
+Career prepares each skill's `competence_target` (level, the `tier` it was weighed with, basis, a short explanation, public source URLs and, when research rated it, `employer_demand`, up to two `reported_examples` with their source URL, and `rating_reason`) on the same 1–10 competence scale as CV. The interview research request asks the model to rate up to 20 skills, excluding user declarations. It returns a tier (`core`, `supporting` or `peripheral`), its reason (`rationale`) and finding references alongside the findings. Career takes `employer_demand` from the saved employer context and resolves up to two cited findings into `reported_examples`, dropping unknown references. It saves these ratings in `intelligence.skill_levels`. The model never picks the level. No CV, private chat or full JD text enters the request.
 
 Before it picks a tier, research writes what the job expects of each skill: a concise, role-specific `depth` (at most 300 characters, in the understanding scale's terms of explaining concepts, weighing trade-offs, handling edge cases or knowing internals) and two distinct named `examples` (at most 80 characters each). The parser keeps the first two examples in model order. Saved expectations can hold two to five examples. The tier then follows from that expectation. The request sends at most 20 skills, required first, then preferred, then the rest, each with up to four of its learning-item names as hints; learning reasons, evidence and JD text are never sent. An example that cites an accepted fact keeps that finding; the others have none. A finished run writes each expectation into the goal skill of the same name as `expectation` (`depth`, `examples` with the cited finding's first source URL or null, `research_id`, `written_at`), only while the goal still has the researched `target_revision`. Only a skill whose expectation changed gets a new skill `version`, the goal `version` stays, and one `research` entry joins the change log; the write is a compare-and-swap on the goal version and stored skills with one retry. User edits never count or change an expectation, a refinement keeps the stored one, a new target drops it, and the CV confirmation stamp ignores it. The expectation sets the depth the roadmap aims for.
 

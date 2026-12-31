@@ -223,7 +223,7 @@ verification proves mailbox access for one application. Sign-in details stay unc
 | `POST /internal/v1/profile/expert-email/code` | Send an email code or recover the current delivery receipt during cooldown. |
 | `POST /internal/v1/profile/expert-email/verify` | Verify the code for the same account, email and application context. |
 
-See [verification and retry rules](SPECIFICATION.md#expert-work-email).
+See [verification and retry rules](SPECIFICATION.md#expert-email).
 
 ## Legal acceptance
 

@@ -71,8 +71,8 @@ verify ownership. Current CV/Profile calls forward the revocable owner bearer an
 keep both services private; public IDs do not confer access. A future autonomous
 service caller needs an explicit authenticated service identity plus validated
 owner context. This slice does not introduce that separate credential protocol.
-The one exception is the Notification write route, which trusts a shared service
-token instead of an owner bearer. It only creates notifications and returns the one
+Private admin record and presence reads use the separate `ADMIN_RECORDS_TOKEN`.
+The Notification write route trusts a shared service token instead of an owner bearer. It only creates notifications and returns the one
 matching the sent dedupe key; it cannot list, change or delete them.
 
 ## CV extraction runtime
@@ -99,21 +99,23 @@ preserve source identities; repeated text is not independent proof. Unknown
 proficiency, duration and independence remain unknown.
 
 One CV-owned `cv_selections` operational record per user stores the selected CV
-and its revision. Upload success never changes this record. Declaration mutation
+and its revision. Upload alone leaves the selection unchanged. On first successful
+extraction, the newest ready CV becomes active if the captured selection revision
+still matches. Reprocessing respects the user's later choice. Declaration mutation
 receipts and CV operation/history metadata are operational records allowed beside
 the five logical domain collections; they do not add competing capability stores.
 
 CV also owns the bounded `cv_upload_capacity` operational ledger. Its journaled
-CAS reservation covers record counts and private original bytes before filesystem
-publication. Shared POSIX file locks and generation-bound recovery preserve the
+CAS reservation covers record counts and private original bytes before publication
+in the private `cv_originals` collection. Shared POSIX file locks and generation-bound recovery preserve the
 standalone MongoDB deployment. Capacity is released only after original bytes are
 removed; saved evidence/history remains. Per-account quotas and legacy bootstrap
 rules are specified in the CV service, and public listings use projected keyset
 pages rather than loading every full history.
 
-The separate CV-owned `cv_model_usage` operational document bounds daily provider
-attempts using hashed account identities. Account-specific POSIX lock files enforce
-per-account concurrency through each synchronous provider callback.
+CV uses hashed account identities for its POSIX lock files. They limit
+concurrent model calls per account for the duration of each synchronous
+provider callback. This limit does not cap daily provider usage.
 Routing, extraction and clarification use the same guard; cancellation cannot
 release a slot while its thread continues. No Career budget or new capability
 authority is introduced.
@@ -188,7 +190,7 @@ The Roadmap adviser supports reviewed plan generation and weekly workloads. Resu
 
 ## Career research and discovery
 
-LangGraph runs inside Career. Career model inference uses an HTTPS OpenAI-compatible adapter and defaults to OpenRouter. Career uses OpenAI's native web search directly for public research. Each Opportunity Intelligence run sends one OpenAI web search request. Public retrieval uses only permitted public role/employer context, with owner-linked reports and typed citations. Private CV evidence, manual declarations and CV conversation messages do not enter shared research. Discovery and JD intake publish through the same goal persistence path automatically; Discovery research runs only for a direction the user chose from three suggestions. Discovery publication checks the captured selection revision and active conversation marker; a restarted chat, a new JD or a changed goal prevents stale replacement. CV-context acknowledgement remains separate. Each account has one Discovery conversation in `research_contexts`, resumed after refresh/re-entry. Start over deletes that conversation and the current goal through the goal store's version check, then opens a fresh one. Messages outlive workflow checkpoints. Current goals use owner/version-checked edits; research revisions remain immutable and compact progress/evidence reads avoid repeating full source payloads.
+LangGraph runs inside Career. Career model inference uses an HTTPS OpenAI-compatible adapter and defaults to OpenRouter. Career uses OpenAI's native web search directly for public research. Opportunity Intelligence sends one OpenAI web search request for each uncached category. A retry can reuse the successful categories. Public retrieval uses only permitted public role/employer context, with owner-linked reports and typed citations. Private CV evidence, manual declarations and CV conversation messages do not enter shared research. Discovery and JD intake publish through the same goal persistence path automatically; Discovery research runs only for a direction the user chose from three suggestions. Discovery publication checks the captured selection revision and active conversation marker; a restarted chat, a new JD or a changed goal prevents stale replacement. CV-context acknowledgement remains separate. Each account has one Discovery conversation in `research_contexts`, resumed after refresh/re-entry. Start over deletes that conversation and the current goal through the goal store's version check, then opens a fresh one. Messages outlive workflow checkpoints. Current goals use owner/version-checked edits; research revisions remain immutable and compact progress/evidence reads avoid repeating full source payloads.
 
 Career's 512 KiB CV transport/projection admission limit is separate from CV's 12 MiB stored-record boundary and conversation limits. An over-limit response is actionable failure, not an empty CV or permission to truncate sources. Model-specific context selection remains separately bounded. Synthetic provider tests do not measure live-provider quality, cost or comparative usability.
 
@@ -239,8 +241,8 @@ The original CV and literal answers remain in CV-owned history. Stable topic IDs
 and coverage stay in existing conversation memory; progress counts experiences
 needing clarification, with no new collection, dependency or service boundary.
 
-Uploaded-CV review limits each source topic to three issued questions, covering
-material ambiguity using the CV as context; scope, personal responsibilities and
+Uploaded-CV review limits each source topic to two issued questions, covering
+material ambiguity using the CV as context. Scope, personal responsibilities and
 self-reported replication confidence are optional clarification areas. Counts
 rebuild from CV-owned question history across conversation segments. Confidence
 does not establish proficiency, and assistant prose omits internal evidence IDs;

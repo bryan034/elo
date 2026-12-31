@@ -8,7 +8,7 @@ loopback listener and MongoDB. Keep it separate from the regular stacks below.
 
 For the dedicated server, follow [first production deployment](../../docs/production.md). The production override uses a separate project and a new MongoDB volume. The development helper stays local. The [private admin portal](../../docs/production.md#private-admin-portal) is an optional production profile with workspace entry at `/admin/` only.
 
-The active Compose stack contains the Next.js frontend, NGINX, Profile, saved CV ingestion/review, canonical Career goal/research, Assessment comparisons, Roadmap adviser chat/plans, live Jobs search, and scoped MongoDB users. Dashboard and Review remain source scaffolds. Profile sends account email through the configured SMTP provider. See [application setup](../../docs/setup.md).
+The active Compose stack contains the Next.js frontend, NGINX, Profile, saved CV ingestion/review, canonical Career goal/research, Assessment comparisons, Roadmap adviser chat/plans, live Jobs search, Socials, Notification, the stateless Dashboard API and scoped MongoDB users. Review remains a scaffold. Profile sends account email through the configured SMTP provider. See [application setup](../../docs/setup.md).
 
 ## Local admin testing
 
@@ -29,10 +29,10 @@ Sign in at `http://127.0.0.1:8080` (use your configured gateway port), complete 
 ## Storage and service boundaries
 
 - `web` connects the gateway and frontend; `backend` carries API dependencies and permitted outbound provider traffic; the isolated `database` network keeps MongoDB private.
-- Profile owns account/manual-declaration data. CV owns `elo_ingestion`, its worker and temporary private originals. Career owns `elo_career` and its public research/checkpoint metadata.
-- CV upload routes use a 3 MiB multipart gateway allowance, disabled buffering and upload rate limit. Provider credentials are server-side. CV parsing dependencies and private writable upload ownership are required.
+- Profile owns account/manual-declaration data. CV owns `elo_ingestion`, its worker and the private `cv_originals` collection. Career owns `elo_career` and its public research/checkpoint metadata.
+- CV upload routes use a 3 MiB multipart gateway allowance, disabled buffering and upload rate limit. Provider credentials are server-side. CV parsing dependencies and a private writable directory for locks are required.
 - Career uses a non-root read-only container and bounded private tmpfs for temporary previews. Its database-user initialization also provisions missing CV users on existing volumes without resetting credentials or deleting data.
-- `mongodb_data` persists structured data independently from temporary CV originals. Do not delete it when applying code, routing, credentials or index-compatibility changes.
+- The `profile_data` volume mounted at `/data/db` persists both structured records and private CV originals. Do not delete it when applying code, routing, credentials or index-compatibility changes.
 
 ## Configuration
 
@@ -188,9 +188,10 @@ This improves JavaScript-page support; it does not guarantee access to blocked s
 
 The active stack now includes separately scoped Assessment and Roadmap services/databases. Apply the [new required settings](../../docs/setup.md#assessment-and-roadmap-adviser) yourself before rebuilding. Their gateway routes stay on `/api/v1`; no additional service host ports are opened. `init-planning.js` creates missing scoped users without resetting existing credentials. Profile/CV/Career images now build from repository root to install the shared skill registry package. Runtime app source mounts remain `/service/app`; shared-package changes require rebuilding the images. No environment files need to be mounted in an image or test.
 
-Assessment/Roadmap receive only their own model endpoint and HTTP-permission settings
-plus APP_ENV. HTTP is only for synthetic fixture providers in development stacks.
-Profile, Dashboard and Review have no active model calls.
+Assessment and Roadmap each have their own model endpoint and HTTP-permission settings.
+They share the OpenRouter key when configured for that provider. HTTP is only for synthetic fixture providers in development stacks.
+The regular Profile and Dashboard services make no model calls. The separate
+[synthetic feedback demo](../../services/profile-service/FEEDBACK.md) has optional paid checks. Review remains a scaffold.
 
 ## Disposable Career flow verification
 
