@@ -144,9 +144,9 @@ The other nine Vulture checks share one runner and run from their own service
 directories. A failed scan fails the job after every service has been checked.
 Tracked-file checks share one checkout.
 
-Frontend jobs run TypeScript/unit
-checks and Playwright browser tests against a production Next.js build. Unit
-and browser test discovery are separate.
+The `frontend-unit` job runs TypeScript and Vitest, including checks for
+[production CSP and bundled fonts](../apps/frontend/tests/unit/browser-boundaries.test.ts).
+Playwright browser jobs use a production Next.js build. Unit and browser test discovery are separate.
 There are no path filters that could skip required jobs. The final `Test gate` fails
 if any test job fails, is cancelled, or is skipped. Fixture browser reports and failure
 traces are uploaded for seven days; use synthetic data because artifacts may contain
