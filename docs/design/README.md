@@ -59,7 +59,7 @@ this layout.
 non-rendering provenance metadata removed and whitespace cropped via its viewBox.
 `elo-mark.svg` reuses the supplied symbol for the favicon and chat identities.
 Workspace introductions use compact headings and direct actions rather than oversized
-banners. The signed-out entry page uses `JourneyVisual`.
+banners. The signed-out entry page uses `CareerPath`.
 No external fonts, images or additional dependencies are needed at runtime.
 The final shared overrides live in `apps/frontend/src/styles/elo-theme.css`.
 

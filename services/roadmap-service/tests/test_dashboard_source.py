@@ -1,8 +1,7 @@
-"""Read-only dashboard projection and immutable accepted pace baselines."""
 import copy
 from uuid import uuid4
 from planner_fixtures import OWNER, draft
-from test_planner_flow import H, Scripted, Sources, accepted, client_for, generate
+from test_planner_flow import H, Scripted, Sources, accepted, client_for
 from test_editable_tasks import by_title, definition, save
 
 URL = '/api/v1/roadmaps/dashboard-source'
@@ -57,7 +56,7 @@ def test_baseline_is_the_exact_accepted_snapshot_and_survives_task_mutations():
 
 def test_legacy_snapshot_gets_no_invented_baseline_or_read_migration():
     with client_for(Scripted([draft()])) as client:
-        state = accepted(client)
+        accepted(client)
         row = client.app.state.store.data[OWNER]
         row['planner']['active'].pop('pace_baseline_id', None)
         row['planner']['active'].pop('editable_tasks', None)

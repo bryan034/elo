@@ -10,9 +10,6 @@
 .processing-card .btn.processing-action:hover:not(:disabled){background:#334155}
 
 .sk{display:block;height:14px;border-radius:8px;background:linear-gradient(90deg,var(--haze-soft) 0%,var(--snow) 50%,var(--haze-soft) 100%);background-size:200% 100%}
-.sk.thin{height:12px}.sk.dot{width:10px;height:10px;border-radius:3px}.sk.small{width:70px;height:12px}.sk.pill{width:74px;height:24px;border-radius:999px}
-.skeleton-rows{margin-top:22px}
-.skeleton-row{display:grid;grid-template-columns:14px minmax(0,1fr) 90px 74px;gap:14px;align-items:center;padding:14px 8px;border-top:1px solid rgb(71 85 105 / .14)}
 
 .processing-using{display:flex;flex-direction:column;gap:10px;margin-bottom:22px}
 .processing-using h2{margin:0;font-size:13px;font-weight:600}
@@ -25,7 +22,6 @@
 @media (prefers-reduced-motion:no-preference){
  .sk{animation:processing-shimmer 2.4s linear infinite}
 }
-@media(max-width:600px){.skeleton-row{grid-template-columns:14px minmax(0,1fr) 74px}.skeleton-row .sk.small{display:none}}
 
 .task-checklist{list-style:none;margin:16px 0 4px;padding:0;display:flex;flex-direction:column;gap:12px;font-size:14px}
 .task-row{display:grid;grid-template-columns:20px minmax(0,1fr) auto auto;gap:4px 10px;align-items:start}

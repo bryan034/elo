@@ -154,8 +154,3 @@ export function ProcessingCard({ title, tasks, dark = false, footer, children, e
   {footer && <div className="processing-footer">{footer}</div>}
  </section>;
 }
-
-export function SkeletonRows({ rows = 4 }: { rows?: number }) {
- const widths = [36, 28, 42, 32, 38];
- return <div className="skeleton-rows" aria-hidden="true">{Array.from({ length: rows }, (_, index) => <div key={index} className="skeleton-row"><span className="sk dot" /><span className="sk" style={{ width: `${widths[index % widths.length]}%` }} /><span className="sk small" /><span className="sk pill" /></div>)}</div>;
-}

@@ -1,9 +1,8 @@
 # ui
 
 Reusable visual primitives. `PageFlow` links Career Goal, Skills Profile and Roadmap and marks the current page.
-`BannerProvider` queues workspace notices at the top of the viewport. Use `useBanner()` for confirmations and failures. Keep validation and retry instructions beside the relevant controls. Save buttons keep their label and use `disabled` and `aria-busy` to mute the button while saving. `JourneyVisual` is the illustration on the signed-out entry page.
-`ProcessingCard` and `SkeletonRows` (`processing-card.tsx`, styled in `styles/processing.css`) are the shared
-processing card and placeholder for long-running work such as Career Goal research, CV processing and review finalization, Evaluation, and Roadmap generation and weekly planning.
+`BannerProvider` queues workspace notices at the top of the viewport. Use `useBanner()` for confirmations and failures. Keep validation and retry instructions beside the relevant controls. Save buttons keep their label and use `disabled` and `aria-busy` to mute the button while saving.
+`ProcessingCard` (`processing-card.tsx`, styled in `styles/processing.css`) shows progress for long-running work such as Career Goal research, CV processing and review finalization, Evaluation, and Roadmap generation and weekly planning.
 For multi-step work, the bar counts completed top-level steps. The card shows the backend's task list (`ProgressTask`: id, label, status, detail, subtasks) with `TaskChecklist`: a tick when a task is done,
 a spinner while it runs (top-level spinners turn more slowly than subtask spinners), a dashed circle when pending and a cross when it failed.
 An elapsed `Xm Ys` timer sits beside the title and each started top-level task; finished tasks keep their final time. Each task carries the backend's `started_at`/`finished_at`, so the times keep running while the user is on another screen or reloads. Spans carry across the operations behind one card (Career's job-description step into its research, Roadmap's outline into the first week, and retries), so finished steps keep their times, only a re-run step restarts, and the title shows the whole run once it finishes;

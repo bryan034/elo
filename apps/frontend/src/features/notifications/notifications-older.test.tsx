@@ -11,7 +11,7 @@ it.each([51, 200])('can read the oldest of %i notifications without deleting any
     id: String(index), title: 'Update ' + index, section: index === total - 1 ? 'calendar' : 'network',
     body: '', action_label: null, link: '/', created_at: time, read_at: index === total - 1 ? null : time,
   }));
-  const fetch = vi.fn(async (path: string, init: RequestInit) => {
+  const fetch = vi.fn(async (path: string, _init: RequestInit) => {
     if (path.endsWith('/read-all')) return new Response(null, { status: 204 });
     const start = path.includes('before=99') ? 100 : 0;
     return Response.json({ items: rows.slice(start, start + 100), unread_count: 1 });

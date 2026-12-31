@@ -47,7 +47,6 @@ async def publish_evidence(app, account, proposal, body):
     latest = await thread(app.state.store.progress, owner)
     if latest['version'] != body.expected_version or latest.get('pending'):
         raise Problem('Your roadmap changed. Review the evidence again.', 409, 'inputs_changed')
-    # The proposal hash binds the exact name and description without storing a second copy of the note.
     command = {**entry['command'], 'name': proposal['name'], 'description': proposal['description']}
     try:
         result = await app.state.upstream.write('profile', CAPABILITIES, token, command)

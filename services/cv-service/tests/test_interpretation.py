@@ -1,10 +1,5 @@
-from copy import deepcopy
-import hashlib
-import os
-from uuid import uuid4
 import pytest
-from app.domain.capabilities import effective_items, skills_for, validate_interpretation
-from app.schemas.cv import AnswerMutation, ItemMutation, validate_item_dates
+from app.schemas.cv import AnswerMutation, ItemMutation
 from app.clarification.service import answer as save_domain_answer
 from tests.conftest import ready, mutation, FakeInterpreter
 from tests.test_clarification import prepare_context
@@ -188,7 +183,8 @@ def test_concurrent_same_key_invokes_provider_once(harness, monkeypatch, operati
             assert interpreter.calls == 1
         finally:
             release.set()
-        results = [future.result(timeout=5) for future in futures]
+        for future in futures:
+            future.result(timeout=5)
     latest = app.state.service.get('owner-a', cv['id'])
     saved_q = next(q for q in latest['clarifications'] if q['id'] == question['id'])
     assert saved_q['interpretation_status'] == 'ready'

@@ -130,7 +130,7 @@ def available_slots(placer, day):
 
 def planned_tasks(tasks, days, briefs):
     keys = {brief['week_start'] for brief in briefs.values() if brief}
-    nearby = set(day+offset*DAY for day in days if date.min+WEEK<=day<=date.max-WEEK for offset in range(-7,8))
+    nearby = {day + offset * DAY for day in days if date.min + WEEK <= day <= date.max - WEEK for offset in range(-7, 8)}
     result = []
     completed = []
     for task in tasks:

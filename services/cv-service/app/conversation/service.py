@@ -408,7 +408,7 @@ class ConversationService:
                     if document.get('context') == context else None)
             document['messages'].append(make_message(document, 'assistant', 'Your message is saved. Working on it…', [action]))
             if not mutation.command and document.get('purpose') != 'skills_profile':
-                # Another general chat turn can read this history before the safety check finishes.
+                # Exclude the pending turn from chat history until the safety check finishes.
                 set_turn_excluded(document, action, document['messages'][-1], True)
             document['receipts'][receipt_id] = {'fingerprint': fingerprint, 'action_id': route_id}
             if document.get('context') != context: document['active_question'] = None

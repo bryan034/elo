@@ -22,7 +22,6 @@ def calendar(plan,now):
     return Capacity(PlannerConfig.model_validate(plan['config']),now)
 
 def task_day(task,index):
-    """The local date of one session, as text."""
     return str(task['anytime_date']) if index is None else str(task['schedule'][index]['date'])
 
 def session_ids(task):
@@ -101,7 +100,6 @@ def locate(plan,session_id):
     raise Problem('This task was not found in your active roadmap.',404,'not_found')
 
 def record_edit(task,previous):
-    """History and override bookkeeping shared with the task edit route."""
     if not previous:return
     task.setdefault('history',[]).append({'at':stamp(),'event':'edited','fields':list(previous),'previous':previous})
     task['overrides']=sorted(set(task.get('overrides',[]))|set(previous))
@@ -197,7 +195,7 @@ def move_sessions(plan,capacity,moves,*,visible=None):
         task['schedule']=[slot for index,slot in enumerate(task.get('schedule') or []) if (task['id'],index) not in moving]
         if (task['id'],None) in moving:task['anytime_date']=None
     placed=[]
-    for item,task,index,minutes,old_day,previous in prepared:
+    for item,task,_,minutes,_,_ in prepared:
         check_time(final,capacity,None,item.date,item.start_time,minutes,strict=True,extra=placed,visible=visible)
         placed.append((task['title'] if visible is None or visible(task) else '',{'date':item.date.isoformat(),'start_time':item.start_time,'duration_minutes':minutes}))
     for item,task,index,minutes,old_day,previous in prepared:
@@ -409,7 +407,6 @@ def save_session(plan,capacity,source,session_id,changes,allow_overlap=False,*,v
             task['self_rating']={**rating,'recorded_at':stamp()} if any(rating.values()) else None
 
 def add_session(plan,capacity,source,identifier,session,allow_overlap=False,*,allow_past=False,visible=None):
-    """Add a task of the user's own, on one day, timed or anytime."""
     if len(ensure_tasks(plan))>=1000:raise Problem('This roadmap reached its task capacity.',413,'workspace_capacity')
     day=date.fromisoformat(str(session['date']))
     title=session['title'];minutes=session['duration_minutes']

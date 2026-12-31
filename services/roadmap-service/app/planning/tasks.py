@@ -1,4 +1,3 @@
-"""Canonical editable work and legacy scheduled-session projection."""
 import copy
 from datetime import date
 from uuid import NAMESPACE_URL, uuid5
@@ -103,8 +102,8 @@ def change_session_status(task,session_id,status,note=None):
     if status=='completed' and len(ordered)==len(ids):
         task['completed_sessions']=[];change_status(task,'completed',note);return
     task['completed_sessions']=ordered
-    if task['status']=='completed':change_status(task,'in_progress')
-    elif ordered and task['status']=='not_started':change_status(task,'in_progress')
+    if task['status'] == 'completed' or (ordered and task['status'] == 'not_started'):
+        change_status(task, 'in_progress')
     elif not ordered and task['status']=='in_progress':change_status(task,'not_started')
 
 def project_assignments(plan):

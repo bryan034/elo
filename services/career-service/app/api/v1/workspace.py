@@ -1,7 +1,5 @@
-"""One live career goal/chat per account. Drafts publish automatically."""
 from uuid import uuid4
 from typing import Literal
-from bson import ObjectId
 from pydantic import Field
 from fastapi import APIRouter,Depends,Request,Response,Header
 from fastapi.encoders import jsonable_encoder

@@ -1,5 +1,5 @@
 import { addDays, weekDates, weekStart } from './roadmap-calendar';
-import type { BlackoutRule, PlanMilestone, PlannedRoadmap, Planner, PlannerConfig, Session, TaskCategory } from './types';
+import type { BlackoutRule, PlanMilestone, PlannedRoadmap, Planner, PlannerConfig, Session } from './types';
 
 export const toMinutes = (clock: string) => { const [hour, minute] = clock.split(':').map(Number); return hour * 60 + minute; };
 export const toClock = (minutes: number) => { const value = Math.min(Math.max(minutes, 0), 1439); return `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`; };
@@ -28,7 +28,6 @@ export function planSessions(planner: Planner, plan: PlannedRoadmap, preview: bo
  });
 }
 
-export const CATEGORY_LABELS: Record<TaskCategory, string> = { practice: 'Practice', learn: 'Learn', review: 'Review', project: 'Project', interview_prep: 'Interview prep' };
 export const listOrder = (a: Session, b: Session) => Number(isDone(a)) - Number(isDone(b)) || (a.start_time ?? '99:99').localeCompare(b.start_time ?? '99:99') || a.title.localeCompare(b.title);
 export const earliestTaskStart = (date: string, today: string, nowMinute: number | null) => date === today ? nowMinute ?? 0 : 0;
 export const isOverdue = (session: Session, today: string, nowMinute: number | null) => session.date < today || (session.date === today && session.start_time !== null && nowMinute !== null && toMinutes(session.start_time) + session.duration_minutes <= nowMinute);
@@ -102,12 +101,6 @@ export function currentSession(sessions: Session[], today: string, nowMinute: nu
  if (nowMinute === null) return null;
  return onDay(sessions, today).filter(item => !isDone(item) && item.start_time).sort(listOrder).find(item => toMinutes(item.start_time!) <= nowMinute && nowMinute < toMinutes(item.start_time!) + item.duration_minutes) ?? null;
 }
-export function taskBlocks(sessions: Session[]) {
- const spans = sessions.filter(item => item.start_time).map(item => [toMinutes(item.start_time!), toMinutes(item.start_time!) + item.duration_minutes]).sort((a, b) => a[0] - b[0]);
- const merged: number[][] = [];
- for (const [start, end] of spans) { const last = merged[merged.length - 1]; if (last && start <= last[1]) last[1] = Math.max(last[1], end); else merged.push([start, end]); }
- return merged;
-}
 
 export function weekSummary(sessions: Session[], day: string, today: string, goal: number, startDay = 0) {
  const dates = weekDates(day, startDay), items = sessions.filter(item => dates.includes(item.date));
@@ -122,10 +115,6 @@ export const orderedMilestones = (plan: PlannedRoadmap) => [...plan.milestones].
 export function currentMilestone(plan: PlannedRoadmap) {
  const list = orderedMilestones(plan); const index = list.findIndex(item => !item.outcome.demonstrated);
  return { list, index: index < 0 ? list.length - 1 : index, current: list.length ? list[index < 0 ? list.length - 1 : index] : null, allReached: list.length > 0 && index < 0 };
-}
-export function nextCheckpoint(plan: PlannedRoadmap) {
- const open = orderedMilestones(plan).flatMap(milestone => (milestone.checkpoints || []).filter(item => !item.reached_at).map(checkpoint => ({ milestone, checkpoint })));
- return open.sort((a, b) => a.checkpoint.date.localeCompare(b.checkpoint.date))[0] || null;
 }
 export const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86400000);
 export const inDays = (today: string, day: string) => { const count = daysBetween(today, day); return count === 0 ? 'Today' : count === 1 ? 'Tomorrow' : count > 1 ? `In ${count} days` : count === -1 ? '1 day ago' : `${-count} days ago`; };

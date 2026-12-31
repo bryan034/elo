@@ -1,17 +1,12 @@
-"""Per-skill category, relevance and competence judged by the model from reviewed evidence (synthetic data)."""
-import asyncio
-import time
-from types import SimpleNamespace as NS
 from uuid import uuid4
-import httpx
 import pytest
 from fastapi.testclient import TestClient
-from elo_shared.runtime import MemoryStore, Problem
-from app.chats import KEPT_TURNS, MODEL_TURNS
+from elo_shared.runtime import MemoryStore
+from app.chats import KEPT_TURNS
 from app.domain import OutputProblem
 from app.main import create_app
 from app.schemas import SkillBatch, SkillChatOutput
-from app.skills import profile_skills, validate_skill_batch, evaluate_skills
+from app.skills import profile_skills, validate_skill_batch
 from tests.test_assessment import H, OWNER, Interpreter, Sources, finish
 
 EVIDENCE = {

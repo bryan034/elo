@@ -109,7 +109,6 @@ async def investigate(tools, provider, *, seconds=45):
                     messages.append({'role': 'user', 'content': 'Repair the response using the schema and verified IDs only.'})
                     continue
 
-                # Validate the whole turn against evidence from earlier turns before executing a single read.
                 try:
                     batch = set()
                     for call in calls:
