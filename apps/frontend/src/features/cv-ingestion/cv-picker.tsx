@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { cvApi, CvApiError } from '@/lib/api/cv';
+import { useBanner } from '@/components/ui/banner';
 import { errorText } from '@/lib/errors';
 import type { CvDetail, CvSummary } from './types';
 
@@ -57,6 +58,7 @@ function DownloadOriginal({ cv, token, busy }: { cv: CvSummary; token: string; b
 }
 
 function RenameForm({ cv, token, saved, refresh, close }: { cv: CvSummary; token: string; saved: (cv: CvDetail) => void; refresh: () => Promise<void>; close: () => void }) {
+ const [, show] = useBanner();
  const [title, setTitle] = useState(nameOf(cv)), [saving, setSaving] = useState(false), [error, setError] = useState('');
  const controller = useRef(new AbortController()), pending = useRef<{ title: string; version: number; id: string } | null>(null);
  useEffect(() => { if (controller.current.signal.aborted) controller.current = new AbortController(); return () => controller.current.abort(); }, []);
@@ -64,13 +66,13 @@ function RenameForm({ cv, token, saved, refresh, close }: { cv: CvSummary; token
   event.preventDefault(); const value = title.trim(); if (!value || saving) return;
   if (pending.current?.title !== value) pending.current = { title: value, version: cv.version, id: crypto.randomUUID() };
   const request = pending.current; setSaving(true); setError('');
-  try { const result = await cvApi.rename(cv.id, { display_name: request.title, expected_version: request.version, mutation_id: request.id }, token, controller.current.signal); if (controller.current.signal.aborted) return; saved(result); pending.current = null; close(); }
+  try { const result = await cvApi.rename(cv.id, { display_name: request.title, expected_version: request.version, mutation_id: request.id }, token, controller.current.signal); if (controller.current.signal.aborted) return; saved(result); show('CV title saved'); pending.current = null; close(); }
   catch (cause) { if (controller.current.signal.aborted) return; setError(errorText(cause, 'Could not rename this CV. Try again.')); if (cause instanceof CvApiError && cause.status === 409) { pending.current = null; await refresh(); } }
   finally { if (!controller.current.signal.aborted) setSaving(false); }
  }
  return <form className="cv-rename-form" onSubmit={rename}>
   <label>CV title<input autoFocus maxLength={200} required value={title} disabled={saving} onChange={event => setTitle(event.target.value)}/></label>
-  <div className="row"><button className="btn pri sm" disabled={saving || !title.trim()}>{saving ? 'Saving…' : 'Save title'}</button><button type="button" className="btn ghost sm" disabled={saving} onClick={close}>Cancel</button></div>
+  <div className="row"><button aria-busy={saving} className="btn pri sm" disabled={saving || !title.trim()}>Save title</button><button type="button" className="btn ghost sm" disabled={saving} onClick={close}>Cancel</button></div>
   {error && <p role="alert" className="cv-error">{error}</p>}
  </form>;
 }

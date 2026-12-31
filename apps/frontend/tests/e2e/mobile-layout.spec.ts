@@ -75,8 +75,12 @@ test('desktop Home keeps the milestone timeline above today’s tasks', async ({
   await page.setViewportSize({ width, height: 960 });
   const hero = page.getByRole('region', { name: 'Welcome back, Synthetic.' });
   await expect(hero.getByText('SQL for analysis')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Start session' })).toHaveCount(0);
   const tasks = page.getByRole('list', { name: 'Today’s tasks' });
+  const start = tasks.getByRole('link', { name: 'Start session' });
+  await expect(start).toBeVisible();
+  await expect(start).toHaveAttribute('href', '/roadmap?view=day&date=2030-01-09&task=session-1');
+  await expect(tasks.getByRole('link', { name: /Compare query results/ })).toHaveAttribute('href', '/roadmap?view=day&date=2030-01-09&task=session-2');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect((await hero.boundingBox())!.y).toBeLessThan((await tasks.boundingBox())!.y);
   await page.screenshot({ path: testInfo.outputPath(`home-${width}.png`), fullPage: true, animations: 'disabled' });
  }
@@ -498,4 +502,22 @@ test('profile gives names and editor fields room beside the sidebar', async ({ p
  const fields = page.locator('.profile-editor-fields').first();
  await expect(fields).toBeVisible();
  expect(await fields.evaluate(el => el.clientWidth > el.parentElement!.clientWidth * 0.8)).toBe(true);
+});
+
+test('calendar waits for the roadmap before declaring a day empty and recovers after failure', async ({ page }) => {
+ await signIn(page);
+ let release!: () => void;
+ const delay = new Promise<void>(resolve => { release = resolve; });
+ await page.route('**/roadmaps/workspace**', async route => {
+  await delay;
+  await route.fulfill({ status: 503, json: {} });
+ }, { times: 1 });
+ await page.goto('/calendar');
+ await expect(page.getByRole('status', { name: 'Loading calendar…' })).toBeVisible();
+ await expect(page.getByText('Nothing planned')).toHaveCount(0);
+ release();
+ await expect(page.getByText(/Your roadmap sessions could not be loaded/)).toBeVisible();
+ await expect(page.getByText('Nothing planned')).toHaveCount(0);
+ await page.getByRole('button', { name: 'Retry loading' }).click();
+ await expect(page.getByRole('group', { name: 'Days this week' })).toBeVisible();
 });

@@ -35,8 +35,8 @@ the Inter OFL licence; no runtime font request is needed. The browser tab icon u
 | `/calendar` | Day, week and month views, connected busy times and incremental session downloads. Development pilots add hosted and confirmed events, tracked job deadlines and active follow-ups. |
 | `/settings`, `/settings/<section>` | Settings, with the sidebar swapped for its own menu (**Back to app**, six sections, a plan card and the profile row; a scrolling section strip on phones). **Plan & billing**: plan card, monthly usage, Buy a week and billing. **General**: theme, start page, reduce motion, show Pip and **Give me a tour** (browser choices stay on this browser). **Study & calendar**: Roadmap planning defaults and calendar connections. **Notifications**: bell preferences and news emails. **Privacy & data**: Network visibility, usage analytics and links to saved information. **Account**: photo, display name, password change by emailed code, signed-in devices and account deletion |
 | `/career`, `/reviews` | Matching placeholders for existing reserved routes |
-| `/login`, `/register` | P09–P16 account screens: email/password, optional Google and LinkedIn side by side (stacked on narrow screens) and email-code verification. Registration asks for the password twice and blocks submit until they match. Email registration needs the [beta terms and privacy consent](#terms-and-privacy-consent); Google and LinkedIn ask for it after sign-in |
-| `/privacy`, `/terms` | Public beta Privacy Policy and Terms of Service, readable signed out |
+| `/login`, `/register` | P09–P16 account screens: email/password, optional Google and LinkedIn side by side (stacked on narrow screens) and email-code verification. Registration asks for the password twice and blocks submit until they match. Email registration needs the [terms and privacy consent](#terms-and-privacy-consent); Google and LinkedIn ask for it after sign-in |
+| `/privacy`, `/terms` | Public Privacy Policy and Terms of Service, readable signed out |
 
 Draft names, scores, achievements, applications, contacts and events are replaced
 with empty states. Unimplemented service actions do not make API calls or imply a
@@ -55,6 +55,14 @@ The JD chat automatically retries interrupted progress/research reads and tempor
 gateway failures with bounded backoff, without resubmitting model tasks. Saved
 results and the completion summary update in place when connectivity recovers;
 terminal model or authentication errors still require the existing recovery flow.
+
+## Workspace feedback
+
+Save buttons keep their labels while muted. Short confirmations and alerts use the top banner, including new unread notifications detected while the workspace is open. The bell keeps notification history. Clearing items offers Undo for five seconds or until the panel is closed. A failed clear keeps the items available.
+
+The workspace tracks CV processing, evaluation and roadmap operations observed in the current session. Navigation indicators stay visible when you move between workspace pages. Progress checks use existing read APIs and pause in hidden or offline tabs. A background completion banner links back to the relevant page. A full page reload resumes tracking when the source page reads the running operation again.
+
+Profile, Network profile and weekly study settings warn about unsaved changes before following links to other workspace pages or unloading the document.
 
 ## Pip's tour
 

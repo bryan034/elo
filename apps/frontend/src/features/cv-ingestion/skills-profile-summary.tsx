@@ -167,7 +167,7 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
   {pending && <p role="status" className="ws-sub">Finish or cancel the pending conversation updates before saving your profile. You can review your current saved draft below.</p>}
   {!profile && !error && <CardSkeleton label="Loading your skills profile…"/>}
   {profile && skillList && !skillList.unavailable?.length && !hasOverview && !cv && !comparisonUnavailable && <p className="ws-empty">Start with your CV or a conversation. Your experience and skills will appear here as you build your profile.</p>}
-  {saveDraft && <div className="ws-status"><p><b>Draft saved.</b> Review the details below. You can save a partial profile; unknown details stay uncertain.</p><button className="go" type="button" disabled={saving || pending} onClick={save}>{saving ? 'Saving profile…' : 'Save profile'}</button></div>}
+  {saveDraft && <div className="ws-status"><p><b>Draft saved.</b> Review the details below. You can save a partial profile; unknown details stay uncertain.</p><button className="go" type="button" disabled={saving || pending} aria-busy={saving} onClick={save}>Save profile</button></div>}
   {comparisonUnavailable ? <section className="ws-panel" id="your-skills" aria-labelledby="skills-title">
    <p className="ws-section-eyebrow">01 · Skills you need</p>
    <h2 id="skills-title">Your skills</h2>

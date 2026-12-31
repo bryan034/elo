@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 
-const versions = { terms_version: '2026-12-15-beta-network', privacy_version: '2026-12-17-beta-analytics' };
+const versions = { terms_version: '2026-12-25-free-release', privacy_version: '2026-12-25-free-release' };
 async function acceptLegalDocuments(page: Page) {
  for (const box of [/13 or older/, /I have read the Privacy Policy/]) {
   await page.getByRole('checkbox', { name: box }).check();

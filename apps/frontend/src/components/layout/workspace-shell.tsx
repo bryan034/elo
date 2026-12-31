@@ -2,6 +2,7 @@
 import { checkAdminAccess } from '@/lib/api/admin';
 import { BrandLogo } from '@/components/ui/brand-logo';
 import { featureFlags } from '@/lib/feature-flags';
+import { BannerProvider, useBanner } from '@/components/ui/banner';
 import { WorkspaceLink } from '@/components/ui/workspace-link';
 import { usePathname } from 'next/navigation';
 import Image from 'next/image';
@@ -14,6 +15,7 @@ import { useProfile } from '@/features/profile/profile-provider';
 import { statuses, studyYearLabel } from '@/features/profile/types';
 import { MoreSheet } from './more-sheet';
 import { PipChats } from './pip-chats';
+import { ActivityContext, useBackgroundActivity } from './workspace-activity';
 import { useBarTitle } from './use-bar-title';
 import { NotificationsPanel } from '@/features/notifications/notifications-panel';
 import { UnreadAnnouncer } from '@/features/notifications/unread-announcer';
@@ -49,13 +51,13 @@ function SettingsNav({ pathname }: { pathname: string }) {
 }
 const section = (pathname: string) => sections.find(item => matches(pathname, item.href));
 
-function NavLinks({ items, pathname, activity, compact }: {
- items: NavItem[]; pathname: string; activity?: GoalActivity; compact?: boolean;
+function NavLinks({ items, pathname, activity, working, compact }: {
+ items: NavItem[]; pathname: string; activity?: GoalActivity; working?: string[]; compact?: boolean;
 }) {
  return items.map(({ href, label, tab, icon }) => {
   const active = matches(pathname, href);
   return <WorkspaceLink key={href} href={href} className={active ? 'on' : ''} aria-current={active ? 'page' : undefined}>
-   <Icon name={icon}/>{compact ? tab ?? label : label}{href === '/career-goal' && <NavStatus status={activity ?? null}/>}
+   <Icon name={icon}/>{compact ? tab ?? label : label}<NavStatus status={working?.includes(href) ? 'working' : href === '/career-goal' ? activity ?? null : null}/>
   </WorkspaceLink>;
  });
 }
@@ -125,7 +127,22 @@ function SideResizer({ width, onPreview, onCommit }: { width: number | null; onP
  return <div className="side-resizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" aria-valuemin={minSide} aria-valuemax={maxSide} aria-valuenow={current} tabIndex={0}
   onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key} onDoubleClick={() => onCommit(null)}/>;
 }
+function WorkspaceStatus({ activity }: { activity: GoalActivity }) {
+ const [, show] = useBanner();
+ const previous = useRef(activity);
+ useEffect(() => {
+  if (previous.current === 'working' && activity === 'done') show('Your Career Goal is ready to view.', 'success', '/career-goal');
+  previous.current = activity;
+ }, [activity, show]);
+ return null;
+}
+
 export function WorkspaceShell({ children }: { children: ReactNode }) {
+ const { token } = useProfile();
+ return <BannerProvider key={token}><Shell>{children}</Shell></BannerProvider>;
+}
+
+function Shell({ children }: { children: ReactNode }) {
  const pathname = usePathname();
  const [moreOpen, setMoreOpen] = useState(false);
  const moreButton = useRef<HTMLButtonElement>(null);
@@ -184,6 +201,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
  };
  const bellLabel = unread > 0 ? `Notifications, ${unread} unread` : 'Notifications';
  const titleShown = useBarTitle(bar, gated ? '' : pathname);
+ const { track, working } = useBackgroundActivity(notifications ? token : undefined, pathname);
  const goalActivity = useGoalActivity(account?.id, locked || gated ? null : token, pathname);
  const chatRoute = pathname.startsWith('/career-goal/chat') || pathname.startsWith('/career-goal/discovery');
  const status = statuses.find(s => s.id === profile?.occupational_status)?.label;
@@ -221,7 +239,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     <nav className="nav" aria-label="Settings sections"><SettingsNav pathname={pathname}/></nav>
     <div className="side-bottom"><PlanChip/>{profileRow}</div>
    </> : <>
-    <nav className="nav" aria-label="Main navigation"><NavLinks pathname={pathname} items={nav} activity={goalActivity}/></nav>
+    <nav className="nav" aria-label="Main navigation"><NavLinks pathname={pathname} items={nav} activity={goalActivity} working={working}/></nav>
     <nav className="nav nav-more" aria-label="More"><NavLinks pathname={pathname} items={more}/><PipChats/>{adminLink}</nav>
     <div className="side-bottom"><div className="side-foot">
      {notifications && <div className="nav nav-notifications"><button type="button" className="notif-toggle" aria-label={bellLabel} aria-haspopup="dialog" aria-expanded={notifOpen} onClick={toggleNotifications}>
@@ -232,9 +250,9 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
    </>}
    {!locked && <SideResizer width={sideWidth} onPreview={setSideWidth} onCommit={commitSideWidth}/>}
   </aside>
-  <main id="main-content" tabIndex={-1}>{process.env.NEXT_PUBLIC_ELO_PRODUCTION !== '1' && <DevTools/>}{children}</main>
+  <main id="main-content" tabIndex={-1}>{process.env.NEXT_PUBLIC_ELO_PRODUCTION !== '1' && <DevTools/>}<ActivityContext.Provider value={track}>{children}</ActivityContext.Provider></main>
   <nav className="workspace-tabbar" hidden={locked || chatRoute} aria-label="Main sections">
-   <NavLinks pathname={pathname} items={tabs} activity={goalActivity} compact/>
+   <NavLinks pathname={pathname} items={tabs} activity={goalActivity} working={working} compact/>
    <button ref={moreButton} type="button" className={inMore.some(isActive) ? 'on' : ''} aria-current={inMore.some(isActive) ? 'true' : undefined} aria-haspopup="dialog" aria-expanded={moreOpen} data-tour="more" onClick={() => setMoreOpen(true)}><Icon name="more"/>More</button>
   </nav>
   {moreOpen && !locked && <MoreSheet onClose={closeMore}>
@@ -242,7 +260,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
    {settingsLink}
    <div className="workspace-more-account">{profileRow}</div>
   </MoreSheet>}
-  {notifications && <UnreadAnnouncer count={unread}/>}
+  {notifications && <><WorkspaceStatus activity={goalActivity}/><UnreadAnnouncer count={unread}/></>}
   {notifications && notifOpen && token && <NotificationsPanel token={token} onClose={closeNotifications} setUnread={setUnread}/>}
  </div>;
 }

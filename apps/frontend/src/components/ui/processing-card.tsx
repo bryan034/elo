@@ -96,7 +96,7 @@ function useTaskTimes(title: string, tasks: ProgressTask[]) {
  const elapsed = (span?: Span) => span && now !== null ? formatElapsed((span.end ?? Math.max(now, span.start)) - span.start) : null;
  const all = Object.values(spans);
  const total: Span | undefined = all.length ? { start: Math.min(...all.map(span => span.start)), end: running || tasks.some(task => task.status === 'pending') ? undefined : Math.max(...all.map(span => span.end ?? 0)) } : undefined;
- return { task: (id: string) => elapsed(spans[id]), total: elapsed(total) };
+ return { task: (id: string) => elapsed(spans[id]), total: elapsed(total), elapsedMs: total && now ? now - total.start : 0 };
 }
 
 function TaskMark({ status }: { status: ProgressTaskStatus }) {
@@ -138,13 +138,19 @@ export function ProcessingCard({ title, tasks, dark = false, footer, children, e
  const failed = hasFailedTask(tasks);
  const running = currentTask(tasks);
  const times = useTaskTimes(title, tasks);
- return <section className={`processing-card${dark ? ' dark' : ''}`} aria-label={title} aria-busy={!failed}>
+ const busy = !failed && (!tasks.length || !!running);
+ const done = tasks.filter(task => task.status === 'done').length;
+ return <section className={`processing-card${dark ? ' dark' : ''}`} aria-label={title} aria-busy={busy}>
   <h2>{title}{times.total && <span className="processing-time">{times.total}</span>}</h2>
-  {estimateMinutes && !failed && running && <p className="processing-estimate">Estimated time about {estimateMinutes} min</p>}
+  {estimateMinutes && !failed && running && <p className="processing-estimate">{times.elapsedMs > estimateMinutes * 60_000 ? 'This is taking longer than expected. Checking for updates…' : `Estimated time about ${estimateMinutes} min`}</p>}
+  {tasks.length > 1 && <div className="processing-steps">
+   <progress max={tasks.length} value={done} aria-label="Completed steps"/>
+   <span>{done} of {tasks.length} steps complete</span>
+  </div>}
   <TaskChecklist tasks={tasks} label={`${title} tasks`} time={times.task} retry={retry} />
   <p className="visually-hidden" role="status">{failed ? 'A task failed.' : running ? `Step ${running.step} of ${running.total}: ${running.task.label}` : tasks.length ? 'All tasks done.' : 'Waiting for task updates.'}</p>
   {children}
-  <PipWorking paused={failed} />
+  {busy && <PipWorking />}
   {footer && <div className="processing-footer">{footer}</div>}
  </section>;
 }

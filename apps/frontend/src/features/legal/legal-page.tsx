@@ -9,7 +9,7 @@ export function LegalPage({ doc }: { doc: LegalDocumentId }) {
  return <div className="legal-page">
   <header className="legal-page-header"><Link href="/" className="brand" aria-label="Elo home"><BrandLogo/></Link></header>
   <main className="legal-page-main">
-   <div className="legal-title"><h1>{legalDocuments[doc].title}</h1><span className="legal-beta">Beta</span></div>
+   <h1>{legalDocuments[doc].title}</h1>
    <LegalVersionLine doc={doc}/>
    <LegalDocument doc={doc} heading="h2"/>
    <footer className="legal-page-foot">

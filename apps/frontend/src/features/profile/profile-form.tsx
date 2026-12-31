@@ -9,6 +9,8 @@ import { SchoolBrowser } from './school-browser';
 import { EducationFields, editorFrom, educationPayload, type EducationEditor } from './education-fields';
 import type { EducationDraft, Institution } from './types';
 import { statuses, type Category, type OccupationalStatus, type Profile, type SchoolCategory } from './types';
+import { useDraftGuard } from '@/components/ui/use-draft-guard';
+import { useBanner } from '@/components/ui/banner';
 import { errorText } from '@/lib/errors';
 import { AgeReminder, DisplayName, MemberProfileFields, PreviewCardButton, useMemberProfileEdit } from '@/features/chats-socials/member-profile';
 import '@/styles/settings.css';
@@ -56,6 +58,7 @@ function ProfileEditor({ initialSetup = false, onSaved, onCancel }: FormProps) {
   const [expanded, setExpanded] = useState<SchoolCategory | null>(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [banner, show] = useBanner();
   const [saving, setSaving] = useState(false);
   const [conflict, setConflict] = useState(false);
   const net = useMemberProfileEdit(initialSetup ? undefined : token);
@@ -72,6 +75,15 @@ function ProfileEditor({ initialSetup = false, onSaved, onCancel }: FormProps) {
     setEditor(editorFrom(profile?.education || {})); setInstitutionDirty(false); setConfirmed(false);
     setConflict(false); setError('');
   }, [educationSource]);
+  const dirty = net.dirty || (!!profile && initializedSource === educationSource && (
+    status !== (profile.occupational_status ?? '') || category !== (profile.school_category ?? '') ||
+    noPrevious !== !!profile.no_previous_education || previouslyEmployed !== (profile.previously_employed ?? null) ||
+    employer !== (profile.employment?.employer ?? '') || role !== (profile.employment?.role ?? '') ||
+    industry !== (profile.employment?.industry ?? '') || confirmed || JSON.stringify(editor) !== JSON.stringify(editorFrom(profile.education))
+  ));
+  const guard = useDraftGuard(dirty);
+  const validation = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (error && !saving) validation.current?.focus(); }, [error, saving]);
   const needsSignIn = !token;
   const contextChanged = !!profile?.occupational_status && (status !== profile.occupational_status || (category || null) !== profile.school_category);
   function chooseInstitution(institution: Institution, selectedCategory: Category['id']) {
@@ -134,7 +146,7 @@ function ProfileEditor({ initialSetup = false, onSaved, onCancel }: FormProps) {
         }
         onSaved?.();
       }
-      setMessage(finish?'Setup complete.':'Profile saved.');
+      if (!onSaved) show(finish ? 'Setup complete.' : 'Profile saved.');
     } catch(e) {
       if (e instanceof ApiError && e.status < 500) checkBackground.current = false;
       if(finish&&(!(e instanceof ApiError)||e.status>=500)) {
@@ -150,6 +162,7 @@ function ProfileEditor({ initialSetup = false, onSaved, onCancel }: FormProps) {
     setExpanded(value && value !== 'none' && value !== category ? value as SchoolCategory : null); setConfirmed(false); setMessage('');
   }
   return <section className="profile-shell profile-editor page on">
+    {guard}
     <header className="profile-editor-hero">
       <PageTitle title={initialSetup ? "Finish your setup" : "Edit profile"} />
       <p className="profile-editor-description">Keep your background up to date. Make your changes below, then save when you’re ready.</p>
@@ -216,14 +229,15 @@ function ProfileEditor({ initialSetup = false, onSaved, onCancel }: FormProps) {
       </section>}
       {!initialSetup && !net.profile && net.error && <p role="alert" className="error">{net.error}</p>}
       {!initialSetup && !net.profile && net.status === 'error' && <button className="btn ghost" type="button" onClick={net.retry}>Retry loading Network profile</button>}
-      {error && <p role="alert" className="error form-error">{error}</p>}
+      {error && <p ref={validation} tabIndex={-1} role="alert" className="error form-error">{error}</p>}
+      {banner}
       {message && <p role="status" className="success">{message}</p>}
       {(conflict || (!configError && !loadError && token && !profile && !loading)) && <button type="button" className="btn ghost" disabled={saving} onClick={conflict ? reconcile : reload}>
         {conflict ? 'Load latest saved values (keep draft)' : 'Retry loading'}</button>}
       <div className="profile-editor-actions">
         {net.needsAge ? <AgeReminder/> : <span className="muted">{net.base?.photo ? 'Removing your saved photo takes effect immediately. Save to apply other edits.' : 'Save to apply your changes.'}</span>}
         <div>{onCancel && <button type="button" className="btn ghost" disabled={saving || net.busy} onClick={onCancel}>Cancel</button>}
-          <button className="btn pri" type="submit" disabled={disabled || conflict || net.needsAge || !!net.recovery || categories.length === 0}>{saving ? 'Saving…' : initialSetup ? 'Finish setup' : onSaved || net.dirty ? 'Save changes' : 'Save background'}</button>
+          <button aria-busy={saving || net.busy} className="btn pri" type="submit" disabled={disabled || conflict || net.needsAge || !!net.recovery || categories.length === 0}>{initialSetup ? 'Finish setup' : onSaved || net.dirty ? 'Save changes' : 'Save background'}</button>
           {initialSetup && <button type="button" className="btn ghost" disabled={disabled || conflict} onClick={() => void save(undefined, false)}>Save progress</button>}
         </div>
       </div>

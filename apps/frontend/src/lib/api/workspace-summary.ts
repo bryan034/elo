@@ -17,10 +17,12 @@ export function useSection<T>(load: (token: string, signal: AbortSignal) => Prom
  keepOnFailure?: (cause: unknown) => boolean) {
  const [state, setState] = useState<Section<T>>({ status: 'loading' });
  const [attempt, setAttempt] = useState(0);
+ const request = useRef<AbortController | null>(null);
  const loadedFor = useRef<string | undefined>(undefined);
  useEffect(() => {
   if (!token) return;
   const controller = new AbortController(), same = loadedFor.current === token;
+  request.current = controller;
   loadedFor.current = token;
   setState(previous => same && previous.status === 'ready' ? previous : { status: 'loading' });
   load(token, controller.signal).then(data => {
@@ -35,7 +37,12 @@ export function useSection<T>(load: (token: string, signal: AbortSignal) => Prom
   return () => controller.abort();
  }, [load, token, attempt, keepOnFailure]);
  const retry = useCallback(() => setAttempt(value => value + 1), []);
- return { state, retry };
+ const replace = useCallback((data: T) => {
+  if (token !== loadedFor.current) return;
+  request.current?.abort();
+  setState({ status: 'ready', data });
+ }, [token]);
+ return { state, retry, replace };
 }
 
 export const loadGoal = (token: string, signal: AbortSignal) => careerApi<CurrentGoal>('/goals/current', token, { signal });

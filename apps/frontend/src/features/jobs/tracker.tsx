@@ -222,7 +222,7 @@ function SaveLink({ actions, close }: { actions: JobsActions; close: () => void 
       </select></label>
     </div>
     {error && <p role="alert">{error}</p>}
-    <div className="jobs-inline"><button className="btn pri" disabled={busy}>{busy ? 'Saving…' : 'Save job'}</button>
+    <div className="jobs-inline"><button aria-busy={busy} className="btn pri" disabled={busy}>Save job</button>
       <button type="button" className="btn ghost" disabled={busy} onClick={close}>Cancel</button></div>
   </form>;
 }

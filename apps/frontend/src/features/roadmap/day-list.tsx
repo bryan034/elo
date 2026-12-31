@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useBanner } from '@/components/ui/banner';
 import { clashWith, earliestTaskStart, isDone, isOverdue, listOrder, clockText, nextFree, onDay, shortLength, timeRange, toMinutes, type WeekLock } from './roadmap-day';
 import { busyLabel, type BusySpan } from '../calendar/busy-times';
 import { SkillLine } from './skill-gains';
@@ -50,6 +51,7 @@ const chronological = (a: Session, b: Session) => a.date.localeCompare(b.date) |
 
 export function useTaskEditor(context: ViewContext) {
  const { sessions, actions } = context;
+ const [, show] = useBanner();
  const [editing, setEditing] = useState<Editing | null>(null);
  const [adding, setAdding] = useState<Adding | null>(null);
  const [pending, setPending] = useState<(() => void) | null>(null);
@@ -91,6 +93,7 @@ export function useTaskEditor(context: ViewContext) {
   const saved = Object.keys(changes).length ? await actions.saveSession(session.id, changes, allowOverlap) : true;
   setBusy(false);
   if (!saved) { setProblem('This wasn’t saved. Your changes are still here, so you can try again.'); return false; }
+  if (Object.keys(changes).length) show('Task saved');
   if (then) { close(); then(); } else setEditing(current => current && { ...current, base: current.draft });
   return true;
  }
@@ -99,7 +102,7 @@ export function useTaskEditor(context: ViewContext) {
   setBusy(true); setProblem('');
   const saved = await actions.addSession(newSessionOf(adding.draft), allowOverlap);
   setBusy(false);
-  if (saved) setAdding(null); else setProblem('This task wasn’t added. Your details are still here, so you can try again.');
+  if (saved) { setAdding(null); show('Task added'); } else setProblem('This task wasn’t added. Your details are still here, so you can try again.');
  }
  const addingDirty = !!adding && isDirty(adding.draft, adding.base);
  const leaveNew = (next: () => void) => { if (addingDirty) setPending(() => next); else next(); };

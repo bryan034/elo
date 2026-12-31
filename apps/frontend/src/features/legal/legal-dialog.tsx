@@ -30,7 +30,7 @@ export function LegalDialog({ doc, onClose }: { doc: LegalDocumentId; onClose: (
    }}>
    <header className="legal-dialog-head">
     <div>
-     <div className="legal-title"><h2 id={titleId}>{title}</h2><span className="legal-beta">Beta</span></div>
+     <h2 id={titleId}>{title}</h2>
      <LegalVersionLine doc={doc}/>
     </div>
     <button ref={close} type="button" className="legal-dialog-close" aria-label="Close" onClick={onClose}><Cross/></button>

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from 'react';
+import { useTrackActivity } from '@/components/layout/workspace-activity';
 import { errorText } from '@/lib/errors';
 import type { Evaluation } from '@/features/roadmap/types';
 import { assessmentApi, refreshGoalRequirements, skillMatches, skillOutcomes, type CurrentEvaluation, type EvaluationOperation, type EvaluationStatus, type SkillLevel } from '@/lib/api/assessment';
@@ -33,6 +34,7 @@ export function useComparison(token: string | undefined, revision?: string, { li
  const owner = useRef(token);
  const shownFor = useRef<string | undefined>(undefined);
  const sourceRevision = useRef(revision);
+ const [checking, setChecking] = useState(false);
  const [reload, setReload] = useState(0);
  const command = useRef<Command | null>(null), sending = useRef(false);
  const submittedId = useRef<string | null>(null);
@@ -77,6 +79,7 @@ export function useComparison(token: string | undefined, revision?: string, { li
     else if (source.research_pending) timer = setTimeout(load, 10000);
     else if (value.operation?.retry_after) timer = setTimeout(load, Math.min(value.operation.retry_after, 60) * 1000);
    } catch (cause) { if (!abort.signal.aborted && order === sequence) setError(errorText(cause, 'Your comparison could not be loaded. Try again.')); }
+   finally { if (!abort.signal.aborted && order === sequence) setChecking(false); }
   }
   if (!liveOnly && shownFor.current !== token) void preview();
   void load();
@@ -118,6 +121,7 @@ export function useComparison(token: string | undefined, revision?: string, { li
   }
  }
  const mine = !!token && owner.current === token && loadedFor === token;
+ useTrackActivity('evaluation', !mine || !current ? undefined : running(current.operation) ? current.operation?.id : null);
  const awaitingRevision = revision !== undefined && loadedRevision !== undefined && loadedRevision !== revision;
  const localPhase = current && context ? comparisonPhase(current, context) : 'loading';
  const startedHere = Boolean(mine && (submitting || (submittedId.current && current?.operation?.id === submittedId.current)));
@@ -131,7 +135,7 @@ export function useComparison(token: string | undefined, revision?: string, { li
  const shownContext = mine && context ? (levelsShown ? context : {...context, skill_levels: null}) : null;
  return { phase, current: mine ? current : null, context: shownContext, result, matches: result ? skillMatches(result) : null, outcomes: result ? skillOutcomes(result) : null,
   saved: { result: lastResult, skill_levels: mine ? context?.skill_levels ?? null : null }, awaitingRevision: mine && awaitingRevision,
-  error, busy, startedHere, compare, refreshRequirements, retry: () => setAttempt(value => value + 1) };
+  error, busy, checking, startedHere, compare, refreshRequirements, retry: () => { setChecking(true); setAttempt(value => value + 1); } };
 }
 export type Comparison = ReturnType<typeof useComparison>;
 

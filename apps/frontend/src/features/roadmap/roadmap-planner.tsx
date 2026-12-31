@@ -22,6 +22,7 @@ import { SettingsPanel, useSettingsDraft, weeklyMinutesFromDailyHours, type Auto
 import type { BacklogPlan, Context, Outline, Planner, Workspace, MessageRequest, PlannerConfig, StudyTimeChange } from './types';
 import '@/styles/roadmap.css';
 import '@/styles/evaluate.css';
+import { useTrackActivity } from '@/components/layout/workspace-activity';
 import { errorText, friendlyOperationError } from '@/lib/errors';
 import { humaniseText } from '@/lib/format';
 import { PageSkeleton } from '@/components/ui/workspace-ui';
@@ -147,6 +148,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   || (running && workspace?.operation?.kind === 'week_generate' && firstWeekTask?.status === 'running')
   || (running && workspace?.operation?.kind === 'week_generate' && workspace.planner.first_week?.status === 'failed' && firstWeekTask?.status === 'pending');
  const generatingOutline = running && workspace?.operation?.kind === 'outline_generate';
+ useTrackActivity('roadmap', !workspace ? undefined : running && workspace.operation?.kind !== 'message' ? workspace.operation?.id : null);
  const [poll, setPoll] = useState({ failures: 0, tick: 0 });
  const settled = !busy && !running && !error && !unknown && !pending && !workspace?.operation?.retry_after;
  idle.current = settled;
@@ -426,7 +428,7 @@ function GenerationProgress({ tasks, reconnecting, context }: { tasks: NonNullab
   {context.goal && <div className="processing-using-row"><h3>Career goal</h3><span className="processing-chip goal">{context.goal.role}</span>{context.goal.company && <span className="processing-chip">{context.goal.company}</span>}</div>}
   {context.cv?.name && <div className="processing-using-row"><h3>CV</h3><span className="processing-chip">{context.cv.name}</span></div>}
   {!failedTaskCount(tasks) && <p className="small">Your plan is locked during generation.</p>}</section>}<ProcessingCard dark title="Generating your roadmap" tasks={tasks} estimateMinutes={11}
-  footer={reconnecting && <p>Reconnecting to check progress…</p>} /></div>;
+  footer={<>{reconnecting && <p>Reconnecting to check progress…</p>}{!failedTaskCount(tasks) && <p>You can leave this page. Return to Roadmap to see your plan.</p>}</>} /></div>;
 }
 
 const requirements = [

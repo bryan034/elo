@@ -250,7 +250,7 @@ export function CalendarPreview() {
    ...(plan?.milestones ?? []).flatMap(item => (item.checkpoints ?? []).filter(checkpoint => lockedWeek(checkpoint.date) === null && checkpoint.title.trim()).map(checkpoint => ({ date: checkpoint.date, label: checkpoint.title, kind: 'checkpoint' as const }))),
   ];
  }, [goal.state, applications.state, target, plan, lockedWeek]);
- if (!today || !focus) return <section className="page on calendar-page"><h1>Calendar</h1><PageSkeleton label="Loading calendar…" /></section>;
+ if (!today || !focus || roadmap.state.status === 'loading') return <section className="page on calendar-page"><h1>Calendar</h1><PageSkeleton label="Loading calendar…" /></section>;
  const startDay = plan?.config.week_start_day ?? 0;
  const blackouts = planner?.config.blackouts ?? [];
  const selected = view === 'Month' ? monthSelection ?? focus : focus;
@@ -321,7 +321,8 @@ export function CalendarPreview() {
    </button>)}
   </div>}
   {failure && <div className="cal-failure" role="alert"><p>{failure === roadmap ? 'Your roadmap sessions could not be loaded, so some dates may be missing.' : 'Your job dates could not be loaded, so some dates may be missing.'}</p><button type="button" className="btn ghost sm" onClick={failure.retry}>Retry loading</button></div>}
-  <div className="cal-layout">
+  {goal.state.status === 'loading' && <p className="small" role="status">Loading job dates…</p>}
+  {roadmap.state.status === 'ready' && <div className="cal-layout">
    <div className="cal-main">
     <section className={`cal-card cal-board is-${view.toLowerCase()}`} aria-label={`${view} calendar`}>
      {view === 'Month' ? <MonthGrid busy={busyDays} focus={focus} today={today} sessions={sessions} events={community.blocks} marks={marks} startDay={startDay} lockedWeek={lockedWeek} selected={selected} onPick={pickMonth} onAdd={onAdd} />
@@ -350,7 +351,7 @@ export function CalendarPreview() {
      <button type="button" className="btn ghost sm" onClick={community.retry}>Retry events</button>
     </div>}
    </aside>
-  </div>
+  </div>}
   {taskEditor.dialog}
   {taskDelete.dialog}
  </section>;

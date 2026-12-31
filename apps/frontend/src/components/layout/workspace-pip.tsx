@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import Image from 'next/image';
 import { onSideChatChange, SideChatChoice } from '@/components/ui/side-chat';
-import { useToast } from '@/components/ui/toast';
+import { useBanner } from '@/components/ui/banner';
 import { isPhoneLayout } from '@/components/ui/use-phone-layout';
 import { useProfile } from '@/features/profile/profile-provider';
 import { errorText } from '@/lib/errors';
@@ -103,14 +103,9 @@ function DeleteChatAction({ chat, onDelete }: { chat: PipChatSummary | null; onD
 
 export function WorkspacePip() {
  const shown = usePreference(pipShown, false);
- const [toast, showToast] = useToast();
- const [announced, setAnnounced] = useState(false);
- const announce = useCallback((message: string) => {
-  setAnnounced(true);
-  showToast(message);
- }, [showToast]);
- useEffect(() => onPipChatSaveFailed(() => announce('Couldn’t save this conversation to Pip chats.')), [announce]);
- return <>{shown && <FloatingPip announce={announce}/>}{announced && toast}</>;
+ const [banner, showBanner] = useBanner();
+ useEffect(() => onPipChatSaveFailed(() => showBanner('Couldn’t save this conversation to Pip chats.', 'error')), [showBanner]);
+ return <>{shown && <FloatingPip announce={showBanner}/>}{banner}</>;
 }
 
 function FloatingPip({ announce }: { announce: (message: string) => void }) {
