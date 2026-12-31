@@ -1,4 +1,3 @@
-"""Editable task operations use the existing owner-scoped workspace mutation path."""
 import copy
 from datetime import date
 from uuid import NAMESPACE_URL, uuid5
@@ -10,7 +9,7 @@ from elo_shared.runtime import ErrorView, Problem, authenticated, begin, launch,
 from app.planning.capacity import calendar_busy, calendar_windows, require_calendar_slots
 from app.planning.curate import confirm_dates, curate_tasks
 from app.planning.sessions import locate, remove_task
-from app.planning.state import planner_state, roadmap_operation_view, saved_config
+from app.planning.state import planner_state, require_active_plan, roadmap_operation_view, saved_config
 from app.planning.goal_alignment import assessment_matches, goal_alignment
 from app.planning.milestone_membership import mark_membership_review
 from app.planning.tasks import ensure_tasks, find_task, project_assignments, requirement_ids, schedule_warnings, set_task_status, task_readiness, validate_links
@@ -30,20 +29,18 @@ def check_calendar(plan, slots):
 
 def register_task_routes(app,context,mutate,worker):
     prefix='/api/v1/roadmaps/planner/tasks'
-    def active(row):
-        plan=planner_state(row)['active']
-        if not plan:raise Problem('There is no active roadmap yet.',404,'not_found')
-        return plan
 
     @app.get(prefix,response_model=TaskList)
     async def tasks(request:Request,start_date:date|None=None,end_date:date|None=None,account=Depends(authenticated)):
         if (start_date is None)!=(end_date is None) or (start_date and end_date<start_date):
             raise Problem('Choose a valid start and end date.',422,'validation')
-        row=await thread(app.state.store.load,account['id']);plan=copy.deepcopy(active(row))
+        row = await thread(app.state.store.load, account['id'])
+        state = planner_state(row)
+        plan = copy.deepcopy(require_active_plan(state))
         source=await context(account,tolerate_unavailable=True,plan=plan)
         alignment=goal_alignment(plan,source)
         changed={change['ref'] for change in alignment['changes']}
-        plan=active_visibility(planner_state(row),account,app.state.clock()).plan_view(plan)
+        plan=active_visibility(state,account,app.state.clock()).plan_view(plan)
         all_tasks=plan['editable_tasks']; result=[]
         for task in all_tasks:
             if task.get('removed'):continue
@@ -68,7 +65,8 @@ def register_task_routes(app,context,mutate,worker):
     @app.post(prefix+'/add',response_model=Workspace)
     async def add(body:AddTask,request:Request,account=Depends(authenticated)):
         def apply(row,_source):
-            plan=active(row);tasks=ensure_tasks(plan)
+            plan = require_active_plan(planner_state(row))
+            tasks=ensure_tasks(plan)
             if len(tasks)>=1000:raise Problem('This roadmap reached its task capacity.',413,'workspace_capacity')
             task={**body.task.model_dump(mode='json'),'id':str(uuid5(NAMESPACE_URL,account['id']+':task:'+str(body.mutation_id))),
                 'requirement_source_hash':plan.get('assessment_hash'),
@@ -98,7 +96,8 @@ def register_task_routes(app,context,mutate,worker):
     @app.post(prefix+'/edit',response_model=Workspace)
     async def edit(body:EditTask,request:Request,account=Depends(authenticated)):
         def apply(row,_source):
-            plan=active(row);task=find_task(copy.deepcopy(plan),body.task_id)
+            plan = require_active_plan(planner_state(row))
+            task=find_task(copy.deepcopy(plan),body.task_id)
             changes=body.changes.model_dump(mode='json',exclude_unset=True)
             if any(v is None and k!='milestone_key' for k,v in changes.items()):raise Problem('Task fields cannot be empty.',422,'validation')
             updated={**task,**changes};validate_links(copy.deepcopy(plan),updated,() if 'requirement_refs' in changes else task.get('requirement_refs',[]))
@@ -126,14 +125,17 @@ def register_task_routes(app,context,mutate,worker):
     @app.post(prefix+'/remove',response_model=Workspace)
     async def remove(body:RemoveTask,request:Request,account=Depends(authenticated)):
         def apply(row,_source):
-            remove_task(active(row),body.task_id,body.reason);return row
+            plan = require_active_plan(planner_state(row))
+            remove_task(plan,body.task_id,body.reason)
+            return row
         return await mutate(body,account,apply,operation='tasks.remove')
 
     @app.post(prefix+'/notes',response_model=Workspace)
     async def notes(body:SaveTaskNotes,request:Request,account=Depends(authenticated)):
         """Save the task's notes document. Notes never change status, evidence or the schedule."""
         def apply(row,_source):
-            plan=active(row);task=find_task(plan,body.task_id)
+            plan = require_active_plan(planner_state(row))
+            task=find_task(plan,body.task_id)
             document=body.notes.model_dump(mode='json')
             if task.get('notes')==document:return row
             task['notes']=document;task['notes_updated_at']=stamp()
@@ -143,7 +145,9 @@ def register_task_routes(app,context,mutate,worker):
     @app.post(prefix+'/status',response_model=Workspace)
     async def status(body:ChangeTaskStatus,request:Request,account=Depends(authenticated)):
         def apply(row,_source):
-            set_task_status(active(row),body.task_id,body.status,body.evidence_note,body.session_id);return row
+            plan = require_active_plan(planner_state(row))
+            set_task_status(plan,body.task_id,body.status,body.evidence_note,body.session_id)
+            return row
         return await mutate(body,account,apply,operation='tasks.status')
 
     @app.post(prefix+'/replan',status_code=202,response_model=OperationAccepted,
@@ -155,7 +159,7 @@ def register_task_routes(app,context,mutate,worker):
         reason={'reasons':list(body.reasons),'note':(body.note or '').strip() or None}
         if started:week=date.fromisoformat(started['body']['week_start'])
         else:
-            plan=active(row)
+            plan = require_active_plan(state)
             if body.session_id:
                 task,index=locate(copy.deepcopy(plan),body.session_id)
                 if task['id']!=body.task_id:raise Problem('This session does not belong to that task.',422,'validation')

@@ -7,8 +7,6 @@ const session = (id: string, date: string, done = false, extra: Partial<HomeSess
 const milestone = (key: string, start: string, end: string, checkpoints: { title: string; date: string; reached?: boolean }[] = []) => ({ id: `id-${key}`, key, title: `Milestone ${key}`, estimated_minutes: 3000, projected_start: start, projected_end: end, checkpoints: checkpoints.map((item, index) => ({ key: `c${index}`, title: item.title, date: item.date, reached_at: item.reached ? `${item.date}T10:00:00Z` : null })) }) as unknown as PlanMilestone;
 
 describe('dates', () => {
- // Value: protects=phone agenda clock preferences and flexible sessions; fails_when=noon and midnight swap or unscheduled tasks show a time;
- // why_new=mobile layout tests check order and navigation only; seam=none; no_claim=rendered layout
  it('distinguishes midnight, noon and flexible sessions in the selected clock format', () => {
   expect(sessionTime('00:05', '12h')).toBe('12:05 am');
   expect(sessionTime('12:05', '12h')).toBe('12:05 pm');

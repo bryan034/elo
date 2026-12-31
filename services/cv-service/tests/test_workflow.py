@@ -1,13 +1,5 @@
-from copy import deepcopy
-import logging
 from uuid import uuid4
-import pytest
-from pydantic import BaseModel, ValidationError, field_validator
-from pydantic_core import PydanticCustomError
-from app.domain.service import detail, now
-from app.domain.errors import Conflict
-from app.workers.ingestion import _log_invalid_extraction
-from tests.conftest import allow_parallel_analysis, ready, upload, mutation, docx, select
+from tests.conftest import ready, upload, mutation, docx, select
 
 
 def test_saved_sparse_upload_reload_and_idempotency(harness):

@@ -1,4 +1,3 @@
-"""Test helpers for canonical goal content, explicit research reads and synthetic passage labels."""
 import json
 from bson import ObjectId
 from app.schemas.jd import JDExtraction
@@ -11,8 +10,9 @@ def goal_view(response):
     return value
 
 def saved_research(flow,workspace):
-    record=flow[1].interview_research.find_one({'_id':ObjectId(workspace['research_id'])}) if workspace.get('research_id') else None
-    return record
+    if not workspace.get('research_id'):
+        return None
+    return flow[1].interview_research.find_one({'_id': ObjectId(workspace['research_id'])})
 
 def goal_content(goal):
     return {k:v for k,v in goal.items() if k in JDExtraction.model_fields}

@@ -1,8 +1,6 @@
-"""Version 2 research briefs for the About the role and Interview preparation tabs, scoped to the owner's current goal and research."""
-import asyncio
-
 from fastapi import APIRouter,Depends,Request
 from app.api.v1.dependencies import owner
+from app.api.v1.generation import shared_generation
 from app.api.v1.interview_prep import owned_goal,research_state
 from app.repositories.goals import GoalError
 from app.schemas.research_brief import BriefCommand,InterviewBriefView,RoleBriefView
@@ -15,18 +13,7 @@ router=APIRouter(prefix='/api/v1/career/goals',tags=['Research briefs (v2)'])
 async def generate_once(request,account,goal,record,tab):
     pending=request.app.state.brief_tasks
     key=(account,goal.id,goal.version,briefs.research_key(record),tab)
-    task=pending.get(key)
-    if task is None:
-        task=asyncio.create_task(briefs.generate(request,account,goal,record,tab))
-        pending[key]=task
-
-        def finished(completed):
-            pending.pop(key)
-            if not completed.cancelled():
-                completed.exception()
-
-        task.add_done_callback(finished)
-    return await asyncio.shield(task)
+    return await shared_generation(pending, key, briefs.generate, request, account, goal, record, tab)
 
 
 async def read_view(request,account,goal_id,tab):

@@ -21,7 +21,6 @@ import { WeeklyPlanning } from './weekly-planning';
 import { SettingsPanel, useSettingsDraft, weeklyMinutesFromDailyHours, type AutosaveState, type StudyChange } from './settings-panel';
 import type { BacklogPlan, Context, Outline, Planner, Workspace, MessageRequest, PlannerConfig, StudyTimeChange } from './types';
 import '@/styles/roadmap.css';
-import '@/styles/evaluate.css';
 import { useTrackActivity } from '@/components/layout/workspace-activity';
 import { errorText, friendlyOperationError } from '@/lib/errors';
 import { humaniseText } from '@/lib/format';

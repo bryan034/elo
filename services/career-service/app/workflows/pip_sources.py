@@ -19,7 +19,7 @@ def current_discovery(state, owner):
 async def subject_for(request, owner, body):
     if body.kind != 'discovery' or body.subject:
         return body.subject
-    # Older browsers omitted the session ID. Only bind a copy of the current conversation.
+    # Without a session ID, only accept messages from the current conversation.
     current = await run_in_threadpool(current_discovery, request.app.state, owner)
     if not current or not body.messages:
         raise PipChatNotFound()

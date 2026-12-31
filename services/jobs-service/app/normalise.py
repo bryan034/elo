@@ -94,7 +94,7 @@ def terms(*priority, description=''):
         return [t for t in (m.rstrip('.') for m in TERM.findall(normal)) if 0 < len(t) <= MAX_TERM_LENGTH]
     first = list(dict.fromkeys(t for value in priority for t in split(value)))
     known = set(first)
-    rest = sorted({t for t in split(PHONE.sub(' ', EMAIL.sub(' ', description)))} - known)
+    rest = sorted(set(split(PHONE.sub(' ', EMAIL.sub(' ', description)))) - known)
     return (first + rest)[:MAX_TERMS]
 
 

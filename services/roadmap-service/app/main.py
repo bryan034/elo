@@ -1,4 +1,3 @@
-"""One saved adviser conversation with proposed and active plans beside it."""
 import asyncio
 import copy
 import logging
@@ -37,7 +36,7 @@ from app.planning.state import evaluation_current, plan_review, planning_basis_c
 from app.planning.tasks import task_readiness
 from app.planning.views import planner_view
 from app.planning.visibility import active_visibility, history_visibility
-from app.planning.week_agent import plan_week, publish_week, resume_first_week, resume_next_window
+from app.planning.week_agent import publish_week, resume_first_week, resume_next_window
 from app.schemas.roadmap import DashboardSource
 
 ROADMAP_CONTEXT_BYTES=250000

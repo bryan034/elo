@@ -11,7 +11,6 @@ import inspect
 import json
 import math
 import logging
-import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Awaitable, Callable
@@ -377,7 +376,6 @@ def strict_schema(schema):
 
 
 def compact_schema(schema):
-    """Remove titles/defaults while retaining field semantics and constraints."""
     if isinstance(schema, dict):
         return {key: ( {name: compact_schema(value) for name, value in item.items()}
                       if key in ('properties', '$defs') else compact_schema(item))
@@ -418,7 +416,6 @@ def compact_request(request):
 
 
 def record_usage(raw, stage, attempt, provider_attempt):
-    """Allowlist numeric provider counters only."""
     if stage not in MODEL_OUTPUTS:
         return
     try:
@@ -701,9 +698,8 @@ class AIAdapter:
             request = self._fit_request(request, instructions, schema_bytes, input_budget,response_format=response_format)
         messages = [{'role': 'system', 'content': instructions},
                     {'role': 'user', 'content': provider_input(request)}]
-        payload = {'model': self.settings.model, 'messages': messages, 'response_format': response_format,
-                   **effort_parameter(self.settings.reasoning_effort)}
-        return payload
+        return {'model': self.settings.model, 'messages': messages, 'response_format': response_format,
+                **effort_parameter(self.settings.reasoning_effort)}
 
     def _fit_request(self, request, instructions, schema_bytes, input_budget, *, response_format=None):
         def messages_for(candidate):

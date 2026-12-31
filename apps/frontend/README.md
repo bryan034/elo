@@ -11,7 +11,7 @@ the Inter OFL licence; no runtime font request is needed. The browser tab icon u
 
 | URL | Status |
 |---|---|
-| `/` | Public career planner introduction, sample skills comparison, weekly study plan, Singapore career guides, FAQ and account links. Pip’s skippable 4.1-second welcome plays once per browser on a first direct visit and respects device and elo reduced motion settings. New visitors need no Profile API calls. Returning sessions resume onboarding or the saved start page. |
+| `/` | Public career planner introduction, sample skills comparison, weekly study plan, Singapore career guides, FAQ and account links. Pip’s skippable 4.1-second welcome plays on each direct signed-out visit, including reloads, and respects device and elo reduced motion settings. New visitors need no Profile API calls. Returning sessions resume onboarding or the saved start page. |
 | `/careers/[slug]` | Public role guides for junior data analysts and software engineers in Singapore |
 | `/guides/[slug]` | Public guides to comparing a CV with a job description, planning a first job after NS and switching careers |
 | `/dashboard` | Protected **Home**: welcome hero with the roadmap timeline, today's to-do list, this week's progress and backlog, roadmap and next checkpoint, and a cited tip or practice question; see the [dashboard README](src/features/dashboard/README.md) |
@@ -141,10 +141,10 @@ Profile API access uses `src/lib/api/profile.ts`; temporary Career imports use
 content stays in the account-scoped Career route provider, never browser storage.
 Career chat disables temporary CV attachment while the conversation loads.
 **Extract career goal** starts the LangGraph JD workflow. Validated role/skill/condition
-information immediately becomes the account's latest goal. The browser stays in chat while the saved goal overview is populated. Saved skills appear in compact expandable cards grouped by importance, with category filters above 12 skills; eligibility, responsibilities and cited research are in collapsible context sections. The starting-point panel becomes a slim banner above the full-width skill grid after confirmation of the current goal revision. It distinguishes available CV skills, a missing CV, saved CVs without available skills, and unavailable status. Its links open the implemented CV workspace without claiming a per-skill assessment. See the [briefing data map and proposed extensions](../../docs/design/career-briefing.md). Research status updates on this page without hiding the extracted goal. **Refine goal** opens guided chat; **Set a new goal** opens fresh JD inputs while preserving the current goal until successful replacement.
+information immediately becomes the account's latest goal. The browser stays in chat while the saved goal overview is populated. Saved skills appear in compact expandable cards grouped by importance, with category filters above 12 skills; eligibility, responsibilities and cited research are in collapsible context sections. See the [briefing data map and proposed extensions](../../docs/design/career-briefing.md). Research status updates on this page without hiding the extracted goal. **Refine goal** opens guided chat; **Set a new goal** opens fresh JD inputs while preserving the current goal until successful replacement.
 The validated JD summary, cited research and follow-up composer open together only after both extraction and research finish. Progress is visible meanwhile.
 Unavailable sources produce a retry state; no-findings stays explicit. One current
-conversation is loaded from `/api/v1/career/workspace`; there is no session picker. The saved goal overview has a separate explicit confirmation for using the current revision in CV clarification. A new successfully interpreted JD resets that conversation.
+conversation is loaded from `/api/v1/career/workspace`. A new successfully interpreted JD resets that conversation.
 Manual changes happen through guided chat. The agent asks for missing details, then
 automatically validates and saves the requested fields; users can cancel a pending edit
 in chat. The manual form and Apply button are removed. Message keys make retries
@@ -319,7 +319,7 @@ The CV workspace starts with a skills summary. Upload sits beside the **Your CV*
 
 History is stored by CV and resumes after reload, including manual-only conversations with no uploaded CV. Messages are paginated in retained bounded segments. The client does not store CV text in browser storage. Message receipt, interpretation progress and factual save are distinct. Retry retains the original request after an unknown network outcome, and delayed responses cannot update a different displayed CV/account. Older loaded action pages refresh their statuses; full segments expose outstanding work before continuation.
 
-Career remains the single goal authority. The saved goal overview shows whether the current goal/version/selection has been confirmed for CV review. Confirmation is explicit and independent of Career's automatic saving. A changed or replaced goal requires a fresh confirmation; earlier source-bound CV answers remain saved. CV context preserves requirement provenance and alternatives rather than treating unknown eligibility or location as a qualification fact. No second active target editor is required.
+Career owns the goal. Its API binds explicit confirmation for CV clarification to a specific goal version and selection. Changing or replacing the goal requires fresh confirmation. Earlier answers stay linked to their sources. CV context keeps each requirement’s source and alternatives. Unknown eligibility or location remains unknown.
 
 Career Discovery keeps one owner-scoped MongoDB chat per account and restores it on
 refresh or re-entry behind a resume card. **Start over** asks for confirmation, then
@@ -367,8 +367,7 @@ The **Evaluate skills with career goal** banner on Career Goal and Skills Profil
 setup step it points to instead) runs Assessment without generating a roadmap; Assessment also starts an evaluation itself
 when its inputs change. Home only reads the saved result and links to Career Goal when none
 exists. Pages show only a result computed from the current inputs; while one is loading or
-updating, Career Goal and Skills Profile show the Pip processing card instead. CV review offers version-bound goal confirmation in an
-expandable inline control. Roadmap refreshes idle source context and labels partial research
+updating, Career Goal and Skills Profile show the Pip processing card instead. Guided CV review works without a confirmed goal. Roadmap refreshes idle source context and labels partial research
 without a required checkbox.
 Saved manual Profile declarations can support comparison without a selected CV.
 Numerical scoring remains unavailable pending rubric approval.

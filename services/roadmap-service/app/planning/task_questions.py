@@ -1,6 +1,6 @@
 from elo_shared.persona import CHAT_FORMAT, PIP_VOICE
-from elo_shared.runtime import Problem
 from app.planning.practice import effective_skills
+from app.planning.state import require_active_plan
 from app.planning.task_instructions import TASK_PLANNER_ROLE
 from app.planning.tasks import find_task
 from app.planning.visibility import active_visibility
@@ -46,10 +46,9 @@ def task_context(plan, task, access):
 
 
 async def answer_task(app, state, account, task_id, messages):
-    if not state['active']:
-        raise Problem('There is no active roadmap yet.', 404, 'not_found')
+    active = require_active_plan(state)
     access = active_visibility(state, account, app.state.clock())
-    plan = access.plan_view(dict(state['active']))
+    plan = access.plan_view(dict(active))
     task = find_task(plan, task_id)
     history = [{'role': 'user' if turn['role'] == 'user' else 'pip', 'content': turn['content'][:HISTORY_CHARS]}
                for turn in messages[-HISTORY_TURNS-1:-1]]

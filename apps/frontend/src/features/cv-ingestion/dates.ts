@@ -7,14 +7,6 @@ export function partialDateBounds(value: string): [number, number] | null {
  return [year * 10000 + (month ?? 1) * 100 + (day ?? 1),year * 10000 + (month ?? 12) * 100 + (day ?? lastDay)];
 }
 
-export function dateInputError(start: string, end: string, ongoing: boolean): string | null {
- const from = start ? partialDateBounds(start) : null, to = end ? partialDateBounds(end) : null;
- if ((start && !from) || (end && !to)) return 'Use a valid YYYY, YYYY-MM or YYYY-MM-DD date, or leave it unknown.';
- if (ongoing && end) return 'An ongoing item cannot also have an end date.';
- if (from && to && from[0] > to[1]) return 'The start date cannot be after the end date.';
- return null;
-}
-
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const parts = (value: string) => { const [year, month] = value.split('-'); return {year, month: month ? MONTHS[Number(month) - 1] : null}; };
 export function dateSpan(start?: string | null, end?: string | null, ongoing?: boolean): string | null {

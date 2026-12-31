@@ -57,7 +57,6 @@ def needs_plan(outcome):
 
 
 def _sub_skill_gaps(outcome):
-    """The sub-skills below their target, the largest gap_priority first."""
     subs = sorted((sub for sub in outcome.get('sub_skills') or [] if _below_target(sub)), key=lambda sub: -sub['gap_priority'])
     return [{'name': sub['name'], 'importance': sub['importance'], 'weight': sub['weight'],
              'baseline_level': sub['demonstrated_score'], 'target_level': sub['required_score'], 'gap_priority': sub['gap_priority']}
@@ -101,7 +100,6 @@ def _interview_gap(outcome):
 
 
 def interview_findings(result):
-    """Every interview_intelligence finding of the research the Evaluation captured."""
     research = (result.get('source_snapshot') or {}).get('research') or {}
     category = ((research.get('intelligence') or {}).get('categories') or {}).get('interview_intelligence') or {}
     findings = category.get('findings')
@@ -224,7 +222,7 @@ async def draft_batch(model, gaps):
     fails after its automatic retry, come back in `failed`."""
     pending = {gap['input']['ref']: gap for gap in gaps}
     plans, repair = {}, {}
-    for attempt in range(2):
+    for _ in range(2):
         context = {'gaps': [gap['input'] for gap in pending.values()], **repair}
         try:
             output = await model.generate(plan_batch_schema(list(pending)), INSTRUCTIONS, context)

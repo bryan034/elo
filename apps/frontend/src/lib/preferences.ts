@@ -34,7 +34,6 @@ export function setMotion(motion: Motion) {
  changed();
 }
 
-/** True when the user chose Reduce motion in Settings or their device asks for less motion. */
 export function prefersReducedMotion() {
  if (typeof window === 'undefined') return false;
  return document.documentElement.dataset.motion === 'reduce' || !!window.matchMedia?.(deviceQuery).matches;

@@ -58,7 +58,7 @@ def target_place(goal):
 
 
 def company_words(company):
-    words = [w for w in re.findall(r'[a-z0-9]+', (company or '').casefold().replace('&', ' and '))]
+    words = re.findall(r'[a-z0-9]+', (company or '').casefold().replace('&', ' and '))
     while words and words[-1] in COMPANY_SUFFIXES:
         words.pop()
     while words and words[0] == 'the':

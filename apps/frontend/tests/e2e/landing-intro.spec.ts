@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('Pip welcomes a new visitor once and hands off to the homepage', async ({ page }) => {
+test('Pip welcomes visitors on every direct visit and hands off to the homepage', async ({ page }) => {
  const errors: string[] = [];
  page.on('pageerror', error => errors.push(error.message));
  await page.goto('/');
@@ -9,7 +9,10 @@ test('Pip welcomes a new visitor once and hands off to the homepage', async ({ p
  await expect(page.locator('.intro-pip')).toHaveAttribute('transform', /translate/);
  await expect(skip).toBeHidden({ timeout: 6500 });
  await expect(page.locator('.access-welcome-pip')).toHaveCSS('opacity', '1');
+ await page.evaluate(() => localStorage.setItem('elo.intro-seen', '1'));
  await page.reload();
+ await expect(skip).toBeVisible();
+ await skip.click();
  await expect(skip).toHaveCount(0);
  expect(errors).toEqual([]);
 });

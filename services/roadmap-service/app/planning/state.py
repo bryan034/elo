@@ -1,8 +1,7 @@
-"""Read projections and change detection for the timed roadmap. No model calls happen here."""
 import copy
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from elo_shared.plans import account_type
-from elo_shared.runtime import digest, operation_view
+from elo_shared.runtime import Problem, digest, operation_view
 from elo_shared.milestone_review import removal_needs_review
 from elo_shared.skill_groups import skill_groups
 from app.planning.generator import is_first_week_operation, public_generation_error
@@ -20,6 +19,13 @@ def planner_state(row):
     state.setdefault('week_blocks',[])
     state.setdefault('month_blocks',[])
     return state
+
+def require_active_plan(state):
+    plan = state['active']
+    if not plan:
+        raise Problem('There is no active roadmap yet.', 404, 'not_found')
+    return plan
+
 def reduced_periods(periods):
     """Profile availability periods as planner minutes, latest-ending first up to the planner's 100.
 
@@ -74,7 +80,6 @@ def schedule_digest(config):
     """Settings that decide when sessions can be placed. A change here applies from the next week planned."""
     return digest(config.model_dump(mode='json',exclude={*SHAPE_FIELDS,*DISPLAY_FIELDS}))
 def settings_differ(plan,state):
-    """Compares current settings forms."""
     return shape_digest(PlannerConfig.model_validate(plan['config']))!=shape_digest(saved_config(state))
 def completed_sessions(plan):
     if not plan:return []

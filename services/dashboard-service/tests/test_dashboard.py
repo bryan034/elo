@@ -1,7 +1,5 @@
-"""Synthetic dashboard reads; no database, provider or private environment."""
 import copy
 from datetime import datetime, timezone
-import pytest
 from fastapi.testclient import TestClient
 from elo_shared.runtime import Problem
 from app.main import create_app

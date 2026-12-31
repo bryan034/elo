@@ -41,7 +41,7 @@ class QuestionMemory:
         goal=context.model_dump(include={'company','role','location'})
         focused=context.model_copy(update={'details_fingerprint':fingerprint({'base':context.reuse_key(),'question_focus':focus})})
         pointer_id='question-result:'+fingerprint({'owner':owner,'goal':str(row['goal_id']),'version':w['revision'],'focus':focus})
-        for attempt in range(4):
+        for _ in range(4):
             previous=self.rows.find_one({'_id':pointer_id})
             old=self.research.records.get_research(previous['research_id']) if previous else None
             merged={f.finding_id:f for f in (old.question_findings if old else [])}
