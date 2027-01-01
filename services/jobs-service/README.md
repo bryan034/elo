@@ -19,7 +19,7 @@ External submission, automated answers, fit scores and outbound alerts are unava
 
 | Filter | Source | Limit |
 |---|---|---|
-| Keywords | Title, employer, department and description terms | Recommended uses available goal and skill evidence. Newest orders by published date. |
+| Keywords | Title, employer, department and description terms | Experience words such as junior affect order only. Recommended ranks keyword matches in the title first, then available goal and skill evidence. Newest orders by published date. |
 | Job type | Provider field; a title naming an internship or graduate role takes priority | Roles with no stated type are labelled "Not stated" |
 | Date posted | Provider's published date; unknown dates are excluded from date filters | Application deadlines are shown when supplied, but providers rarely supply them, so there is no deadline filter |
 | Industry | Assigned per employer in [`sources.json`](app/sources.json), because providers do not supply it | One industry per employer |
