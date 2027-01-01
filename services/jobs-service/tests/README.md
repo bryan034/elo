@@ -12,6 +12,7 @@ MONGODB_TEST_URI=mongodb://localhost:27017 python -m pytest
 |---|---|
 | `test_api.py` | Authentication, keyword and job filters, paging, owner isolation, version conflicts, pasted link safety, status history and private admin projections using synthetic catalogue data |
 | `test_recommended_pages.py` | Live search with synthetic responses, stable posting windows across pages, equal timestamps and rejected stale or mismatched cursors |
+| `test_keyword_relevance.py` | Live keyword matching and ranking with synthetic listings, experience words, partial title matches and paging |
 | `test_capacity.py` | Shared last tracker slot for listings and pasted links |
 | `test_contract.py` | Full production and enabled development OpenAPI snapshots |
 | `test_application_pilot.py` | Two independent server gates, ownership, session revocation, original CV validation, exact review and confirmation, concurrent attempts, interrupted persistence, receipts, local refusals, duplicate protection, tracker consistency, reset and deletion |

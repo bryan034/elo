@@ -200,6 +200,82 @@ def test_canonical_skills_match_aliases_without_substring_false_positives():
     assert not any(item.match_reasons for item in recommend(items, {}, None))
 
 
+def suggested(goal, *listings, profile=None):
+    records = [{**MEETUP, 'id': str(number), 'title': title, 'categories': []} for number, title in enumerate(listings)]
+    items = [ExternalEvent(**item.model_dump(), saved=False, match_reasons=[])
+             for item in community_events(feed(records, [])).active]
+    return [(item.title, item.match_reasons) for item in recommend(items, goal, profile) if item.match_reasons]
+
+
+def test_related_topics_match_without_the_exact_role_or_skill_name():
+    goal = {'role': 'Junior Data Analyst', 'field': 'Data and analytics'}
+    found = suggested(goal, 'Startup murder mystery', 'AI Agent Night', 'Kubernetes release party', 'Data Streaming Meetup')
+    assert found == [
+        ('Data Streaming Meetup', ['Covers data, in line with your goal of Junior Data Analyst']),
+        ('AI Agent Night', ['Covers AI, related to your goal of Junior Data Analyst']),
+    ]
+
+
+@pytest.mark.parametrize('role,title', [
+    ('Software Engineer', 'JuniorDevSG coding night for developers'),
+    ('DevOps Engineer', "What's new in K8s"),
+    ('Cybersecurity Analyst', 'Windows forensics workout'),
+    ('UX Designer', 'Product design critique'),
+    ('Marketing Executive', 'eCommerce Expo'),
+    ('Accountant', 'Singapore FinTech Festival'),
+    ('Nurse', 'Healthcare innovation day'),
+    ('ML Scientist', 'Singapore ML meetup'),
+    ('Mechanical Engineer', 'Advanced manufacturing showcase'),
+])
+def test_common_goals_reach_their_own_topic(role, title):
+    (match, reasons), = suggested({'role': role}, 'Board games evening', title)
+    assert match == title
+    assert reasons[0].startswith('Covers ') and reasons[0].endswith(f'in line with your goal of {role}')
+
+
+def test_topics_need_whole_words_and_a_recognised_goal():
+    data = {'role': 'Data Analyst'}
+    assert not suggested(data, 'Update your wardrobe', 'Maintain a garden', 'Said and done', 'Candidate drinks')
+    assert not suggested({'role': 'Teacher'}, 'Data Streaming Meetup', 'AI Agent Night')
+    assert not suggested({}, 'Data Streaming Meetup')
+    assert not suggested({'role': 'Sales Engineer'}, 'Advanced manufacturing showcase')
+    assert not suggested({'role': 'Software Engineer'}, 'Free health testing day', 'Dev Patel film night')
+    assert not suggested({'role': 'Machine Learning Engineer'}, '500 ml brew class')
+    assert not suggested({'role': 'DevOps Engineer'}, 'Cloud Forest yoga')
+    assert not suggested({'role': 'Interior Designer'}, 'UX research meetup')
+
+
+def test_topic_reasons_name_the_part_of_the_goal_that_matched():
+    teacher = {'role': 'Teacher', 'field': 'Data and analytics'}
+    assert suggested(teacher, 'Data Streaming Meetup') == [
+        ('Data Streaming Meetup', ['Covers data, in line with your field of Data and analytics'])]
+    assert suggested({'role': 'Art Director', 'field': 'Design'}, 'Figma workshop') == [
+        ('Figma workshop', ['Covers design, in line with your field of Design'])]
+    assert suggested({'role': 'Data Analyst', 'field': 'Logistics'}, 'AI in logistics') == [
+        ('AI in logistics', ['In your field of Logistics'])]
+    assert not suggested({'role': 'Graduate, Business', 'field': 'Intelligence studies'}, 'Data Streaming Meetup')
+
+
+def test_a_description_counts_for_the_goal_topic_but_not_for_related_ones():
+    major = [{**MAJOR, 'slug': str(number), 'name': name, 'description': description} for number, (name, description) in enumerate([
+        ('Harbour gathering', 'An evening about data science.'), ('City gathering', 'An evening about AI.'), ('Data night', 'Meet others.'),
+        ('Pottery', 'We use your personal data to confirm places.')])]
+    items = [ExternalEvent(**item.model_dump(), saved=False, match_reasons=[]) for item in community_events(feed([], major)).active]
+    assert [(item.title, item.match_reasons) for item in recommend(items, {'field': 'Data and analytics'}, None)] == [
+        ('Data night', ['Covers data, in line with your field of Data and analytics']),
+        ('Harbour gathering', ['Mentions data, in line with your field of Data and analytics']),
+        ('City gathering', []),
+        ('Pottery', []),
+    ]
+
+
+def test_exact_role_and_skill_matches_stay_ahead_of_topics():
+    goal = {'role': 'Data Analyst', 'skills': [{'name': 'SQL', 'canonical_skill_id': 'language.sql'}]}
+    sql = [{'name': 'SQL', 'canonical_skill_id': 'language.sql'}]
+    found = suggested(goal, 'AI Agent Night', 'Data Streaming Meetup', 'SQL clinic', 'Data Analyst careers evening', profile=sql)
+    assert [title for title, _ in found] == ['Data Analyst careers evening', 'SQL clinic', 'Data Streaming Meetup', 'AI Agent Night']
+
+
 def test_network_fetch_limits_and_never_follows_provider_redirects():
     async def check():
         for response in (httpx.Response(302, headers={'location': 'https://untrusted.test/'}),
