@@ -94,7 +94,7 @@ export function Backlog({ context, editor }: { context: ViewContext; editor: Tas
   setBusy(false);
   if (plan && plan.version === version && Array.isArray(plan.moves)) setPreview(plan); else setFailure('Pip couldn’t suggest times right now. Try again in a moment.');
  }
- const placed = proposal?.filter(item => item.date && item.start_time) || [];
+ const placed = proposal?.filter(item => item.date && item.start_time).slice(0, 50) || [];
  async function apply() {
   setBusy(true);
   const moved = await actions.move(placed.map(item => ({ session_id: item.session_id, date: item.date!, start_time: item.start_time! })));

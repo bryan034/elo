@@ -269,6 +269,21 @@ def test_a_next_week_and_a_week_revision_are_published_without_a_review():
         assert {'revised1','revised2'}<=keys and not {'new1','new2'}&keys
 
 
+def test_a_backlog_over_the_limit_still_loads_and_only_blocks_planning(monkeypatch):
+    clock=Clock();model=Scripted([long_draft()],weeks=[week_draft([assignment()])])
+    with client_for(model,clock=clock) as client:
+        accepted(client)
+        monkeypatch.setattr('app.planning.weeks.MAX_UNFINISHED',0)
+        monkeypatch.setattr('app.planning.week_agent.MAX_UNFINISHED',0)
+        before=read(client)
+        clock.now=RESET_DAY
+        state=read(client)
+        assert state['planner']['week_planning']['unfinished_count']==1 and state['version']==before['version']
+        assert [b['week_start'] for b in state['planner']['week_blocks']]==['2030-01-07']
+        response=request(client,'/weeks/generate',state,week_start='2030-01-14')
+        assert response.status_code==413 and response.json()['code']=='week_capacity',response.text
+
+
 def later_weeks():
     second=lambda context:week_draft([task('b1','Add a second endpoint'),task('b2','Validate request bodies'),task('b3','Return clear errors'),task('b4','Tidy the README',30)],carryover=carry_all()(context))
     third=lambda context:week_draft([task('r1','Write a health check'),task('r2','Add request logging'),task('r3','Document the endpoints')],carryover=carry_all('defer')(context))
