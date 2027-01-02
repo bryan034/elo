@@ -28,7 +28,7 @@ from app.planning.task_agent import design_tasks
 from app.planning.tasks import ensure_tasks
 from app.planning.week_tasks import duplicate_errors, in_dependency_order, length_errors, link_errors, new_task_id, normal_title, other_weeks, poorly_done, repeat_errors, replan_view, schedule_order_errors, unplaced_errors, unplaced_log
 from app.planning.week_summary import milestone_progress, planning_stats, previous_window, projected_work
-from app.planning.weeks import (MAX_WEEK_BYTES, TIME_PERCENT, accept_week, apply_carry_choices, arrange, bounded_size, build_carryover, carried_minutes, carry_limit, check_basis, check_week,
+from app.planning.weeks import (MAX_UNFINISHED, MAX_WEEK_BYTES, TIME_PERCENT, accept_week, apply_carry_choices, arrange, bounded_size, build_carryover, carried_minutes, carry_limit, check_basis, check_week,
     WEEK_ALLOWANCE_USED, access_end, checked_window, day_of, find_window, focus_errors, last_week_summary, log_rejection, new_task_room, planning, remaining_scope, revision_basis, routine_occurrences,
     settle_objective_minutes, singapore_day, unfinished, week_basis, week_block, window_access)
 from app.schemas.weeks import WeekDraft, WeekHandoff
@@ -483,7 +483,7 @@ def next_window_due(row,now,account):
     try:
         config=saved_config(state);result=planning(state,now,config,account=account)
     except Problem:return None
-    if not result or result['action']!='plan_next' or not result['available'] or result['plan_day']>Capacity(config,now).today.isoformat():return None
+    if not result or result['unfinished_count']>MAX_UNFINISHED or result['action']!='plan_next' or not result['available'] or result['plan_day']>Capacity(config,now).today.isoformat():return None
     started=state.get('next_window') or {};failed=row.get('last_operation') or {}
     if (started.get('outline_id'),started.get('week_start'))==(outline['id'],result['week_start']):return None
     if failed.get('kind')=='week_generate' and (failed.get('body') or {}).get('week_start')==result['week_start']:return None

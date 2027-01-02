@@ -212,7 +212,7 @@ def slot_passed(slot,capacity):
     day=day_of(slot['date'])
     return day<capacity.today or (day==capacity.today and to_minute(slot['start_time'])<capacity.now_minute)
 
-def unfinished(plan,capacity):
+def unfinished(plan,capacity,*,capped=True):
     """Work that needs a decision: not done, with all its planned time already passed, or deferred earlier."""
     if not plan:return []
     result=[]
@@ -221,7 +221,7 @@ def unfinished(plan,capacity):
         schedule=task.get('schedule') or []
         if (schedule and all(slot_passed(slot,capacity) for slot in schedule)) or (not schedule and (task.get('deferred_week') or task.get('anytime_date') and day_of(task['anytime_date'])<capacity.today)):
             result.append(task)
-    if len(result)>MAX_UNFINISHED:raise Problem('More than 40 unfinished tasks need review. Review the backlog before planning another week; no work was omitted.',413,'week_capacity')
+    if capped and len(result)>MAX_UNFINISHED:raise Problem('More than 40 unfinished tasks need review. Review the backlog before planning another week; no work was omitted.',413,'week_capacity')
     return result
 
 def planning(state,now,config=None,ignore_candidate=False,*,account):
@@ -243,7 +243,7 @@ def planning(state,now,config=None,ignore_candidate=False,*,account):
     if not free:
         while plan_date>base and plan_date.weekday()!=reset_day(config):plan_date-=timedelta(days=1)
         if plan_date.weekday()!=reset_day(config):plan_date=end-timedelta(days=1)
-    pending=unfinished(active,capacity)
+    pending=unfinished(active,capacity,capped=False)
     result={'current_week_start':base.isoformat(),'plan_day':plan_date.isoformat(),'week_done':done,'action':None,'week_start':None,'start_date':None,'end_date':None,
         'available':False,'reason':None,'unfinished_count':len(pending),'notice':state.get('week_notice'),'focus':None,
         'unfinished':[{'task_id':task['id'],'title':task['title'],'minutes':task['estimated_minutes']} for task in pending]}
@@ -819,9 +819,10 @@ def register_week_routes(app,context,mutate,worker):
                 if not open_week or open_week['week_start']!=body.week_start.isoformat():
                     raise Problem('This week cannot be planned yet. Plan the current week first.',409,'week_not_open')
             candidate_base,_=revision_basis(state['active'],block,now,config,end=window['end']) if body.revision else (state['active'],[])
+            pending=unfinished(candidate_base,Capacity(config,now))
             candidate=state.get('week_candidate') or {}
             if candidate.get('week_start')==body.week_start.isoformat() and bool(candidate.get('replaces_block_id'))==body.revision and candidate.get('outline_id')==outline['id'] \
-                    and candidate.get('basis')==week_basis(outline,candidate_base,window['start'],window['end'],unfinished(candidate_base,Capacity(config,now))) and candidate.get('schedule_hash')==schedule_digest(config) and candidate.get('feedback')==(body.feedback.model_dump(mode='json') if body.feedback else None):
+                    and candidate.get('basis')==week_basis(outline,candidate_base,window['start'],window['end'],pending) and candidate.get('schedule_hash')==schedule_digest(config) and candidate.get('feedback')==(body.feedback.model_dump(mode='json') if body.feedback else None):
                 raise Problem('A preview for this week is already available to review.',409,'week_preview_exists')
         row=await thread(begin,app.state.store,account['id'],body,'week_generate',True)
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
